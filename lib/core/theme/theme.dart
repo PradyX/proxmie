@@ -1,386 +1,285 @@
-import "package:flutter/material.dart";
+import 'package:flutter/material.dart';
 
+/// Source colors from the supplied SVG and its rose background reference.
+abstract final class ProxmieColors {
+  static const brick = Color(0xFFBB3A29);
+  static const rose = Color(0xFFCC768F);
+  static const blush = Color(0xFFDBB4C8);
+  static const brandInk = Color(0xFF301C24);
+}
+
+/// Shared Material 3 foundation for every Proxmie screen.
 class MaterialTheme {
+  const MaterialTheme(this.textTheme);
   final TextTheme textTheme;
 
-  const MaterialTheme(this.textTheme);
+  static ColorScheme lightScheme() => _scheme(Brightness.light);
+  static ColorScheme darkScheme() => _scheme(Brightness.dark);
+  static ColorScheme lightMediumContrastScheme() =>
+      _scheme(Brightness.light, contrastLevel: 0.5);
+  static ColorScheme lightHighContrastScheme() =>
+      _scheme(Brightness.light, contrastLevel: 1);
+  static ColorScheme darkMediumContrastScheme() =>
+      _scheme(Brightness.dark, contrastLevel: 0.5);
+  static ColorScheme darkHighContrastScheme() =>
+      _scheme(Brightness.dark, contrastLevel: 1);
 
-  static ColorScheme lightScheme() {
-    return const ColorScheme(
-      brightness: Brightness.light,
-      primary: Color(0xff4c662b),
-      surfaceTint: Color(0xff4c662b),
-      onPrimary: Color(0xffffffff),
-      primaryContainer: Color(0xffcdeda3),
-      onPrimaryContainer: Color(0xff354e16),
-      secondary: Color(0xff586249),
-      onSecondary: Color(0xffffffff),
-      secondaryContainer: Color(0xffdce7c8),
-      onSecondaryContainer: Color(0xff404a33),
-      tertiary: Color(0xff386663),
-      onTertiary: Color(0xffffffff),
-      tertiaryContainer: Color(0xffbcece7),
-      onTertiaryContainer: Color(0xff1f4e4b),
-      error: Color(0xffba1a1a),
-      onError: Color(0xffffffff),
-      errorContainer: Color(0xffffdad6),
-      onErrorContainer: Color(0xff93000a),
-      surface: Color(0xfff9faef),
-      onSurface: Color(0xff1a1c16),
-      onSurfaceVariant: Color(0xff44483d),
-      outline: Color(0xff75796c),
-      outlineVariant: Color(0xffc5c8ba),
-      shadow: Color(0xff000000),
-      scrim: Color(0xff000000),
-      inverseSurface: Color(0xff2f312a),
-      inversePrimary: Color(0xffb1d18a),
-      primaryFixed: Color(0xffcdeda3),
-      onPrimaryFixed: Color(0xff102000),
-      primaryFixedDim: Color(0xffb1d18a),
-      onPrimaryFixedVariant: Color(0xff354e16),
-      secondaryFixed: Color(0xffdce7c8),
-      onSecondaryFixed: Color(0xff151e0b),
-      secondaryFixedDim: Color(0xffbfcbad),
-      onSecondaryFixedVariant: Color(0xff404a33),
-      tertiaryFixed: Color(0xffbcece7),
-      onTertiaryFixed: Color(0xff00201e),
-      tertiaryFixedDim: Color(0xffa0d0cb),
-      onTertiaryFixedVariant: Color(0xff1f4e4b),
-      surfaceDim: Color(0xffdadbd0),
-      surfaceBright: Color(0xfff9faef),
-      surfaceContainerLowest: Color(0xffffffff),
-      surfaceContainerLow: Color(0xfff3f4e9),
-      surfaceContainer: Color(0xffeeefe3),
-      surfaceContainerHigh: Color(0xffe8e9de),
-      surfaceContainerHighest: Color(0xffe2e3d8),
+  ThemeData light() => theme(lightScheme());
+  ThemeData dark() => theme(darkScheme());
+  ThemeData lightMediumContrast() => theme(lightMediumContrastScheme());
+  ThemeData lightHighContrast() => theme(lightHighContrastScheme());
+  ThemeData darkMediumContrast() => theme(darkMediumContrastScheme());
+  ThemeData darkHighContrast() => theme(darkHighContrastScheme());
+
+  static ColorScheme _scheme(
+    Brightness brightness, {
+    double contrastLevel = 0,
+  }) {
+    final isDark = brightness == Brightness.dark;
+    ColorScheme tones(Color seed) => ColorScheme.fromSeed(
+      seedColor: seed,
+      brightness: brightness,
+      contrastLevel: contrastLevel,
+      dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
+    );
+    final brick = tones(ProxmieColors.brick);
+    final rose = tones(ProxmieColors.rose);
+    final blush = tones(ProxmieColors.blush);
+    final scheme = brick.copyWith(
+      secondary: rose.primary,
+      onSecondary: rose.onPrimary,
+      secondaryContainer: rose.primaryContainer,
+      onSecondaryContainer: rose.onPrimaryContainer,
+      secondaryFixed: rose.primaryFixed,
+      secondaryFixedDim: rose.primaryFixedDim,
+      onSecondaryFixed: rose.onPrimaryFixed,
+      onSecondaryFixedVariant: rose.onPrimaryFixedVariant,
+      tertiary: blush.primary,
+      onTertiary: blush.onPrimary,
+      tertiaryContainer: blush.primaryContainer,
+      onTertiaryContainer: blush.onPrimaryContainer,
+      tertiaryFixed: blush.primaryFixed,
+      tertiaryFixedDim: blush.primaryFixedDim,
+      onTertiaryFixed: blush.onPrimaryFixed,
+      onTertiaryFixedVariant: blush.onPrimaryFixedVariant,
+    );
+    // Let Material's tonal algorithm increase contrast for accessibility modes.
+    if (contrastLevel != 0) return scheme;
+    return isDark
+        ? scheme.copyWith(
+            primary: const Color(0xFFFFB4A8),
+            onPrimary: const Color(0xFF5F150C),
+            primaryContainer: const Color(0xFF86271C),
+            onPrimaryContainer: const Color(0xFFFFDAD3),
+            secondary: ProxmieColors.blush,
+            onSecondary: const Color(0xFF422838),
+            secondaryContainer: const Color(0xFF513343),
+            onSecondaryContainer: const Color(0xFFFFDDEB),
+            tertiary: const Color(0xFFE9B9D6),
+            onTertiary: const Color(0xFF472438),
+            tertiaryContainer: const Color(0xFF603C51),
+            onTertiaryContainer: const Color(0xFFFFD8EC),
+            surface: const Color(0xFF1D1417),
+            onSurface: const Color(0xFFF6E6E9),
+            onSurfaceVariant: const Color(0xFFD5BCC5),
+            surfaceDim: const Color(0xFF1D1417),
+            surfaceBright: const Color(0xFF49373F),
+            surfaceContainerLowest: const Color(0xFF160F12),
+            surfaceContainerLow: const Color(0xFF241B1F),
+            surfaceContainer: const Color(0xFF2B2024),
+            surfaceContainerHigh: const Color(0xFF35282E),
+            surfaceContainerHighest: const Color(0xFF423238),
+            outline: const Color(0xFFA58A95),
+            outlineVariant: const Color(0xFF614B55),
+            inverseSurface: const Color(0xFFF6E6E9),
+            onInverseSurface: const Color(0xFF302326),
+            inversePrimary: ProxmieColors.brick,
+          )
+        : scheme.copyWith(
+            primary: ProxmieColors.brick,
+            onPrimary: Colors.white,
+            primaryContainer: const Color(0xFFFFDAD3),
+            onPrimaryContainer: const Color(0xFF4A160F),
+            secondary: const Color(0xFF94425F),
+            onSecondary: Colors.white,
+            secondaryContainer: ProxmieColors.blush,
+            onSecondaryContainer: const Color(0xFF3D2330),
+            tertiary: const Color(0xFF82506C),
+            onTertiary: Colors.white,
+            tertiaryContainer: const Color(0xFFF5D6E7),
+            onTertiaryContainer: const Color(0xFF3D2330),
+            surface: const Color(0xFFFFF8F7),
+            onSurface: const Color(0xFF302326),
+            onSurfaceVariant: const Color(0xFF6D555D),
+            surfaceDim: const Color(0xFFE9D9DE),
+            surfaceBright: const Color(0xFFFFF8F7),
+            surfaceContainerLowest: Colors.white,
+            surfaceContainerLow: const Color(0xFFFFF0F2),
+            surfaceContainer: const Color(0xFFF8ECEF),
+            surfaceContainerHigh: const Color(0xFFF2E2E7),
+            surfaceContainerHighest: const Color(0xFFEDDAE1),
+            outline: const Color(0xFF8D727B),
+            outlineVariant: const Color(0xFFE3CDD5),
+            inverseSurface: const Color(0xFF35282E),
+            onInverseSurface: const Color(0xFFF6E6E9),
+            inversePrimary: const Color(0xFFFFB4A8),
+          );
+  }
+
+  ThemeData theme(ColorScheme colors) {
+    const controlRadius = BorderRadius.all(Radius.circular(14));
+    const panelRadius = BorderRadius.all(Radius.circular(24));
+    final typography = textTheme
+        .apply(bodyColor: colors.onSurface, displayColor: colors.onSurface)
+        .copyWith(
+          headlineMedium: textTheme.headlineMedium?.copyWith(
+            color: colors.onSurface,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.8,
+          ),
+          titleLarge: textTheme.titleLarge?.copyWith(
+            color: colors.onSurface,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.3,
+          ),
+          titleMedium: textTheme.titleMedium?.copyWith(
+            color: colors.onSurface,
+            fontWeight: FontWeight.w600,
+          ),
+        );
+    final buttonShape = RoundedRectangleBorder(borderRadius: controlRadius);
+    return ThemeData(
+      useMaterial3: true,
+      brightness: colors.brightness,
+      colorScheme: colors,
+      textTheme: typography,
+      scaffoldBackgroundColor: colors.surface,
+      canvasColor: colors.surface,
+      appBarTheme: AppBarThemeData(
+        backgroundColor: colors.surface,
+        foregroundColor: colors.onSurface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleTextStyle: typography.titleLarge,
+      ),
+      cardTheme: CardThemeData(
+        color: colors.surfaceContainerLowest,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: panelRadius,
+          side: BorderSide(color: colors.outlineVariant),
+        ),
+        clipBehavior: Clip.antiAlias,
+      ),
+      inputDecorationTheme: InputDecorationThemeData(
+        filled: true,
+        fillColor: colors.surfaceContainerLow,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 18,
+        ),
+        border: const OutlineInputBorder(borderRadius: controlRadius),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: controlRadius,
+          borderSide: BorderSide(color: colors.outline),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: controlRadius,
+          borderSide: BorderSide(color: colors.primary, width: 2),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: controlRadius,
+          borderSide: BorderSide(color: colors.error),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: controlRadius,
+          borderSide: BorderSide(color: colors.error, width: 2),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(64, 52),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          shape: buttonShape,
+          textStyle: typography.labelLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          minimumSize: const Size(64, 52),
+          shape: buttonShape,
+          elevation: 0,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(64, 52),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          shape: buttonShape,
+          side: BorderSide(color: colors.outline),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          shape: buttonShape,
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: colors.surfaceContainerLow,
+        selectedColor: colors.secondaryContainer,
+        shape: const RoundedRectangleBorder(borderRadius: controlRadius),
+        side: BorderSide(color: colors.outlineVariant),
+        labelStyle: typography.labelLarge,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colors.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(borderRadius: panelRadius),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: colors.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
+        showDragHandle: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: colors.surfaceContainerLow,
+        indicatorColor: colors.secondaryContainer,
+        elevation: 0,
+      ),
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: colors.surfaceContainerLow,
+        selectedItemColor: colors.primary,
+        unselectedItemColor: colors.onSurfaceVariant,
+        elevation: 0,
+      ),
+      drawerTheme: DrawerThemeData(
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+      ),
+      dividerTheme: DividerThemeData(
+        color: colors.outlineVariant,
+        thickness: 1,
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: colors.inverseSurface,
+        contentTextStyle: typography.bodyMedium?.copyWith(
+          color: colors.onInverseSurface,
+        ),
+        actionTextColor: colors.inversePrimary,
+        behavior: SnackBarBehavior.floating,
+        shape: buttonShape,
+      ),
     );
   }
-
-  ThemeData light() {
-    return theme(lightScheme());
-  }
-
-  static ColorScheme lightMediumContrastScheme() {
-    return const ColorScheme(
-      brightness: Brightness.light,
-      primary: Color(0xff253d05),
-      surfaceTint: Color(0xff4c662b),
-      onPrimary: Color(0xffffffff),
-      primaryContainer: Color(0xff5a7539),
-      onPrimaryContainer: Color(0xffffffff),
-      secondary: Color(0xff303924),
-      onSecondary: Color(0xffffffff),
-      secondaryContainer: Color(0xff667157),
-      onSecondaryContainer: Color(0xffffffff),
-      tertiary: Color(0xff083d3a),
-      onTertiary: Color(0xffffffff),
-      tertiaryContainer: Color(0xff477572),
-      onTertiaryContainer: Color(0xffffffff),
-      error: Color(0xff740006),
-      onError: Color(0xffffffff),
-      errorContainer: Color(0xffcf2c27),
-      onErrorContainer: Color(0xffffffff),
-      surface: Color(0xfff9faef),
-      onSurface: Color(0xff0f120c),
-      onSurfaceVariant: Color(0xff34382d),
-      outline: Color(0xff505449),
-      outlineVariant: Color(0xff6b6f62),
-      shadow: Color(0xff000000),
-      scrim: Color(0xff000000),
-      inverseSurface: Color(0xff2f312a),
-      inversePrimary: Color(0xffb1d18a),
-      primaryFixed: Color(0xff5a7539),
-      onPrimaryFixed: Color(0xffffffff),
-      primaryFixedDim: Color(0xff425c23),
-      onPrimaryFixedVariant: Color(0xffffffff),
-      secondaryFixed: Color(0xff667157),
-      onSecondaryFixed: Color(0xffffffff),
-      secondaryFixedDim: Color(0xff4e5840),
-      onSecondaryFixedVariant: Color(0xffffffff),
-      tertiaryFixed: Color(0xff477572),
-      onTertiaryFixed: Color(0xffffffff),
-      tertiaryFixedDim: Color(0xff2e5c59),
-      onTertiaryFixedVariant: Color(0xffffffff),
-      surfaceDim: Color(0xffc6c7bd),
-      surfaceBright: Color(0xfff9faef),
-      surfaceContainerLowest: Color(0xffffffff),
-      surfaceContainerLow: Color(0xfff3f4e9),
-      surfaceContainer: Color(0xffe8e9de),
-      surfaceContainerHigh: Color(0xffdcded3),
-      surfaceContainerHighest: Color(0xffd1d3c8),
-    );
-  }
-
-  ThemeData lightMediumContrast() {
-    return theme(lightMediumContrastScheme());
-  }
-
-  static ColorScheme lightHighContrastScheme() {
-    return const ColorScheme(
-      brightness: Brightness.light,
-      primary: Color(0xff1c3200),
-      surfaceTint: Color(0xff4c662b),
-      onPrimary: Color(0xffffffff),
-      primaryContainer: Color(0xff375018),
-      onPrimaryContainer: Color(0xffffffff),
-      secondary: Color(0xff262f1a),
-      onSecondary: Color(0xffffffff),
-      secondaryContainer: Color(0xff434c35),
-      onSecondaryContainer: Color(0xffffffff),
-      tertiary: Color(0xff003230),
-      onTertiary: Color(0xffffffff),
-      tertiaryContainer: Color(0xff21504e),
-      onTertiaryContainer: Color(0xffffffff),
-      error: Color(0xff600004),
-      onError: Color(0xffffffff),
-      errorContainer: Color(0xff98000a),
-      onErrorContainer: Color(0xffffffff),
-      surface: Color(0xfff9faef),
-      onSurface: Color(0xff000000),
-      onSurfaceVariant: Color(0xff000000),
-      outline: Color(0xff2a2d24),
-      outlineVariant: Color(0xff474b40),
-      shadow: Color(0xff000000),
-      scrim: Color(0xff000000),
-      inverseSurface: Color(0xff2f312a),
-      inversePrimary: Color(0xffb1d18a),
-      primaryFixed: Color(0xff375018),
-      onPrimaryFixed: Color(0xffffffff),
-      primaryFixedDim: Color(0xff213903),
-      onPrimaryFixedVariant: Color(0xffffffff),
-      secondaryFixed: Color(0xff434c35),
-      onSecondaryFixed: Color(0xffffffff),
-      secondaryFixedDim: Color(0xff2c3620),
-      onSecondaryFixedVariant: Color(0xffffffff),
-      tertiaryFixed: Color(0xff21504e),
-      onTertiaryFixed: Color(0xffffffff),
-      tertiaryFixedDim: Color(0xff033937),
-      onTertiaryFixedVariant: Color(0xffffffff),
-      surfaceDim: Color(0xffb8baaf),
-      surfaceBright: Color(0xfff9faef),
-      surfaceContainerLowest: Color(0xffffffff),
-      surfaceContainerLow: Color(0xfff1f2e6),
-      surfaceContainer: Color(0xffe2e3d8),
-      surfaceContainerHigh: Color(0xffd4d5ca),
-      surfaceContainerHighest: Color(0xffc6c7bd),
-    );
-  }
-
-  ThemeData lightHighContrast() {
-    return theme(lightHighContrastScheme());
-  }
-
-  static ColorScheme darkScheme() {
-    return const ColorScheme(
-      brightness: Brightness.dark,
-      primary: Color(0xffb1d18a),
-      surfaceTint: Color(0xffb1d18a),
-      onPrimary: Color(0xff1f3701),
-      primaryContainer: Color(0xff354e16),
-      onPrimaryContainer: Color(0xffcdeda3),
-      secondary: Color(0xffbfcbad),
-      onSecondary: Color(0xff2a331e),
-      secondaryContainer: Color(0xff404a33),
-      onSecondaryContainer: Color(0xffdce7c8),
-      tertiary: Color(0xffa0d0cb),
-      onTertiary: Color(0xff003735),
-      tertiaryContainer: Color(0xff1f4e4b),
-      onTertiaryContainer: Color(0xffbcece7),
-      error: Color(0xffffb4ab),
-      onError: Color(0xff690005),
-      errorContainer: Color(0xff93000a),
-      onErrorContainer: Color(0xffffdad6),
-      surface: Color(0xff12140e),
-      onSurface: Color(0xffe2e3d8),
-      onSurfaceVariant: Color(0xffc5c8ba),
-      outline: Color(0xff8f9285),
-      outlineVariant: Color(0xff44483d),
-      shadow: Color(0xff000000),
-      scrim: Color(0xff000000),
-      inverseSurface: Color(0xffe2e3d8),
-      inversePrimary: Color(0xff4c662b),
-      primaryFixed: Color(0xffcdeda3),
-      onPrimaryFixed: Color(0xff102000),
-      primaryFixedDim: Color(0xffb1d18a),
-      onPrimaryFixedVariant: Color(0xff354e16),
-      secondaryFixed: Color(0xffdce7c8),
-      onSecondaryFixed: Color(0xff151e0b),
-      secondaryFixedDim: Color(0xffbfcbad),
-      onSecondaryFixedVariant: Color(0xff404a33),
-      tertiaryFixed: Color(0xffbcece7),
-      onTertiaryFixed: Color(0xff00201e),
-      tertiaryFixedDim: Color(0xffa0d0cb),
-      onTertiaryFixedVariant: Color(0xff1f4e4b),
-      surfaceDim: Color(0xff12140e),
-      surfaceBright: Color(0xff383a32),
-      surfaceContainerLowest: Color(0xff0c0f09),
-      surfaceContainerLow: Color(0xff1a1c16),
-      surfaceContainer: Color(0xff1e201a),
-      surfaceContainerHigh: Color(0xff282b24),
-      surfaceContainerHighest: Color(0xff33362e),
-    );
-  }
-
-  ThemeData dark() {
-    return theme(darkScheme());
-  }
-
-  static ColorScheme darkMediumContrastScheme() {
-    return const ColorScheme(
-      brightness: Brightness.dark,
-      primary: Color(0xffc7e79e),
-      surfaceTint: Color(0xffb1d18a),
-      onPrimary: Color(0xff172b00),
-      primaryContainer: Color(0xff7d9a59),
-      onPrimaryContainer: Color(0xff000000),
-      secondary: Color(0xffd5e1c2),
-      onSecondary: Color(0xff1f2814),
-      secondaryContainer: Color(0xff8a9579),
-      onSecondaryContainer: Color(0xff000000),
-      tertiary: Color(0xffb5e6e1),
-      onTertiary: Color(0xff002b29),
-      tertiaryContainer: Color(0xff6b9995),
-      onTertiaryContainer: Color(0xff000000),
-      error: Color(0xffffd2cc),
-      onError: Color(0xff540003),
-      errorContainer: Color(0xffff5449),
-      onErrorContainer: Color(0xff000000),
-      surface: Color(0xff12140e),
-      onSurface: Color(0xffffffff),
-      onSurfaceVariant: Color(0xffdbdecf),
-      outline: Color(0xffb0b3a6),
-      outlineVariant: Color(0xff8e9285),
-      shadow: Color(0xff000000),
-      scrim: Color(0xff000000),
-      inverseSurface: Color(0xffe2e3d8),
-      inversePrimary: Color(0xff364f17),
-      primaryFixed: Color(0xffcdeda3),
-      onPrimaryFixed: Color(0xff081400),
-      primaryFixedDim: Color(0xffb1d18a),
-      onPrimaryFixedVariant: Color(0xff253d05),
-      secondaryFixed: Color(0xffdce7c8),
-      onSecondaryFixed: Color(0xff0b1403),
-      secondaryFixedDim: Color(0xffbfcbad),
-      onSecondaryFixedVariant: Color(0xff303924),
-      tertiaryFixed: Color(0xffbcece7),
-      onTertiaryFixed: Color(0xff001413),
-      tertiaryFixedDim: Color(0xffa0d0cb),
-      onTertiaryFixedVariant: Color(0xff083d3a),
-      surfaceDim: Color(0xff12140e),
-      surfaceBright: Color(0xff43453d),
-      surfaceContainerLowest: Color(0xff060804),
-      surfaceContainerLow: Color(0xff1c1e18),
-      surfaceContainer: Color(0xff262922),
-      surfaceContainerHigh: Color(0xff31342c),
-      surfaceContainerHighest: Color(0xff3c3f37),
-    );
-  }
-
-  ThemeData darkMediumContrast() {
-    return theme(darkMediumContrastScheme());
-  }
-
-  static ColorScheme darkHighContrastScheme() {
-    return const ColorScheme(
-      brightness: Brightness.dark,
-      primary: Color(0xffdafbb0),
-      surfaceTint: Color(0xffb1d18a),
-      onPrimary: Color(0xff000000),
-      primaryContainer: Color(0xffadcd86),
-      onPrimaryContainer: Color(0xff050e00),
-      secondary: Color(0xffe9f4d5),
-      onSecondary: Color(0xff000000),
-      secondaryContainer: Color(0xffbcc7a9),
-      onSecondaryContainer: Color(0xff060d01),
-      tertiary: Color(0xffc9f9f5),
-      onTertiary: Color(0xff000000),
-      tertiaryContainer: Color(0xff9cccc7),
-      onTertiaryContainer: Color(0xff000e0d),
-      error: Color(0xffffece9),
-      onError: Color(0xff000000),
-      errorContainer: Color(0xffffaea4),
-      onErrorContainer: Color(0xff220001),
-      surface: Color(0xff12140e),
-      onSurface: Color(0xffffffff),
-      onSurfaceVariant: Color(0xffffffff),
-      outline: Color(0xffeef2e2),
-      outlineVariant: Color(0xffc1c4b6),
-      shadow: Color(0xff000000),
-      scrim: Color(0xff000000),
-      inverseSurface: Color(0xffe2e3d8),
-      inversePrimary: Color(0xff364f17),
-      primaryFixed: Color(0xffcdeda3),
-      onPrimaryFixed: Color(0xff000000),
-      primaryFixedDim: Color(0xffb1d18a),
-      onPrimaryFixedVariant: Color(0xff081400),
-      secondaryFixed: Color(0xffdce7c8),
-      onSecondaryFixed: Color(0xff000000),
-      secondaryFixedDim: Color(0xffbfcbad),
-      onSecondaryFixedVariant: Color(0xff0b1403),
-      tertiaryFixed: Color(0xffbcece7),
-      onTertiaryFixed: Color(0xff000000),
-      tertiaryFixedDim: Color(0xffa0d0cb),
-      onTertiaryFixedVariant: Color(0xff001413),
-      surfaceDim: Color(0xff12140e),
-      surfaceBright: Color(0xff4f5149),
-      surfaceContainerLowest: Color(0xff000000),
-      surfaceContainerLow: Color(0xff1e201a),
-      surfaceContainer: Color(0xff2f312a),
-      surfaceContainerHigh: Color(0xff3a3c35),
-      surfaceContainerHighest: Color(0xff454840),
-    );
-  }
-
-  ThemeData darkHighContrast() {
-    return theme(darkHighContrastScheme());
-  }
-
-  ThemeData theme(ColorScheme colorScheme) => ThemeData(
-    useMaterial3: true,
-    brightness: colorScheme.brightness,
-    colorScheme: colorScheme,
-    textTheme: textTheme.apply(
-      bodyColor: colorScheme.onSurface,
-      displayColor: colorScheme.onSurface,
-    ),
-    scaffoldBackgroundColor: colorScheme.surface,
-    canvasColor: colorScheme.surface,
-  );
-
-  List<ExtendedColor> get extendedColors => [];
-}
-
-class ExtendedColor {
-  final Color seed, value;
-  final ColorFamily light;
-  final ColorFamily lightHighContrast;
-  final ColorFamily lightMediumContrast;
-  final ColorFamily dark;
-  final ColorFamily darkHighContrast;
-  final ColorFamily darkMediumContrast;
-
-  const ExtendedColor({
-    required this.seed,
-    required this.value,
-    required this.light,
-    required this.lightHighContrast,
-    required this.lightMediumContrast,
-    required this.dark,
-    required this.darkHighContrast,
-    required this.darkMediumContrast,
-  });
-}
-
-class ColorFamily {
-  const ColorFamily({
-    required this.color,
-    required this.onColor,
-    required this.colorContainer,
-    required this.onColorContainer,
-  });
-
-  final Color color;
-  final Color onColor;
-  final Color colorContainer;
-  final Color onColorContainer;
 }

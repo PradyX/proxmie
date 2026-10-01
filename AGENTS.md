@@ -2,7 +2,7 @@
 
 **Repository:** `PradyX/proxmie` — Flutter / Dart.
 **Direction:** A Proxmox companion app with a modern, adaptive interface and useful monitoring and management workflows. ProxUI is a reference for product and UI ideas.
-**Current state:** Flutter starter; Proxmox integration and product features are proposed, not implemented.
+**Current state:** Flutter foundation with Proxmie branding and light/dark themes; Proxmox integration and product features are proposed, not implemented.
 
 ## Project knowledge
 
@@ -19,6 +19,8 @@
 
 - Keep common workflows quick: understand health, find a guest, inspect a problem, and follow an operation to completion.
 - Design adaptive layouts for phone and desktop use, with accessible contrast, text scaling, keyboard navigation where applicable, and light/dark themes. Platform release priorities are still undecided.
+- Brand tokens and component styles live in `lib/core/theme/theme.dart`: brick `#BB3A29`, rose `#CC768F`, and blush `#DBB4C8`. Use semantic theme roles for readable content and the source colors for brand artwork.
+- Reuse `ProxmieLogo` and the vectors in `assets/branding/`. The supplied wordmark reads “Proxie” and is preserved as provided; the app name is Proxmie. Generate native branding with `dart run tool/generate_branding.dart` to preserve Xcode settings and browser zoom.
 - Show the selected connection, node, guest, data freshness, and operation state clearly. Keep advanced settings discoverable without overloading the default screens.
 - Use ProxUI as inspiration; create Proxmie's own Flutter implementation. Review the upstream license before reusing any source or assets.
 - Core access should work against the user's own infrastructure without a mandatory hosted account. Proposed cloud services, telemetry, and remote relays need a separate product decision.

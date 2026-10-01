@@ -25,6 +25,7 @@ dependencies:
   slang_flutter: ^4.13.0
   talker_flutter: ^5.1.15
   firebase_crashlytics: ^4.3.10
+  flutter_svg: ^2.3.0
 
 dev_dependencies:
   flutter_test:
@@ -42,21 +43,39 @@ flutter:
 
   assets:
     - .env
+    - assets/branding/wordmark.svg
+    - assets/branding/mark.svg
 
 flutter_launcher_icons:
   android: true
   ios: true
-  # Change this to your actual app logo when ready
-  # image_path: "assets/icon.png"
-  color: "#FFFFFF"
+  image_path: "assets/branding/app-icon.png"
+  adaptive_icon_background: "#CC768F"
+  adaptive_icon_foreground: "assets/branding/mark.png"
+  remove_alpha_ios: true
+  web:
+    generate: true
+    image_path: "assets/branding/app-icon-web.png"
+    background_color: "#CC768F"
+    theme_color: "#BB3A29"
+  windows:
+    generate: true
+    image_path: "assets/branding/app-icon.png"
+    icon_size: 256
+  macos:
+    generate: true
+    image_path: "assets/branding/app-icon.png"
 
 flutter_native_splash:
-  color: "#FFFFFF"
-  # Change this to your actual splash logo when ready
-  # image: "assets/splash.png"
+  color: "#CC768F"
+  image: "assets/branding/wordmark.png"
+  color_dark: "#1D1417"
+  image_dark: "assets/branding/wordmark.png"
   android_12:
-    color: "#FFFFFF"
-    # image: "assets/splash.png"
+    color: "#CC768F"
+    image: "assets/branding/splash-mark.png"
+    color_dark: "#1D1417"
+    image_dark: "assets/branding/splash-mark.png"
 
 slang:
   base_locale: en

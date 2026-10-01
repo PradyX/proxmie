@@ -19,6 +19,8 @@ class ProxmieApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: theme.light(),
       darkTheme: theme.dark(),
+      highContrastTheme: theme.lightHighContrast(),
+      highContrastDarkTheme: theme.darkHighContrast(),
       themeMode: themeMode,
       routerConfig: router,
     );

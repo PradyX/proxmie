@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:proxmie/core/navigation/app_router.dart';
 import 'package:proxmie/core/state/base_state.dart';
 import 'package:proxmie/features/home/presentation/home_controller.dart';
+import 'package:proxmie/shared/widgets/proxmie_logo.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -123,9 +124,20 @@ class _HomePageState extends ConsumerState<HomePage> {
     if (_selectedIndex == 0) {
       // Home Tab
       return Center(
-        child: Text(
-          'Home Content Goes Here',
-          style: Theme.of(context).textTheme.headlineSmall,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ProxmieLogo(),
+              const SizedBox(height: 24),
+              Text(
+                'Welcome to Proxmie',
+                style: Theme.of(context).textTheme.headlineSmall,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
       );
     }

@@ -12,7 +12,7 @@ The authentication screens and DummyJSON API are starter scaffolding, not Proxmo
 
 - **Riverpod** state management with code generation (`riverpod_annotation`)
 - **GoRouter** for declarative, type-safe navigation
-- **Material 3** theming with dynamic Light/Dark mode switching
+- **Material 3** rose, brick, and blush theming with Light/Dark/System modes and high contrast support
 - **Dio** HTTP client with pretty logging & token refresh interceptor skeleton
 - **Firebase** Core + Crashlytics integration retained for later setup, disabled by default
 - **Secure Storage** for persisting tokens and preferences
@@ -44,7 +44,7 @@ lib/
 │   ├── state/
 │   │   └── base_state.dart            # Sealed AsyncState<T> pattern
 │   ├── theme/
-│   │   ├── theme.dart                 # Material 3 theme (replaceable via Theme Builder)
+│   │   ├── theme.dart                 # Brand palette and shared Material 3 components
 │   │   └── theme_provider.dart        # ThemeMode notifier + persistence
 │   └── utils/
 │       ├── app_utils.dart             # Extensions & utilities
@@ -135,15 +135,23 @@ successful Firebase initialization on Android, iOS, or macOS.
 
 ## Guides
 
-### 🎨 Theming (Material Theme Builder)
+### 🎨 Brand theme
 
-This app is fully compatible with Google's [Material Theme Builder](https://material-foundation.github.io/material-theme-builder/).
+The supplied SVG and rose-background reference define the base palette:
 
-**To update your theme:**
-1. Go to the Theme Builder and customize your palette
-2. Export as **Flutter (Dart)**
-3. Replace the contents of `lib/core/theme/theme.dart` with the exported file
-4. Done! The app will pick up the new theme automatically
+- Brick red `#BB3A29` for primary light-mode actions.
+- Dusty rose `#CC768F` for brand surfaces and launcher backgrounds.
+- Blush pink `#DBB4C8` for secondary containers and dark-mode accents.
+
+`ProxmieColors` and `MaterialTheme` in `lib/core/theme/theme.dart` own the palette,
+readable light/dark surfaces, typography, and shared component styles. Controls use
+14px corners, panels use 24px corners, and primary buttons have a 52px minimum
+height. Material tonal palettes provide medium/high contrast variants; the app
+automatically uses high contrast themes when the operating system requests them.
+
+Use `ProxmieLogo` from `lib/shared/widgets/proxmie_logo.dart` for the full SVG
+wordmark or its compact P-and-dot variant. The supplied artwork says **Proxie**
+and is preserved as provided; the application is still named **Proxmie**.
 
 **Theme switching** (System / Light / Dark) is available in the Navigation Drawer → Settings.
 
@@ -180,23 +188,19 @@ Text(t.login.welcome)  // Strongly typed!
 
 ### 🖼️ App Icon & Splash Screen
 
-Configurations are scaffolded in `pubspec.yaml` — just uncomment and set your images.
+Vectors and native PNG exports live in `assets/branding/`. Launcher icons are
+configured for Android, iOS, macOS, Windows, and web. Android/iOS/web splash
+screens follow system light/dark appearance. Android 12 uses the compact mark to
+fit its circular splash mask; other splash screens use the supplied wordmark.
 
-**App Icon:**
-1. Place your icon at `assets/icon.png` (1024x1024 recommended)
-2. Uncomment `image_path` in the `flutter_launcher_icons` section of `pubspec.yaml`
-3. Run:
+After editing the vector sources, regenerate the exports and native resources:
+
 ```bash
-dart run flutter_launcher_icons
+dart run tool/generate_branding.dart
 ```
 
-**Splash Screen:**
-1. Place your splash logo at `assets/splash.png`
-2. Uncomment `image` lines in the `flutter_native_splash` section of `pubspec.yaml`
-3. Run:
-```bash
-dart run flutter_native_splash:create
-```
+Use this wrapper to preserve Xcode settings and browser zoom after the generators
+run. See `assets/branding/README.md` for source provenance and export details.
 
 ---
 
@@ -324,6 +328,7 @@ Pre-built authentication screens:
 | `dio` | HTTP client |
 | `go_router` | Declarative routing |
 | `flutter_secure_storage` | Encrypted key-value storage |
+| `flutter_svg` | Vector logo rendering |
 | `freezed_annotation` | Immutable data classes |
 | `json_annotation` | JSON serialization |
 | `firebase_core` | Firebase SDK |
