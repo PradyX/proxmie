@@ -1,6 +1,6 @@
-import 'package:flutter_base_app/core/network/api_result.dart';
-import 'package:flutter_base_app/features/sign_up/data/signup_api.dart';
-import 'package:flutter_base_app/features/sign_up/domain/signup_repository.dart';
+import 'package:proxmie/core/network/api_result.dart';
+import 'package:proxmie/features/sign_up/data/signup_api.dart';
+import 'package:proxmie/features/sign_up/domain/signup_repository.dart';
 
 class SignUpRepositoryImpl implements SignUpRepository {
   final SignUpApi api;

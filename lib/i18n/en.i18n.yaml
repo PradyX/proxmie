@@ -1,4 +1,4 @@
-# Base App English Strings
+# Proxmie English Strings
 # Generated via Slang: dart run slang
 login:
   welcome: "Welcome Back"

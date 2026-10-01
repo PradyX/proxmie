@@ -1,4 +1,4 @@
-import 'package:flutter_base_app/core/network/api_result.dart';
+import 'package:proxmie/core/network/api_result.dart';
 
 /// Abstract repository for sign-up operations.
 abstract class SignUpRepository {

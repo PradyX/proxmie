@@ -1,6 +1,6 @@
-import 'package:flutter_base_app/core/state/base_state.dart';
-import 'package:flutter_base_app/features/login/domain/auth_response.dart';
-import 'package:flutter_base_app/storage/secure_storage.dart';
+import 'package:proxmie/core/state/base_state.dart';
+import 'package:proxmie/features/login/domain/auth_response.dart';
+import 'package:proxmie/storage/secure_storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'home_controller.g.dart';

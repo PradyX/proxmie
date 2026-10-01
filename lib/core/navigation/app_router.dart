@@ -1,9 +1,9 @@
-import 'package:flutter_base_app/features/home/presentation/home_page.dart';
-import 'package:flutter_base_app/features/settings/presentation/settings_page.dart';
-import 'package:flutter_base_app/features/forgot_password/presentation/forgot_password_page.dart';
-import 'package:flutter_base_app/features/login/presentation/login_page.dart';
-import 'package:flutter_base_app/features/otp_login/presentation/otp_login_page.dart';
-import 'package:flutter_base_app/features/sign_up/presentation/signup_page.dart';
+import 'package:proxmie/features/home/presentation/home_page.dart';
+import 'package:proxmie/features/settings/presentation/settings_page.dart';
+import 'package:proxmie/features/forgot_password/presentation/forgot_password_page.dart';
+import 'package:proxmie/features/login/presentation/login_page.dart';
+import 'package:proxmie/features/otp_login/presentation/otp_login_page.dart';
+import 'package:proxmie/features/sign_up/presentation/signup_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_base_app/core/navigation/app_router.dart';
-import 'package:flutter_base_app/core/utils/app_utils.dart';
+import 'package:proxmie/core/navigation/app_router.dart';
+import 'package:proxmie/core/utils/app_utils.dart';
 import 'package:go_router/go_router.dart';
 
 class OtpLoginPage extends StatefulWidget {

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_base_app/core/navigation/app_router.dart';
-import 'package:flutter_base_app/core/theme/theme.dart';
-import 'package:flutter_base_app/core/theme/theme_provider.dart';
+import 'package:proxmie/core/navigation/app_router.dart';
+import 'package:proxmie/core/theme/theme.dart';
+import 'package:proxmie/core/theme/theme_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class MyApp extends ConsumerWidget {
-  const MyApp({super.key});
+class ProxmieApp extends ConsumerWidget {
+  const ProxmieApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -15,7 +15,7 @@ class MyApp extends ConsumerWidget {
     final theme = MaterialTheme(textTheme);
 
     return MaterialApp.router(
-      title: 'Flutter Base App',
+      title: 'Proxmie',
       debugShowCheckedModeBanner: false,
       theme: theme.light(),
       darkTheme: theme.dark(),

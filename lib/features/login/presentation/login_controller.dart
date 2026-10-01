@@ -1,11 +1,11 @@
-import 'package:flutter_base_app/core/network/api_result.dart';
-import 'package:flutter_base_app/core/state/base_state.dart';
-import 'package:flutter_base_app/features/login/data/login_api.dart';
-import 'package:flutter_base_app/features/login/data/login_repository_impl.dart';
-import 'package:flutter_base_app/features/login/domain/auth_response.dart';
-import 'package:flutter_base_app/features/login/domain/login_repository.dart';
-import 'package:flutter_base_app/shared/providers.dart';
-import 'package:flutter_base_app/storage/secure_storage.dart';
+import 'package:proxmie/core/network/api_result.dart';
+import 'package:proxmie/core/state/base_state.dart';
+import 'package:proxmie/features/login/data/login_api.dart';
+import 'package:proxmie/features/login/data/login_repository_impl.dart';
+import 'package:proxmie/features/login/domain/auth_response.dart';
+import 'package:proxmie/features/login/domain/login_repository.dart';
+import 'package:proxmie/shared/providers.dart';
+import 'package:proxmie/storage/secure_storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'login_controller.g.dart';

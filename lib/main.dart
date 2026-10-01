@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_base_app/app.dart';
-import 'package:flutter_base_app/core/utils/logger.dart';
-import 'package:flutter_base_app/i18n/strings.g.dart';
+import 'package:proxmie/app.dart';
+import 'package:proxmie/core/utils/logger.dart';
+import 'package:proxmie/i18n/strings.g.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'firebase_initializer.dart';
@@ -25,12 +25,12 @@ Future<void> main() async {
 
   await FirebaseInitializer.init();
 
-  // Initialize Crashlytics error handlers
+  // Install local error handlers; Crashlytics reports only when Firebase is enabled.
   AppLogger.initCrashlytics();
 
   // Initialize i18n
   LocaleSettings.useDeviceLocale();
 
   AppLogger.info('App started successfully');
-  runApp(TranslationProvider(child: const ProviderScope(child: MyApp())));
+  runApp(TranslationProvider(child: const ProviderScope(child: ProxmieApp())));
 }

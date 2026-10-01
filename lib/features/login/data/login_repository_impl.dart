@@ -1,6 +1,6 @@
-import 'package:flutter_base_app/core/network/api_result.dart';
-import 'package:flutter_base_app/features/login/data/login_api.dart';
-import 'package:flutter_base_app/features/login/domain/login_repository.dart';
+import 'package:proxmie/core/network/api_result.dart';
+import 'package:proxmie/features/login/data/login_api.dart';
+import 'package:proxmie/features/login/domain/login_repository.dart';
 
 class LoginRepositoryImpl implements LoginRepository {
   final LoginApi api;

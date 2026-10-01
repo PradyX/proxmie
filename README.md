@@ -1,20 +1,24 @@
-# Flutter Base App
+# Proxmie
 
-A production-grade Flutter starter template with a scalable, feature-first architecture. Clone this repo and start building immediately — theming, routing, networking, auth flows, logging, i18n, and essential utilities are all pre-configured.
+A Flutter companion app for Proxmox with a modern, adaptive interface. The current repository is the application foundation; Proxmox integration is still planned.
+
+Product and UI references: [ProxUI demo](https://demo.proxui.app/) and [ProxUI repository](https://github.com/greenlogles/ProxUI). Project knowledge lives in `/Users/prady/Vault/Projects/proxmie/`; start with its `Project Map.md`.
+
+The authentication screens and DummyJSON API are starter scaffolding, not Proxmox authentication.
 
 ---
 
-## Features
+## Existing foundation
 
 - **Riverpod** state management with code generation (`riverpod_annotation`)
 - **GoRouter** for declarative, type-safe navigation
 - **Material 3** theming with dynamic Light/Dark mode switching
 - **Dio** HTTP client with pretty logging & token refresh interceptor skeleton
-- **Firebase** Core + Crashlytics integration
+- **Firebase** Core + Crashlytics integration retained for later setup, disabled by default
 - **Secure Storage** for persisting tokens and preferences
 - **Edge-to-Edge** display support for Android 15+
 - **Internationalization** via `slang` (strongly-typed, no build_runner needed)
-- **Structured Logging** via `talker_flutter` → console in debug, Crashlytics in release
+- **Structured Logging** via `talker_flutter`, with optional Crashlytics after Firebase setup
 - **Environment Variables** via `flutter_dotenv`
 - **Splash Screen & App Icon** automation via `flutter_native_splash` & `flutter_launcher_icons`
 - **Utility Extensions** for Snackbars, Dialogs, Pickers, Clipboard, Validation, Masking, Debouncing, etc.
@@ -79,15 +83,16 @@ lib/
 
 ### Prerequisites
 
-- Flutter SDK `^3.10.8`
-- Firebase CLI (`flutterfire configure`)
+- Flutter 3.47 or later (Dart SDK constraint: `^3.10.8`)
+- Android builds: JDK 25, Gradle 9.3.1, AGP 9.1.0, and Kotlin 2.4.0
+- Optional Firebase setup: Firebase CLI and FlutterFire CLI
 
 ### Setup
 
 ```bash
 # 1. Clone the repo
-git clone https://github.com/PradyX/flutter_base_app.git
-cd flutter_base_app
+git clone https://github.com/PradyX/proxmie.git
+cd proxmie
 
 # 2. Install dependencies
 flutter pub get
@@ -95,15 +100,36 @@ flutter pub get
 # 3. Create your .env file (copy from example)
 cp .env.example .env
 
-# 4. Configure Firebase
-flutterfire configure
-
-# 5. Run code generation (Riverpod + Freezed)
-dart run build_runner build --delete-conflicting-outputs
-
-# 6. Run the app
+# 4. Run the app (Firebase is disabled by default)
 flutter run
 ```
+
+The existing generated Riverpod/Freezed files are committed. The starter's older
+generator/analyzer dependencies currently fail with Dart 3.13; preserve those
+outputs until the generator toolchain is migrated. Translation generation works
+with `dart run slang`.
+
+### Firebase setup later
+
+The copied starter registrations have been removed from the active app. Firebase
+packages remain installed, and `lib/firebase_options.dart` is an unconfigured
+placeholder. Configure your own Firebase apps with Android/iOS/macOS identifier
+`com.prady.proxmie`; do not reuse the starter's app IDs.
+
+Run `flutterfire configure` for the platforms you intend to enable. This replaces
+the placeholder options and creates matching native configuration files. Verify
+that Apple config files are included in the corresponding Xcode resource targets.
+Android applies the Google services plugin when `android/app/google-services.json`
+exists.
+
+After configuration, explicitly enable Firebase:
+
+```bash
+flutter run --dart-define=ENABLE_FIREBASE=true
+```
+
+Use the same define for a Firebase-enabled build. Crashlytics reports only after
+successful Firebase initialization on Android, iOS, or macOS.
 
 ---
 
@@ -145,7 +171,7 @@ dart run slang
 
 3. Use in code:
 ```dart
-import 'package:flutter_base_app/i18n/strings.g.dart';
+import 'package:proxmie/i18n/strings.g.dart';
 
 Text(t.login.welcome)  // Strongly typed!
 ```
@@ -221,7 +247,7 @@ AppLogger.fatal('Critical failure', error, stackTrace);
 | Mode | Behavior |
 |---|---|
 | **Debug** | Beautiful console logs via Talker |
-| **Release** | Errors routed to Firebase Crashlytics |
+| **Release** | Crashlytics only when Firebase is configured and enabled on a supported platform |
 
 Uncaught Flutter and async errors are automatically captured via `AppLogger.initCrashlytics()` in `main.dart`.
 
@@ -256,6 +282,10 @@ All utilities are in `lib/core/utils/app_utils.dart`:
 ### 🏗️ Code Generation
 
 This project uses code generation for Riverpod providers and Freezed models.
+
+The current generator versions fail with Dart 3.13. Keep the committed generated
+outputs until a separate generator migration is completed; the commands below are
+for use with a compatible generator/SDK toolchain.
 
 **Run after modifying annotated files:**
 ```bash

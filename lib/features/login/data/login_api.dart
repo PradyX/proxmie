@@ -1,6 +1,6 @@
-import 'package:flutter_base_app/core/network/api_client.dart';
-import 'package:flutter_base_app/core/network/api_result.dart';
-import 'package:flutter_base_app/features/login/domain/auth_response.dart';
+import 'package:proxmie/core/network/api_client.dart';
+import 'package:proxmie/core/network/api_result.dart';
+import 'package:proxmie/features/login/domain/auth_response.dart';
 
 class LoginApi {
   final ApiClient client;

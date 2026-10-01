@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_base_app/core/navigation/app_router.dart';
-import 'package:flutter_base_app/core/state/base_state.dart';
-import 'package:flutter_base_app/features/login/presentation/login_controller.dart';
+import 'package:proxmie/core/navigation/app_router.dart';
+import 'package:proxmie/core/state/base_state.dart';
+import 'package:proxmie/features/login/presentation/login_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 

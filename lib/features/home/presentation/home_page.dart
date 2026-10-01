@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_base_app/core/navigation/app_router.dart';
-import 'package:flutter_base_app/core/state/base_state.dart';
-import 'package:flutter_base_app/features/home/presentation/home_controller.dart';
+import 'package:proxmie/core/navigation/app_router.dart';
+import 'package:proxmie/core/state/base_state.dart';
+import 'package:proxmie/features/home/presentation/home_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -242,7 +242,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Welcome to Flutter Base App!',
+                    'Welcome to Proxmie!',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: colorScheme.onPrimaryContainer,

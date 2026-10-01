@@ -1,5 +1,5 @@
-import 'package:flutter_base_app/core/network/api_client.dart';
-import 'package:flutter_base_app/core/network/api_result.dart';
+import 'package:proxmie/core/network/api_client.dart';
+import 'package:proxmie/core/network/api_result.dart';
 
 class SignUpApi {
   final ApiClient client;

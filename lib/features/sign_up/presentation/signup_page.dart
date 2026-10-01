@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_base_app/core/navigation/app_router.dart';
-import 'package:flutter_base_app/core/state/base_state.dart';
-import 'package:flutter_base_app/features/sign_up/presentation/signup_controller.dart';
+import 'package:proxmie/core/navigation/app_router.dart';
+import 'package:proxmie/core/state/base_state.dart';
+import 'package:proxmie/features/sign_up/presentation/signup_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -37,7 +37,9 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
   Future<void> _handleSignUp() async {
     if (!_formKey.currentState!.validate()) return;
 
-    final success = await ref.read(signUpControllerProvider.notifier).signUp(
+    final success = await ref
+        .read(signUpControllerProvider.notifier)
+        .signUp(
           firstName: _firstNameController.text.trim(),
           lastName: _lastNameController.text.trim(),
           email: _emailController.text.trim(),
@@ -76,16 +78,16 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
                   Text(
                     'Create Account',
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                      fontWeight: FontWeight.bold,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 8),
                   Text(
                     'Sign up to get started',
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 32),
@@ -142,8 +144,9 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
                       if (value == null || value.trim().isEmpty) {
                         return 'Email is required';
                       }
-                      if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
-                          .hasMatch(value)) {
+                      if (!RegExp(
+                        r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
+                      ).hasMatch(value)) {
                         return 'Enter a valid email';
                       }
                       return null;
@@ -213,8 +216,10 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
                               : Icons.visibility,
                         ),
                         onPressed: () {
-                          setState(() =>
-                              _obscureConfirmPassword = !_obscureConfirmPassword);
+                          setState(
+                            () => _obscureConfirmPassword =
+                                !_obscureConfirmPassword,
+                          );
                         },
                       ),
                     ),
@@ -239,14 +244,17 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.error_outline,
-                              color: colorScheme.onErrorContainer),
+                          Icon(
+                            Icons.error_outline,
+                            color: colorScheme.onErrorContainer,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               state.errorOrNull ?? 'An error occurred',
                               style: TextStyle(
-                                  color: colorScheme.onErrorContainer),
+                                color: colorScheme.onErrorContainer,
+                              ),
                             ),
                           ),
                         ],

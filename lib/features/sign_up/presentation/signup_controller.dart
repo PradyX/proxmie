@@ -1,9 +1,9 @@
-import 'package:flutter_base_app/core/network/api_result.dart';
-import 'package:flutter_base_app/core/state/base_state.dart';
-import 'package:flutter_base_app/features/sign_up/data/signup_api.dart';
-import 'package:flutter_base_app/features/sign_up/data/signup_repository_impl.dart';
-import 'package:flutter_base_app/features/sign_up/domain/signup_repository.dart';
-import 'package:flutter_base_app/shared/providers.dart';
+import 'package:proxmie/core/network/api_result.dart';
+import 'package:proxmie/core/state/base_state.dart';
+import 'package:proxmie/features/sign_up/data/signup_api.dart';
+import 'package:proxmie/features/sign_up/data/signup_repository_impl.dart';
+import 'package:proxmie/features/sign_up/domain/signup_repository.dart';
+import 'package:proxmie/shared/providers.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'signup_controller.g.dart';
