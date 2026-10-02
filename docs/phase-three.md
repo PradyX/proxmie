@@ -118,3 +118,28 @@ type; [Tailscale documents the performance difference](https://tailscale.com/doc
 The supplied permissions screenshot shows propagated `Sys.Audit` and `VM.Audit`
 on the **user**. It does not show the token's effective permissions or validate
 the pending live guest/metric acceptance.
+
+## Completion recheck — 2026-10-02
+
+Before proceeding to the next integration, checked for an existing macOS app:
+none was running. One Debug instance was built and launched (PID 16542). Saved
+connection restoration completed, with a verified session token cached only in
+app memory. The active route was the already verified local backup.
+
+One pinned, authenticated inventory GET completed in 6,315 ms. The raw response
+contained **1 node, 0 VMs and 0 containers**; the parser returned the same counts
+with zero skipped rows or invalid metrics. No node or guest CPU/memory values
+were available. The effective token permissions still contained neither
+`VM.Audit` nor `Sys.Audit`. The application used the new 60-second refresh policy;
+resource monitoring was paused during this direct read. Only counts, permission
+flags, timing and version **9.2.3** left the application, with no secrets, URLs,
+guest names or raw API payloads exported.
+
+This verifies a real inventory read through the saved backup route; the earlier
+direct-backup timeout remains a historical, inconclusive attempt. One API timing
+sample does not diagnose the browser slowdown. No guest, permission, server or
+network changes were made. Guest details and real metrics still need the token's
+ACL and full live validation, so Phase 3 remains open and the next integration
+has not started. In Datacenter / Permissions / Add / API Token Permission,
+assign the app's exact token `PVEAuditor` at `/` with Propagate enabled, retain
+Privilege Separation, then choose **Recheck access** in Proxmie.
