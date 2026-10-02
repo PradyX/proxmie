@@ -113,6 +113,25 @@ Unknown/corrupt formats are preserved rather than reset automatically. Locked or
 denied Keychain access produces a recoverable storage error with no plaintext
 fallback. Raw HTTP payloads, credential headers and transport errors are not logged.
 
+### Repeated Keychain prompts during development — 2026-10-02
+
+The user reports repeated macOS password prompts for `proxmie.connections.v1`.
+This is authorization to read the saved item in the **login Keychain**; enter the
+login Keychain password in the macOS dialog. [Apple explains that Allow grants
+one access and Always Allow remembers access](https://support.apple.com/guide/keychain-access/kyca1243/mac).
+
+Inspection of the current Debug app confirms valid **ad-hoc** signing, no Team ID,
+and a designated requirement tied to the executable's code hash. A changed
+rebuild can therefore change the identity trusted by Keychain; remembered access
+may not carry over. This is an explanation consistent with the build evidence,
+not an inspection of the user's item ACL or proof of every prompt's cause.
+[Apple documents stable identity across updates](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/Procedures/Procedures.html).
+Use Always Allow for this app if available, and reuse hot reload during development.
+Stable certificate-based signing and persistent access across rebuilds remain
+to be configured and verified. Existing saved items may require approval once
+for the new identity. No signing, Keychain ACL, storage options or saved secrets
+were changed during this investigation.
+
 ## Implementation and validation — 2026-10-02
 
 - `lib/features/connections/domain/`: token validation, saved profile, trust and
