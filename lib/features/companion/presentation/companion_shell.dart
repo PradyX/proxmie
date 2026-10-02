@@ -1,3 +1,4 @@
+import 'package:proxmie/features/inventory/presentation/resource_monitor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -58,7 +59,10 @@ class CompanionShell extends ConsumerWidget {
     final desktop = MediaQuery.sizeOf(context).width >= 960;
     // ShellRoute's child is a Navigator and must have bounded height. Each
     // route scrolls its own page rather than putting the Navigator in a scroll.
-    final content = SafeArea(child: child);
+    final content = ResourceMonitor(
+      enabled: session.activeProfile?.isDemo == false && index <= 2,
+      child: SafeArea(child: child),
+    );
     return Scaffold(
       appBar: AppBar(
         title: const ProxmieLogo(width: 120),

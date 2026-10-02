@@ -28,10 +28,56 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
   bool _alive = true;
   bool _committing = false;
   CancelToken? _cancellation;
+  ApiToken? _sessionToken;
+  Object? _tokenOwner;
+  Object _ownerFor(SavedConnection saved) =>
+      (saved.id, saved.tokenId, saved.primary.url, saved.primaryFingerprint);
+  void _forgetToken() {
+    _sessionToken = null;
+    _tokenOwner = null;
+  }
+
+  void _rememberToken(SavedConnection saved, ApiToken token) {
+    _sessionToken = token;
+    _tokenOwner = _ownerFor(saved);
+  }
+
+  Future<ApiToken> _tokenFor(SavedConnection saved) async =>
+      _sessionToken != null && _tokenOwner == _ownerFor(saved)
+      ? _sessionToken!
+      : await ref.read(connectionStoreProvider).tokenFor(saved);
+
+  /// Credentials remain application-owned; widgets and snapshots never contain
+  /// them. A stale verification cannot borrow another connection's token.
+  Future<ApiToken> tokenForRead(ConnectionVerification verification) async {
+    if (!_alive ||
+        !state.connected ||
+        !identical(state.verification, verification)) {
+      throw const ConnectionFailure(
+        ConnectionProblem.cancelled,
+        'Resource read cancelled.',
+      );
+    }
+    final saved = state.saved!;
+    final token = await _tokenFor(saved);
+    if (!_alive ||
+        !state.connected ||
+        !identical(state.verification, verification) ||
+        _ownerFor(state.saved!) != _ownerFor(saved)) {
+      throw const ConnectionFailure(
+        ConnectionProblem.cancelled,
+        'Resource read cancelled.',
+      );
+    }
+    _rememberToken(saved, token);
+    return token;
+  }
+
   @override
   LiveConnectionState build() {
     ref.onDispose(() {
       _alive = false;
+      _forgetToken();
       _generation++;
       _cancellation?.cancel();
     });
@@ -60,6 +106,7 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
         );
   void pause() {
     if (_committing) return;
+    _forgetToken();
     _begin();
     state = LiveConnectionState(
       saved: state.saved,
@@ -67,8 +114,29 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
     );
   }
 
+  /// A failed authenticated read invalidates the toolbar's connection claim.
+  /// The caller must still own this exact verification (old reads cannot win).
+  void reportReadFailure(
+    ConnectionVerification verification,
+    ConnectionFailure failure,
+  ) {
+    if (_committing ||
+        !state.connected ||
+        !identical(state.verification, verification)) {
+      return;
+    }
+    _begin();
+    if (failure.problem != ConnectionProblem.unreachable) _forgetToken();
+    state = LiveConnectionState(
+      saved: state.saved,
+      phase: LivePhase.failed,
+      failure: failure,
+    );
+  }
+
   Future<void> restore() async {
     if (_committing) return;
+    _forgetToken();
     final generation = _begin();
     state = const LiveConnectionState(phase: LivePhase.restoring);
     try {
@@ -98,6 +166,7 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
     String? approvedFingerprint,
   }) async {
     if (_committing) return false;
+    _forgetToken();
     if (!ref.read(liveConnectionsSupportedProvider)) {
       state = LiveConnectionState(
         saved: state.saved,
@@ -167,6 +236,7 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
       _committing = true;
       await ref.read(connectionStoreProvider).save(saved, token);
       if (!_current(generation)) return false;
+      _rememberToken(saved, token);
       state = LiveConnectionState(
         saved: saved,
         phase: LivePhase.connected,
@@ -194,7 +264,7 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
     final generation = _begin();
     state = LiveConnectionState(saved: saved, phase: LivePhase.connecting);
     try {
-      final token = await ref.read(connectionStoreProvider).tokenFor(saved);
+      final token = await _tokenFor(saved);
       if (!_current(generation)) return;
       ConnectionVerification result;
       try {
@@ -242,6 +312,7 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
       _committing = true;
       await ref.read(connectionStoreProvider).saveMetadata(updated);
       if (_current(generation)) {
+        _rememberToken(updated, token);
         state = LiveConnectionState(
           saved: updated,
           phase: LivePhase.connected,
@@ -253,6 +324,10 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
       }
     } catch (error) {
       if (_current(generation)) {
+        if (error is ConnectionFailure &&
+            error.problem != ConnectionProblem.unreachable) {
+          _forgetToken();
+        }
         state = LiveConnectionState(
           saved: saved,
           phase: LivePhase.failed,
@@ -314,6 +389,7 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
   Future<void> disconnect() async {
     final saved = state.saved;
     if (saved == null || _committing) return;
+    _forgetToken();
     final generation = _begin();
     state = LiveConnectionState(saved: saved, phase: LivePhase.disconnected);
     try {
@@ -342,6 +418,7 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
   Future<void> remove() async {
     final saved = state.saved;
     if (saved == null || _committing) return;
+    _forgetToken();
     final generation = _begin();
     state = LiveConnectionState(saved: saved, phase: LivePhase.disconnected);
     try {

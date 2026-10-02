@@ -1,3 +1,4 @@
+import 'package:proxmie/features/inventory/presentation/live_resource_pages.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -27,6 +28,9 @@ class _GuestsPageState extends ConsumerState<GuestsPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (ref.watch(companionProvider).activeProfile?.isDemo == false) {
+      return LiveGuestsPage(guestId: widget.guestId);
+    }
     final data = ref.watch(inventoryProvider);
     final session = ref.watch(companionProvider);
     final query = _search.text.trim().toLowerCase();

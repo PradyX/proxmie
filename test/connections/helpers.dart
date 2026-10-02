@@ -44,11 +44,15 @@ class MemoryConnectionStore implements ConnectionStore {
   bool failRemove = false;
   Completer<void>? pendingMetadata;
   int metadataWrites = 0;
+  int tokenReads = 0;
   @override
   Future<SavedConnection?> load() async => saved;
   @override
-  Future<ApiToken> tokenFor(SavedConnection profile) async =>
-      token ?? fixtureToken();
+  Future<ApiToken> tokenFor(SavedConnection profile) async {
+    tokenReads++;
+    return token ?? fixtureToken();
+  }
+
   @override
   Future<void> save(SavedConnection profile, ApiToken token) async {
     if (failSave) {
@@ -82,6 +86,13 @@ class MemoryConnectionStore implements ConnectionStore {
 }
 
 class FixtureTransport implements ProxmoxTransport {
+  @override
+  Future<Object?> resources(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async => <Object>[];
   final reads = <String>[];
   final inspections = <String>[];
   ConnectionProblem? primaryFailure;

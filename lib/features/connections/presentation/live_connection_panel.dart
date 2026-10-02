@@ -128,7 +128,7 @@ class LiveConnectionPanel extends ConsumerWidget {
             ),
           const SizedBox(height: 18),
           const Text(
-            'Live resource views are coming next. This connection never displays sample health or guest values.',
+            'Home, Nodes and Guests show read-only server data. Resources outside your token’s permissions are omitted by Proxmox.',
           ),
         ],
       ),

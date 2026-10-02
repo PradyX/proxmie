@@ -14,6 +14,14 @@ abstract interface class ProxmoxTransport {
     CertificateDetails certificate,
     CancelToken cancellation,
   );
+
+  /// Authenticated, read-only inventory. The origin and leaf are already verified.
+  Future<Object?> resources(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  );
 }
 
 class ProxmoxClient {

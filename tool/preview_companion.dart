@@ -14,6 +14,9 @@ import 'package:proxmie/features/companion/presentation/companion_controller.dar
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import '../test/connections/helpers.dart';
+import '../test/inventory/fixtures.dart';
+import 'package:proxmie/features/connections/domain/live_connection.dart';
+import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -55,16 +58,19 @@ void main() {
         );
     tester.view.devicePixelRatio = 1;
     const phaseTwo = bool.fromEnvironment('PHASE_TWO_PREVIEW');
+    const phaseThree = bool.fromEnvironment('PHASE_THREE_PREVIEW');
+    final transport = phaseThree
+        ? InventoryFixtureTransport()
+        : FixtureTransport();
     final container = ProviderContainer(
-      overrides: phaseTwo
+      overrides: phaseTwo || phaseThree
           ? [
               liveConnectionsSupportedProvider.overrideWithValue(true),
               connectionStoreProvider.overrideWithValue(
-                MemoryConnectionStore(),
+                MemoryConnectionStore()
+                  ..saved = phaseThree ? fixtureConnection() : null,
               ),
-              proxmoxClientProvider.overrideWithValue(
-                ProxmoxClient(FixtureTransport()),
-              ),
+              proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
             ]
           : [],
     );
@@ -108,7 +114,27 @@ void main() {
       });
     }
 
-    if (phaseTwo) {
+    if (phaseThree) {
+      await capture('phase-three-home', '/home', const Size(1440, 1200));
+      await capture('phase-three-nodes', '/nodes', const Size(1440, 1200));
+      await capture('phase-three-guests', '/guests', const Size(1440, 1200));
+      await capture(
+        'phase-three-details',
+        '/guests/vm-100',
+        const Size(1440, 1200),
+      );
+      await capture(
+        'phase-three-dark',
+        '/home',
+        const Size(1440, 1200),
+        brightness: Brightness.dark,
+      );
+      await capture('phase-three-phone', '/home', const Size(390, 844));
+      (transport as InventoryFixtureTransport).resourceFailure =
+          ConnectionProblem.unreachable;
+      await container.read(liveInventoryProvider.notifier).refresh();
+      await capture('phase-three-stale', '/guests', const Size(1440, 1400));
+    } else if (phaseTwo) {
       await capture('phase-two-welcome', '/', const Size(1440, 1000));
       await tester.enterText(
         find.byKey(const Key('server-address')),
@@ -150,6 +176,7 @@ void main() {
       await capture('phase-one-fallback', '/home', const Size(390, 844));
     }
     await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
     container.dispose();
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();

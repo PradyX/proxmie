@@ -1,6 +1,6 @@
 # Proxmie
 
-A Flutter companion app for Proxmox with a modern, adaptive interface. The reviewed Phase 1 UI now includes a first macOS connection flow using API tokens. Live resource screens are the next phase.
+A Flutter companion app for Proxmox with a modern, adaptive interface. The reviewed UI includes secure macOS API-token connections and live read-only Home, Nodes and Guests screens, with refresh, stale-data handling and permission guidance.
 
 Product and UI references: [ProxUI demo](https://demo.proxui.app/) and [ProxUI repository](https://github.com/greenlogles/ProxUI). Project knowledge lives in `/Users/prady/Vault/Projects/proxmie/`; start with its `Project Map.md`.
 
@@ -8,7 +8,7 @@ Start with **Explore with a sample server** to review the companion UI and conne
 
 Demo profiles reset on restart and make no server requests. Real connections perform authenticated reads and persist securely. The older authentication screens and DummyJSON API remain unused scaffolding.
 
-See [Connection setup](docs/phase-two.md) to connect your server, and [Phase 1 review guide](docs/phase-one.md) for the sample UI. One real server, authenticated version/permission reads, secure storage and certificate-scoped local fallback are validated on the user's macOS app with Proxmox VE 9.2.3. Restart restoration is user-confirmed; disconnect/removal and controlled recovery checks passed in the existing app using isolated saved-state copies. Physical VPN/LAN outages and broader compatibility remain unverified. Real profiles do not display sample nodes or guests; live inventory is Phase 3.
+See [Connection setup](docs/phase-two.md) to connect your server, and [Phase 1 review guide](docs/phase-one.md) for the sample UI. One real server, authenticated version/permission reads, secure storage and certificate-scoped local fallback are validated on the user's macOS app with Proxmox VE 9.2.3. Restart restoration is user-confirmed; disconnect/removal and controlled recovery checks passed in the existing app using isolated saved-state copies. Physical VPN/LAN outages and broader compatibility remain unverified. Real profiles do not display sample nodes or guests. [Live-resource implementation and validation](docs/phase-three.md) covers Phase 3; full guest/metric acceptance is pending an audited token on the designated server.
 
 ---
 
@@ -17,7 +17,7 @@ See [Connection setup](docs/phase-two.md) to connect your server, and [Phase 1 r
 - **Riverpod** state management with code generation (`riverpod_annotation`)
 - **GoRouter** for declarative, type-safe navigation
 - **Material 3** rose, brick, and blush theming with Light/Dark/System modes and high contrast support
-- **Dio** HTTP client with pretty logging & token refresh interceptor skeleton
+- **Dio** HTTP client; starter logging disabled, with an unused token-refresh skeleton
 - **Firebase** Core + Crashlytics integration retained for later setup, disabled by default
 - **Secure Storage** for persisting tokens and preferences
 - **Edge-to-Edge** display support for Android 15+
@@ -58,8 +58,8 @@ lib/
 │   │   ├── data/                      # Deterministic resource repository
 │   │   ├── domain/                    # Address/profile/resource models
 │   │   └── presentation/              # Shell, home, guests, nodes, settings
-│   ├── connections/
-│   │   └── presentation/              # Guided setup and demo profiles
+│   ├── connections/                   # Pinned transport, secure store, connection orchestration and setup
+│   ├── inventory/                     # Live read-only models, parsing, refresh orchestration and screens
 │   ├── home/                          # Unused starter below
 │   │   └── presentation/
 │   │       ├── home_page.dart         # Drawer + BottomNav + AppBar

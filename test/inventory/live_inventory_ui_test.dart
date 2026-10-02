@@ -1,0 +1,224 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:proxmie/app.dart';
+import 'package:proxmie/core/navigation/app_router.dart';
+import 'package:proxmie/features/companion/presentation/companion_controller.dart';
+import 'package:proxmie/features/connections/application/live_connection_controller.dart';
+import 'package:proxmie/features/connections/data/proxmox_client.dart';
+import 'package:proxmie/features/connections/domain/live_connection.dart';
+import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
+import '../connections/helpers.dart';
+import 'fixtures.dart';
+
+void main() {
+  late ProviderContainer container;
+  late InventoryFixtureTransport transport;
+  Future<void> boot(
+    WidgetTester tester, {
+    Size size = const Size(1280, 1000),
+    double scale = 1,
+  }) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    tester.platformDispatcher.textScaleFactorTestValue = scale;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+          (_) async => null,
+        );
+    transport = InventoryFixtureTransport();
+    container = ProviderContainer(
+      overrides: [
+        liveConnectionsSupportedProvider.overrideWithValue(true),
+        connectionStoreProvider.overrideWithValue(
+          MemoryConnectionStore()..saved = fixtureConnection(),
+        ),
+        proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const ProxmieApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> go(WidgetTester tester, String route) async {
+    container.read(appRouterProvider).go(route);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, Finder target) async {
+    await tester.ensureVisible(target);
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
+
+  void resourceTest(String name, Future<void> Function(WidgetTester) body) {
+    testWidgets(name, (tester) async {
+      try {
+        await body(tester);
+      } finally {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+        container.dispose();
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+        tester.platformDispatcher.clearPlatformBrightnessTestValue();
+      }
+    });
+  }
+
+  resourceTest(
+    'live overview, node and guest details share one read with search and type/status filters',
+    (tester) async {
+      await boot(tester);
+      expect(find.text('Hey, welcome home.'), findsOneWidget);
+      expect(find.text('1 / 2 online'), findsOneWidget);
+      expect(find.text('Immich'), findsNothing);
+      expect(transport.resourceReads, hasLength(1));
+      await go(tester, '/nodes');
+      await tap(tester, find.text('Explore alpha'));
+      expect(find.text('4.0 GiB / 16.0 GiB'), findsOneWidget);
+      expect(find.text('4 visible guests on this node'), findsNothing);
+      expect(find.text('3 visible guests on this node'), findsOneWidget);
+      await go(tester, '/guests');
+      await tester.enterText(
+        find.byKey(const Key('live-guest-search')),
+        'gard',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('1 of 4 visible guests'), findsOneWidget);
+      await tap(tester, find.widgetWithText(ChoiceChip, 'Container'));
+      await tap(tester, find.widgetWithText(ChoiceChip, 'Stopped'));
+      expect(find.text('Garden'), findsOneWidget);
+      expect(find.text('Atlas'), findsNothing);
+      await tap(tester, find.text('Guest details'));
+      expect(find.text('Container 101'), findsOneWidget);
+      expect(find.text('Root disk capacity'), findsOneWidget);
+      expect(find.text('Unavailable'), findsWidgets);
+      expect(find.text('8.0 GiB'), findsOneWidget);
+      await tap(tester, find.text('Explore its node'));
+      expect(find.text('3 visible guests on this node'), findsOneWidget);
+      expect(transport.resourceReads, hasLength(1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+  resourceTest(
+    'failure shows stale data and disconnected toolbar; refresh recovers',
+    (tester) async {
+      await boot(tester);
+      await go(tester, '/guests');
+      transport.resourceFailure = ConnectionProblem.unreachable;
+      await container.read(liveInventoryProvider.notifier).refresh();
+      await tester.pumpAndSettle();
+      expect(find.text('These are last-known values.'), findsOneWidget);
+      expect(find.text('Last-known running'), findsOneWidget);
+      expect(find.text('Connected'), findsNothing);
+      expect(find.text('Atlas'), findsOneWidget);
+      transport.resourceFailure = null;
+      await tap(tester, find.byKey(const Key('resource-refresh')));
+      expect(find.text('These are last-known values.'), findsNothing);
+      expect(container.read(liveConnectionProvider).connected, isTrue);
+      expect(container.read(liveInventoryProvider).fresh, isTrue);
+    },
+  );
+  resourceTest(
+    'limited access explains both ACL entries and recheck reloads server permissions',
+    (tester) async {
+      await boot(tester);
+      transport.response = fixtureResponse()
+        ..['permissions'] = {'/': <String, int>{}};
+      transport.data = [
+        {
+          'type': 'node',
+          'node': 'alpha',
+          'id': 'node/alpha',
+          'status': 'online',
+        },
+      ];
+      await container
+          .read(liveInventoryProvider.notifier)
+          .refresh(reconnect: true);
+      await tester.pumpAndSettle();
+      expect(find.text('Your token’s access is limited.'), findsOneWidget);
+      expect(find.text('Recheck access'), findsOneWidget);
+      final verifications = transport.reads.length;
+      transport.response = fixtureResponse();
+      transport.data = resourceFixture();
+      await tap(tester, find.byKey(const Key('resource-refresh')));
+      expect(transport.reads.length, verifications + 1);
+      expect(find.text('Your token’s access is limited.'), findsNothing);
+      expect(find.text('1 running'), findsOneWidget);
+    },
+  );
+  resourceTest(
+    'background and settings pause reads; visible inactive desktop still refreshes',
+    (tester) async {
+      await boot(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump(const Duration(seconds: 15));
+      expect(transport.resourceReads, hasLength(2));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 30));
+      expect(transport.resourceReads, hasLength(2));
+      expect(container.read(liveInventoryProvider).fresh, isFalse);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(transport.resourceReads, hasLength(3));
+      await go(tester, '/settings');
+      await tester.pump(const Duration(seconds: 30));
+      expect(transport.resourceReads, hasLength(3));
+      await go(tester, '/home');
+      expect(transport.resourceReads, hasLength(4));
+    },
+  );
+  resourceTest(
+    'partial/missing/offline metrics fit narrow 200 percent layouts in both themes',
+    (tester) async {
+      await boot(tester, size: const Size(320, 900), scale: 2);
+      transport.data = [
+        ...resourceFixture(),
+        {'type': 'node', 'id': 'node/gamma', 'node': 'gamma'},
+        'invalid',
+      ];
+      await container.read(liveInventoryProvider.notifier).refresh();
+      for (final brightness in Brightness.values) {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        for (final route in [
+          '/home',
+          '/nodes',
+          '/nodes/beta',
+          '/guests',
+          '/guests/lxc-103',
+          '/guests/vm-999',
+        ]) {
+          await go(tester, route);
+          expect(tester.takeException(), isNull, reason: '$brightness $route');
+          expect(
+            find.text('Some information couldn’t be read.'),
+            findsOneWidget,
+          );
+          expect(find.textContaining('Healthy'), findsNothing);
+        }
+      }
+      container.read(companionProvider.notifier).openSample();
+      await go(tester, '/home');
+      expect(container.read(liveInventoryProvider).snapshot, isNull);
+      expect(find.text('Some information couldn’t be read.'), findsNothing);
+    },
+  );
+}

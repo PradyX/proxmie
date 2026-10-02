@@ -23,4 +23,11 @@ class _UnsupportedTransport implements ProxmoxTransport {
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async => _unsupported();
+  @override
+  Future<Object?> resources(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async => _unsupported();
 }

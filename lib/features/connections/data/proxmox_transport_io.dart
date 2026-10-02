@@ -139,6 +139,39 @@ class NativeProxmoxTransport implements ProxmoxTransport {
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async {
+    final data = await _read(address, token, certificate, cancellation, [
+      'access/permissions',
+      'version',
+    ]);
+    if (data['access/permissions'] is! Map || data['version'] is! Map) {
+      throw const ConnectionFailure(
+        ConnectionProblem.response,
+        'The server did not return valid Proxmox VE information.',
+      );
+    }
+    return {
+      'permissions': data['access/permissions'],
+      'version': data['version'],
+    };
+  }
+
+  @override
+  Future<Object?> resources(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async => (await _read(address, token, certificate, cancellation, [
+    'cluster/resources',
+  ]))['cluster/resources'];
+
+  Future<Map<String, Object?>> _read(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    List<String> paths,
+  ) async {
     if (address.uri.scheme != 'https') {
       throw const ConnectionFailure(
         ConnectionProblem.address,
@@ -176,7 +209,7 @@ class NativeProxmoxTransport implements ProxmoxTransport {
         return client;
       },
     );
-    Future<Map<String, dynamic>> get(String path) async {
+    Future<Object?> get(String path) async {
       final response = await dio.get<Object?>(
         '/api2/json/$path',
         cancelToken: cancellation,
@@ -201,19 +234,21 @@ class NativeProxmoxTransport implements ProxmoxTransport {
       }
       if (response.statusCode != 200 ||
           response.data is! Map ||
-          (response.data as Map)['data'] is! Map) {
+          !(response.data as Map).containsKey('data')) {
         throw const ConnectionFailure(
           ConnectionProblem.response,
           'The server did not return a valid Proxmox VE response. Check the address and reverse proxy.',
         );
       }
-      return Map<String, dynamic>.from((response.data as Map)['data'] as Map);
+      return (response.data as Map)['data'];
     }
 
     try {
-      final permissions = await get('access/permissions');
-      final version = await get('version');
-      return {'permissions': permissions, 'version': version};
+      final result = <String, Object?>{};
+      for (final path in paths) {
+        result[path] = await get(path);
+      }
+      return result;
     } on ConnectionFailure {
       rethrow;
     } on DioException catch (error) {

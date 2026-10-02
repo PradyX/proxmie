@@ -70,7 +70,11 @@ void main() {
       }
       request.response.write(
         jsonEncode({
-          'data': request.uri.path.endsWith('version')
+          'data': request.uri.path.endsWith('cluster/resources')
+              ? <Object>[
+                  {'type': 'node', 'node': 'fixture', 'id': 'node/fixture'},
+                ]
+              : request.uri.path.endsWith('version')
               ? fixtureResponse()['version']
               : fixtureResponse()['permissions'],
         }),
@@ -169,6 +173,76 @@ void main() {
         );
       }
       expect(requests, 3);
+    },
+  );
+  test(
+    'inventory reads retain certificate pinning, authentication, cancellation and redirect boundaries',
+    () async {
+      final transport = NativeProxmoxTransport();
+      final certificate = await transport.inspect(
+        address,
+        CancelToken(),
+        expectedFingerprint: pin,
+      );
+      final data = await transport.resources(
+        address,
+        fixtureToken(),
+        certificate,
+        CancelToken(),
+      );
+      expect(data, isA<List>());
+      expect(requests, 1);
+      expect(authorizationMatches, isTrue);
+      for (final entry in {
+        401: ConnectionProblem.authentication,
+        403: ConnectionProblem.permission,
+        302: ConnectionProblem.address,
+      }.entries) {
+        status = entry.key;
+        await expectLater(
+          transport.resources(
+            address,
+            fixtureToken(),
+            certificate,
+            CancelToken(),
+          ),
+          throwsA(
+            isA<ConnectionFailure>().having(
+              (e) => e.problem,
+              'problem',
+              entry.value,
+            ),
+          ),
+        );
+      }
+      final before = requests;
+      await expectLater(
+        transport.resources(
+          address,
+          fixtureToken(),
+          fixtureCertificate,
+          CancelToken(),
+        ),
+        throwsA(
+          isA<ConnectionFailure>().having(
+            (e) => e.problem,
+            'problem',
+            ConnectionProblem.certificateChanged,
+          ),
+        ),
+      );
+      final cancelled = CancelToken()..cancel();
+      await expectLater(
+        transport.resources(address, fixtureToken(), certificate, cancelled),
+        throwsA(
+          isA<ConnectionFailure>().having(
+            (e) => e.problem,
+            'problem',
+            ConnectionProblem.cancelled,
+          ),
+        ),
+      );
+      expect(requests, before);
     },
   );
   test('HTTP credentials are rejected without touching the network', () async {

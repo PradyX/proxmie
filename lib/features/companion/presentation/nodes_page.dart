@@ -1,3 +1,4 @@
+import 'package:proxmie/features/inventory/presentation/live_resource_pages.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +12,9 @@ class NodesPage extends ConsumerWidget {
   final String? nodeId;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(companionProvider).activeProfile?.isDemo == false) {
+      return LiveNodesPage(nodeId: nodeId);
+    }
     final data = ref.watch(inventoryProvider);
     final current = ref.watch(companionProvider).scenario.isCurrent;
     final matches =

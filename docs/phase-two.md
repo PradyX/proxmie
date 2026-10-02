@@ -1,8 +1,8 @@
 # Connect your Proxmox server
 
 Phase 2 adds one saved, read-only connection to the **macOS app**. It verifies
-your API token and reads Proxmox VE permissions and version. Live node/guest
-screens belong to Phase 3; a real profile never displays sample inventory.
+your API token and reads Proxmox VE permissions and version. [Phase 3 resource
+screens](phase-three.md) now use real inventory; a real profile never displays sample inventory.
 The browser and other platforms retain sample mode for now.
 
 ## Start in VS Code
