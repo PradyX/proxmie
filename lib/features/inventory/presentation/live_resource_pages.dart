@@ -53,7 +53,9 @@ class LiveInventoryFrame extends ConsumerWidget {
     required this.subtitle,
     required this.builder,
     this.back,
+    this.showConnectionDetails = true,
   });
+  final bool showConnectionDetails;
   final String title, subtitle;
   final String? back;
   final Widget Function(LiveInventory data, bool fresh) builder;
@@ -78,6 +80,30 @@ class LiveInventoryFrame extends ConsumerWidget {
     final recheckAccess =
         missingAudit.isNotEmpty ||
         resource.failure?.problem == ConnectionProblem.permission;
+    final refreshButton = OutlinedButton.icon(
+      key: const Key('resource-refresh'),
+      onPressed: resource.loading || live.busy || !resource.monitoring
+          ? null
+          : () => ref
+                .read(liveInventoryProvider.notifier)
+                .refresh(reconnect: !live.connected || recheckAccess),
+      icon: resource.loading || live.busy
+          ? const SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.refresh),
+      label: Text(
+        live.connected
+            ? recheckAccess
+                  ? 'Recheck access'
+                  : 'Refresh now'
+            : 'Reconnect and refresh',
+      ),
+    );
+    final refreshHint = data == null
+        ? 'Refresh your server’s inventory'
+        : '${fresh ? 'Updated' : 'Last successful read'} ${data.checkedAt.toLocal().toString().split('.').first}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -95,112 +121,102 @@ class LiveInventoryFrame extends ConsumerWidget {
               }),
             ),
           ),
-        PageHeading(title: title, subtitle: subtitle),
-        CompanionPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 12,
-                runSpacing: 10,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    profile?.name ?? 'Your server',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  StatusTag(
-                    label: live.label,
-                    icon: live.connected ? Icons.link : Icons.link_off,
-                    warning: !live.connected,
-                  ),
-                  if (live.connected &&
-                      live.verification?.activeUrl ==
-                          live.saved?.localBackup?.url)
-                    const StatusTag(
-                      label: 'Using local backup',
-                      icon: Icons.home_outlined,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                live.connected ? 'Active address' : 'Saved primary',
-                style: Theme.of(context).textTheme.labelMedium,
-              ),
-              SelectableText(
-                live.verification?.activeUrl ??
-                    live.saved?.primary.url ??
-                    'Unavailable',
-              ),
-              if (live.connected) ...[
-                const SizedBox(height: 8),
+        PageHeading(
+          title: title,
+          subtitle: subtitle,
+          action: showConnectionDetails
+              ? null
+              : Tooltip(message: refreshHint, child: refreshButton),
+        ),
+        if (showConnectionDetails) ...[
+          CompanionPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Wrap(
-                  spacing: 8,
+                  spacing: 12,
+                  runSpacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      'Proxmox VE version',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      profile?.name ?? 'Your server',
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
-                    Text(
-                      live.verification!.version,
-                      style: Theme.of(context).textTheme.bodySmall,
+                    StatusTag(
+                      label: live.label,
+                      icon: live.connected ? Icons.link : Icons.link_off,
+                      warning: !live.connected,
+                    ),
+                    if (live.connected &&
+                        live.verification?.activeUrl ==
+                            live.saved?.localBackup?.url)
+                      const StatusTag(
+                        label: 'Using local backup',
+                        icon: Icons.home_outlined,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  live.connected ? 'Active address' : 'Saved primary',
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+                SelectableText(
+                  live.verification?.activeUrl ??
+                      live.saved?.primary.url ??
+                      'Unavailable',
+                ),
+                if (live.connected) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      Text(
+                        'Proxmox VE version',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      Text(
+                        live.verification!.version,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ],
+                if (data != null) ...[
+                  Text(
+                    '${fresh ? 'Updated' : 'Last successful read'} ${data.checkedAt.toLocal().toString().split('.').first}',
+                    key: const Key('resource-timestamp'),
+                  ),
+                  if (data.sourceUrl != live.verification?.activeUrl)
+                    DetailLine('Last data came from', data.sourceUrl),
+                ],
+                const SizedBox(height: 8),
+                Text(
+                  resource.monitoring
+                      ? 'Auto-refresh · every ${_refreshCadence(interval)} while visible.'
+                      : 'Refresh paused. Return to a resource screen to get current data.',
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    refreshButton,
+                    TextButton(
+                      onPressed: () => context.go('/connections'),
+                      child: const Text('Connection settings'),
                     ),
                   ],
                 ),
-              ],
-              if (data != null) ...[
-                Text(
-                  '${fresh ? 'Updated' : 'Last successful read'} ${data.checkedAt.toLocal().toString().split('.').first}',
-                  key: const Key('resource-timestamp'),
-                ),
-                if (data.sourceUrl != live.verification?.activeUrl)
-                  DetailLine('Last data came from', data.sourceUrl),
-              ],
-              const SizedBox(height: 8),
-              Text(
-                resource.monitoring
-                    ? 'Auto-refresh · every ${_refreshCadence(interval)} while visible.'
-                    : 'Refresh paused. Return to a resource screen to get current data.',
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  OutlinedButton.icon(
-                    key: const Key('resource-refresh'),
-                    onPressed:
-                        resource.loading || live.busy || !resource.monitoring
-                        ? null
-                        : () => ref
-                              .read(liveInventoryProvider.notifier)
-                              .refresh(
-                                reconnect: !live.connected || recheckAccess,
-                              ),
-                    icon: const Icon(Icons.refresh),
-                    label: Text(
-                      live.connected
-                          ? recheckAccess
-                                ? 'Recheck access'
-                                : 'Refresh now'
-                          : 'Reconnect and refresh',
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => context.go('/connections'),
-                    child: const Text('Connection settings'),
-                  ),
+                if (resource.loading || live.busy) ...[
+                  const SizedBox(height: 12),
+                  const LinearProgressIndicator(),
                 ],
-              ),
-              if (resource.loading || live.busy) ...[
-                const SizedBox(height: 12),
-                const LinearProgressIndicator(),
               ],
-            ],
+            ),
           ),
-        ),
-        const SizedBox(height: 16),
+          const SizedBox(height: 16),
+        ],
         if (live.connected && missingAudit.isNotEmpty) ...[
           MessagePanel(
             title: 'Your token’s access is limited.',
@@ -268,7 +284,7 @@ class LiveInventoryFrame extends ConsumerWidget {
           builder(data, fresh),
           const SizedBox(height: 18),
           Text(
-            'Only resources visible to this API token are included. Missing metrics can mean limited permissions or unavailable server statistics; they are never assumed to be zero. The timestamp marks a successful read; Proxmox may return cached statistics.',
+            'Only resources visible to this API token are included. Missing metrics can mean limited permissions or unavailable server statistics; they are never assumed to be zero. Proxmox may return cached statistics even after a successful refresh.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
@@ -282,6 +298,7 @@ class LiveHomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LiveInventoryFrame(
     title: 'Hey, welcome home.',
+    showConnectionDetails: false,
     subtitle:
         'A little perspective on your lab. And a hand with what comes next.',
     builder: (data, fresh) {

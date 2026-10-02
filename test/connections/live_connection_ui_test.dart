@@ -150,13 +150,22 @@ void main() {
       expect(store.saved, isNull);
       await tap(tester, 'Trust this certificate');
       expect(container.read(liveConnectionProvider).connected, isTrue);
-      expect(find.text('Proxmox VE version'), findsOneWidget);
-      expect(find.text('9.1.2'), findsOneWidget);
+      expect(find.text('Proxmox VE version'), findsNothing);
+      expect(
+        container.read(liveConnectionProvider).verification?.version,
+        '9.1.2',
+      );
       expect(find.text('Immich'), findsNothing);
       expect(container.read(inventoryProvider), isNull);
       await tester.tap(find.byKey(const Key('connection-status')));
       await tester.pumpAndSettle();
       expect(find.text('Verified Proxmox VE connection.'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('connection-status')));
+      await tester.pumpAndSettle();
+      container.read(appRouterProvider).go('/connections');
+      await tester.pumpAndSettle();
+      expect(find.text('Proxmox VE version'), findsOneWidget);
+      expect(find.text('9.1.2'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

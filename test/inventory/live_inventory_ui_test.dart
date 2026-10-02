@@ -86,9 +86,14 @@ void main() {
       await boot(tester);
       expect(find.text('Hey, welcome home.'), findsOneWidget);
       expect(find.text('1 / 2 online'), findsOneWidget);
+      expect(find.byKey(const Key('resource-refresh')), findsOneWidget);
+      expect(find.text('Active address'), findsNothing);
+      expect(find.text('Proxmox VE version'), findsNothing);
+      expect(find.text('Connection settings'), findsNothing);
       expect(find.text('Immich'), findsNothing);
       expect(transport.resourceReads, hasLength(1));
       await go(tester, '/nodes');
+      expect(find.text('Active address'), findsOneWidget);
       await tap(tester, find.text('Explore alpha'));
       expect(find.text('4.0 GiB / 16.0 GiB'), findsOneWidget);
       expect(find.text('4 visible VMs & LXCs on this node'), findsNothing);
@@ -127,6 +132,9 @@ void main() {
       expect(find.text('Last-known running'), findsOneWidget);
       expect(find.text('Connected'), findsNothing);
       expect(find.text('Atlas'), findsOneWidget);
+      await go(tester, '/home');
+      expect(find.text('These are last-known values.'), findsOneWidget);
+      expect(find.text('Active address'), findsNothing);
       transport.resourceFailure = null;
       await tap(tester, find.byKey(const Key('resource-refresh')));
       expect(find.text('These are last-known values.'), findsNothing);
@@ -168,10 +176,7 @@ void main() {
     (tester) async {
       await boot(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      expect(
-        find.text('Auto-refresh · every minute while visible.'),
-        findsOneWidget,
-      );
+      expect(container.read(liveInventoryProvider).monitoring, isTrue);
       await tester.pump(const Duration(seconds: 15));
       expect(transport.resourceReads, hasLength(1));
       await tester.pump(const Duration(seconds: 44));

@@ -13,6 +13,10 @@ identities are unchanged.
   only resources visible to the token. CPU is weighted by logical CPU count
   across visible online nodes; memory totals require complete values for those
   nodes. Neither is a claim that the entire cluster is healthy.
+  A compact refresh button replaces the connection-details card on Home; its
+  tooltip shows the last successful read time. Connection metadata remains on
+  the server/resource screens and in the toolbar popup. Stale/error/access
+  notices are still visible, and refresh retains reconnect/recheck behavior.
 - Nodes show reported online/offline/unknown status and available CPU, memory,
   root filesystem capacity and uptime. Details link to visible guests on that node.
 - The VMs & LXCs screen supports name/ID/node search, type and status filters, templates, locks,
