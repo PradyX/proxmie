@@ -6,6 +6,8 @@ import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../domain/companion_models.dart';
 import 'companion_controller.dart';
 import 'inventory_gate.dart';
+import 'package:proxmie/features/inventory/domain/live_inventory.dart';
+import 'package:proxmie/features/operations/presentation/guest_actions_panel.dart';
 
 enum _GuestStatus { all, running, stopped }
 
@@ -235,7 +237,7 @@ class _GuestsPageState extends ConsumerState<GuestsPage> {
   }
 }
 
-class _GuestDetails extends StatelessWidget {
+class _GuestDetails extends ConsumerWidget {
   const _GuestDetails({
     required this.guest,
     required this.current,
@@ -245,7 +247,7 @@ class _GuestDetails extends StatelessWidget {
   final bool current;
   final String sampleTime;
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context, WidgetRef ref) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       CompanionPanel(
@@ -318,6 +320,21 @@ class _GuestDetails extends StatelessWidget {
             DetailLine('Uptime', guest.uptime),
             DetailLine('Snapshot', sampleTime),
           ],
+        ),
+      ),
+      const SizedBox(height: 24),
+      GuestActionsPanel(
+        demo: true,
+        fresh: current,
+        guest: LiveGuest(
+          connectionId: ref.watch(companionProvider).activeProfile!.id,
+          id: guest.id,
+          kind: guest.kind,
+          node: guest.nodeId,
+          name: guest.name,
+          status: guest.running ? GuestStatus.running : GuestStatus.stopped,
+          template: false,
+          metrics: const ResourceMetrics(),
         ),
       ),
     ],

@@ -8,6 +8,9 @@ import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import 'package:proxmie/features/connections/data/proxmox_transport_io.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'helpers.dart';
+import '../operations/fixtures.dart' show fixtureTask, fixtureOperation;
+import 'package:proxmie/features/companion/domain/companion_models.dart';
+import 'package:proxmie/features/operations/domain/guest_operation.dart';
 
 void main() {
   late Directory temporary;
@@ -20,6 +23,7 @@ void main() {
   var authorizationMatches = true;
   final requestUris = <Uri>[];
   final requestMethods = <String>[];
+  final requestBodies = <String>[];
   setUpAll(() async {
     temporary = await Directory.systemTemp.createTemp('proxmie-test-tls-');
     final result = await Process.run('/usr/bin/openssl', [
@@ -56,6 +60,7 @@ void main() {
     authorizationMatches = true;
     requestUris.clear();
     requestMethods.clear();
+    requestBodies.clear();
     server = await HttpServer.bindSecure(
       InternetAddress.loopbackIPv4,
       0,
@@ -66,6 +71,7 @@ void main() {
       requests++;
       requestUris.add(request.uri);
       requestMethods.add(request.method);
+      requestBodies.add(await utf8.decoder.bind(request).join());
       authorizationMatches &=
           request.headers.value('Authorization') ==
           fixtureToken().authorization;
@@ -76,7 +82,34 @@ void main() {
       }
       request.response.write(
         jsonEncode({
-          'data': request.uri.path.endsWith('/content')
+          'data': request.method == 'POST'
+              ? fixtureTask(
+                  GuestTarget(
+                    fixtureConnection().id,
+                    'alpha',
+                    request.uri.path.contains('/qemu/')
+                        ? GuestKind.vm
+                        : GuestKind.container,
+                    int.parse(
+                      request.uri.path.split('/').reversed.elementAt(2),
+                    ),
+                  ),
+                  request.uri.path.endsWith('shutdown')
+                      ? GuestAction.shutdown
+                      : GuestAction.start,
+                )
+              : request.uri.path.endsWith('/status/current')
+              ? {'vmid': 100, 'status': 'running', 'name': 'Atlas'}
+              : request.uri.path.contains('/tasks/UPID:')
+              ? {
+                  'upid': fixtureOperation().taskId,
+                  'node': 'alpha',
+                  'id': '100',
+                  'type': 'qmshutdown',
+                  'status': 'stopped',
+                  'exitstatus': 'OK',
+                }
+              : request.uri.path.endsWith('/content')
               ? <Object>[
                   {
                     'volid': 'local:backup/synthetic.vma.zst',
@@ -104,6 +137,136 @@ void main() {
     });
   });
   tearDown(() => server.close(force: true));
+  test(
+    'power preflight uses exact guest permission path and current status; shutdown is a single form POST with force disabled',
+    () async {
+      final transport = NativeProxmoxTransport();
+      final cert = await transport.inspect(
+        address,
+        CancelToken(),
+        expectedFingerprint: pin,
+      );
+      final target = GuestTarget(
+        fixtureConnection().id,
+        'alpha',
+        GuestKind.vm,
+        100,
+      );
+      await transport.guestPreflight(
+        address,
+        fixtureToken(),
+        cert,
+        CancelToken(),
+        target,
+      );
+      expect(requestUris.first.queryParameters, {'path': '/vms/100'});
+      expect(
+        requestUris[1].path,
+        '/api2/json/nodes/alpha/qemu/100/status/current',
+      );
+      expect(
+        await transport.guestAction(
+          address,
+          fixtureToken(),
+          cert,
+          CancelToken(),
+          target,
+          GuestAction.shutdown,
+        ),
+        fixtureTask(target, GuestAction.shutdown),
+      );
+      expect(requestMethods, ['GET', 'GET', 'POST']);
+      expect(Uri.splitQueryString(requestBodies.last), {
+        'forceStop': '0',
+        'timeout': '60',
+      });
+      expect(authorizationMatches, true);
+      await transport.taskStatus(
+        address,
+        fixtureToken(),
+        cert,
+        CancelToken(),
+        fixtureOperation(),
+      );
+      expect(requestMethods.last, 'GET');
+      expect(
+        Uri.decodeComponent(requestUris.last.path),
+        contains('/tasks/${fixtureOperation().taskId}/status'),
+      );
+    },
+  );
+  test(
+    'container start has no force/skiplock fields and POST credentials never follow redirects',
+    () async {
+      final transport = NativeProxmoxTransport();
+      final cert = await transport.inspect(
+        address,
+        CancelToken(),
+        expectedFingerprint: pin,
+      );
+      final target = GuestTarget(
+        fixtureConnection().id,
+        'alpha',
+        GuestKind.container,
+        101,
+      );
+      await transport.guestAction(
+        address,
+        fixtureToken(),
+        cert,
+        CancelToken(),
+        target,
+        GuestAction.start,
+      );
+      expect(
+        requestUris.single.path,
+        '/api2/json/nodes/alpha/lxc/101/status/start',
+      );
+      expect(requestBodies.single, isEmpty);
+      status = 302;
+      await expectLater(
+        transport.guestAction(
+          address,
+          fixtureToken(),
+          cert,
+          CancelToken(),
+          target,
+          GuestAction.start,
+        ),
+        throwsA(
+          isA<ConnectionFailure>().having(
+            (e) => e.problem,
+            'problem',
+            ConnectionProblem.address,
+          ),
+        ),
+      );
+      expect(requests, 2);
+    },
+  );
+  test(
+    'a changed certificate blocks a POST before credentials leave the client',
+    () async {
+      final target = GuestTarget(
+        fixtureConnection().id,
+        'alpha',
+        GuestKind.vm,
+        100,
+      );
+      await expectLater(
+        NativeProxmoxTransport().guestAction(
+          address,
+          fixtureToken(),
+          fixtureCertificate,
+          CancelToken(),
+          target,
+          GuestAction.shutdown,
+        ),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(requests, 0);
+    },
+  );
   test(
     'untrusted certificate fails before any credential-bearing HTTP request',
     () async {

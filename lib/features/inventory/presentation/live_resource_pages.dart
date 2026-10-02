@@ -9,6 +9,7 @@ import 'package:proxmie/features/connections/presentation/api_connection_help_di
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../application/live_inventory_controller.dart';
 import '../domain/live_inventory.dart';
+import 'package:proxmie/features/operations/presentation/guest_actions_panel.dart';
 
 String percent(double? value) =>
     value == null ? 'Unavailable' : '${(value * 100).toStringAsFixed(1)}%';
@@ -682,6 +683,12 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
             ),
             const SizedBox(height: 20),
             ResourceMetricTiles(metrics: guest.metrics),
+            const SizedBox(height: 20),
+            GuestActionsPanel(
+              key: ValueKey('actions/${guest.key}'),
+              guest: guest,
+              fresh: fresh,
+            ),
             const SizedBox(height: 18),
             const Text(
               'This read-only inventory does not provide guest IP addresses, guest agent health or all disk allocations. Stopped, unknown and template guests have no current usage metrics.',
@@ -727,6 +734,14 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
                       onPressed: () => setState(_search.clear),
                       icon: const Icon(Icons.close),
                     ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => context.push('/guests/activity'),
+              icon: const Icon(Icons.history),
+              label: const Text('Activity'),
             ),
           ),
           const SizedBox(height: 14),

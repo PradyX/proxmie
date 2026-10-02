@@ -94,6 +94,15 @@ class ApiConnectionHelpDialog extends StatelessWidget {
           Text(
             'Storage and backups: PVEAuditor supports capacity and recent server-wide backup activity. Proxmox may hide individual backup files behind privileges beyond audit access. Keep the read-only role; Proxmie does not need storage-write permissions to show recent activity.',
           ),
+          SizedBox(height: 16),
+          Text(
+            'Optional power actions',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          SizedBox(height: 8),
+          Text(
+            'For Start and Graceful shutdown on one guest, create a role such as ProxmiePower with only VM.PowerMgmt under Datacenter / Permissions / Roles. Add that role for both the dedicated user and separated API token at /vms/ID, replacing ID with the guest’s ID. Keep PVEAuditor and privilege separation. Then choose Recheck permissions on the guest. This privilege permits other power changes through Proxmox too; enable it only when you want power access. HA-managed guests use Proxmox’s HA controls.',
+          ),
         ],
       ),
     ),

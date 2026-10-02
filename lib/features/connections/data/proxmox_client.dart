@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import '../domain/live_connection.dart';
+import 'package:proxmie/features/operations/domain/guest_operation.dart';
 
 abstract interface class ProxmoxTransport {
   Future<CertificateDetails> inspect(
@@ -37,6 +38,29 @@ abstract interface class ProxmoxTransport {
     ApiToken token,
     CertificateDetails certificate,
     CancelToken cancellation,
+  );
+
+  Future<Object?> guestPreflight(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    GuestTarget target,
+  );
+  Future<Object?> guestAction(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    GuestTarget target,
+    GuestAction action,
+  );
+  Future<Object?> taskStatus(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    GuestOperation operation,
   );
 }
 

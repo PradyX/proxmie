@@ -10,6 +10,7 @@ import 'package:proxmie/features/connections/presentation/connections_page.dart'
 import 'package:proxmie/features/connections/presentation/server_setup_page.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:proxmie/features/storage/presentation/storage_page.dart';
+import 'package:proxmie/features/operations/presentation/activity_page.dart';
 
 part 'app_router.g.dart';
 
@@ -100,6 +101,11 @@ GoRouter appRouter(Ref ref) {
             pageBuilder: (context, state) =>
                 _companionPage(state, const GuestsPage()),
             routes: [
+              GoRoute(
+                path: 'activity',
+                pageBuilder: (context, state) =>
+                    _companionPage(state, const ActivityPage()),
+              ),
               GoRoute(
                 path: ':id',
                 pageBuilder: (context, state) => _companionPage(

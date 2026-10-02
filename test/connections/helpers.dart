@@ -4,6 +4,7 @@ import 'package:proxmie/features/companion/domain/server_address.dart';
 import 'package:proxmie/features/connections/data/connection_store.dart';
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
+import 'package:proxmie/features/operations/domain/guest_operation.dart';
 
 final fixturePin = List.filled(64, 'a').join();
 final fixtureCertificate = CertificateDetails(
@@ -86,6 +87,40 @@ class MemoryConnectionStore implements ConnectionStore {
 }
 
 class FixtureTransport implements ProxmoxTransport {
+  @override
+  Future<Object?> guestPreflight(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    GuestTarget target,
+  ) async => {
+    'permissions': {'/vms/${target.id}': <String, int>{}},
+    'current': {'status': 'running'},
+  };
+  @override
+  Future<Object?> guestAction(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    GuestTarget target,
+    GuestAction action,
+  ) async => throw const ConnectionFailure(
+    ConnectionProblem.permission,
+    'Synthetic read-only token.',
+  );
+  @override
+  Future<Object?> taskStatus(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    GuestOperation operation,
+  ) async => throw const ConnectionFailure(
+    ConnectionProblem.permission,
+    'Synthetic read-only token.',
+  );
   @override
   Future<Object?> backupTasks(
     ServerAddress address,

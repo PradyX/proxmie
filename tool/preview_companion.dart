@@ -18,6 +18,8 @@ import '../test/inventory/fixtures.dart';
 import '../test/storage/fixtures.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
+import '../test/operations/fixtures.dart';
+import 'package:proxmie/features/operations/application/operation_controller.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -61,22 +63,29 @@ void main() {
     const phaseTwo = bool.fromEnvironment('PHASE_TWO_PREVIEW');
     const phaseThree = bool.fromEnvironment('PHASE_THREE_PREVIEW');
     const storagePreview = bool.fromEnvironment('STORAGE_PREVIEW');
-    final transport = storagePreview
+    const phaseFive = bool.fromEnvironment('PHASE_FIVE_PREVIEW');
+    final transport = phaseFive
+        ? OperationFixtureTransport()
+        : storagePreview
         ? StorageFixtureTransport()
         : phaseThree
         ? InventoryFixtureTransport()
         : FixtureTransport();
     final container = ProviderContainer(
-      overrides: phaseTwo || phaseThree || storagePreview
+      overrides: phaseTwo || phaseThree || storagePreview || phaseFive
           ? [
               liveConnectionsSupportedProvider.overrideWithValue(true),
               connectionStoreProvider.overrideWithValue(
                 MemoryConnectionStore()
-                  ..saved = phaseThree || storagePreview
+                  ..saved = phaseThree || storagePreview || phaseFive
                       ? fixtureConnection()
                       : null,
               ),
               proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
+              if (phaseFive)
+                operationStoreProvider.overrideWithValue(
+                  MemoryOperationStore(),
+                ),
             ]
           : [],
     );
@@ -97,11 +106,17 @@ void main() {
       String route,
       Size size, {
       Brightness brightness = Brightness.light,
+      bool navigate = true,
+      Finder? reveal,
     }) async {
       tester.view.physicalSize = size;
       tester.platformDispatcher.platformBrightnessTestValue = brightness;
-      router.go(route);
+      if (navigate) router.go(route);
       await tester.pumpAndSettle();
+      if (reveal != null) {
+        await tester.ensureVisible(reveal);
+        await tester.pumpAndSettle();
+      }
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 150)),
       );
@@ -120,7 +135,37 @@ void main() {
       });
     }
 
-    if (storagePreview) {
+    if (phaseFive) {
+      await capture('guest-actions', '/guests/vm-100', const Size(1440, 1600));
+      await tester.ensureVisible(find.byKey(const Key('guest-shutdown')));
+      await tester.tap(find.byKey(const Key('guest-shutdown')));
+      await tester.pumpAndSettle();
+      await capture(
+        'guest-confirmation',
+        '/guests/vm-100',
+        const Size(1440, 1000),
+        navigate: false,
+      );
+      await tester.tap(find.byKey(const Key('confirm-guest-action')));
+      await tester.pumpAndSettle();
+      await capture(
+        'guest-activity',
+        '/guests/activity',
+        const Size(1440, 1000),
+      );
+      await capture(
+        'guest-activity-dark',
+        '/guests/activity',
+        const Size(1440, 1000),
+        brightness: Brightness.dark,
+      );
+      await capture(
+        'guest-actions-phone',
+        '/guests/vm-100',
+        const Size(390, 1400),
+        reveal: find.byKey(const Key('guest-shutdown')),
+      );
+    } else if (storagePreview) {
       await capture(
         'storage-overview',
         '/home/storage',

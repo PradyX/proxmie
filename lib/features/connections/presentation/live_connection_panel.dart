@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:proxmie/features/operations/application/operation_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
@@ -101,7 +102,7 @@ class LiveConnectionPanel extends ConsumerWidget {
                             builder: (context) => AlertDialog(
                               title: Text('Remove ${saved.name}?'),
                               content: Text(
-                                'Remove ${saved.primary.url} and its saved token from this device? Your server and token in Proxmox are unchanged.',
+                                'Remove ${saved.primary.url}, its saved token and local operation history from this device? Server tasks can continue after removal. This does not revoke the token in Proxmox.',
                               ),
                               actions: [
                                 TextButton(
@@ -116,7 +117,34 @@ class LiveConnectionPanel extends ConsumerWidget {
                               ],
                             ),
                           );
-                          if (remove == true) await controller.remove();
+                          if (remove == true) {
+                            if (!context.mounted) return;
+                            final current = ref
+                                .read(liveConnectionProvider)
+                                .saved;
+                            if (current?.id != saved.id ||
+                                current?.primary.url != saved.primary.url ||
+                                current?.primaryFingerprint !=
+                                    saved.primaryFingerprint ||
+                                current?.tokenId != saved.tokenId) {
+                              return;
+                            }
+                            await controller.disconnect();
+                            final forgotten = await ref
+                                .read(operationsProvider.notifier)
+                                .forgetConnection(saved.id);
+                            if (forgotten) {
+                              await controller.remove();
+                            } else if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'The operation journal could not be removed. Check Keychain access, then retry removing the connection.',
+                                  ),
+                                ),
+                              );
+                            }
+                          }
                         },
                 ),
               ],

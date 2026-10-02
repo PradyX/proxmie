@@ -7,6 +7,8 @@ import 'package:proxmie/features/companion/domain/server_address.dart';
 import '../domain/live_connection.dart';
 import 'proxmox_client.dart';
 import 'package:proxmie/features/storage/domain/storage.dart';
+import 'package:proxmie/features/operations/domain/guest_operation.dart';
+import 'package:proxmie/features/operations/data/operation_parser.dart';
 
 ProxmoxTransport createProxmoxTransport() => NativeProxmoxTransport();
 
@@ -199,13 +201,89 @@ class NativeProxmoxTransport implements ProxmoxTransport {
     'cluster/tasks',
   ]))['cluster/tasks'];
 
+  void _target(GuestTarget target) {
+    if (!target.valid) {
+      throw const ConnectionFailure(
+        ConnectionProblem.address,
+        'Select a valid guest and node.',
+      );
+    }
+  }
+
+  @override
+  Future<Object?> guestPreflight(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    GuestTarget target,
+  ) async {
+    _target(target);
+    final permissionPath =
+        'access/permissions?path=${Uri.encodeQueryComponent('/vms/${target.id}')}';
+    final currentPath = '${target.apiPath}/status/current';
+    final data = await _read(address, token, certificate, cancellation, [
+      permissionPath,
+      currentPath,
+    ]);
+    return {'permissions': data[permissionPath], 'current': data[currentPath]};
+  }
+
+  @override
+  Future<Object?> guestAction(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    GuestTarget target,
+    GuestAction action,
+  ) async {
+    _target(target);
+    final path = '${target.apiPath}/status/${action.name}';
+    // One POST, no redirects, retries, skipped locks, or route fallback.
+    return (await _read(
+      address,
+      token,
+      certificate,
+      cancellation,
+      [path],
+      method: 'POST',
+      body: action == GuestAction.shutdown
+          ? {'forceStop': 0, 'timeout': 60}
+          : <String, Object?>{},
+    ))[path];
+  }
+
+  @override
+  Future<Object?> taskStatus(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    GuestOperation operation,
+  ) async {
+    _target(operation.target);
+    final task = OperationParser.taskId(
+      operation.taskId,
+      operation.target,
+      operation.action,
+    );
+    final path =
+        'nodes/${operation.target.node}/tasks/${Uri.encodeComponent(task)}/status';
+    return (await _read(address, token, certificate, cancellation, [
+      path,
+    ]))[path];
+  }
+
   Future<Map<String, Object?>> _read(
     ServerAddress address,
     ApiToken token,
     CertificateDetails certificate,
     CancelToken cancellation,
-    List<String> paths,
-  ) async {
+    List<String> paths, {
+    String method = 'GET',
+    Map<String, Object?>? body,
+  }) async {
     if (address.uri.scheme != 'https') {
       throw const ConnectionFailure(
         ConnectionProblem.address,
@@ -244,8 +322,13 @@ class NativeProxmoxTransport implements ProxmoxTransport {
       },
     );
     Future<Object?> get(String path) async {
-      final response = await dio.get<Object?>(
+      final response = await dio.request<Object?>(
         '/api2/json/$path',
+        data: body,
+        options: Options(
+          method: method,
+          contentType: Headers.formUrlEncodedContentType,
+        ),
         cancelToken: cancellation,
       );
       if (response.statusCode == 401) {
@@ -257,7 +340,7 @@ class NativeProxmoxTransport implements ProxmoxTransport {
       if (response.statusCode == 403) {
         throw const ConnectionFailure(
           ConnectionProblem.permission,
-          'The server denied this read. Review the token’s and user’s permissions.',
+          'The server denied this request. Review the token’s and user’s permissions.',
         );
       }
       if (response.statusCode! >= 300 && response.statusCode! < 400) {

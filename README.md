@@ -2,6 +2,8 @@
 
 A Flutter companion app for Proxmox with a modern, adaptive interface. The reviewed UI includes secure macOS API-token connections and live read-only Home, Nodes, Guests, storage capacity and recent backup activity, with refresh, stale-data handling and permission guidance.
 
+[Guest actions and local activity](docs/guest-actions.md) add Start and Graceful shutdown with target confirmations, secure operation recovery and server task results. These remain fixture-validated until a disposable guest is designated for live operation testing; the existing token remains read-only. [First-version scope and local macOS release](docs/first-version.md) records installation and field acceptance still to verify.
+
 Product and UI references: [ProxUI demo](https://demo.proxui.app/) and [ProxUI repository](https://github.com/greenlogles/ProxUI). Project knowledge lives in `/Users/prady/Vault/Projects/proxmie/`; start with its `Project Map.md`.
 
 Start with **Explore with a sample server** to review the companion UI and connection-failure previews. On macOS, enter your server's HTTPS address to set up a real API-token connection with an optional local backup.
@@ -60,6 +62,7 @@ lib/
 │   │   └── presentation/              # Shell, home, guests, nodes, settings
 │   ├── connections/                   # Pinned transport, secure store, connection orchestration and setup
 │   ├── inventory/                     # Live read-only models, parsing, refresh orchestration and screens
+│   ├── operations/                    # Guest confirmations, secure journal and task tracking
 │   ├── home/                          # Unused starter below
 │   │   └── presentation/
 │   │       ├── home_page.dart         # Drawer + BottomNav + AppBar

@@ -47,9 +47,12 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
       ? _sessionToken!
       : await ref.read(connectionStoreProvider).tokenFor(saved);
 
+  Future<ApiToken> tokenForRead(ConnectionVerification verification) =>
+      tokenForRequest(verification);
+
   /// Credentials remain application-owned; widgets and snapshots never contain
   /// them. A stale verification cannot borrow another connection's token.
-  Future<ApiToken> tokenForRead(ConnectionVerification verification) async {
+  Future<ApiToken> tokenForRequest(ConnectionVerification verification) async {
     if (!_alive ||
         !state.connected ||
         !identical(state.verification, verification)) {

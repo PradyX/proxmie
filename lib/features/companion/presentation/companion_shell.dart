@@ -6,6 +6,7 @@ import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import 'package:proxmie/shared/widgets/proxmie_logo.dart';
 import 'companion_controller.dart';
 import 'connection_status_button.dart';
+import 'package:proxmie/features/operations/presentation/operation_monitor.dart';
 
 class CompanionShell extends ConsumerWidget {
   const CompanionShell({
@@ -150,9 +151,15 @@ class CompanionShell extends ConsumerWidget {
                     ),
                   ),
                 ),
-                Expanded(child: content),
+                Expanded(
+                  child: session.activeProfile?.isDemo == false
+                      ? OperationMonitor(child: content)
+                      : content,
+                ),
               ],
             )
+          : session.activeProfile?.isDemo == false
+          ? OperationMonitor(child: content)
           : content,
       bottomNavigationBar: desktop
           ? null
