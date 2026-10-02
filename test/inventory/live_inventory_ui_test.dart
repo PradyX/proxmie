@@ -168,11 +168,20 @@ void main() {
     (tester) async {
       await boot(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      expect(
+        find.text('Auto-refresh · every minute while visible.'),
+        findsOneWidget,
+      );
       await tester.pump(const Duration(seconds: 15));
+      expect(transport.resourceReads, hasLength(1));
+      await tester.pump(const Duration(seconds: 44));
+      expect(transport.resourceReads, hasLength(1));
+      expect(container.read(liveInventoryProvider).fresh, isTrue);
+      await tester.pump(const Duration(seconds: 1));
       expect(transport.resourceReads, hasLength(2));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       await tester.pump();
-      await tester.pump(const Duration(seconds: 30));
+      await tester.pump(const Duration(minutes: 2));
       expect(transport.resourceReads, hasLength(2));
       expect(container.read(liveInventoryProvider).fresh, isFalse);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -180,7 +189,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(transport.resourceReads, hasLength(3));
       await go(tester, '/settings');
-      await tester.pump(const Duration(seconds: 30));
+      await tester.pump(const Duration(minutes: 2));
       expect(transport.resourceReads, hasLength(3));
       await go(tester, '/home');
       expect(transport.resourceReads, hasLength(4));

@@ -35,9 +35,10 @@ No upstream source or assets were copied.
 
 One pinned, authenticated `GET /api2/json/cluster/resources` is shared across
 resource screens. There is at most one inventory request in flight. A completed
-read schedules the next in 15 seconds. Failures back off to 30, 60 and at most
-120 seconds; a successful read resets the interval. Native requests retain the
-existing 10-second transport timeouts and cannot follow redirects.
+read schedules the next in 60 seconds. Failures back off to 120, 240 and at most
+300 seconds; a successful read resets the interval. Manual refresh stays available.
+Native requests retain the existing 10-second transport timeouts and cannot
+follow redirects.
 
 Polling stops on Servers, Settings, setup and hidden/paused/detached app states.
 An inactive but visible desktop window still refreshes. Cancellation and request
@@ -50,7 +51,7 @@ schema or credentials store changes were needed.
 
 The timestamp is the successful client read, not the age of each server metric:
 Proxmox can return cached statistics. A failed read, paused refresh or a read
-older than 45 seconds marks values as last-known. Invalid rows/metrics produce
+older than three minutes marks values as last-known. Invalid rows/metrics produce
 an explicit partial-data warning; malformed whole responses fail rather than
 becoming an empty inventory. Unknown status never becomes stopped or healthy.
 
@@ -93,3 +94,27 @@ window and is inconclusive; fixture fallback and Phase 2 backup evidence remain
 separate. Physical network outages,
 large-cluster load, broader versions/platforms, historical charts, storage/backup
 detail and management operations remain outside this increment.
+
+## Refresh follow-up — 2026-10-02
+
+The user requested a calmer companion default. The normal interval changed from
+15 to 60 seconds (four scheduled inventory reads per minute becomes one, plus
+explicit refresh/resume reads). Retry delays are now 2, 4 and at most 5 minutes;
+successful data ages out after 3 minutes. The displayed cadence comes from the
+same policy as the scheduler. Failures and pauses still mark data last-known
+immediately. All 65 tests and analysis pass; the lifecycle test verifies no read
+at 15 or 59 seconds, a read at 60, and no background/Settings reads over 2 minutes.
+Fixture previews were regenerated.
+
+Browser slowness remains **undiagnosed**. Source inspection confirms one shared,
+non-overlapping inventory GET, but that does not measure server impact. There
+was no accessible Proxmox browser tab or running native debug process during this
+follow-up, so no live timing, hot reload or new native launch was performed.
+The user is unsure whether LAN and Tailscale behave differently. Compare both
+addresses on the same LAN with Proxmie polling paused before attributing the
+slowdown to the app. If only Tailscale is slow, check its direct/relay connection
+type; [Tailscale documents the performance difference](https://tailscale.com/docs/reference/connection-types).
+
+The supplied permissions screenshot shows propagated `Sys.Audit` and `VM.Audit`
+on the **user**. It does not show the token's effective permissions or validate
+the pending live guest/metric acceptance.

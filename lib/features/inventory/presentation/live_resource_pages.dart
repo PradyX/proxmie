@@ -38,6 +38,13 @@ String memory(ResourceMetrics metrics) =>
     ? 'Unavailable'
     : '${bytes(metrics.memory)} / ${bytes(metrics.maxMemory)}';
 
+String _refreshCadence(Duration interval) {
+  if (interval.inSeconds % 60 == 0 && interval.inMinutes > 0) {
+    return interval.inMinutes == 1 ? 'minute' : '${interval.inMinutes} minutes';
+  }
+  return interval.inSeconds == 1 ? 'second' : '${interval.inSeconds} seconds';
+}
+
 class LiveInventoryFrame extends ConsumerWidget {
   const LiveInventoryFrame({
     super.key,
@@ -54,6 +61,7 @@ class LiveInventoryFrame extends ConsumerWidget {
     final resource = ref.watch(liveInventoryProvider);
     final live = ref.watch(liveConnectionProvider);
     final profile = ref.watch(companionProvider).activeProfile;
+    final interval = ref.watch(inventoryRefreshPolicyProvider).interval;
     final data = resource.snapshot;
     final fresh = resource.fresh && live.connected;
     final privileges = live.verification?.permissions.values
@@ -145,7 +153,7 @@ class LiveInventoryFrame extends ConsumerWidget {
               const SizedBox(height: 8),
               Text(
                 resource.monitoring
-                    ? 'Auto-refresh · every 15 seconds while visible.'
+                    ? 'Auto-refresh · every ${_refreshCadence(interval)} while visible.'
                     : 'Refresh paused. Return to a resource screen to get current data.',
               ),
               const SizedBox(height: 14),

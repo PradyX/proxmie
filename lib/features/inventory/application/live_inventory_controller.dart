@@ -11,9 +11,9 @@ import '../domain/live_inventory.dart';
 
 class RefreshPolicy {
   const RefreshPolicy({
-    this.interval = const Duration(seconds: 15),
-    this.freshFor = const Duration(seconds: 45),
-    this.maxBackoff = const Duration(minutes: 2),
+    this.interval = const Duration(minutes: 1),
+    this.freshFor = const Duration(minutes: 3),
+    this.maxBackoff = const Duration(minutes: 5),
   });
   final Duration interval, freshFor, maxBackoff;
 }
