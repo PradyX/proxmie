@@ -132,12 +132,12 @@ void main() {
     final container = await start(tester, sample: true);
     container.read(appRouterProvider).go('/guests');
     await tester.pumpAndSettle();
-    await tapLabel(tester, 'Containers');
+    await tapLabel(tester, 'LXCs');
     await tester.enterText(find.byKey(const Key('guest-search')), 'imm');
     await tester.pumpAndSettle();
-    expect(find.text('1 guest'), findsOneWidget);
+    expect(find.text('1 result'), findsOneWidget);
     expect(find.text('AdGuard Home'), findsNothing);
-    await tapLabel(tester, 'View guest');
+    await tapLabel(tester, 'LXC details');
     expect(find.text('Immich'), findsOneWidget);
     await tapLabel(tester, 'Node · pve-02');
     expect(find.text('About this node'), findsOneWidget);
@@ -181,25 +181,34 @@ void main() {
   );
 
   testWidgets(
-    'Nodes is second and changing pages removes the previous page immediately',
+    'VMs & LXCs is second and changing pages removes the previous page immediately',
     (tester) async {
-      final container = await start(
-        tester,
-        sample: true,
-        size: const Size(390, 844),
-      );
+      await start(tester, sample: true, size: const Size(390, 844));
       final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
       expect(
         bar.destinations.cast<NavigationDestination>().map(
           (item) => item.label,
         ),
-        ['Home', 'Nodes', 'Guests', 'Servers', 'Settings'],
+        ['Home', 'VMs & LXCs', 'Nodes', 'Servers', 'Settings'],
       );
-      container.read(appRouterProvider).go('/nodes');
+      bar.onDestinationSelected!(1);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
       expect(find.text('Hey, welcome home.'), findsNothing);
+      expect(find.text('Your VMs & LXCs.'), findsOneWidget);
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        1,
+      );
+      bar.onDestinationSelected!(2);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.text('Your VMs & LXCs.'), findsNothing);
       expect(find.text('The heart of your lab.'), findsOneWidget);
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        2,
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -342,7 +351,7 @@ void main() {
       await tester.pumpAndSettle();
       await tapLabel(tester, 'Any status');
       await tapLabel(tester, 'Stopped');
-      expect(find.text('1 guest'), findsOneWidget);
+      expect(find.text('1 result'), findsOneWidget);
       expect(find.text('Ubuntu workspace'), findsOneWidget);
       await tester.enterText(
         find.byKey(const Key('guest-search')),
@@ -350,7 +359,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tapLabel(tester, 'Clear filters');
-      expect(find.text('4 guests'), findsOneWidget);
+      expect(find.text('4 results'), findsOneWidget);
       expect(find.text('Any status'), findsOneWidget);
       expect(
         find.text('Stopped'),

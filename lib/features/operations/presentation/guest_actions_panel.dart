@@ -62,27 +62,27 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
                         (e.target.key == target.key && e.blocksTarget),
                   ));
     return CompanionPanel(
-      title: 'A hand with this guest',
+      title: 'A hand with this ${guest.kind.shortLabel}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             widget.demo
                 ? 'Demo actions simulate requests and task results. They do not contact a server.'
-                : 'Start or request a clean shutdown. Proxmie checks this exact guest and waits for the server task result.',
+                : 'Start or request a clean shutdown. Proxmie checks this exact VM or LXC and waits for the server task result.',
           ),
           const SizedBox(height: 12),
           if (!widget.fresh)
-            const Text('Refresh the guest before a power action.'),
+            const Text('Refresh the VM or LXC before a power action.'),
           if (guest.template)
             const Text('Templates cannot use these power actions.'),
           if (guest.lock != null)
             const Text(
-              'This guest is locked by the server. Power actions are unavailable.',
+              'This VM or LXC is locked by the server. Power actions are unavailable.',
             ),
           if (!hasPower) ...[
             const Text(
-              'Your token is read-only. Power actions require VM.PowerMgmt on this guest’s path for both the user and a separated token. Keep read-only access unless you want to allow power changes.',
+              'Your token is read-only. Power actions require VM.PowerMgmt on this VM or LXC’s path for both the user and a separated token. Keep read-only access unless you want to allow power changes.',
             ),
             Align(
               alignment: Alignment.centerLeft,
@@ -268,7 +268,7 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
       if (mounted) {
         setState(
           () => message =
-              'This action could not be checked. Refresh the guest and try again.',
+              'This action could not be checked. Refresh the VM or LXC and try again.',
         );
       }
     } finally {
@@ -350,7 +350,7 @@ class OperationCard extends ConsumerWidget {
         content: SingleChildScrollView(
           child: Text(
             '${entry.action.label} · ${entry.guestName}\n${entry.serverName} · ${entry.target.kind.label} ${entry.target.id} · ${entry.target.node}\n\n'
-            'Only continue after checking the guest and its tasks in Proxmox and confirming this operation is no longer running. This releases the duplicate-action block. Proxmie will record your review, without claiming verified success.',
+            'Only continue after checking the VM or LXC and its tasks in Proxmox and confirming this operation is no longer running. This releases the duplicate-action block. Proxmie will record your review, without claiming verified success.',
           ),
         ),
         actions: [

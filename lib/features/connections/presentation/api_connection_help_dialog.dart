@@ -101,7 +101,7 @@ class ApiConnectionHelpDialog extends StatelessWidget {
           ),
           SizedBox(height: 8),
           Text(
-            'For Start and Graceful shutdown on one guest, create or edit a role such as ProxmiePower with VM.Audit and VM.PowerMgmt under Datacenter / Permissions / Roles. Assign that role at /vms/ID to both the dedicated user and the exact separated API token used by Proxmie, replacing ID with the guest’s ID. A role at this guest path can replace inherited roles, so VM.Audit must be included to keep the guest visible. Keep the existing PVEAuditor grants at / and privilege separation. Then choose Recheck permissions on the guest. Power access also permits other power changes through Proxmox; enable it only when wanted. HA-managed guests use Proxmox’s HA controls.',
+            'For Start and Graceful shutdown on one VM or LXC, create or edit a role such as ProxmiePower with VM.Audit and VM.PowerMgmt under Datacenter / Permissions / Roles. Assign that role at /vms/ID to both the dedicated user and the exact separated API token used by Proxmie, replacing ID with the VM or LXC’s ID. A role at this VM/LXC path can replace inherited roles, so VM.Audit must be included to keep the VM or LXC visible. Keep the existing PVEAuditor grants at / and privilege separation. Then choose Recheck permissions on the VM or LXC. Power access also permits other power changes through Proxmox; enable it only when wanted. HA-managed VMs and LXCs use Proxmox’s HA controls.',
           ),
         ],
       ),

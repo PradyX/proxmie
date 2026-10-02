@@ -1,8 +1,11 @@
 # Live read-only resources
 
-Phase 3 connects **Home, Nodes and Guests** to the saved macOS connection.
+Phase 3 connects **Home, VMs & LXCs and Nodes** to the saved macOS connection.
 Sample mode still uses its own synthetic inventory. See [Connection setup](phase-two.md)
-for the API token and certificate-trust flow.
+for the API token and certificate-trust flow. The inventory tab is named
+**VMs & LXCs** and comes before **Nodes**, with VMs/LXCs filters and type-specific
+detail links. Internal guest models, `/guests` routes and connection-owned cache
+identities are unchanged.
 
 ## What the screens show
 
@@ -12,7 +15,7 @@ for the API token and certificate-trust flow.
   nodes. Neither is a claim that the entire cluster is healthy.
 - Nodes show reported online/offline/unknown status and available CPU, memory,
   root filesystem capacity and uptime. Details link to visible guests on that node.
-- Guests support name/ID/node search, type and status filters, templates, locks,
+- The VMs & LXCs screen supports name/ID/node search, type and status filters, templates, locks,
   and read-only details linked to their node. Identity includes the connection,
   guest type and ID.
 - API bytes are formatted with binary units (GiB, etc.); CPU is a fraction shown

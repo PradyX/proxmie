@@ -93,7 +93,7 @@ class _BackupActivityListState extends State<BackupActivityList> {
                     runSpacing: 8,
                     children: [
                       Text(
-                        '${task.node} · ${task.guestId == null ? 'Backup task' : 'Guest ${task.guestId}'}',
+                        '${task.node} · ${task.guestId == null ? 'Backup task' : 'VM/LXC ${task.guestId}'}',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       StatusTag(

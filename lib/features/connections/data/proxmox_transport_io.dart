@@ -205,7 +205,7 @@ class NativeProxmoxTransport implements ProxmoxTransport {
     if (!target.valid) {
       throw const ConnectionFailure(
         ConnectionProblem.address,
-        'Select a valid guest and node.',
+        'Select a valid VM or LXC and node.',
       );
     }
   }

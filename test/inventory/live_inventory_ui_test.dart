@@ -91,26 +91,26 @@ void main() {
       await go(tester, '/nodes');
       await tap(tester, find.text('Explore alpha'));
       expect(find.text('4.0 GiB / 16.0 GiB'), findsOneWidget);
-      expect(find.text('4 visible guests on this node'), findsNothing);
-      expect(find.text('3 visible guests on this node'), findsOneWidget);
+      expect(find.text('4 visible VMs & LXCs on this node'), findsNothing);
+      expect(find.text('3 visible VMs & LXCs on this node'), findsOneWidget);
       await go(tester, '/guests');
       await tester.enterText(
         find.byKey(const Key('live-guest-search')),
         'gard',
       );
       await tester.pumpAndSettle();
-      expect(find.text('1 of 4 visible guests'), findsOneWidget);
-      await tap(tester, find.widgetWithText(ChoiceChip, 'Container'));
+      expect(find.text('1 of 4 visible VMs & LXCs'), findsOneWidget);
+      await tap(tester, find.widgetWithText(ChoiceChip, 'LXCs'));
       await tap(tester, find.widgetWithText(ChoiceChip, 'Stopped'));
       expect(find.text('Garden'), findsOneWidget);
       expect(find.text('Atlas'), findsNothing);
-      await tap(tester, find.text('Guest details'));
-      expect(find.text('Container 101'), findsOneWidget);
+      await tap(tester, find.text('LXC details'));
+      expect(find.text('LXC container 101'), findsOneWidget);
       expect(find.text('Root disk capacity'), findsOneWidget);
       expect(find.text('Unavailable'), findsWidgets);
       expect(find.text('8.0 GiB'), findsOneWidget);
       await tap(tester, find.text('Explore its node'));
-      expect(find.text('3 visible guests on this node'), findsOneWidget);
+      expect(find.text('3 visible VMs & LXCs on this node'), findsOneWidget);
       expect(transport.resourceReads, hasLength(1));
       expect(tester.takeException(), isNull);
     },

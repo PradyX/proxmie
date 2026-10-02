@@ -28,7 +28,7 @@ class InventoryGate extends ConsumerWidget {
       return const MessagePanel(
         title: 'A place for your live resources',
         message:
-            'Your saved connection is available from Home and Servers. Live node and guest views are coming next; no sample values are shown for this server.',
+            'Your saved connection is available from Home and Servers. Live node, VM and LXC views are coming next; no sample values are shown for this server.',
         icon: Icons.inventory_2_outlined,
       );
     }

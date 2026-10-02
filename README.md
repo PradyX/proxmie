@@ -1,6 +1,6 @@
 # Proxmie
 
-A Flutter companion app for Proxmox with a modern, adaptive interface. The reviewed UI includes secure macOS API-token connections and live read-only Home, Nodes, Guests, storage capacity and recent backup activity, with refresh, stale-data handling and permission guidance.
+A Flutter companion app for Proxmox with a modern, adaptive interface. The reviewed UI includes secure macOS API-token connections and live read-only Home, VMs & LXCs, Nodes, storage capacity and recent backup activity, with refresh, stale-data handling and permission guidance.
 
 [Guest actions and local activity](docs/guest-actions.md) add Start and Graceful shutdown with target confirmations, secure operation recovery and server task results. One authorized CT100 graceful-shutdown/Start cycle is verified in the native macOS app, with completed server tasks and secure journal readback. Optional power roles require both VM.Audit and VM.PowerMgmt on the guest path for the user and separated token; monitoring uses PVEAuditor. [First-version scope and local macOS release](docs/first-version.md) records installation and field acceptance still to verify.
 
@@ -325,7 +325,7 @@ dart run build_runner watch --delete-conflicting-outputs
 | `/home` | Contextual companion home |
 | `/home/storage`, `/home/storage/:node/:storage` | Storage capacity, recent backup activity and visible backup files |
 | `/nodes`, `/nodes/:id` | Node inventory and details |
-| `/guests`, `/guests/:id` | Search/filter inventory and guest details |
+| `/guests`, `/guests/:id` | VMs & LXCs: search/filter inventory and VM/LXC details |
 | `/connections` | Session-only demo server profiles |
 | `/connections/new`, `/connections/edit/:id` | Add/edit primary and optional local addresses |
 | `/settings` | Appearance and demo situations |

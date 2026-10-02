@@ -47,7 +47,7 @@ class OperationParser {
         ![0, 1, false, true].contains(granted['VM.PowerMgmt'])) {
       throw const ConnectionFailure(
         ConnectionProblem.permission,
-        'This token cannot change this guest’s power state. Read-only access still works. VM.PowerMgmt must be granted to both the user and a separated token on this guest’s path.',
+        'This token cannot change this VM or LXC’s power state. Read-only access still works. VM.PowerMgmt must be granted to both the user and a separated token on this VM or LXC’s path.',
       );
     }
     final current = value['current'] as Map;
@@ -59,7 +59,7 @@ class OperationParser {
                 ha['managed'] != false))) {
       throw const ConnectionFailure(
         ConnectionProblem.unsupported,
-        'HA-managed guests are not supported by these first power actions. Use Proxmox’s HA controls for this guest.',
+        'HA-managed VMs and LXCs are not supported by these first power actions. Use Proxmox’s HA controls for this VM or LXC.',
       );
     }
     if (current['vmid'] != target.id ||
@@ -70,7 +70,7 @@ class OperationParser {
         (current['name'] != null && current['name'] != name)) {
       throw const ConnectionFailure(
         ConnectionProblem.response,
-        'The guest changed, is locked, or is not in the expected state. Refresh its details before another action.',
+        'The VM or LXC changed, is locked, or is not in the expected state. Refresh its details before another action.',
       );
     }
   }

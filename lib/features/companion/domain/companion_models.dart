@@ -20,7 +20,10 @@ class ServerProfile {
 enum GuestKind { vm, container }
 
 extension GuestKindLabel on GuestKind {
-  String get label => this == GuestKind.vm ? 'Virtual machine' : 'Container';
+  String get label =>
+      this == GuestKind.vm ? 'Virtual machine' : 'LXC container';
+  String get shortLabel => this == GuestKind.vm ? 'VM' : 'LXC';
+  String get pluralLabel => this == GuestKind.vm ? 'VMs' : 'LXCs';
 }
 
 class NodeResource {

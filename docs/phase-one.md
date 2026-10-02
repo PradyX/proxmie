@@ -15,7 +15,7 @@ Start with **Explore with a sample server**. To try custom sample addresses, use
 2. Review the suggested address type; correct it if needed.
 3. Add a local backup for the same server, or **Skip for now**.
 4. Review the addresses and open the demo companion.
-5. Browse guests, search/filter, inspect a guest or its node, and edit/remove a
+5. Browse **VMs & LXCs**, search/filter, inspect a VM/LXC or its node, and edit/remove a
    server in **Servers**. **Settings** has appearance and demo situations.
 
 A missing scheme becomes `https://`; an explicit scheme and port are preserved.
@@ -129,3 +129,24 @@ the reported macOS plugin warning. Real stored-data migration is not yet tested.
 The UI was hot-restarted through the user's existing VS Code debug service;
 the native app process stayed the same. Native dependency changes need one full
 **Stop / Run** in VS Code. No additional app instance was launched.
+
+
+## Inventory naming and order — 2026-10-02
+
+The user requested explicit VM/LXC terminology and moved the inventory ahead of
+Nodes, superseding the earlier Nodes-first refinement. Current navigation is
+**Home, VMs & LXCs, Nodes, Servers, Settings** on desktop and phone. Search says
+**Find a VM or LXC**, filters are **VMs** and **LXCs**, and list actions say
+**VM details** or **LXC details**. Home, node details, Activity, backup lists and
+connection guidance use the same terminology. Internal `/guests` routes, resource
+identities and persisted keys are preserved.
+
+Validation: clean analysis and all 114 tests passed, including type filters,
+detail navigation and responsive layouts. Current Flutter fixture renders were
+inspected on desktop and phones in both themes, including 320px width at 200%
+text. The existing navigation test also verifies that the second and third
+positions open the correct pages and remove the outgoing page immediately.
+
+The UI was hot-reloaded into the existing macOS process. Native widget inspection
+confirmed the new navigation order, search and both VM/LXC detail labels without
+starting another app. No live power action was invoked for this UI update.

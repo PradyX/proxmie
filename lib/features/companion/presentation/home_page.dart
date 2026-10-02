@@ -116,7 +116,7 @@ class CompanionHomePage extends ConsumerWidget {
                           const SizedBox(height: 8),
                           Text(
                             attention == null
-                                ? 'Browse your guests or take a closer look at a node.'
+                                ? 'Browse your VMs and LXCs or take a closer look at a node.'
                                 : current
                                 ? 'In this sample, it’s using ${attention.memoryUsedGiB} of ${attention.memoryTotalGiB.toInt()} GiB. Take a look when you have a moment.'
                                 : 'The last-known sample was ${attention.memoryUsedGiB} of ${attention.memoryTotalGiB.toInt()} GiB. Reconnect before relying on these values.',
@@ -131,7 +131,7 @@ class CompanionHomePage extends ConsumerWidget {
                             icon: const Icon(Icons.arrow_forward),
                             label: Text(
                               attention == null
-                                  ? 'Browse guests'
+                                  ? 'Browse VMs & LXCs'
                                   : 'Take a look at ${attention.name}',
                             ),
                           ),
@@ -160,7 +160,7 @@ class CompanionHomePage extends ConsumerWidget {
                           icon: Icons.dns_outlined,
                         ),
                         MetricTile(
-                          label: 'Guests',
+                          label: 'VMs & LXCs',
                           value:
                               '${data.runningGuests} / ${data.guests.length}',
                           detail: current
@@ -196,11 +196,10 @@ class CompanionHomePage extends ConsumerWidget {
                     TileGrid(
                       children: [
                         _DestinationCard(
-                          title: 'Your guests',
-                          message:
-                              'Find a VM or container. Check how it’s doing.',
+                          title: 'Your VMs & LXCs',
+                          message: 'Find a VM or LXC. Check how it’s doing.',
                           icon: Icons.widgets_outlined,
-                          label: 'Browse guests',
+                          label: 'Browse VMs & LXCs',
                           onTap: () => context.go('/guests'),
                         ),
                         _DestinationCard(

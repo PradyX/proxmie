@@ -385,7 +385,7 @@ class _BackupListState extends State<_BackupList> {
             key: const Key('backup-search'),
             onChanged: (value) => setState(() => query = value),
             decoration: const InputDecoration(
-              labelText: 'Find a backup by file or guest ID',
+              labelText: 'Find a backup by file or VM/LXC ID',
               prefixIcon: Icon(Icons.search),
             ),
           ),
@@ -397,7 +397,7 @@ class _BackupListState extends State<_BackupList> {
                   : 'No matching backups.',
               message: snapshot.files.isEmpty
                   ? 'Proxmox can hide backup volumes from read-only roles, even after a successful read. This does not prove the storage has no backups. Recent backup activity above is separate from this file list.'
-                  : 'Try another file name or guest ID.',
+                  : 'Try another file name or VM/LXC ID.',
               icon: Icons.backup_outlined,
             ),
           for (final backup in files) ...[
@@ -416,8 +416,8 @@ class _BackupListState extends State<_BackupList> {
                     children: [
                       StatusTag(
                         label: backup.guestId == null
-                            ? 'Guest ID unavailable'
-                            : 'Guest ${backup.guestId}',
+                            ? 'VM/LXC ID unavailable'
+                            : 'VM/LXC ${backup.guestId}',
                         icon: Icons.widgets_outlined,
                       ),
                       StatusTag(

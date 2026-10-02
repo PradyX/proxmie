@@ -64,23 +64,23 @@ class _GuestsPageState extends ConsumerState<GuestsPage> {
             child: TextButton.icon(
               onPressed: () => context.go('/guests'),
               icon: const Icon(Icons.arrow_back),
-              label: const Text('All guests'),
+              label: const Text('VMs & LXCs'),
             ),
           ),
         PageHeading(
           title: widget.guestId == null
-              ? 'Your little residents.'
-              : guest?.name ?? 'Guest details',
+              ? 'Your VMs & LXCs.'
+              : guest?.name ?? 'VM / LXC details',
           subtitle:
-              '${session.activeProfile?.name ?? 'Your server'} · ${session.activeProfile?.isDemo == false ? 'VMs and containers' : 'Demo VMs and containers'}',
+              '${session.activeProfile?.name ?? 'Your server'} · ${session.activeProfile?.isDemo == false ? 'VMs & LXCs' : 'Demo VMs & LXCs'}',
         ),
         InventoryGate(
           child: widget.guestId != null
               ? guest == null
                     ? const MessagePanel(
-                        title: 'Guest not found',
+                        title: 'VM or LXC not found',
                         message:
-                            'This guest isn’t part of the selected demo server.',
+                            'This VM or LXC isn’t part of the selected demo server.',
                       )
                     : _GuestDetails(
                         guest: guest,
@@ -94,7 +94,7 @@ class _GuestsPageState extends ConsumerState<GuestsPage> {
                       controller: _search,
                       key: const Key('guest-search'),
                       decoration: InputDecoration(
-                        labelText: 'Find a guest',
+                        labelText: 'Find a VM or LXC',
                         hintText: 'Name, ID, or node',
                         prefixIcon: const Icon(Icons.search),
                         suffixIcon: query.isEmpty
@@ -114,7 +114,7 @@ class _GuestsPageState extends ConsumerState<GuestsPage> {
                       runSpacing: 10,
                       children: [
                         ChoiceChip(
-                          label: const Text('All guests'),
+                          label: const Text('All types'),
                           selected: _kind == null,
                           onSelected: (_) => setState(() => _kind = null),
                         ),
@@ -125,7 +125,7 @@ class _GuestsPageState extends ConsumerState<GuestsPage> {
                               setState(() => _kind = GuestKind.vm),
                         ),
                         ChoiceChip(
-                          label: const Text('Containers'),
+                          label: const Text('LXCs'),
                           selected: _kind == GuestKind.container,
                           onSelected: (_) =>
                               setState(() => _kind = GuestKind.container),
@@ -137,9 +137,7 @@ class _GuestsPageState extends ConsumerState<GuestsPage> {
                       itemHeight: null,
                       initialValue: _status,
                       isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Guest status',
-                      ),
+                      decoration: const InputDecoration(labelText: 'Status'),
                       items: const [
                         DropdownMenuItem(
                           value: _GuestStatus.all,
@@ -160,14 +158,14 @@ class _GuestsPageState extends ConsumerState<GuestsPage> {
                     Semantics(
                       liveRegion: true,
                       child: Text(
-                        '${filtered.length} ${filtered.length == 1 ? 'guest' : 'guests'}',
+                        '${filtered.length} ${filtered.length == 1 ? 'result' : 'results'}',
                         style: Theme.of(context).textTheme.labelLarge,
                       ),
                     ),
                     const SizedBox(height: 14),
                     if (filtered.isEmpty)
                       MessagePanel(
-                        title: 'No guests match just yet',
+                        title: 'No VMs or LXCs match just yet',
                         message: 'Try another name, ID, or filter.',
                         icon: Icons.search_off,
                         action: TextButton(
@@ -212,7 +210,7 @@ class _GuestsPageState extends ConsumerState<GuestsPage> {
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                '${item.kind.label} · ${item.id} · ${item.nodeId}',
+                                '${item.kind.shortLabel} · ${item.id} · ${item.nodeId}',
                               ),
                               const SizedBox(height: 8),
                               Text(
@@ -222,7 +220,7 @@ class _GuestsPageState extends ConsumerState<GuestsPage> {
                               OutlinedButton(
                                 onPressed: () =>
                                     context.push('/guests/${item.routeId}'),
-                                child: const Text('View guest'),
+                                child: Text('${item.kind.shortLabel} details'),
                               ),
                             ],
                           ),
@@ -270,7 +268,7 @@ class _GuestDetails extends ConsumerWidget {
             Text(
               guest.hasMemoryHeadsUp
                   ? 'Memory was ${(guest.memoryFraction * 100).round()}% of the allocation in this sample. Check your workload before making changes.'
-                  : 'A closer look at this guest’s sample resource allocation.',
+                  : 'A closer look at this VM or LXC’s sample resource allocation.',
             ),
           ],
         ),
@@ -306,7 +304,7 @@ class _GuestDetails extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            DetailLine('Guest identity', '${guest.kind.label} ${guest.id}'),
+            DetailLine('Type and ID', '${guest.kind.label} ${guest.id}'),
             const SizedBox(height: 6),
             TextButton.icon(
               onPressed: () => context.push('/nodes/${guest.nodeId}'),
@@ -314,7 +312,7 @@ class _GuestDetails extends ConsumerWidget {
               label: Text('Node · ${guest.nodeId}'),
             ),
             DetailLine(
-              'Guest address',
+              'IP address',
               guest.address ?? 'Unavailable in this sample',
             ),
             DetailLine('Uptime', guest.uptime),

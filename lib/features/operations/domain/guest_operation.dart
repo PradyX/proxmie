@@ -8,8 +8,8 @@ enum GuestAction { start, shutdown }
 extension GuestActionDescription on GuestAction {
   String get label => this == GuestAction.start ? 'Start' : 'Graceful shutdown';
   String get consequence => this == GuestAction.start
-      ? 'This starts the guest and its services.'
-      : 'This asks the guest to shut down cleanly. Its services will become unavailable. If it does not respond, Proxmie will not force it off.';
+      ? 'This starts the VM or LXC and its services.'
+      : 'This asks the VM or LXC to shut down cleanly. Its services will become unavailable. If it does not respond, Proxmie will not force it off.';
   GuestStatus get requiredStatus =>
       this == GuestAction.start ? GuestStatus.stopped : GuestStatus.running;
 }

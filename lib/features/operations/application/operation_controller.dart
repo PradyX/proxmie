@@ -219,7 +219,7 @@ class OperationController extends Notifier<OperationsState> {
             ref.read(inventoryRefreshPolicyProvider).freshFor) {
       throw const ConnectionFailure(
         ConnectionProblem.response,
-        'Refresh this guest’s inventory before a power action.',
+        'Refresh this VM or LXC’s inventory before a power action.',
       );
     }
     final matches = snapshot.guests
@@ -236,7 +236,7 @@ class OperationController extends Notifier<OperationsState> {
         )) {
       throw const ConnectionFailure(
         ConnectionProblem.response,
-        'The guest or its online node is no longer visible. Refresh the inventory.',
+        'The VM or LXC or its online node is no longer visible. Refresh the inventory.',
       );
     }
     final guest = matches.single;
@@ -246,7 +246,7 @@ class OperationController extends Notifier<OperationsState> {
         (name != null && name != guest.name)) {
       throw const ConnectionFailure(
         ConnectionProblem.response,
-        'The guest changed, is locked, or is not in the expected state. Refresh its details.',
+        'The VM or LXC changed, is locked, or is not in the expected state. Refresh its details.',
       );
     }
     return guest;
@@ -462,7 +462,7 @@ class OperationController extends Notifier<OperationsState> {
               ? 'The request was not submitted. Review the connection and try again.'
               : denied
               ? 'The server rejected this request. Review your token and permissions.'
-              : 'The request may have reached the server. Proxmie will not resend it. Check the guest and task in Proxmox.',
+              : 'The request may have reached the server. Proxmie will not resend it. Check the VM or LXC and its task in Proxmox.',
         ),
       );
       await _save();

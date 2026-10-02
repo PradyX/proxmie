@@ -165,7 +165,7 @@ class _NodeDetails extends StatelessWidget {
       ),
       const SizedBox(height: 24),
       CompanionPanel(
-        title: 'Guests on ${node.name}',
+        title: 'VMs & LXCs on ${node.name}',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -173,7 +173,7 @@ class _NodeDetails extends StatelessWidget {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(guest.name),
-                subtitle: Text('${guest.kind.label} · ${guest.id}'),
+                subtitle: Text('${guest.kind.shortLabel} · ${guest.id}'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.push('/guests/${guest.routeId}'),
               ),

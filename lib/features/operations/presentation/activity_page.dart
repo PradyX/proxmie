@@ -27,7 +27,7 @@ class ActivityPage extends ConsumerWidget {
           child: TextButton.icon(
             onPressed: () => context.go('/guests'),
             icon: const Icon(Icons.arrow_back),
-            label: const Text('All guests'),
+            label: const Text('VMs & LXCs'),
           ),
         ),
         const PageHeading(
@@ -44,7 +44,7 @@ class ActivityPage extends ConsumerWidget {
               ),
               if (profile?.isDemo != false)
                 const Text(
-                  'Open a sample guest to preview success, rejection, delayed, failed and uncertain outcomes. Demo results stay on that guest screen and are not saved.',
+                  'Open a sample VM or LXC to preview success, rejection, delayed, failed and uncertain outcomes. Demo results stay on that details screen and are not saved.',
                 ),
               if (state?.failure != null) Text(state!.failure!.message),
               if (state?.ready == false)

@@ -24,16 +24,16 @@ class CompanionShell extends ConsumerWidget {
       selected: Icons.home_rounded,
     ),
     (
+      path: '/guests',
+      label: 'VMs & LXCs',
+      icon: Icons.widgets_outlined,
+      selected: Icons.widgets_rounded,
+    ),
+    (
       path: '/nodes',
       label: 'Nodes',
       icon: Icons.dns_outlined,
       selected: Icons.dns_rounded,
-    ),
-    (
-      path: '/guests',
-      label: 'Guests',
-      icon: Icons.widgets_outlined,
-      selected: Icons.widgets_rounded,
     ),
     (
       path: '/connections',

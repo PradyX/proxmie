@@ -156,7 +156,7 @@ class LiveConnectionPanel extends ConsumerWidget {
             ),
           const SizedBox(height: 18),
           const Text(
-            'Home, Nodes and Guests show read-only server data. Resources outside your token’s permissions are omitted by Proxmox.',
+            'Home, VMs & LXCs and Nodes show read-only server data. Resources outside your token’s permissions are omitted by Proxmox.',
           ),
         ],
       ),

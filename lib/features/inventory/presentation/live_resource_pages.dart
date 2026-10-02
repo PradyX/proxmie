@@ -71,7 +71,8 @@ class LiveInventoryFrame extends ConsumerWidget {
     final missingAudit = privileges == null
         ? <String>[]
         : [
-            if (!privileges.contains('VM.Audit')) 'VM.Audit (guest visibility)',
+            if (!privileges.contains('VM.Audit'))
+              'VM.Audit (VM/LXC visibility)',
             if (!privileges.contains('Sys.Audit')) 'Sys.Audit (node metrics)',
           ];
     final recheckAccess =
@@ -90,7 +91,7 @@ class LiveInventoryFrame extends ConsumerWidget {
                 '/nodes' => 'All nodes',
                 '/home' => 'Home',
                 '/home/storage' => 'All storage',
-                _ => 'All guests',
+                _ => 'VMs & LXCs',
               }),
             ),
           ),
@@ -242,7 +243,7 @@ class LiveInventoryFrame extends ConsumerWidget {
                 ? 'Getting to know your lab…'
                 : 'Ready when you are.',
             message: resource.loading || live.busy
-                ? 'Reading the nodes and guests visible to your token.'
+                ? 'Reading the nodes, VMs and LXCs visible to your token.'
                 : 'Reconnect to read your server’s inventory. Your saved connection stays on this device.',
             busy: resource.loading || live.busy,
           )
@@ -251,7 +252,7 @@ class LiveInventoryFrame extends ConsumerWidget {
             const MessagePanel(
               title: 'These are last-known values.',
               message:
-                  'The last successful inventory is shown below. Current health and guest state are unconfirmed until the next successful refresh.',
+                  'The last successful inventory is shown below. Current health and VM/LXC state are unconfirmed until the next successful refresh.',
               icon: Icons.history,
             ),
             const SizedBox(height: 16),
@@ -315,7 +316,7 @@ class LiveHomePage extends StatelessWidget {
                 icon: Icons.dns_outlined,
               ),
               MetricTile(
-                label: 'Visible guests',
+                label: 'VMs & LXCs',
                 value: '${data.running} running',
                 detail:
                     '${data.stopped} stopped · ${data.unknown} unknown · ${data.guests.where((g) => g.template).length} templates',
@@ -368,7 +369,7 @@ class LiveHomePage extends StatelessWidget {
                   ),
                 ] else if (offline == 0 && unknown == 0)
                   const Text(
-                    'Find a guest, inspect a host, or check the details behind a metric.',
+                    'Find a VM or LXC, inspect a host, or check the details behind a metric.',
                   ),
                 const SizedBox(height: 12),
                 Wrap(
@@ -383,7 +384,7 @@ class LiveHomePage extends StatelessWidget {
                     OutlinedButton.icon(
                       onPressed: () => context.go('/guests'),
                       icon: const Icon(Icons.search),
-                      label: const Text('Find a guest'),
+                      label: const Text('Find a VM or LXC'),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => context.go('/home/storage'),
@@ -476,7 +477,7 @@ class LiveNodesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LiveInventoryFrame(
     title: nodeId ?? 'The heart of your lab.',
-    subtitle: 'Hosts and the guests they look after.',
+    subtitle: 'Hosts and the VMs and LXCs they look after.',
     back: nodeId == null ? null : '/nodes',
     builder: (data, fresh) {
       final matches = data.nodes.where((n) => n.name == nodeId).toList();
@@ -505,13 +506,13 @@ class LiveNodesPage extends StatelessWidget {
             ResourceMetricTiles(metrics: node.metrics, node: true),
             const SizedBox(height: 20),
             CompanionPanel(
-              title: '${guests.length} visible guests on this node',
+              title: '${guests.length} visible VMs & LXCs on this node',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (guests.isEmpty)
                     const Text(
-                      'No guests are visible to this token on this host.',
+                      'No VMs or LXCs are visible to this token on this host.',
                     ),
                   for (final guest in guests)
                     _GuestLink(guest: guest, fresh: fresh),
@@ -601,7 +602,7 @@ class _GuestLink extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        Text('${guest.kind.label} ${guest.id} · ${guest.node}'),
+        Text('${guest.kind.shortLabel} ${guest.id} · ${guest.node}'),
         if (guest.lock != null) Text('Server lock: ${guest.lock}'),
         const SizedBox(height: 8),
         Text(
@@ -609,7 +610,7 @@ class _GuestLink extends StatelessWidget {
         ),
         TextButton(
           onPressed: () => context.push('/guests/${guest.routeId}'),
-          child: const Text('Guest details'),
+          child: Text('${guest.kind.shortLabel} details'),
         ),
       ],
     ),
@@ -637,8 +638,8 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
 
   @override
   Widget build(BuildContext context) => LiveInventoryFrame(
-    title: widget.guestId == null ? 'Your little residents.' : 'Guest details',
-    subtitle: 'Your VMs and containers, a little easier to find.',
+    title: widget.guestId == null ? 'Your VMs & LXCs.' : 'VM / LXC details',
+    subtitle: 'Your VMs and LXCs, a little easier to find.',
     back: widget.guestId == null ? null : '/guests',
     builder: (data, fresh) {
       if (widget.guestId != null) {
@@ -647,9 +648,9 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
             .toList();
         if (matches.isEmpty) {
           return const MessagePanel(
-            title: 'Guest not visible.',
+            title: 'VM or LXC not visible.',
             message:
-                'This guest is absent from the selected server’s inventory. It may have been removed or its permissions changed.',
+                'This VM or LXC is absent from the selected server’s inventory. It may have been removed or its permissions changed.',
           );
         }
         final guest = matches.first;
@@ -668,7 +669,7 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
                         !guest.template && guest.status == GuestStatus.unknown,
                   ),
                   const SizedBox(height: 16),
-                  DetailLine('Guest', '${guest.kind.label} ${guest.id}'),
+                  DetailLine('Type and ID', '${guest.kind.label} ${guest.id}'),
                   DetailLine('Node', guest.node),
                   if (guest.lock != null)
                     DetailLine('Server lock', guest.lock!),
@@ -691,7 +692,7 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
             ),
             const SizedBox(height: 18),
             const Text(
-              'This read-only inventory does not provide guest IP addresses, guest agent health or all disk allocations. Stopped, unknown and template guests have no current usage metrics.',
+              'This read-only inventory does not provide IP addresses, QEMU agent health or all disk allocations. Stopped, unknown and template entries have no current usage metrics.',
             ),
           ],
         );
@@ -724,7 +725,7 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
             key: const Key('live-guest-search'),
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              labelText: 'Find a guest',
+              labelText: 'Find a VM or LXC',
               hintText: 'Name, ID, or node',
               prefixIcon: const Icon(Icons.search),
               suffixIcon: query.isEmpty
@@ -756,7 +757,7 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
               ),
               for (final kind in GuestKind.values)
                 ChoiceChip(
-                  label: Text(kind.label),
+                  label: Text(kind.pluralLabel),
                   selected: _kind == kind,
                   onSelected: (_) => setState(() => _kind = kind),
                 ),
@@ -778,15 +779,17 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
             ],
           ),
           const SizedBox(height: 18),
-          Text('${filtered.length} of ${data.guests.length} visible guests'),
+          Text(
+            '${filtered.length} of ${data.guests.length} visible VMs & LXCs',
+          ),
           const SizedBox(height: 14),
           if (filtered.isEmpty)
             MessagePanel(
               title: data.guests.isEmpty
-                  ? 'No guests are visible.'
+                  ? 'No VMs or LXCs are visible.'
                   : 'No matches yet.',
               message: data.guests.isEmpty
-                  ? 'Check VM.Audit for both the token and its user. Guests outside your access are omitted by Proxmox.'
+                  ? 'Check VM.Audit for both the token and its user. VMs and LXCs outside your access are omitted by Proxmox.'
                   : 'Try another name, ID, node or filter.',
             ),
           for (final guest in filtered) ...[
