@@ -4,9 +4,9 @@ A Flutter companion app for Proxmox with a modern, adaptive interface. The revie
 
 Product and UI references: [ProxUI demo](https://demo.proxui.app/) and [ProxUI repository](https://github.com/greenlogles/ProxUI). Project knowledge lives in `/Users/prady/Vault/Projects/proxmie/`; start with its `Project Map.md`.
 
-Start with **Explore with a sample server**, or enter a server address to try the guided setup and optional local backup. Home, nodes, guests, saved demo servers, and settings are navigable. Settings includes connection-failure previews.
+Start with **Explore with a sample server** to review the companion UI and connection-failure previews. On macOS, enter your server's HTTPS address to set up a real API-token connection with an optional local backup.
 
-Demo profiles reset on restart. No requests are sent to the entered server addresses. The older authentication screens and DummyJSON API remain unused scaffolding.
+Demo profiles reset on restart and make no server requests. Real connections perform authenticated reads and persist securely. The older authentication screens and DummyJSON API remain unused scaffolding.
 
 See [Connection setup](docs/phase-two.md) to connect your server, and [Phase 1 review guide](docs/phase-one.md) for the sample UI. One real server, authenticated version/permission reads, secure storage and certificate-scoped local fallback are implemented. The user confirmed connection and automatic restoration after restart on macOS. Live failure/recovery and compatibility checks remain open; real profiles do not display sample nodes or guests.
 
