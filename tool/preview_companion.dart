@@ -1,0 +1,116 @@
+// flutter test tool/preview_companion.dart --dart-define=FLUTTER_SDK=/path/to/flutter
+// Exports the actual Flutter UI for visual review, not illustrative mockups.
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:proxmie/app.dart';
+import 'package:proxmie/core/navigation/app_router.dart';
+import 'package:proxmie/features/companion/domain/companion_models.dart';
+import 'package:proxmie/features/companion/presentation/companion_controller.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('export companion previews', (tester) async {
+    const sdk = String.fromEnvironment('FLUTTER_SDK');
+    if (sdk.isEmpty) {
+      throw StateError('Supply --dart-define=FLUTTER_SDK=/path/to/flutter');
+    }
+    await tester.runAsync(() async {
+      final fonts = FontLoader('Roboto');
+      for (final weight in ['Regular', 'Medium', 'Bold']) {
+        fonts.addFont(
+          Future.value(
+            ByteData.sublistView(
+              File(
+                '$sdk/bin/cache/artifacts/material_fonts/Roboto-$weight.ttf',
+              ).readAsBytesSync(),
+            ),
+          ),
+        );
+      }
+      await fonts.load();
+      final icons = FontLoader('MaterialIcons')
+        ..addFont(
+          Future.value(
+            ByteData.sublistView(
+              File(
+                '$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+              ).readAsBytesSync(),
+            ),
+          ),
+        );
+      await icons.load();
+    });
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+          (_) async => null,
+        );
+    tester.view.devicePixelRatio = 1;
+    final container = ProviderContainer();
+    final boundaryKey = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundaryKey,
+        child: UncontrolledProviderScope(
+          container: container,
+          child: const ProxmieApp(),
+        ),
+      ),
+    );
+    final router = container.read(appRouterProvider);
+    Directory('docs/previews').createSync(recursive: true);
+    Future<void> capture(
+      String name,
+      String route,
+      Size size, {
+      Brightness brightness = Brightness.light,
+    }) async {
+      tester.view.physicalSize = size;
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      router.go(route);
+      await tester.pumpAndSettle();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 150)),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.runAsync(() async {
+        final boundary =
+            boundaryKey.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        final output = await boundary.toImage(pixelRatio: 1.5);
+        final bytes = await output.toByteData(format: ui.ImageByteFormat.png);
+        File(
+          'docs/previews/$name.png',
+        ).writeAsBytesSync(bytes!.buffer.asUint8List());
+        output.dispose();
+      });
+    }
+
+    await capture('phase-one-welcome', '/', const Size(1440, 1000));
+    container.read(companionProvider.notifier).openSample();
+    await capture('phase-one-home', '/home', const Size(1440, 1200));
+    await capture('phase-one-phone', '/home', const Size(390, 844));
+    await capture(
+      'phase-one-dark',
+      '/home',
+      const Size(1440, 1200),
+      brightness: Brightness.dark,
+    );
+    await capture('phase-one-guests', '/guests', const Size(1440, 1200));
+    container
+        .read(companionProvider.notifier)
+        .preview(DemoScenario.localConnected);
+    await capture('phase-one-fallback', '/home', const Size(390, 844));
+    await tester.pumpWidget(const SizedBox.shrink());
+    container.dispose();
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+    tester.platformDispatcher.clearPlatformBrightnessTestValue();
+  });
+}

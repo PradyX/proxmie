@@ -1,55 +1,123 @@
-import 'package:proxmie/features/home/presentation/home_page.dart';
-import 'package:proxmie/features/settings/presentation/settings_page.dart';
-import 'package:proxmie/features/forgot_password/presentation/forgot_password_page.dart';
-import 'package:proxmie/features/login/presentation/login_page.dart';
-import 'package:proxmie/features/otp_login/presentation/otp_login_page.dart';
-import 'package:proxmie/features/sign_up/presentation/signup_page.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:proxmie/features/companion/presentation/companion_shell.dart';
+import 'package:proxmie/features/companion/presentation/guests_page.dart';
+import 'package:proxmie/features/companion/presentation/home_page.dart';
+import 'package:proxmie/features/companion/presentation/nodes_page.dart';
+import 'package:proxmie/features/companion/presentation/settings_page.dart';
+import 'package:proxmie/features/connections/presentation/connections_page.dart';
+import 'package:proxmie/features/connections/presentation/server_setup_page.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'app_router.g.dart';
 
-/// Route path constants for type-safe navigation.
 abstract class AppRoutes {
+  static const welcome = '/';
+  static const home = '/home';
+  static const guests = '/guests';
+  static const nodes = '/nodes';
+  static const connections = '/connections';
+  static const settings = '/settings';
+  // Legacy starter links lead back to the companion, without hosted login.
   static const login = '/login';
   static const signUp = '/signup';
-  static const home = '/home';
-  static const settings = '/settings';
   static const forgotPassword = '/forgot-password';
   static const loginOtp = '/login-otp';
 }
 
 @riverpod
 GoRouter appRouter(Ref ref) {
-  return GoRouter(
-    initialLocation: AppRoutes.login,
+  final router = GoRouter(
+    initialLocation: AppRoutes.welcome,
     routes: [
       GoRoute(
-        path: AppRoutes.login,
-        builder: (context, state) => const LoginPage(),
+        path: AppRoutes.welcome,
+        pageBuilder: (context, state) => NoTransitionPage<void>(
+          key: state.pageKey,
+          child: const ServerSetupPage(firstRun: true),
+        ),
+      ),
+      for (final path in [
+        AppRoutes.login,
+        AppRoutes.signUp,
+        AppRoutes.forgotPassword,
+        AppRoutes.loginOtp,
+      ])
+        GoRoute(path: path, redirect: (context, state) => AppRoutes.welcome),
+      GoRoute(
+        path: '/connections/new',
+        pageBuilder: (context, state) => NoTransitionPage<void>(
+          key: state.pageKey,
+          child: const ServerSetupPage(),
+        ),
       ),
       GoRoute(
-        path: AppRoutes.signUp,
-        builder: (context, state) => const SignUpPage(),
+        path: '/connections/edit/:id',
+        pageBuilder: (context, state) => NoTransitionPage<void>(
+          key: state.pageKey,
+          child: ServerSetupPage(profileId: state.pathParameters['id']),
+        ),
       ),
-      GoRoute(
-        path: AppRoutes.home,
-        builder: (context, state) => const HomePage(),
-      ),
-      GoRoute(
-        path: AppRoutes.settings,
-        builder: (context, state) => const SettingsPage(),
-      ),
-      GoRoute(
-        path: AppRoutes.forgotPassword,
-        builder: (context, state) => const ForgotPasswordPage(),
-      ),
-      GoRoute(
-        path: AppRoutes.loginOtp,
-        builder: (context, state) =>
-            OtpLoginPage(initialPhone: state.extra as String?),
+      ShellRoute(
+        pageBuilder: (context, state, child) => NoTransitionPage<void>(
+          key: state.pageKey,
+          child: CompanionShell(location: state.uri.path, child: child),
+        ),
+        routes: [
+          GoRoute(
+            path: AppRoutes.home,
+            pageBuilder: (context, state) =>
+                _companionPage(state, const CompanionHomePage()),
+          ),
+          GoRoute(
+            path: AppRoutes.guests,
+            pageBuilder: (context, state) =>
+                _companionPage(state, const GuestsPage()),
+            routes: [
+              GoRoute(
+                path: ':id',
+                pageBuilder: (context, state) => _companionPage(
+                  state,
+                  GuestsPage(guestId: state.pathParameters['id']),
+                ),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: AppRoutes.nodes,
+            pageBuilder: (context, state) =>
+                _companionPage(state, const NodesPage()),
+            routes: [
+              GoRoute(
+                path: ':id',
+                pageBuilder: (context, state) => _companionPage(
+                  state,
+                  NodesPage(nodeId: state.pathParameters['id']),
+                ),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: AppRoutes.connections,
+            pageBuilder: (context, state) =>
+                _companionPage(state, const ConnectionsPage()),
+          ),
+          GoRoute(
+            path: AppRoutes.settings,
+            pageBuilder: (context, state) =>
+                _companionPage(state, const CompanionSettingsPage()),
+          ),
+        ],
       ),
     ],
   );
+  ref.onDispose(router.dispose);
+  return router;
 }
+
+NoTransitionPage<void> _companionPage(GoRouterState state, Widget child) =>
+    NoTransitionPage<void>(
+      key: state.pageKey,
+      child: CompanionPageBody(child: child),
+    );

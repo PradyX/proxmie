@@ -1,0 +1,129 @@
+# Phase 1 companion prototype
+
+The core UI is implemented with synthetic data. It is ready for product review;
+Phase 1 remains open until the reviewed UI issues are resolved. Real connection,
+authentication, trust verification, and persistence start in Phase 2.
+
+## Try it
+
+Run `flutter run` from this repository. Firebase remains disabled by default.
+Start with **Explore with a sample server**, or enter an address to try setup:
+
+1. Enter an http/https server address and a nickname.
+2. Review the suggested address type; correct it if needed.
+3. Add a local backup for the same server, or **Skip for now**.
+4. Review the addresses and open the demo companion.
+5. Browse guests, search/filter, inspect a guest or its node, and edit/remove a
+   server in **Servers**. **Settings** has appearance and demo situations.
+
+A missing scheme becomes `https://`; an explicit scheme and port are preserved.
+No port is guessed. This prototype accepts a server origin, without page paths,
+queries, fragments, or embedded credentials. Classification is a correctable
+hint, not proof of Tailscale, local reachability, or endpoint identity.
+
+Profiles and scenarios are held in memory and reset on restart/reload. Appearance
+retains the existing secure-storage preference. There are no server probes,
+credential forms, live health claims, or guest write operations.
+
+## Preview connection situations
+
+In Settings, choose **Primary unreachable**, then return Home and select
+**Try local backup**. The preview progresses through **Trying local backup** to
+**Using local backup** after a short simulated delay. Both addresses still belong
+to one profile. Switching/editing/removing the profile cancels an obsolete result.
+
+Also available: loading, empty inventory, refresh failed, both addresses
+unavailable, offline with last-known values, sign-in expired, permission denied,
+and identity/trust failure. Local outcomes are unavailable without a saved backup.
+Failed states hide current inventory; stale snapshots retain explicit labels and
+the sample timestamp. Error previews do not automatically attempt fallback.
+
+## Code boundary
+
+- `lib/features/companion/domain/`: address parsing/hints, profile/resource models,
+  and the repository interface. Totals and the sample memory heads-up are derived
+  from inventory, not separate widget fixtures.
+- `lib/features/companion/data/`: deterministic mock repository with two synthetic
+  nodes and four guests. Every demo profile uses this same sample inventory.
+- `lib/features/companion/presentation/`: Riverpod session/scenario state, adaptive
+  shell, home, nodes, guests, settings, and shared inventory-state gate.
+- `lib/features/connections/presentation/`: first-run/add/edit and saved profiles.
+- `lib/shared/widgets/companion_widgets.dart`: panels, labels, metrics, adaptive
+  tiles, state messages, and accessible/selectable detail text.
+- `lib/core/navigation/app_router.dart`: core routes. Legacy account routes
+  redirect to welcome; the older auth/network scaffold remains unreachable from
+  the companion and is not Proxmox authentication.
+
+New providers/models use ordinary Riverpod/Dart classes. No new annotations or
+generated-model migration was needed. The subsequent secure-storage upgrade is
+recorded below. Copy is an English UI
+prototype; the existing Slang foundation remains available for localization.
+
+## Data contract to verify during integration
+
+| UI needs | Prototype representation | Verify against the designated server |
+| --- | --- | --- |
+| Server connection | Profile ID, nickname, primary URL, correctable kind, optional local URL, demo scenario | Authentication method, endpoint identity, route trust, reachability categories, versioned persistence |
+| Node inventory | Node ID/name, synthetic online state | Stable identity, permissions and partial/offline nodes |
+| Node resources | CPU fraction, used/total memory in GiB, used/total storage in GiB | API units, missing values and per-storage accounting; node storage aggregate is invented sample data |
+| Node details | Display uptime and software text | Actual version fields and duration formatting |
+| Guests | Type plus ID, name, owning node, running/stopped, CPU/memory, disk allocation | API status vocabulary, units, capabilities and connection-scoped identity |
+| Guest address/uptime | Optional sample address, display uptime | Whether guest-agent/network data is available and permitted; handle absent values |
+| Home context | Memory heads-up at 85% allocation, node totals, running counts, unweighted mean node CPU | This threshold is a demonstration rule, not an accepted monitoring/alert policy; decide meaningful aggregation |
+| Freshness | Fixed `10:42 · sample snapshot` | Actual captured/last-successful timestamps, refresh/lifecycle and stale policy |
+
+No listed sample value or software version is a verified Proxmox API response.
+
+## Validation and visual review
+
+The test suite exercises URL/range boundaries and rejection, one-profile backup
+editing, scenario isolation, obsolete fallback cancellation, first-run skip/add,
+search/type/status filters, detail navigation, hint correction, address semantics,
+keyboard submission, Firebase-free startup, and phone/desktop layouts at 200%
+text scaling in both themes. Release JavaScript web compilation is also checked.
+Live Proxmox connections have not been checked. Native build checks for the
+review update are recorded below. The existing Cupertino dependency-font warning
+remains; the preview uses Material icons and the JavaScript renderer. Optional
+Wasm support has not been evaluated for this update.
+
+Actual Flutter screenshots are in `docs/previews/phase-one-*.png`. Regenerate:
+
+```bash
+flutter test tool/preview_companion.dart --dart-define=FLUTTER_SDK=/path/to/flutter
+```
+
+Review the welcome pacing/copy, optional backup decisions, home guidance,
+inventory/detail density, navigation and failure recovery before Phase 2. Product
+review is ongoing; implementation/test evidence does not complete that review.
+
+## User review update — 2026-10-02
+
+The user liked the overall UI and requested these refinements:
+
+- Full supplied SVG wordmark in the toolbar.
+- Green **Connected** status for current demo scenarios. Click it for a small
+  popup showing the active primary/local URL and an explicit demo note. Offline,
+  stale, connecting and error previews show their corresponding state.
+- Navigation order: **Home, Nodes, Guests, Servers, Settings**.
+- Immediate core page changes; the previous page is removed without an
+  overlapping transition.
+
+`flutter analyze` passed; all **20 tests** passed. Added coverage checks the
+toolbar/route popup, disconnection label, navigation order, immediate removal of
+the previous page, and the popup at 320px width with 200% text. Screenshots were
+regenerated and inspected. Android debug and release JavaScript web builds pass.
+The complete macOS arm64 Debug app compiled successfully with `xcodebuild` into
+`/private/tmp/proxmie-native-validation`, retaining the original signing setup.
+The running app binary was not replaced by this validation build.
+
+Secure storage was upgraded from 9.2.4 to 10.3.4, replacing the legacy macOS
+plugin with the Swift Package Manager capable Darwin implementation. v10 retains
+the v9 Android migration path; backup migration is enabled and automatic reset on
+error is disabled. Apple service/accessibility/data-protection defaults remain
+the same. macOS now uses Swift Package Manager for every plugin; obsolete
+CocoaPods integration was removed. Configuration validation succeeds without
+the reported macOS plugin warning. Real stored-data migration is not yet tested.
+
+The UI was hot-restarted through the user's existing VS Code debug service;
+the native app process stayed the same. Native dependency changes need one full
+**Stop / Run** in VS Code. No additional app instance was launched.

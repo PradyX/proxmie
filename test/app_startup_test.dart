@@ -3,7 +3,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:proxmie/app.dart';
-import 'package:proxmie/features/login/presentation/login_page.dart';
+import 'package:proxmie/features/connections/presentation/server_setup_page.dart';
 import 'package:proxmie/firebase_initializer.dart';
 
 void main() {
@@ -17,7 +17,7 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: ProxmieApp()));
     await tester.pumpAndSettle();
 
-    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.byType(ServerSetupPage), findsOneWidget);
     expect(find.byType(MaterialApp), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

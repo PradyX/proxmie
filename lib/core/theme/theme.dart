@@ -283,3 +283,10 @@ class MaterialTheme {
     );
   }
 }
+
+/// Semantic connection indicator colors, paired with a text status.
+extension ConnectionStatusColors on ColorScheme {
+  Color get connectionOnline => brightness == Brightness.dark
+      ? const Color(0xFF75D8A2)
+      : const Color(0xFF247B4F);
+}

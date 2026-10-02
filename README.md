@@ -1,10 +1,14 @@
 # Proxmie
 
-A Flutter companion app for Proxmox with a modern, adaptive interface. The current repository is the application foundation; Proxmox integration is still planned.
+A Flutter companion app for Proxmox with a modern, adaptive interface. The Phase 1 core UI is ready to review with demo data; real Proxmox integration is the next phase.
 
 Product and UI references: [ProxUI demo](https://demo.proxui.app/) and [ProxUI repository](https://github.com/greenlogles/ProxUI). Project knowledge lives in `/Users/prady/Vault/Projects/proxmie/`; start with its `Project Map.md`.
 
-The authentication screens and DummyJSON API are starter scaffolding, not Proxmox authentication.
+Start with **Explore with a sample server**, or enter a server address to try the guided setup and optional local backup. Home, nodes, guests, saved demo servers, and settings are navigable. Settings includes connection-failure previews.
+
+Demo profiles reset on restart. No requests are sent to the entered server addresses. The older authentication screens and DummyJSON API remain unused scaffolding.
+
+See [Phase 1 review guide](docs/phase-one.md) for the scope, demo workflow, code boundary, and data needs to verify before integration.
 
 ---
 
@@ -50,7 +54,13 @@ lib/
 │       ├── app_utils.dart             # Extensions & utilities
 │       └── logger.dart                # AppLogger (Talker + Crashlytics)
 ├── features/
-│   ├── home/
+│   ├── companion/                     # Core demo UI and state
+│   │   ├── data/                      # Deterministic resource repository
+│   │   ├── domain/                    # Address/profile/resource models
+│   │   └── presentation/              # Shell, home, guests, nodes, settings
+│   ├── connections/
+│   │   └── presentation/              # Guided setup and demo profiles
+│   ├── home/                          # Unused starter below
 │   │   └── presentation/
 │   │       ├── home_page.dart         # Drawer + BottomNav + AppBar
 │   │       ├── home_controller.dart
@@ -153,7 +163,7 @@ Use `ProxmieLogo` from `lib/shared/widgets/proxmie_logo.dart` for the full SVG
 wordmark or its compact P-and-dot variant. The supplied artwork says **Proxie**
 and is preserved as provided; the application is still named **Proxmie**.
 
-**Theme switching** (System / Light / Dark) is available in the Navigation Drawer → Settings.
+**Theme switching** (System / Light / Dark) is available in **Settings**.
 
 ---
 
@@ -227,9 +237,9 @@ final baseUrl = dotenv.env['API_BASE_URL'];
 
 ### 🌐 Network Layer (Dio)
 
-The Dio HTTP client (`lib/core/network/dio_provider.dart`) comes pre-configured with:
+The unused starter Dio client (`lib/core/network/dio_provider.dart`) contains:
 
-- **Pretty Dio Logger** — formatted request/response logs in the console
+- **Pretty Dio Logger** — verbose request/response logging; redact before real infrastructure use
 - **Auth Interceptor Skeleton** — `TODO` placeholders for:
   - Injecting Bearer tokens from Secure Storage
   - Handling 401 responses with token refresh logic
@@ -303,18 +313,19 @@ dart run build_runner watch --delete-conflicting-outputs
 
 ---
 
-### 📱 Auth Flows
+### Companion routes
 
-Pre-built authentication screens:
+| Route | Experience |
+|---|---|
+| `/` | Welcome and guided server setup |
+| `/home` | Contextual companion home |
+| `/nodes`, `/nodes/:id` | Node inventory and details |
+| `/guests`, `/guests/:id` | Search/filter inventory and guest details |
+| `/connections` | Session-only demo server profiles |
+| `/connections/new`, `/connections/edit/:id` | Add/edit primary and optional local addresses |
+| `/settings` | Appearance and demo situations |
 
-| Route | Page | Description |
-|---|---|---|
-| `/login` | `LoginPage` | Username/Password login |
-| `/login-otp` | `OtpLoginPage` | Mobile OTP-based login |
-| `/forgot-password` | `ForgotPasswordPage` | Password reset via OTP |
-| `/signup` | `SignUpPage` | New account registration |
-| `/home` | `HomePage` | Main app with Drawer + BottomNav |
-| `/settings` | `SettingsPage` | Theme switching |
+Legacy `/login`, `/login-otp`, `/forgot-password`, and `/signup` links redirect to welcome. A hosted app account is not required.
 
 ---
 
