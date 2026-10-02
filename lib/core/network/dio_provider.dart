@@ -1,7 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pretty_dio_logger/pretty_dio_logger.dart';
 
 final dioProvider = Provider<Dio>((ref) {
   final dio = Dio(
@@ -13,18 +12,7 @@ final dioProvider = Provider<Dio>((ref) {
     ),
   );
 
-  // 1. Pretty Logger Interceptor
-  dio.interceptors.add(
-    PrettyDioLogger(
-      requestHeader: true,
-      requestBody: true,
-      responseBody: true,
-      responseHeader: false,
-      error: true,
-      compact: true,
-      maxWidth: 90,
-    ),
-  );
+  // Never log request headers/bodies or raw errors: they can contain credentials.
 
   // 2. Auth / Refresh Token Interceptor
   dio.interceptors.add(

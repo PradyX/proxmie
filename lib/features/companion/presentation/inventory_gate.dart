@@ -24,6 +24,14 @@ class InventoryGate extends ConsumerWidget {
       );
     }
     final scenario = session.scenario;
+    if (!profile.isDemo) {
+      return const MessagePanel(
+        title: 'A place for your live resources',
+        message:
+            'Your saved connection is available from Home and Servers. Live node and guest views are coming next; no sample values are shown for this server.',
+        icon: Icons.inventory_2_outlined,
+      );
+    }
     final controller = ref.read(companionProvider.notifier);
     if (scenario.showsInventory) {
       return Column(

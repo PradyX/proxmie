@@ -5,6 +5,7 @@ import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../domain/companion_models.dart';
 import 'companion_controller.dart';
 import 'inventory_gate.dart';
+import 'package:proxmie/features/connections/presentation/live_connection_panel.dart';
 
 class CompanionHomePage extends ConsumerWidget {
   const CompanionHomePage({super.key});
@@ -12,6 +13,18 @@ class CompanionHomePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(companionProvider);
     final profile = session.activeProfile;
+    if (profile?.isDemo == false) {
+      return const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PageHeading(
+            title: 'Hey, welcome home.',
+            subtitle: 'Your server. A little closer.',
+          ),
+          LiveConnectionPanel(),
+        ],
+      );
+    }
     final data = ref.watch(inventoryProvider);
     final attention = data?.memoryHeadsUp;
     final colors = Theme.of(context).colorScheme;

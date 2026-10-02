@@ -1,13 +1,15 @@
 # Phase 1 companion prototype
 
-The core UI is implemented with synthetic data. It is ready for product review;
-Phase 1 remains open until the reviewed UI issues are resolved. Real connection,
-authentication, trust verification, and persistence start in Phase 2.
+The core UI is implemented with synthetic data. The user reviewed it positively;
+requested toolbar, navigation and transition changes were applied on 2026-10-02,
+then the user asked to proceed. Phase 2 connection setup is documented in
+[Connection setup](phase-two.md). The sections below describe sample mode.
 
 ## Try it
 
 Run `flutter run` from this repository. Firebase remains disabled by default.
-Start with **Explore with a sample server**, or enter an address to try setup:
+Start with **Explore with a sample server**. To try custom sample addresses, use
+**Add sample profile** in Servers:
 
 1. Enter an http/https server address and a nickname.
 2. Review the suggested address type; correct it if needed.
@@ -92,9 +94,9 @@ Actual Flutter screenshots are in `docs/previews/phase-one-*.png`. Regenerate:
 flutter test tool/preview_companion.dart --dart-define=FLUTTER_SDK=/path/to/flutter
 ```
 
-Review the welcome pacing/copy, optional backup decisions, home guidance,
-inventory/detail density, navigation and failure recovery before Phase 2. Product
-review is ongoing; implementation/test evidence does not complete that review.
+The user reviewed the UI positively, the requested refinements below were
+applied, and the user asked to proceed to Phase 2. Further feedback can continue
+through the connection and live-resource phases.
 
 ## User review update — 2026-10-02
 

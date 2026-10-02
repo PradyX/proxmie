@@ -4,8 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:proxmie/core/theme/theme.dart';
 import '../domain/companion_models.dart';
 import 'companion_controller.dart';
+import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 
-/// Compact connection context. A status in this phase is always a simulation.
+/// Compact active route context; demo and verified connections stay distinct.
 class ConnectionStatusButton extends ConsumerWidget {
   const ConnectionStatusButton({super.key});
 
@@ -14,14 +15,23 @@ class ConnectionStatusButton extends ConsumerWidget {
     final session = ref.watch(companionProvider);
     final profile = session.activeProfile;
     final scenario = session.scenario;
+    final live = ref.watch(liveConnectionProvider);
+    final real = profile?.isDemo == false;
     final colors = Theme.of(context).colorScheme;
-    final connected = profile != null && scenario.isCurrent;
-    final local = scenario == DemoScenario.localConnected;
-    final busy =
-        scenario == DemoScenario.loading ||
-        scenario == DemoScenario.tryingLocal;
+    final connected = real
+        ? live.connected
+        : profile != null && scenario.isCurrent;
+    final local = real
+        ? live.verification?.activeUrl == profile?.localBackup?.url
+        : scenario == DemoScenario.localConnected;
+    final busy = real
+        ? live.busy
+        : scenario == DemoScenario.loading ||
+              scenario == DemoScenario.tryingLocal;
     final label = profile == null
         ? 'Not connected'
+        : real
+        ? live.label
         : connected
         ? 'Connected'
         : busy
@@ -72,7 +82,11 @@ class ConnectionStatusButton extends ConsumerWidget {
                 const SizedBox(height: 12),
               ],
               Text(
-                'Demo connection · no server requests.',
+                real
+                    ? (live.connected
+                          ? 'Verified Proxmox VE connection.'
+                          : 'Saved connection · currently ${live.label.toLowerCase()}.')
+                    : 'Demo connection · no server requests.',
                 style: Theme.of(
                   context,
                 ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
@@ -82,7 +96,7 @@ class ConnectionStatusButton extends ConsumerWidget {
         ),
       ],
       builder: (context, controller, child) => Tooltip(
-        message: '$label · demo connection details',
+        message: '$label · ${real ? 'server' : 'demo'} connection details',
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: math.min(230, MediaQuery.sizeOf(context).width * .55),

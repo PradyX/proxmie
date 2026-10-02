@@ -82,11 +82,13 @@ class CompanionSettingsPage extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'You’re in demo mode. Try a different situation to see how Proxmie helps. No requests are sent to a server.',
+              Text(
+                profile?.isDemo == false
+                    ? 'Explore with a sample server to try simulated situations. Your saved connection remains separate.'
+                    : 'You’re in demo mode. Try a different situation to see how Proxmie helps. No requests are sent to a server.',
               ),
               const SizedBox(height: 18),
-              if (profile != null) ...[
+              if (profile != null && profile.isDemo) ...[
                 Text(
                   'Preview for ${profile.name}',
                   style: Theme.of(context).textTheme.labelLarge,
@@ -119,7 +121,13 @@ class CompanionSettingsPage extends ConsumerWidget {
                     'Add a local backup in Servers to explore the fallback situations.',
                   ),
                 ],
-              ] else
+              ] else if (profile?.isDemo == false)
+                OutlinedButton(
+                  onPressed: () =>
+                      ref.read(companionProvider.notifier).openSample(),
+                  child: const Text('Explore sample mode'),
+                )
+              else
                 const Text('Add a server to try the connection previews.'),
             ],
           ),
@@ -137,7 +145,7 @@ class CompanionSettingsPage extends ConsumerWidget {
               ),
               SizedBox(height: 12),
               Text(
-                'Sample resources and connection outcomes. Server profiles reset when you restart the app.',
+                'Saved connections use secure storage. Sample resources and outcomes remain available in demo mode.',
               ),
             ],
           ),

@@ -33,7 +33,7 @@ class NodesPage extends ConsumerWidget {
               ? 'The heart of your lab.'
               : node?.name ?? 'Node details',
           subtitle:
-              '${ref.watch(companionProvider).activeProfile?.name ?? 'Your server'} · Demo node information',
+              '${ref.watch(companionProvider).activeProfile?.name ?? 'Your server'} · ${ref.watch(companionProvider).activeProfile?.isDemo == false ? 'Node information' : 'Demo node information'}',
         ),
         InventoryGate(
           child: nodeId != null

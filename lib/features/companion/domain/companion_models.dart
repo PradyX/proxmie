@@ -7,12 +7,14 @@ class ServerProfile {
     required this.primary,
     required this.kind,
     this.localBackup,
+    this.isDemo = true,
   });
   final String id;
   final String name;
   final ServerAddress primary;
   final AddressKind kind;
   final ServerAddress? localBackup;
+  final bool isDemo;
 }
 
 enum GuestKind { vm, container }

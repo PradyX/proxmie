@@ -1,0 +1,249 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:crypto/crypto.dart';
+import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
+import 'package:proxmie/features/companion/domain/server_address.dart';
+import '../domain/live_connection.dart';
+import 'proxmox_client.dart';
+
+ProxmoxTransport createProxmoxTransport() => NativeProxmoxTransport();
+
+/// TLS is checked before credentials are sent. Every HTTP client is restricted
+/// to the exact leaf certificate established for its configured origin.
+class NativeProxmoxTransport implements ProxmoxTransport {
+  static const timeout = Duration(seconds: 10);
+  String _host(ServerAddress address) =>
+      address.uri.host.replaceAll('[', '').replaceAll(']', '');
+  CertificateDetails _details(X509Certificate cert) => CertificateDetails(
+    fingerprint: sha256.convert(cert.der).toString(),
+    subject: cert.subject,
+    issuer: cert.issuer,
+    validFrom: cert.startValidity,
+    validUntil: cert.endValidity,
+  );
+
+  @override
+  Future<CertificateDetails> inspect(
+    ServerAddress address,
+    CancelToken cancellation, {
+    String? expectedFingerprint,
+  }) async {
+    if (address.uri.scheme != 'https') {
+      throw const ConnectionFailure(
+        ConnectionProblem.address,
+        'Real connections require HTTPS.',
+      );
+    }
+    if (cancellation.isCancelled) {
+      throw const ConnectionFailure(
+        ConnectionProblem.cancelled,
+        'Connection check cancelled.',
+      );
+    }
+    CertificateDetails? presented;
+    SecureSocket? socket;
+    try {
+      socket = await SecureSocket.connect(
+        _host(address),
+        address.uri.port,
+        timeout: timeout,
+        context: expectedFingerprint == null
+            ? null
+            : SecurityContext(withTrustedRoots: false),
+        onBadCertificate: (cert) {
+          presented = _details(cert);
+          return expectedFingerprint != null &&
+              presented!.fingerprint == expectedFingerprint &&
+              presented!.isCurrent;
+        },
+      );
+      if (cancellation.isCancelled) {
+        throw const ConnectionFailure(
+          ConnectionProblem.cancelled,
+          'Connection check cancelled.',
+        );
+      }
+      final certificate = socket.peerCertificate;
+      if (certificate == null) {
+        throw const ConnectionFailure(
+          ConnectionProblem.certificate,
+          'The server did not provide a certificate.',
+        );
+      }
+      presented = _details(certificate);
+      if (!presented!.isCurrent) {
+        throw ConnectionFailure(
+          ConnectionProblem.certificate,
+          'This certificate has expired or is not valid yet. Renew it on the server.',
+          certificate: presented,
+        );
+      }
+      if (expectedFingerprint != null &&
+          presented!.fingerprint != expectedFingerprint) {
+        throw ConnectionFailure(
+          ConnectionProblem.certificateChanged,
+          'The server certificate has changed. Review it before reconnecting; no credentials were sent.',
+          certificate: presented,
+        );
+      }
+      return presented!;
+    } on ConnectionFailure {
+      rethrow;
+    } on HandshakeException {
+      if (expectedFingerprint != null &&
+          presented != null &&
+          presented!.fingerprint != expectedFingerprint) {
+        throw ConnectionFailure(
+          ConnectionProblem.certificateChanged,
+          'This endpoint uses a different certificate. Review it before sending credentials.',
+          certificate: presented,
+        );
+      }
+      throw ConnectionFailure(
+        ConnectionProblem.certificate,
+        presented?.isCurrent == false
+            ? 'The certificate has expired or is not valid yet. Renew it on the server.'
+            : 'I couldn’t verify this server’s certificate. Compare its fingerprint with your server before trusting it.',
+        certificate: presented,
+      );
+    } on DioException {
+      throw const ConnectionFailure(
+        ConnectionProblem.cancelled,
+        'Connection check cancelled.',
+      );
+    } on SocketException {
+      throw const ConnectionFailure(
+        ConnectionProblem.unreachable,
+        'I can’t reach this address. Check your network, server and port, then retry.',
+      );
+    } on TimeoutException {
+      throw const ConnectionFailure(
+        ConnectionProblem.unreachable,
+        'This address did not respond in time. Check your network and server.',
+      );
+    } catch (_) {
+      throw const ConnectionFailure(
+        ConnectionProblem.certificate,
+        'I couldn’t establish a secure connection to this address.',
+      );
+    } finally {
+      socket?.destroy();
+    }
+  }
+
+  @override
+  Future<Map<String, dynamic>> read(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async {
+    if (address.uri.scheme != 'https') {
+      throw const ConnectionFailure(
+        ConnectionProblem.address,
+        'Real connections require HTTPS.',
+      );
+    }
+    final host = _host(address);
+    final dio = Dio(
+      BaseOptions(
+        baseUrl: address.url,
+        connectTimeout: timeout,
+        receiveTimeout: timeout,
+        sendTimeout: timeout,
+        followRedirects: false,
+        maxRedirects: 0,
+        headers: {
+          'Authorization': token.authorization,
+          'Accept': 'application/json',
+        },
+        validateStatus: (status) => status != null,
+      ),
+    );
+    dio.httpClientAdapter = IOHttpClientAdapter(
+      createHttpClient: () {
+        // Empty roots ensure the callback checks every leaf before HTTP headers
+        // can leave the device, including normally CA-trusted certificates.
+        final client = HttpClient(
+          context: SecurityContext(withTrustedRoots: false),
+        );
+        client.badCertificateCallback = (cert, peerHost, port) =>
+            peerHost == host &&
+            port == address.uri.port &&
+            _details(cert).fingerprint == certificate.fingerprint &&
+            _details(cert).isCurrent;
+        return client;
+      },
+    );
+    Future<Map<String, dynamic>> get(String path) async {
+      final response = await dio.get<Object?>(
+        '/api2/json/$path',
+        cancelToken: cancellation,
+      );
+      if (response.statusCode == 401) {
+        throw const ConnectionFailure(
+          ConnectionProblem.authentication,
+          'The token was rejected or expired. Check its ID, secret and user status.',
+        );
+      }
+      if (response.statusCode == 403) {
+        throw const ConnectionFailure(
+          ConnectionProblem.permission,
+          'The server denied this read. Review the token’s and user’s permissions.',
+        );
+      }
+      if (response.statusCode! >= 300 && response.statusCode! < 400) {
+        throw const ConnectionFailure(
+          ConnectionProblem.address,
+          'This address redirects elsewhere. Enter the final HTTPS address; credentials will not follow redirects.',
+        );
+      }
+      if (response.statusCode != 200 ||
+          response.data is! Map ||
+          (response.data as Map)['data'] is! Map) {
+        throw const ConnectionFailure(
+          ConnectionProblem.response,
+          'The server did not return a valid Proxmox VE response. Check the address and reverse proxy.',
+        );
+      }
+      return Map<String, dynamic>.from((response.data as Map)['data'] as Map);
+    }
+
+    try {
+      final permissions = await get('access/permissions');
+      final version = await get('version');
+      return {'permissions': permissions, 'version': version};
+    } on ConnectionFailure {
+      rethrow;
+    } on DioException catch (error) {
+      final problem = switch (error.type) {
+        DioExceptionType.cancel => ConnectionProblem.cancelled,
+        DioExceptionType.badCertificate => ConnectionProblem.certificateChanged,
+        _ when error.error is HandshakeException =>
+          ConnectionProblem.certificateChanged,
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.receiveTimeout ||
+        DioExceptionType.sendTimeout ||
+        DioExceptionType.connectionError => ConnectionProblem.unreachable,
+        _ => ConnectionProblem.response,
+      };
+      throw ConnectionFailure(problem, switch (problem) {
+        ConnectionProblem.certificateChanged =>
+          'The certificate could not be verified. No other route will be tried automatically.',
+        ConnectionProblem.cancelled => 'Connection check cancelled.',
+        ConnectionProblem.unreachable =>
+          'The connection was interrupted. Check your network and retry.',
+        _ =>
+          'I couldn’t read the server information. Check the server and retry.',
+      });
+    } catch (_) {
+      throw const ConnectionFailure(
+        ConnectionProblem.response,
+        'I couldn’t read the server information.',
+      );
+    } finally {
+      dio.close(force: true);
+    }
+  }
+}

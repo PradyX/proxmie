@@ -66,7 +66,7 @@ class _GuestsPageState extends ConsumerState<GuestsPage> {
               ? 'Your little residents.'
               : guest?.name ?? 'Guest details',
           subtitle:
-              '${session.activeProfile?.name ?? 'Your server'} · Demo VMs and containers',
+              '${session.activeProfile?.name ?? 'Your server'} · ${session.activeProfile?.isDemo == false ? 'VMs and containers' : 'Demo VMs and containers'}',
         ),
         InventoryGate(
           child: widget.guestId != null

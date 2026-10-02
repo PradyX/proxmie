@@ -11,6 +11,9 @@ import 'package:proxmie/app.dart';
 import 'package:proxmie/core/navigation/app_router.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/companion/presentation/companion_controller.dart';
+import 'package:proxmie/features/connections/application/live_connection_controller.dart';
+import 'package:proxmie/features/connections/data/proxmox_client.dart';
+import '../test/connections/helpers.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -51,7 +54,20 @@ void main() {
           (_) async => null,
         );
     tester.view.devicePixelRatio = 1;
-    final container = ProviderContainer();
+    const phaseTwo = bool.fromEnvironment('PHASE_TWO_PREVIEW');
+    final container = ProviderContainer(
+      overrides: phaseTwo
+          ? [
+              liveConnectionsSupportedProvider.overrideWithValue(true),
+              connectionStoreProvider.overrideWithValue(
+                MemoryConnectionStore(),
+              ),
+              proxmoxClientProvider.overrideWithValue(
+                ProxmoxClient(FixtureTransport()),
+              ),
+            ]
+          : [],
+    );
     final boundaryKey = GlobalKey();
     await tester.pumpWidget(
       RepaintBoundary(
@@ -92,21 +108,47 @@ void main() {
       });
     }
 
-    await capture('phase-one-welcome', '/', const Size(1440, 1000));
-    container.read(companionProvider.notifier).openSample();
-    await capture('phase-one-home', '/home', const Size(1440, 1200));
-    await capture('phase-one-phone', '/home', const Size(390, 844));
-    await capture(
-      'phase-one-dark',
-      '/home',
-      const Size(1440, 1200),
-      brightness: Brightness.dark,
-    );
-    await capture('phase-one-guests', '/guests', const Size(1440, 1200));
-    container
-        .read(companionProvider.notifier)
-        .preview(DemoScenario.localConnected);
-    await capture('phase-one-fallback', '/home', const Size(390, 844));
+    if (phaseTwo) {
+      await capture('phase-two-welcome', '/', const Size(1440, 1000));
+      await tester.enterText(
+        find.byKey(const Key('server-address')),
+        'https://primary.example:8006',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Skip for now'));
+      await tester.tap(find.text('Skip for now'));
+      await tester.pumpAndSettle();
+      await capture('phase-two-token', '/', const Size(1440, 1000));
+      final fixture = fixtureConnection();
+      await container
+          .read(liveConnectionProvider.notifier)
+          .connectAndSave(
+            name: fixture.name,
+            primary: fixture.primary,
+            kind: fixture.kind,
+            localBackup: fixture.localBackup,
+            token: fixtureToken(),
+          );
+      await capture('phase-two-connected', '/home', const Size(1440, 1000));
+      await capture('phase-two-phone', '/home', const Size(390, 844));
+    } else {
+      await capture('phase-one-welcome', '/?demo=1', const Size(1440, 1000));
+      container.read(companionProvider.notifier).openSample();
+      await capture('phase-one-home', '/home', const Size(1440, 1200));
+      await capture('phase-one-phone', '/home', const Size(390, 844));
+      await capture(
+        'phase-one-dark',
+        '/home',
+        const Size(1440, 1200),
+        brightness: Brightness.dark,
+      );
+      await capture('phase-one-guests', '/guests', const Size(1440, 1200));
+      container
+          .read(companionProvider.notifier)
+          .preview(DemoScenario.localConnected);
+      await capture('phase-one-fallback', '/home', const Size(390, 844));
+    }
     await tester.pumpWidget(const SizedBox.shrink());
     container.dispose();
     tester.view.resetPhysicalSize();

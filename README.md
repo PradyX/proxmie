@@ -1,6 +1,6 @@
 # Proxmie
 
-A Flutter companion app for Proxmox with a modern, adaptive interface. The Phase 1 core UI is ready to review with demo data; real Proxmox integration is the next phase.
+A Flutter companion app for Proxmox with a modern, adaptive interface. The reviewed Phase 1 UI now includes a first macOS connection flow using API tokens. Live resource screens are the next phase.
 
 Product and UI references: [ProxUI demo](https://demo.proxui.app/) and [ProxUI repository](https://github.com/greenlogles/ProxUI). Project knowledge lives in `/Users/prady/Vault/Projects/proxmie/`; start with its `Project Map.md`.
 
@@ -8,7 +8,7 @@ Start with **Explore with a sample server**, or enter a server address to try th
 
 Demo profiles reset on restart. No requests are sent to the entered server addresses. The older authentication screens and DummyJSON API remain unused scaffolding.
 
-See [Phase 1 review guide](docs/phase-one.md) for the scope, demo workflow, code boundary, and data needs to verify before integration.
+See [Connection setup](docs/phase-two.md) to connect your server, and [Phase 1 review guide](docs/phase-one.md) for the sample UI. One real server, authenticated version/permission reads, secure storage and certificate-scoped local fallback are implemented. Validation with a designated Proxmox server remains pending; real profiles do not display sample nodes or guests.
 
 ---
 

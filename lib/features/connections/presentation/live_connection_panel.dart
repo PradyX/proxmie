@@ -1,0 +1,137 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:proxmie/shared/widgets/companion_widgets.dart';
+import '../application/live_connection_controller.dart';
+
+class LiveConnectionPanel extends ConsumerWidget {
+  const LiveConnectionPanel({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final live = ref.watch(liveConnectionProvider);
+    final controller = ref.read(liveConnectionProvider.notifier);
+    final saved = live.saved;
+    final verification = live.verification;
+    return CompanionPanel(
+      title: saved?.name ?? 'Your saved connection',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: StatusTag(
+              label: live.label,
+              icon: live.connected ? Icons.link : Icons.info_outline,
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (live.busy) const LinearProgressIndicator(),
+          if (live.failure != null) ...[
+            Text(live.failure!.message),
+            const SizedBox(height: 12),
+          ],
+          if (saved != null) ...[
+            DetailLine(
+              live.connected ? 'Active address' : 'Saved primary',
+              verification?.activeUrl ?? saved.primary.url,
+            ),
+            DetailLine('API token ID', saved.tokenId),
+            if (verification != null && live.connected) ...[
+              DetailLine('Proxmox VE version', verification.version),
+              DetailLine(
+                'Last verified',
+                verification.checkedAt.toLocal().toString().split('.').first,
+              ),
+              Text(
+                verification.privilegeCount == 0
+                    ? 'Signed in, but no resource privileges were reported. Review permissions in Proxmox.'
+                    : 'Your token’s permissions were read successfully. Resource views will respect those permissions.',
+              ),
+            ],
+            const SizedBox(height: 12),
+            if (saved.localBackup != null) ...[
+              DetailLine('Local backup', saved.localBackup!.url),
+              Text(
+                saved.backupVerified
+                    ? 'Backup certificate matches the primary. It can be tried once on a network failure.'
+                    : 'Backup unverified. Automatic fallback is off.',
+              ),
+            ],
+            if (live.backupNote != null) ...[
+              const SizedBox(height: 10),
+              Text(live.backupNote!),
+            ],
+            const SizedBox(height: 20),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                FilledButton.icon(
+                  onPressed: live.busy ? null : controller.reconnect,
+                  icon: const Icon(Icons.refresh),
+                  label: Text(
+                    live.connected ? 'Check connection' : 'Reconnect',
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: live.busy
+                      ? null
+                      : () => context.go('/connections/edit/${saved.id}'),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Edit connection'),
+                ),
+                if (saved.localBackup != null && !saved.backupVerified)
+                  OutlinedButton(
+                    onPressed: live.busy ? null : controller.verifyBackup,
+                    child: const Text('Verify local backup'),
+                  ),
+                if (live.connected)
+                  TextButton(
+                    onPressed: controller.disconnect,
+                    child: const Text('Disconnect'),
+                  ),
+                TextButton.icon(
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Remove connection'),
+                  onPressed: live.busy
+                      ? null
+                      : () async {
+                          final remove = await showDialog<bool>(
+                            context: context,
+                            builder: (context) => AlertDialog(
+                              title: Text('Remove ${saved.name}?'),
+                              content: Text(
+                                'Remove ${saved.primary.url} and its saved token from this device? Your server and token in Proxmox are unchanged.',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(context, false),
+                                  child: const Text('Keep connection'),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(context, true),
+                                  child: const Text('Remove saved data'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (remove == true) await controller.remove();
+                        },
+                ),
+              ],
+            ),
+          ] else if (live.failure != null)
+            OutlinedButton(
+              onPressed: controller.restore,
+              child: const Text('Retry loading saved connection'),
+            ),
+          const SizedBox(height: 18),
+          const Text(
+            'Live resource views are coming next. This connection never displays sample health or guest values.',
+          ),
+        ],
+      ),
+    );
+  }
+}

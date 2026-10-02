@@ -119,7 +119,13 @@ class CompanionShell extends ConsumerWidget {
                             );
                           }),
                           const SizedBox(height: 56),
-                          const DemoBadge(),
+                          if (session.activeProfile?.isDemo != false)
+                            const DemoBadge()
+                          else
+                            const StatusTag(
+                              label: 'Saved server',
+                              icon: Icons.verified_user_outlined,
+                            ),
                           const SizedBox(height: 12),
                           Text(
                             session.activeProfile?.name ??
@@ -128,7 +134,9 @@ class CompanionShell extends ConsumerWidget {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Sample data. No server requests.',
+                            session.activeProfile?.isDemo != false
+                                ? 'Sample data. No server requests.'
+                                : 'Your own infrastructure.',
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: colors.onSurfaceVariant),
                           ),

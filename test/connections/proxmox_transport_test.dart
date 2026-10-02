@@ -1,0 +1,205 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:crypto/crypto.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:proxmie/features/companion/domain/server_address.dart';
+import 'package:proxmie/features/connections/data/proxmox_client.dart';
+import 'package:proxmie/features/connections/data/proxmox_transport_io.dart';
+import 'package:proxmie/features/connections/domain/live_connection.dart';
+import 'helpers.dart';
+
+void main() {
+  late Directory temporary;
+  late SecurityContext context;
+  late String pin;
+  late HttpServer server;
+  late ServerAddress address;
+  var requests = 0;
+  var status = 200;
+  var authorizationMatches = true;
+  setUpAll(() async {
+    temporary = await Directory.systemTemp.createTemp('proxmie-test-tls-');
+    final result = await Process.run('/usr/bin/openssl', [
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-sha256',
+      '-nodes',
+      '-keyout',
+      '${temporary.path}/key.pem',
+      '-out',
+      '${temporary.path}/cert.pem',
+      '-days',
+      '1',
+      '-subj',
+      '/CN=synthetic-proxmie-test',
+    ]);
+    expect(result.exitCode, 0);
+    context = SecurityContext()
+      ..useCertificateChain('${temporary.path}/cert.pem')
+      ..usePrivateKey('${temporary.path}/key.pem');
+    final pem = await File('${temporary.path}/cert.pem').readAsString();
+    pin = sha256
+        .convert(
+          base64Decode(pem.replaceAll(RegExp(r'-----[^-]+-----|\s'), '')),
+        )
+        .toString();
+  });
+  tearDownAll(() => temporary.delete(recursive: true));
+  setUp(() async {
+    requests = 0;
+    status = 200;
+    authorizationMatches = true;
+    server = await HttpServer.bindSecure(
+      InternetAddress.loopbackIPv4,
+      0,
+      context,
+    );
+    address = ServerAddress.parse('https://127.0.0.1:${server.port}');
+    server.listen((request) async {
+      requests++;
+      authorizationMatches &=
+          request.headers.value('Authorization') ==
+          fixtureToken().authorization;
+      request.response.statusCode = status;
+      request.response.headers.contentType = ContentType.json;
+      if (status == 302) {
+        request.response.headers.set('Location', 'https://redirect.example/');
+      }
+      request.response.write(
+        jsonEncode({
+          'data': request.uri.path.endsWith('version')
+              ? fixtureResponse()['version']
+              : fixtureResponse()['permissions'],
+        }),
+      );
+      await request.response.close();
+    });
+  });
+  tearDown(() => server.close(force: true));
+  test(
+    'untrusted certificate fails before any credential-bearing HTTP request',
+    () async {
+      await expectLater(
+        ProxmoxClient(
+          NativeProxmoxTransport(),
+        ).verify(address, fixtureToken(), CancelToken()),
+        throwsA(
+          isA<ConnectionFailure>().having(
+            (e) => e.problem,
+            'problem',
+            ConnectionProblem.certificate,
+          ),
+        ),
+      );
+      expect(requests, 0);
+    },
+  );
+  test(
+    'explicit exact certificate trust permits only the verified authenticated reads',
+    () async {
+      final result = await ProxmoxClient(NativeProxmoxTransport()).verify(
+        address,
+        fixtureToken(),
+        CancelToken(),
+        expectedFingerprint: pin,
+      );
+      expect(result.version, '9.1.2');
+      expect(result.permissions['/vms/100'], contains('VM.Audit'));
+      expect(requests, 2);
+      expect(authorizationMatches, isTrue);
+    },
+  );
+  test(
+    'wrong pin and certificate change between inspection/read never send credentials',
+    () async {
+      final transport = NativeProxmoxTransport();
+      await expectLater(
+        transport.inspect(
+          address,
+          CancelToken(),
+          expectedFingerprint: fixturePin,
+        ),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      await expectLater(
+        transport.read(
+          address,
+          fixtureToken(),
+          fixtureCertificate,
+          CancelToken(),
+        ),
+        throwsA(
+          isA<ConnectionFailure>().having(
+            (e) => e.problem,
+            'problem',
+            ConnectionProblem.certificateChanged,
+          ),
+        ),
+      );
+      expect(requests, 0);
+    },
+  );
+  test(
+    'authentication, permission and redirects have safe actionable errors',
+    () async {
+      final client = ProxmoxClient(NativeProxmoxTransport());
+      for (final entry in {
+        401: ConnectionProblem.authentication,
+        403: ConnectionProblem.permission,
+        302: ConnectionProblem.address,
+      }.entries) {
+        status = entry.key;
+        await expectLater(
+          client.verify(
+            address,
+            fixtureToken(),
+            CancelToken(),
+            expectedFingerprint: pin,
+          ),
+          throwsA(
+            isA<ConnectionFailure>().having(
+              (e) => e.problem,
+              'problem',
+              entry.value,
+            ),
+          ),
+        );
+      }
+      expect(requests, 3);
+    },
+  );
+  test('HTTP credentials are rejected without touching the network', () async {
+    final httpAddress = ServerAddress.parse('http://127.0.0.1:${server.port}');
+    await expectLater(
+      ProxmoxClient(
+        NativeProxmoxTransport(),
+      ).verify(httpAddress, fixtureToken(), CancelToken()),
+      throwsA(
+        isA<ConnectionFailure>().having(
+          (e) => e.problem,
+          'problem',
+          ConnectionProblem.address,
+        ),
+      ),
+    );
+    await expectLater(
+      NativeProxmoxTransport().read(
+        httpAddress,
+        fixtureToken(),
+        fixtureCertificate,
+        CancelToken(),
+      ),
+      throwsA(
+        isA<ConnectionFailure>().having(
+          (e) => e.problem,
+          'problem',
+          ConnectionProblem.address,
+        ),
+      ),
+    );
+    expect(requests, 0);
+  });
+}

@@ -1,0 +1,26 @@
+import 'package:dio/dio.dart';
+import 'package:proxmie/features/companion/domain/server_address.dart';
+import '../domain/live_connection.dart';
+import 'proxmox_client.dart';
+
+ProxmoxTransport createProxmoxTransport() => _UnsupportedTransport();
+
+class _UnsupportedTransport implements ProxmoxTransport {
+  Never _unsupported() => throw const ConnectionFailure(
+    ConnectionProblem.unsupported,
+    'Real connections are currently available in the macOS app. You can explore sample mode here.',
+  );
+  @override
+  Future<CertificateDetails> inspect(
+    ServerAddress address,
+    CancelToken cancellation, {
+    String? expectedFingerprint,
+  }) async => _unsupported();
+  @override
+  Future<Map<String, dynamic>> read(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async => _unsupported();
+}

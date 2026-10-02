@@ -1,0 +1,114 @@
+# Connect your Proxmox server
+
+Phase 2 adds one saved, read-only connection to the **macOS app**. It verifies
+your API token and reads Proxmox VE permissions and version. Live node/guest
+screens belong to Phase 3; a real profile never displays sample inventory.
+The browser and other platforms retain sample mode for now.
+
+## Start in VS Code
+
+Use **Stop**, then **Run** once. Hot reload/restart cannot apply the new native
+outbound-network entitlement or the earlier secure-storage plugin update.
+The existing macOS app was reused for UI refreshes during development.
+Firebase remains disabled by default.
+
+1. Enter your server's HTTPS origin, including its port, such as
+   `https://192.168.1.10:8006`. Without a scheme, HTTPS is assumed; no port is
+   guessed. Paths, queries, fragments and credentials in URLs are rejected.
+2. Review the address hint. A likely Tailscale address offers an optional local
+   backup for the same server. You can skip it or correct the hint.
+3. Enter a full **API token ID**, such as `companion@pve!proxmie`, and its secret
+   **in the app**. Use a dedicated user/token with read-only permissions. With
+   privilege separation, the token's permissions are limited by both its own
+   and its user's permissions. Do not enter a Proxmox account password here.
+4. Review and select **Connect and save**. The connection is confirmed only
+   after authenticated reads and verified secure-storage writes succeed.
+
+Token guidance: [Proxmox user-management documentation](https://github.com/proxmox/pve-docs/blob/master/pveum.adoc).
+Core use requires no hosted Proxmie account or Firebase sign-in.
+
+## Certificate trust
+
+System TLS verification is the default. For an untrusted certificate, compare
+the displayed SHA-256 fingerprint with the certificate on your server using an
+independent trusted route before choosing **Trust this certificate**. Trust
+applies to that address and certificate. Expired/not-yet-valid certificates
+must be renewed, and changed certificates require review in **Edit connection**.
+
+The client checks the exact leaf fingerprint during each TLS handshake before
+credentials are sent. HTTP and redirects are blocked. No global trust bypass is
+installed. Routine renewal also changes a pinned certificate and requires review.
+
+## Optional local backup
+
+The backup is checked without credentials. Automatic fallback is enabled only
+when its certificate fingerprint matches the verified primary certificate. An
+unreachable or different-certificate backup is saved as **unverified**, allowing
+the primary connection to work. **Verify local backup** lets you check it later.
+
+On startup or **Check connection**, the client tries the primary. A transport
+reachability failure permits one attempt on a verified backup, with the active
+address shown in Home and the toolbar popup. Authentication, permissions,
+certificate or response errors do not trigger route switching. Local fallback
+still requires a network route to that address.
+
+Matching certificates establish the same TLS key identity. Shared proxy/wildcard
+certificates can represent several services, so configure both addresses to the
+intended Proxmox server. Pairing endpoints with different certificates is deferred.
+
+## Saved connection and recovery
+
+- **Check connection** repeats the verification; **Connected** reflects the last
+  completed check, with its timestamp in Home. Background monitoring and refresh
+  are Phase 3 work.
+- **Disconnect** cancels current checks and disables automatic reconnection after
+  restart. **Check connection** enables it again after a successful check.
+- **Edit connection** can retain the existing secret by leaving the secret field
+  empty when the token ID is unchanged. Changing the token requires its secret.
+- **Remove connection** disconnects and deletes only this profile's saved metadata
+  and token. It does not revoke the token on Proxmox or erase appearance settings.
+- **Explore sample server** keeps demo workflows available. Sample profiles are
+  session-only and contain no credentials.
+
+Metadata has schema version 1. The token secret has its own secure-storage key;
+neither is written to a plaintext file. macOS connections use the login Keychain
+service `proxmie.connections.v1`, separately from the existing appearance store.
+Failed saves attempt rollback; storage failures never claim a confirmed save.
+Unknown/corrupt formats are preserved rather than reset automatically. Locked or
+denied Keychain access produces a recoverable storage error with no plaintext
+fallback. Raw HTTP payloads, credential headers and transport errors are not logged.
+
+## Implementation and validation — 2026-10-02
+
+- `lib/features/connections/domain/`: token validation, saved profile, trust and
+  connection-result models.
+- `data/`: connection-scoped native TLS/HTTP transport, safe API parsing and a
+  serialized secure store. Browser transport explicitly rejects real connections.
+- `application/`: cancellation/generation ownership, save/restore, reconnect,
+  disconnect/remove and bounded verified fallback.
+- `presentation/`: guided token/certificate flow, last verification, active route
+  and recovery actions. Demo/live inventory remain separate.
+
+The only authenticated API operations are `GET /api2/json/access/permissions` and
+`GET /api2/json/version`. Permission values describe propagation, including zero
+for a granted non-propagating privilege; they are not grant/deny booleans. Source
+checks used [AccessControl.pm](https://github.com/proxmox/pve-access-control/blob/master/src/PVE/API2/AccessControl.pm)
+and [API2.pm](https://github.com/proxmox/pve-manager/blob/master/PVE/API2.pm).
+
+Static analysis and 39 Flutter tests passed. Tests cover local HTTPS certificate
+rejection/pinning before headers, redirects, safe authentication/permission
+errors, malformed responses, obsolete checks, fallback boundaries, save rollback,
+corrupt metadata, disconnect/removal and large-text UI. Flutter previews under
+`docs/previews/phase-two-*.png` use explicit synthetic transports/storage; their
+displayed version and permission values are fixtures. macOS arm64 Debug native
+compilation and release JavaScript web compilation passed.
+An Xcode-hosted test also wrote, read, updated and deleted a unique synthetic
+item in the connection's login Keychain namespace with the app's existing local
+signing and sandbox. It did not access existing credentials. Full Flutter
+saved-token restoration still needs the designated-server check below.
+
+Phase 2 remains open until a designated server validates the complete flow,
+including saved-token restoration after restart and real network-failure recovery.
+No Proxmox server was contacted during development; no supported server-version
+range is claimed yet. Real inventory, polling, multiple live servers, password/2FA
+sign-in, guest operations and additional shipping platforms are separate work.

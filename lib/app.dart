@@ -3,6 +3,7 @@ import 'package:proxmie/core/navigation/app_router.dart';
 import 'package:proxmie/core/theme/theme.dart';
 import 'package:proxmie/core/theme/theme_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 
 class ProxmieApp extends ConsumerWidget {
   const ProxmieApp({super.key});
@@ -10,6 +11,17 @@ class ProxmieApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
+    ref.listen(liveConnectionProvider.select((live) => live.saved?.id), (
+      _,
+      id,
+    ) {
+      if (id != null &&
+          router.routeInformationProvider.value.uri.path == '/' &&
+          router.routeInformationProvider.value.uri.queryParameters['demo'] !=
+              '1') {
+        router.go('/home');
+      }
+    });
     final themeMode = ref.watch(themeModeNotifierProvider);
     final textTheme = Theme.of(context).textTheme;
     final theme = MaterialTheme(textTheme);

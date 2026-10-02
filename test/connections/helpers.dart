@@ -1,0 +1,125 @@
+import 'dart:async';
+import 'package:dio/dio.dart';
+import 'package:proxmie/features/companion/domain/server_address.dart';
+import 'package:proxmie/features/connections/data/connection_store.dart';
+import 'package:proxmie/features/connections/data/proxmox_client.dart';
+import 'package:proxmie/features/connections/domain/live_connection.dart';
+
+final fixturePin = List.filled(64, 'a').join();
+final fixtureCertificate = CertificateDetails(
+  fingerprint: fixturePin,
+  subject: 'Synthetic test endpoint',
+  issuer: 'Synthetic test issuer',
+  validFrom: DateTime(2020),
+  validUntil: DateTime(2100),
+);
+ApiToken fixtureToken() =>
+    ApiToken('fixture@pve!companion', 'synthetic-not-a-real-token');
+SavedConnection fixtureConnection({
+  bool backupVerified = true,
+  bool autoConnect = true,
+}) => SavedConnection(
+  id: 'server-${List.filled(32, 'a').join()}',
+  name: 'Test server',
+  primary: ServerAddress.parse('https://primary.example:8006'),
+  kind: AddressKind.other,
+  localBackup: ServerAddress.parse('https://backup.example:8006'),
+  tokenId: fixtureToken().id,
+  primaryFingerprint: fixturePin,
+  backupFingerprint: backupVerified ? fixturePin : null,
+  autoConnect: autoConnect,
+);
+Map<String, dynamic> fixtureResponse() => {
+  'version': {'version': '9.1.2', 'release': '9.1', 'repoid': '12345678'},
+  'permissions': {
+    '/': {'Sys.Audit': 1},
+    '/vms/100': {'VM.Audit': 0},
+  },
+};
+
+class MemoryConnectionStore implements ConnectionStore {
+  SavedConnection? saved;
+  ApiToken? token;
+  bool failSave = false;
+  bool failRemove = false;
+  Completer<void>? pendingMetadata;
+  int metadataWrites = 0;
+  @override
+  Future<SavedConnection?> load() async => saved;
+  @override
+  Future<ApiToken> tokenFor(SavedConnection profile) async =>
+      token ?? fixtureToken();
+  @override
+  Future<void> save(SavedConnection profile, ApiToken token) async {
+    if (failSave) {
+      throw const ConnectionFailure(
+        ConnectionProblem.storage,
+        'Synthetic storage failure.',
+      );
+    }
+    saved = profile;
+    this.token = token;
+  }
+
+  @override
+  Future<void> saveMetadata(SavedConnection profile) async {
+    metadataWrites++;
+    if (pendingMetadata != null) await pendingMetadata!.future;
+    saved = profile;
+  }
+
+  @override
+  Future<void> remove(String id) async {
+    if (failRemove) {
+      throw const ConnectionFailure(
+        ConnectionProblem.storage,
+        'Synthetic removal failure.',
+      );
+    }
+    saved = null;
+    token = null;
+  }
+}
+
+class FixtureTransport implements ProxmoxTransport {
+  final reads = <String>[];
+  final inspections = <String>[];
+  ConnectionProblem? primaryFailure;
+  ConnectionProblem? backupFailure;
+  Completer<Map<String, dynamic>>? pending;
+  Map<String, dynamic>? response;
+  bool requireTrust = false;
+  @override
+  Future<CertificateDetails> inspect(
+    ServerAddress address,
+    CancelToken cancellation, {
+    String? expectedFingerprint,
+  }) async {
+    inspections.add(address.url);
+    if (requireTrust && expectedFingerprint != fixturePin) {
+      throw ConnectionFailure(
+        ConnectionProblem.certificate,
+        'Synthetic untrusted certificate.',
+        certificate: fixtureCertificate,
+      );
+    }
+    final problem = address.uri.host == 'primary.example'
+        ? primaryFailure
+        : backupFailure;
+    if (problem != null) {
+      throw ConnectionFailure(problem, 'Synthetic endpoint failure.');
+    }
+    return fixtureCertificate;
+  }
+
+  @override
+  Future<Map<String, dynamic>> read(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async {
+    reads.add(address.url);
+    return pending == null ? response ?? fixtureResponse() : pending!.future;
+  }
+}

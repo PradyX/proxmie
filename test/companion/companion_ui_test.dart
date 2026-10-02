@@ -27,7 +27,11 @@ Future<ProviderContainer> start(
   await tester.pumpWidget(
     UncontrolledProviderScope(container: container, child: const ProxmieApp()),
   );
-  if (sample) container.read(appRouterProvider).go('/home');
+  if (sample) {
+    container.read(appRouterProvider).go('/home');
+  } else {
+    container.read(appRouterProvider).go('/?demo=1');
+  }
   await tester.pumpAndSettle();
   return container;
 }

@@ -1,0 +1,134 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:proxmie/app.dart';
+import 'package:proxmie/core/navigation/app_router.dart';
+import 'package:proxmie/features/companion/presentation/companion_controller.dart';
+import 'package:proxmie/features/connections/application/live_connection_controller.dart';
+import 'package:proxmie/features/connections/data/proxmox_client.dart';
+import 'package:proxmie/features/connections/domain/live_connection.dart';
+import 'helpers.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late MemoryConnectionStore store;
+  late FixtureTransport transport;
+  late ProviderContainer container;
+  setUp(() {
+    store = MemoryConnectionStore();
+    transport = FixtureTransport();
+    container = ProviderContainer(
+      overrides: [
+        liveConnectionsSupportedProvider.overrideWithValue(true),
+        connectionStoreProvider.overrideWithValue(store),
+        proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
+      ],
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+          (_) async => null,
+        );
+  });
+  tearDown(() => container.dispose());
+  Future<void> pump(WidgetTester tester, {double textScale = 1}) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const ProxmieApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, String label) async {
+    await tester.pumpAndSettle();
+    final found = find.text(label).last;
+    await tester.ensureVisible(found);
+    await tester.pumpAndSettle();
+    await tester.tap(found);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> fill(WidgetTester tester) async {
+    await tester.enterText(
+      find.byKey(const Key('server-address')),
+      'https://primary.example:8006',
+    );
+    await tap(tester, 'Continue');
+    await tap(tester, 'Skip for now');
+    await tester.enterText(
+      find.byKey(const Key('api-token-id')),
+      fixtureToken().id,
+    );
+    await tester.enterText(
+      find.byKey(const Key('api-token-secret')),
+      fixtureToken().secretForStorage,
+    );
+    await tap(tester, 'Continue');
+  }
+
+  testWidgets(
+    'live setup verifies trust before saving; sample values never appear',
+    (tester) async {
+      transport.requireTrust = true;
+      await pump(tester);
+      await fill(tester);
+      expect(find.text(fixtureToken().secretForStorage), findsNothing);
+      await tap(tester, 'Connect and save');
+      expect(find.text('Check your server certificate'), findsOneWidget);
+      expect(store.saved, isNull);
+      await tap(tester, 'Trust this certificate');
+      expect(container.read(liveConnectionProvider).connected, isTrue);
+      expect(find.text('Proxmox VE version'), findsOneWidget);
+      expect(find.text('9.1.2'), findsOneWidget);
+      expect(find.text('Immich'), findsNothing);
+      expect(container.read(inventoryProvider), isNull);
+      await tester.tap(find.byKey(const Key('connection-status')));
+      await tester.pumpAndSettle();
+      expect(find.text('Verified Proxmox VE connection.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets('auth rejection does not save credentials or mark connected', (
+    tester,
+  ) async {
+    transport.primaryFailure = ConnectionProblem.authentication;
+    await pump(tester);
+    await fill(tester);
+    await tap(tester, 'Connect and save');
+    expect(store.saved, isNull);
+    expect(store.token, isNull);
+    expect(find.text('Connected'), findsNothing);
+    expect(find.text('Synthetic endpoint failure.'), findsOneWidget);
+  });
+  testWidgets(
+    'real authentication form and saved-server pages fit at 200 percent text',
+    (tester) async {
+      await pump(tester, textScale: 2);
+      await fill(tester);
+      expect(tester.takeException(), isNull);
+      await tap(tester, 'Connect and save');
+      for (final route in [
+        '/home',
+        '/nodes',
+        '/guests',
+        '/connections',
+        '/settings',
+        '/connections/edit/${store.saved!.id}',
+      ]) {
+        container.read(appRouterProvider).go(route);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: route);
+        expect(find.text('Immich'), findsNothing);
+      }
+    },
+  );
+}

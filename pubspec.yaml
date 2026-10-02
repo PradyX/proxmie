@@ -13,6 +13,7 @@ dependencies:
   flutter_riverpod: ^2.5.1
   riverpod_annotation: ^2.3.5
   dio: ^5.4.0
+  crypto: ^3.0.7
   go_router: ^13.2.0
   flutter_secure_storage: ^10.3.4
   freezed_annotation: ^2.4.1

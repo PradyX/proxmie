@@ -3,7 +3,7 @@
 **Repository:** `PradyX/proxmie` — Flutter / Dart.
 **Direction:** A Proxmox companion app with a modern, adaptive interface and useful monitoring and management workflows. ProxUI is a reference for product and UI ideas.
 **Experience:** A helpful companion that greets, guides setup, suggests useful next steps, and explains recovery. See [Companion Experience](</Users/prady/Vault/Projects/proxmie/Companion Experience.md>) for the user-selected direction and the optional local fallback for Tailscale setup.
-**Current state:** Phase 1 core companion UI implemented with synthetic data; initial user review was positive and toolbar/navigation feedback is applied. Guided setup, optional local backup, adaptive home/nodes/guests/details/connections/settings, and failure previews exist. Demo profiles are session-only; real Proxmox connectivity and authentication remain unimplemented. See [Phase 1 review guide](docs/phase-one.md).
+**Current state:** Phase 1 UI reviewed; requested refinements applied. Phase 2 implements one macOS connection using an API token, scoped certificate trust, secure storage, authenticated permissions/version reads, and verified local fallback. Automated fixtures and native builds pass; designated live-server and restart validation remain pending. Real profiles have no synthetic inventory; live resource views are Phase 3. Demo profiles remain session-only. See [Connection setup](docs/phase-two.md) and [Phase 1 review guide](docs/phase-one.md).
 
 ## Project knowledge
 
@@ -33,10 +33,10 @@
 
 - Isolate credentials and clients by connection. Key guest identity and cached state by connection plus guest type and ID; never assume a VM ID is globally unique.
 - Keep passwords, API-token secrets, tickets, and other credentials in platform secure storage. Never put them in Git, `.env` assets, Obsidian, exports, fixtures, logs, or crash reports.
-- The starter logs HTTP headers and bodies. Redact or disable those logs before connecting real infrastructure; sanitize errors and crash reporting too.
+- The starter's verbose HTTP logger is disabled. The Proxmox client has no payload/header logger and returns fixed, safe errors. Preserve this boundary; sanitize future diagnostics and crash reporting too.
 - Firebase setup is deferred by the user. Its packages remain installed, but startup and Crashlytics are disabled unless `ENABLE_FIREBASE=true` is passed after generating matching Proxmie configuration. Never restore the old starter registrations as a shortcut.
 - Verify TLS by default. Any self-signed certificate trust flow must be explicit and scoped to the connection; never add a global certificate bypass.
-- Before using a saved fallback, verify endpoint identity and route-specific trust. Address ranges are hints, not proof of Tailscale or local reachability. Do not forward credentials to an unverified replacement or replay an uncertain mutation through another address.
+- Before using a saved fallback, verify endpoint identity and route-specific trust. The current direct client pins the primary leaf certificate and enables backup only when its SHA-256 fingerprint matches. This proves possession of the same TLS key, not unique hardware identity behind shared proxy certificates. Different-certificate pairing is unimplemented. Address ranges are hints, not proof of Tailscale or local reachability. Do not forward credentials to an unverified replacement or replay an uncertain mutation through another address.
 - Respect server permissions and capabilities. Explain unavailable actions; do not assume root access or use UI visibility as the authorization boundary.
 - Confirm destructive/disruptive actions in the app with the exact target and consequence. A task to implement an operation does not authorize executing it on live infrastructure.
 - Treat an accepted request and a completed server task as separate states. Track task identifiers and results when the API provides them. Do not blindly retry mutations after a timeout or uncertain outcome.
@@ -46,11 +46,11 @@
 
 - Extend the existing feature-first `data/`, `domain/`, and `presentation/` structure. Add an application/service layer where orchestration warrants it.
 - Keep widgets separate from transport, credential handling, persistence, polling, and task tracking. Reuse Riverpod, Dio, GoRouter, secure storage, and existing theme/i18n conventions where appropriate.
-- The current package is `proxmie`, with template login flows and a DummyJSON network fallback. Treat these as scaffolding, not Proxmox authentication. Rename/configure them only within an assigned implementation task.
+- The current package is `proxmie`, with unused template login flows and a DummyJSON network fallback. Real connections use the separate `features/connections/` client/controller/store, not the starter's auth/network stack.
 - Use cancellable, lifecycle-aware polling with bounded concurrency and backoff. Prevent responses from an old connection overwriting the active connection's state.
 - Version persisted connection/settings schemas and test migrations when introducing or changing them. Preserve existing user data and handle corrupt/partial records explicitly.
 - Isolate platform differences. Platform folders are scaffolds, not evidence that every target builds or supports each dependency. Verify affected targets and API versions.
-- macOS plugins use Swift Package Manager; CocoaPods integration was removed. Secure storage uses v10 so existing v9 Android data has a migration path, with backup migration enabled and automatic error resets disabled. Apple Keychain defaults and signing settings are retained; real credential persistence still needs validation during integration.
+- macOS plugins use Swift Package Manager; CocoaPods integration was removed. Secure storage uses v10 so existing v9 Android data has a migration path, with backup migration enabled and automatic error resets disabled. Connections use a separate `proxmie.connections.v1` macOS login Keychain namespace (`usesDataProtectionKeychain: false`) with write/read verification, without changing the appearance store or existing signing. End-to-end saved-token restoration still needs a designated-server check. Never add a plaintext fallback.
 
 ## Work and validation
 
