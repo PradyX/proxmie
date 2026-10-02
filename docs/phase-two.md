@@ -27,6 +27,38 @@ Firebase remains disabled by default.
 Token guidance: [Proxmox user-management documentation](https://github.com/proxmox/pve-docs/blob/master/pveum.adoc).
 Core use requires no hosted Proxmie account or Firebase sign-in.
 
+## Create a read-only API token
+
+Select **API connection help** above the token fields for an in-app, scrollable
+guide. Opening it preserves your entered fields and does not contact the server.
+In the Proxmox web interface, use an account that can manage users and permissions:
+
+1. **Datacenter / Permissions / Users / Add**: create `proxmie` in the
+   **Proxmox VE authentication server (`pve`)** realm, set/confirm its password
+   there, and leave **Enabled** checked. An existing dedicated user can keep its
+   actual name/realm; use `@pam` throughout if that is its realm.
+2. **Datacenter / Permissions / Add / User Permission**: choose path `/`, user
+   `proxmie@pve`, role **PVEAuditor** and **Propagate** checked. PVEAuditor is in
+   this Role dropdown; creating a custom role is unnecessary.
+3. **Datacenter / Permissions / API Tokens / Add**: choose that user, enter just
+   `proxmie` as the short **Token ID**, keep **Privilege Separation** checked and
+   choose a suitable expiry. Copy the secret shown after adding the token; it is
+   displayed once.
+4. **Datacenter / Permissions / Add / API Token Permission**: choose path `/`,
+   token `proxmie@pve!proxmie`, role **PVEAuditor** and **Propagate** checked.
+   Privilege separation requires permission grants on both the user and token.
+5. In Proxmie, enter the full ID `proxmie@pve!proxmie` and the token secret. For an
+   existing PAM user, the equivalent example is `proxmie@pam!proxmie`.
+
+This setup permits read-only visibility across the Datacenter. The **Permissions**
+window under Users shows existing grants; add them from the main Datacenter
+Permissions page. The help also explains missing-permission and token-rejection
+checks. No Proxmox user, token or permission is created automatically by Proxmie.
+Menu/field names were checked against Proxmox's
+[ACL interface](https://github.com/proxmox/pve-manager/blob/master/www/manager6/dc/ACLView.js),
+[user form](https://github.com/proxmox/pve-manager/blob/master/www/manager6/dc/UserEdit.js)
+and [token form](https://github.com/proxmox/pve-manager/blob/master/www/manager6/dc/TokenEdit.js).
+
 ## Certificate trust
 
 System TLS verification is the default. For an untrusted certificate, compare
@@ -152,3 +184,12 @@ HTTPS/fixture coverage. No broader server-version or platform range is claimed.
 
 Live inventory, polling, multiple live servers, password/2FA sign-in, guest
 operations and additional shipping platforms are separate work.
+
+## API help UI follow-up — 2026-10-02
+
+The API entry screen now includes the guide above. Desktop, phone, dark and
+200% text layouts were rendered and inspected. A widget check verifies scrolling,
+closing without losing the token fields, no transport/storage activity from help,
+and successful normal submission afterwards. Clean analysis and **43 Flutter
+tests** passed. The existing VS Code macOS process was hot-reloaded; no native
+plugin/build change or live permission modification was needed.

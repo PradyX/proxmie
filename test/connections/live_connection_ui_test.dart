@@ -76,6 +76,69 @@ void main() {
   }
 
   testWidgets(
+    'API help scrolls at large text, preserves entered credentials and makes no requests',
+    (tester) async {
+      await pump(tester, textScale: 2);
+      await tester.enterText(
+        find.byKey(const Key('server-address')),
+        'https://primary.example:8006',
+      );
+      await tap(tester, 'Continue');
+      await tap(tester, 'Skip for now');
+      await tester.enterText(
+        find.byKey(const Key('api-token-id')),
+        fixtureToken().id,
+      );
+      await tester.enterText(
+        find.byKey(const Key('api-token-secret')),
+        fixtureToken().secretForStorage,
+      );
+      await tap(tester, 'API connection help');
+      expect(
+        find.byKey(const Key('api-connection-help-dialog')),
+        findsOneWidget,
+      );
+      expect(find.text('API connection help'), findsNWidgets(2));
+      expect(
+        find.text(
+          'Path: /\nUser: proxmie@pve\nRole: PVEAuditor\nPropagate: checked',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Path: /\nAPI Token: proxmie@pve!proxmie\nRole: PVEAuditor\nPropagate: checked',
+        ),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(find.text('5. Enter the token in Proxmie'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tap(tester, 'Got it');
+      expect(find.byKey(const Key('api-connection-help-dialog')), findsNothing);
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('api-token-id')))
+            .controller!
+            .text,
+        fixtureToken().id,
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('api-token-secret')))
+            .controller!
+            .text,
+        fixtureToken().secretForStorage,
+      );
+      expect(transport.inspections, isEmpty);
+      expect(transport.reads, isEmpty);
+      expect(store.saved, isNull);
+      await tap(tester, 'Continue');
+      await tap(tester, 'Connect and save');
+      expect(container.read(liveConnectionProvider).connected, isTrue);
+    },
+  );
+  testWidgets(
     'live setup verifies trust before saving; sample values never appear',
     (tester) async {
       transport.requireTrust = true;

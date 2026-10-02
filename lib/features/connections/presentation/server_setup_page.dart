@@ -9,6 +9,7 @@ import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import 'package:proxmie/shared/widgets/proxmie_logo.dart';
 import '../application/live_connection_controller.dart';
 import '../domain/live_connection.dart';
+import 'api_connection_help_dialog.dart';
 
 class ServerSetupPage extends ConsumerStatefulWidget {
   const ServerSetupPage({
@@ -625,13 +626,23 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
   Widget _authenticationStep() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      OutlinedButton.icon(
+        key: const Key('api-connection-help'),
+        onPressed: () => showDialog<void>(
+          context: context,
+          builder: (_) => const ApiConnectionHelpDialog(),
+        ),
+        icon: const Icon(Icons.help_outline_rounded),
+        label: const Text('API connection help'),
+      ),
+      const SizedBox(height: 20),
       TextFormField(
         controller: _tokenId,
         key: const Key('api-token-id'),
         autocorrect: false,
         decoration: const InputDecoration(
           labelText: 'API token ID',
-          hintText: 'proxmie@pve!companion',
+          hintText: 'proxmie@pve!proxmie',
           helperText: 'Include the user, realm and token name.',
         ),
         textInputAction: TextInputAction.next,
@@ -667,7 +678,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
       ),
       const SizedBox(height: 20),
       const Text(
-        'Create a dedicated user and API token in Proxmox: Datacenter / Permissions / API Tokens. Read-only access is enough to start. With privilege separation, both the user and token need the appropriate permissions.',
+        'Use PVEAuditor read-only access for both the user and token, with Privilege Separation enabled. The help above walks you through each setting.',
       ),
     ],
   );
