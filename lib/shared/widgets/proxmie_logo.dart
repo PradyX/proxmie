@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-/// The supplied wordmark, or its compact P-and-dot launcher variant.
+/// The corrected Proxmie wordmark, or its compact P-and-dot launcher variant.
 class ProxmieLogo extends StatelessWidget {
   const ProxmieLogo({super.key, this.width = 220, this.compact = false});
 

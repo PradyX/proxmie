@@ -41,7 +41,8 @@ Future<void> exportSvg(
 void main() {
   test('export native branding assets from the SVG sources', () async {
     const dir = 'assets/branding';
-    await exportSvg('$dir/wordmark.svg', '$dir/wordmark.png', 720, 189);
+    // Preserve the corrected seven-letter wordmark's proportions.
+    await exportSvg('$dir/wordmark.svg', '$dir/wordmark.png', 932, 189);
     await exportSvg('$dir/mark.svg', '$dir/mark.png', 1024, 1024);
     await exportSvg(
       '$dir/mark.svg',

@@ -2,8 +2,8 @@
 
 The user supplied `proxie.svg` and a rose-background logo reference on 2026-10-01.
 
-- `proxie-original.svg` preserves the supplied file unchanged. Its outlined wordmark reads **Proxie**; the application display name remains **Proxmie**.
-- `wordmark.svg` retains the visible paths and colors, trims the empty canvas, and removes the invisible font-dependent text layer.
+- `proxie-original.svg` archives the supplied file unchanged; its missing **m** was corrected at the user's request on 2026-10-02.
+- `wordmark.svg` is the production **Proxmie** wordmark. It preserves the original visible outlines/colors, adds the lowercase **m** from the exact **Brandmark-Earth-Form** font identified in the source SVG, and moves the existing **i/e** right to make room. All lettering is outlined; no font is required at runtime.
 - `mark.svg` reuses the wordmark's P outline with a blush dot for compact placements and launcher icons.
 - PNG exports are generated from these vectors with Flutter's SVG renderer. Native platform icon and splash files are generated from the PNGs.
 
@@ -15,6 +15,11 @@ The user supplied `proxie.svg` and a rose-background logo reference on 2026-10-0
 
 Readable surface and foreground shades are defined in `lib/core/theme/theme.dart`.
 The original logo colors are preserved in both modes.
+
+The missing glyph was extracted from the original editor's public font resource:
+`https://chat.brandmark.io/fonts/fonts/Brandmark-Earth-Form.otf`.
+The font file is not bundled or committed. The corrected canvas is
+1016.1063 × 206; the PNG export is 932 × 189 to preserve the lettering's proportions.
 
 Regenerate exports, launcher icons, and splash screens from the repository root:
 

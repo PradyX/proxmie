@@ -163,8 +163,9 @@ height. Material tonal palettes provide medium/high contrast variants; the app
 automatically uses high contrast themes when the operating system requests them.
 
 Use `ProxmieLogo` from `lib/shared/widgets/proxmie_logo.dart` for the full SVG
-wordmark or its compact P-and-dot variant. The supplied artwork says **Proxie**
-and is preserved as provided; the application is still named **Proxmie**.
+wordmark or its compact P-and-dot variant. The corrected artwork says **Proxmie**;
+the missing **m** uses the original Brandmark-Earth-Form typeface. The original
+supplied SVG is kept as an unused archive.
 
 **Theme switching** (System / Light / Dark) is available in **Settings**.
 
@@ -204,7 +205,7 @@ Text(t.login.welcome)  // Strongly typed!
 Vectors and native PNG exports live in `assets/branding/`. Launcher icons are
 configured for Android, iOS, macOS, Windows, and web. Android/iOS/web splash
 screens follow system light/dark appearance. Android 12 uses the compact mark to
-fit its circular splash mask; other splash screens use the supplied wordmark.
+fit its circular splash mask; other splash screens use the corrected Proxmie wordmark.
 
 After editing the vector sources, regenerate the exports and native resources:
 

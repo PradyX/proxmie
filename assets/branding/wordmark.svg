@@ -1,5 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="786" height="206" viewBox="119 281 786 206" xml:space="preserve">
-<desc>Created with Fabric.js 6.7.1</desc>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="1016.1063" height="206" viewBox="119 281 1016.1063 206" xml:space="preserve">
+<title>Proxmie</title>
+<desc>Original outlined lettering and colors with the missing lowercase m added from Brandmark-Earth-Form.</desc>
 <defs>
 </defs>
 
@@ -37,7 +38,10 @@
 </g>
 </g>
 </g>
-		<g transform="matrix(1.3889 0 0 1.3889 80.6545 -0.9391)">
+		<g id="glyph-m" transform="translate(67.525267 36.315920) scale(0.1 -0.1)">
+<path fill="#BB3A29" d="M650 481C570 481 527 413 510 381C484 449 419 481 348 481C243 481 213 413 213 413V471H49V0H213V256C213 295 218 349 286 349C333 349 359 322 359 246V0H523V294C532 323 551 349 588 349C635 349 661 322 661 246V0H825V307C825 428 743 481 650 481Z"/>
+</g>
+		<g transform="matrix(1.3889 0 0 1.3889 167.6545 -0.9391)">
 <g style="">
 		<g transform="matrix(1 0 0 1 0 -20.084)">
 <path style="stroke: none; stroke-width: 1; stroke-dasharray: none; stroke-linecap: butt; stroke-dashoffset: 0; stroke-linejoin: miter; stroke-miterlimit: 4; fill: rgb(219,180,200); fill-rule: nonzero; opacity: 1;" transform=" translate(-100.0148, -75.0882)" d="M 93.4851 75.0878 C 93.4851 71.3665 96.4084 68.3488 100.0144 68.3488 C 103.6213 68.3488 106.5446 71.3665 106.5446 75.0878 C 106.5446 78.8099 103.6213 81.8276 100.0144 81.8276 C 96.4084 81.8276 93.4851 78.8098 93.4851 75.0878 Z" stroke-linecap="round"/>
@@ -47,7 +51,7 @@
 </g>
 </g>
 </g>
-		<g transform="matrix(1.3889 0 0 1.3889 122.3 12.7785)">
+		<g transform="matrix(1.3889 0 0 1.3889 209.3000 12.7785)">
 <g style="">
 		<g transform="matrix(1 0 0 1 0 0)">
 <path style="stroke: none; stroke-width: 1; stroke-dasharray: none; stroke-linecap: butt; stroke-dashoffset: 0; stroke-linejoin: miter; stroke-miterlimit: 4; fill: rgb(187,58,41); fill-rule: nonzero; opacity: 1;" transform=" translate(-99.8672, -105.0417)" d="M 106.7153 109.6724 L 117.9799 109.6724 C 117.9799 121.5325 105.3918 123.2377 100.1857 123.2377 C 94.9797 123.2377 81.7126 119.9866 81.7126 105.2152 C 81.7126 90.4439 93.1709 86.8457 100.0612 86.8457 C 110.708 86.8457 115.6923 92.3362 117.3491 100.1272 C 117.8137 102.2903 118.0217 104.6261 118.0217 107.0657 L 93.4899 107.0657 C 93.4899 112.6182 96.394 114.795 100.5739 114.795 C 104.7531 114.795 106.7153 112.4454 106.7153 109.6724 Z M 93.7729 100.1272 L 106.9782 100.1272 L 106.9018 100.079 C 106.9018 97.5833 105.0168 94.5749 100.3796 94.5749 C 95.7495 94.5749 93.7736 97.8886 93.7729 100.1272 Z" stroke-linecap="round"/>
