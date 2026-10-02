@@ -18,6 +18,8 @@ void main() {
   var requests = 0;
   var status = 200;
   var authorizationMatches = true;
+  final requestUris = <Uri>[];
+  final requestMethods = <String>[];
   setUpAll(() async {
     temporary = await Directory.systemTemp.createTemp('proxmie-test-tls-');
     final result = await Process.run('/usr/bin/openssl', [
@@ -52,6 +54,8 @@ void main() {
     requests = 0;
     status = 200;
     authorizationMatches = true;
+    requestUris.clear();
+    requestMethods.clear();
     server = await HttpServer.bindSecure(
       InternetAddress.loopbackIPv4,
       0,
@@ -60,6 +64,8 @@ void main() {
     address = ServerAddress.parse('https://127.0.0.1:${server.port}');
     server.listen((request) async {
       requests++;
+      requestUris.add(request.uri);
+      requestMethods.add(request.method);
       authorizationMatches &=
           request.headers.value('Authorization') ==
           fixtureToken().authorization;
@@ -70,7 +76,22 @@ void main() {
       }
       request.response.write(
         jsonEncode({
-          'data': request.uri.path.endsWith('cluster/resources')
+          'data': request.uri.path.endsWith('/content')
+              ? <Object>[
+                  {
+                    'volid': 'local:backup/synthetic.vma.zst',
+                    'format': 'vma.zst',
+                  },
+                ]
+              : request.uri.path.endsWith('cluster/tasks')
+              ? <Object>[
+                  {
+                    'type': 'vzdump',
+                    'node': 'fixture',
+                    'upid': 'UPID:synthetic',
+                  },
+                ]
+              : request.uri.path.endsWith('cluster/resources')
               ? <Object>[
                   {'type': 'node', 'node': 'fixture', 'id': 'node/fixture'},
                 ]
@@ -276,4 +297,107 @@ void main() {
     );
     expect(requests, 0);
   });
+  test(
+    'backup-only GET validates route segments and retains pin/auth/cancellation/redirect boundaries',
+    () async {
+      final transport = NativeProxmoxTransport();
+      final certificate = await transport.inspect(
+        address,
+        CancelToken(),
+        expectedFingerprint: pin,
+      );
+      Future<Object?> read({
+        CertificateDetails? cert,
+        CancelToken? cancellation,
+        String storage = 'local',
+      }) => transport.backups(
+        address,
+        fixtureToken(),
+        cert ?? certificate,
+        cancellation ?? CancelToken(),
+        node: 'fixture',
+        storage: storage,
+      );
+      expect(await read(), isA<List>());
+      expect(
+        requestUris.single.path,
+        '/api2/json/nodes/fixture/storage/local/content',
+      );
+      expect(requestUris.single.queryParameters, {'content': 'backup'});
+      expect(requestMethods.single, 'GET');
+      expect(authorizationMatches, true);
+      for (final entry in {
+        401: ConnectionProblem.authentication,
+        403: ConnectionProblem.permission,
+        302: ConnectionProblem.address,
+      }.entries) {
+        status = entry.key;
+        await expectLater(
+          read(),
+          throwsA(
+            isA<ConnectionFailure>().having(
+              (e) => e.problem,
+              'problem',
+              entry.value,
+            ),
+          ),
+        );
+      }
+      final before = requests;
+      await expectLater(
+        read(cert: fixtureCertificate),
+        throwsA(
+          isA<ConnectionFailure>().having(
+            (e) => e.problem,
+            'problem',
+            ConnectionProblem.certificateChanged,
+          ),
+        ),
+      );
+      await expectLater(
+        read(cancellation: CancelToken()..cancel()),
+        throwsA(
+          isA<ConnectionFailure>().having(
+            (e) => e.problem,
+            'problem',
+            ConnectionProblem.cancelled,
+          ),
+        ),
+      );
+      await expectLater(
+        read(storage: '../local?content=images'),
+        throwsA(
+          isA<ConnectionFailure>().having(
+            (e) => e.problem,
+            'problem',
+            ConnectionProblem.address,
+          ),
+        ),
+      );
+      expect(requests, before);
+    },
+  );
+  test(
+    'recent task visibility uses a pinned authenticated GET on the verified origin',
+    () async {
+      final transport = NativeProxmoxTransport();
+      final certificate = await transport.inspect(
+        address,
+        CancelToken(),
+        expectedFingerprint: pin,
+      );
+      expect(
+        await transport.backupTasks(
+          address,
+          fixtureToken(),
+          certificate,
+          CancelToken(),
+        ),
+        isA<List>(),
+      );
+      expect(requestUris.single.path, '/api2/json/cluster/tasks');
+      expect(requestMethods.single, 'GET');
+      expect(authorizationMatches, true);
+    },
+  );
 }

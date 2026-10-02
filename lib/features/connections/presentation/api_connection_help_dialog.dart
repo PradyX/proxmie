@@ -90,6 +90,10 @@ class ApiConnectionHelpDialog extends StatelessWidget {
           Text(
             'Permission denied or missing resources? Check both permission entries, Path / and Propagate. Token rejected? Check the full ID, secret, enabled user and expiry date.',
           ),
+          SizedBox(height: 16),
+          Text(
+            'Storage and backups: PVEAuditor supports capacity and recent server-wide backup activity. Proxmox may hide individual backup files behind privileges beyond audit access. Keep the read-only role; Proxmie does not need storage-write permissions to show recent activity.',
+          ),
         ],
       ),
     ),

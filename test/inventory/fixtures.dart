@@ -74,7 +74,18 @@ List<Map<String, Object?>> resourceFixture() => [
     'status': 'unknown',
     'lock': 'backup',
   },
-  {'id': 'storage/alpha/local', 'type': 'storage', 'node': 'alpha'},
+  {
+    'id': 'storage/alpha/local',
+    'type': 'storage',
+    'node': 'alpha',
+    'storage': 'local',
+    'status': 'available',
+    'content': 'backup,iso,vztmpl',
+    'plugintype': 'dir',
+    'shared': 0,
+    'disk': 32 * 1073741824,
+    'maxdisk': 100 * 1073741824,
+  },
 ];
 
 class InventoryFixtureTransport extends FixtureTransport {

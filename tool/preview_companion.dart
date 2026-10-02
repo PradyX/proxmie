@@ -15,6 +15,7 @@ import 'package:proxmie/features/connections/application/live_connection_control
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import '../test/connections/helpers.dart';
 import '../test/inventory/fixtures.dart';
+import '../test/storage/fixtures.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 
@@ -59,16 +60,21 @@ void main() {
     tester.view.devicePixelRatio = 1;
     const phaseTwo = bool.fromEnvironment('PHASE_TWO_PREVIEW');
     const phaseThree = bool.fromEnvironment('PHASE_THREE_PREVIEW');
-    final transport = phaseThree
+    const storagePreview = bool.fromEnvironment('STORAGE_PREVIEW');
+    final transport = storagePreview
+        ? StorageFixtureTransport()
+        : phaseThree
         ? InventoryFixtureTransport()
         : FixtureTransport();
     final container = ProviderContainer(
-      overrides: phaseTwo || phaseThree
+      overrides: phaseTwo || phaseThree || storagePreview
           ? [
               liveConnectionsSupportedProvider.overrideWithValue(true),
               connectionStoreProvider.overrideWithValue(
                 MemoryConnectionStore()
-                  ..saved = phaseThree ? fixtureConnection() : null,
+                  ..saved = phaseThree || storagePreview
+                      ? fixtureConnection()
+                      : null,
               ),
               proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
             ]
@@ -114,7 +120,29 @@ void main() {
       });
     }
 
-    if (phaseThree) {
+    if (storagePreview) {
+      await capture(
+        'storage-overview',
+        '/home/storage',
+        const Size(1440, 1200),
+      );
+      await capture(
+        'storage-backups',
+        '/home/storage/alpha/local',
+        const Size(1440, 1600),
+      );
+      await capture(
+        'storage-dark',
+        '/home/storage/alpha/local',
+        const Size(1440, 1600),
+        brightness: Brightness.dark,
+      );
+      await capture(
+        'storage-phone',
+        '/home/storage/alpha/local',
+        const Size(390, 1400),
+      );
+    } else if (phaseThree) {
       await capture('phase-three-home', '/home', const Size(1440, 1200));
       await capture('phase-three-nodes', '/nodes', const Size(1440, 1200));
       await capture('phase-three-guests', '/guests', const Size(1440, 1200));

@@ -6,6 +6,7 @@ import 'package:dio/io.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import '../domain/live_connection.dart';
 import 'proxmox_client.dart';
+import 'package:proxmie/features/storage/domain/storage.dart';
 
 ProxmoxTransport createProxmoxTransport() => NativeProxmoxTransport();
 
@@ -164,6 +165,39 @@ class NativeProxmoxTransport implements ProxmoxTransport {
   ) async => (await _read(address, token, certificate, cancellation, [
     'cluster/resources',
   ]))['cluster/resources'];
+
+  @override
+  Future<Object?> backups(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String storage,
+  }) async {
+    if (!StorageTarget.validSegment(node) ||
+        !StorageTarget.validSegment(storage)) {
+      throw const ConnectionFailure(
+        ConnectionProblem.address,
+        'Select a valid node and storage.',
+      );
+    }
+    final path =
+        'nodes/${Uri.encodeComponent(node)}/storage/${Uri.encodeComponent(storage)}/content?content=backup';
+    return (await _read(address, token, certificate, cancellation, [
+      path,
+    ]))[path];
+  }
+
+  @override
+  Future<Object?> backupTasks(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async => (await _read(address, token, certificate, cancellation, [
+    'cluster/tasks',
+  ]))['cluster/tasks'];
 
   Future<Map<String, Object?>> _read(
     ServerAddress address,

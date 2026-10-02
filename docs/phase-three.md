@@ -143,3 +143,28 @@ ACL and full live validation, so Phase 3 remains open and the next integration
 has not started. In Datacenter / Permissions / Add / API Token Permission,
 assign the app's exact token `PVEAuditor` at `/` with Propagate enabled, retain
 Privilege Separation, then choose **Recheck access** in Proxmie.
+
+
+## Audited-token check and selected next integration — 2026-10-02
+
+The user added the API token permission entry and requested a check. Effective
+VM.Audit and Sys.Audit grants are now present. Pinned reads through the primary
+and already verified local backup each returned **1 node, 1 VM and 16 containers**
+with CPU/memory metrics, zero skipped rows and zero invalid metrics. Those two
+samples took 1,685 ms and 1,454 ms respectively. The production inventory
+controller independently refreshed the primary successfully, with correct
+connection/type/ID identity and guest-to-node relationships.
+
+Several preceding attempts produced fixed TLS/read failures before succeeding;
+their cause is unmeasured. This does not prove a certificate actually changed,
+and no trust boundary was weakened. Browser slowness remains undiagnosed.
+Live core data acceptance is now supported; populated native guest-screen
+navigation was not independently reviewed in this check. Physical outages,
+release installation and broader compatibility remain first-version validation.
+
+The user explicitly selected **Storage and backup visibility (read-only)** next,
+ahead of guest actions. It extends the shared inventory with storage mounts and
+adds lazy read-only backup activity/content views. See
+[Storage and backups](storage-and-backups.md) for behavior, permission limits and
+live/fixture evidence. This supersedes the earlier missing-token-grant status;
+historical failed/limited-access observations above remain recorded.

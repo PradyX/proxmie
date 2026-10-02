@@ -85,7 +85,12 @@ class LiveInventoryFrame extends ConsumerWidget {
             child: TextButton.icon(
               onPressed: () => context.go(back!),
               icon: const Icon(Icons.arrow_back),
-              label: Text(back == '/nodes' ? 'All nodes' : 'All guests'),
+              label: Text(switch (back) {
+                '/nodes' => 'All nodes',
+                '/home' => 'Home',
+                '/home/storage' => 'All storage',
+                _ => 'All guests',
+              }),
             ),
           ),
         PageHeading(title: title, subtitle: subtitle),
@@ -378,6 +383,11 @@ class LiveHomePage extends StatelessWidget {
                       onPressed: () => context.go('/guests'),
                       icon: const Icon(Icons.search),
                       label: const Text('Find a guest'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => context.go('/home/storage'),
+                      icon: const Icon(Icons.storage_outlined),
+                      label: const Text('Storage and backups'),
                     ),
                   ],
                 ),

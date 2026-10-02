@@ -6,6 +6,13 @@ import 'proxmox_client.dart';
 ProxmoxTransport createProxmoxTransport() => _UnsupportedTransport();
 
 class _UnsupportedTransport implements ProxmoxTransport {
+  @override
+  Future<Object?> backupTasks(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async => _unsupported();
   Never _unsupported() => throw const ConnectionFailure(
     ConnectionProblem.unsupported,
     'Real connections are currently available in the macOS app. You can explore sample mode here.',
@@ -30,4 +37,13 @@ class _UnsupportedTransport implements ProxmoxTransport {
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async => _unsupported();
+  @override
+  Future<Object?> backups(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String storage,
+  }) async => _unsupported();
 }

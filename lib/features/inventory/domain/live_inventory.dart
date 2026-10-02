@@ -1,4 +1,5 @@
 import 'package:proxmie/features/companion/domain/companion_models.dart';
+import 'package:proxmie/features/storage/domain/storage.dart';
 
 enum NodeStatus { online, offline, unknown }
 
@@ -63,6 +64,7 @@ class LiveInventory {
     required this.checkedAt,
     required this.nodes,
     required this.guests,
+    this.storages = const [],
     this.skippedRows = 0,
     this.invalidMetrics = 0,
   });
@@ -70,6 +72,7 @@ class LiveInventory {
   final DateTime checkedAt;
   final List<LiveNode> nodes;
   final List<LiveGuest> guests;
+  final List<StorageMount> storages;
   final int skippedRows, invalidMetrics;
   bool get partial => skippedRows > 0 || invalidMetrics > 0;
   int get running => guests

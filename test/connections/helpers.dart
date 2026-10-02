@@ -87,6 +87,22 @@ class MemoryConnectionStore implements ConnectionStore {
 
 class FixtureTransport implements ProxmoxTransport {
   @override
+  Future<Object?> backupTasks(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async => <Object>[];
+  @override
+  Future<Object?> backups(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String storage,
+  }) async => <Object>[];
+  @override
   Future<Object?> resources(
     ServerAddress address,
     ApiToken token,

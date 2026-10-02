@@ -211,6 +211,13 @@ class CompanionHomePage extends ConsumerWidget {
                           label: 'Browse nodes',
                           onTap: () => context.go('/nodes'),
                         ),
+                        _DestinationCard(
+                          title: 'Storage and backups',
+                          message: 'Check your space and find a backup file.',
+                          icon: Icons.storage_outlined,
+                          label: 'Explore storage',
+                          onTap: () => context.go('/home/storage'),
+                        ),
                       ],
                     ),
                   ],

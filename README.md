@@ -1,6 +1,6 @@
 # Proxmie
 
-A Flutter companion app for Proxmox with a modern, adaptive interface. The reviewed UI includes secure macOS API-token connections and live read-only Home, Nodes and Guests screens, with refresh, stale-data handling and permission guidance.
+A Flutter companion app for Proxmox with a modern, adaptive interface. The reviewed UI includes secure macOS API-token connections and live read-only Home, Nodes, Guests, storage capacity and recent backup activity, with refresh, stale-data handling and permission guidance.
 
 Product and UI references: [ProxUI demo](https://demo.proxui.app/) and [ProxUI repository](https://github.com/greenlogles/ProxUI). Project knowledge lives in `/Users/prady/Vault/Projects/proxmie/`; start with its `Project Map.md`.
 
@@ -8,7 +8,7 @@ Start with **Explore with a sample server** to review the companion UI and conne
 
 Demo profiles reset on restart and make no server requests. Real connections perform authenticated reads and persist securely. The older authentication screens and DummyJSON API remain unused scaffolding.
 
-See [Connection setup](docs/phase-two.md) to connect your server, and [Phase 1 review guide](docs/phase-one.md) for the sample UI. One real server, authenticated version/permission reads, secure storage and certificate-scoped local fallback are validated on the user's macOS app with Proxmox VE 9.2.3. Restart restoration is user-confirmed; disconnect/removal and controlled recovery checks passed in the existing app using isolated saved-state copies. Physical VPN/LAN outages and broader compatibility remain unverified. Real profiles do not display sample nodes or guests. [Live-resource implementation and validation](docs/phase-three.md) covers Phase 3; full guest/metric acceptance is pending an audited token on the designated server.
+See [Connection setup](docs/phase-two.md) to connect your server, and [Phase 1 review guide](docs/phase-one.md) for the sample UI. One real server, authenticated version/permission reads, secure storage and certificate-scoped local fallback are validated on the user's macOS app with Proxmox VE 9.2.3. Restart restoration is user-confirmed; disconnect/removal and controlled recovery checks passed in the existing app using isolated saved-state copies. Physical VPN/LAN outages and broader compatibility remain unverified. Real profiles do not display sample nodes or guests. [Live-resource implementation and validation](docs/phase-three.md) covers Phase 3; the audited token now returns 1 node, 1 VM and 16 containers with metrics. [Storage and backup visibility](docs/storage-and-backups.md) adds capacity and recent task results; PVEAuditor may hide individual backup files.
 
 ---
 
@@ -319,6 +319,7 @@ dart run build_runner watch --delete-conflicting-outputs
 |---|---|
 | `/` | Welcome and guided server setup |
 | `/home` | Contextual companion home |
+| `/home/storage`, `/home/storage/:node/:storage` | Storage capacity, recent backup activity and visible backup files |
 | `/nodes`, `/nodes/:id` | Node inventory and details |
 | `/guests`, `/guests/:id` | Search/filter inventory and guest details |
 | `/connections` | Session-only demo server profiles |

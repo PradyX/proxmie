@@ -22,6 +22,22 @@ abstract interface class ProxmoxTransport {
     CertificateDetails certificate,
     CancelToken cancellation,
   );
+
+  /// Backup metadata only; no download, restore, delete or job initiation.
+  Future<Object?> backups(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String storage,
+  });
+  Future<Object?> backupTasks(
+    ServerAddress address,
+    ApiToken token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  );
 }
 
 class ProxmoxClient {
