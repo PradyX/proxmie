@@ -9,10 +9,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final values = <String, String>{};
   String? failWrite;
+  String? failDelete;
   bool failOnce = false;
   setUp(() {
     values.clear();
     failWrite = null;
+    failDelete = null;
     failOnce = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -31,6 +33,10 @@ void main() {
                 values[key] = args['value'] as String;
                 return null;
               case 'delete':
+                if (key == failDelete && failOnce) {
+                  failOnce = false;
+                  throw PlatformException(code: 'synthetic-error');
+                }
                 values.remove(key);
                 return null;
               default:
@@ -47,6 +53,66 @@ void main() {
         ),
   );
 
+  test(
+    'failed removal-intent write preserves credentials and reports reconnection uncertainty',
+    () async {
+      final store = SecureConnectionStore();
+      await store.save(fixtureConnection(), fixtureToken());
+      final before = Map.of(values);
+      failWrite = SecureConnectionStore.catalogKey;
+      failOnce = true;
+      await expectLater(
+        store.remove(fixtureConnection().id),
+        throwsA(
+          isA<ConnectionFailure>().having(
+            (error) => error.message,
+            'recovery explanation',
+            contains('automatic reconnection may still be enabled'),
+          ),
+        ),
+      );
+      expect(values, before);
+    },
+  );
+  test(
+    'interrupted removal disables startup reconnection and can be retried',
+    () async {
+      final store = SecureConnectionStore();
+      for (final failedKey in [
+        SecureConnectionStore.tokenKey(fixtureConnection().id),
+        SecureConnectionStore.catalogKey,
+      ]) {
+        await store.save(fixtureConnection(), fixtureToken());
+        values['theme_mode'] = 'dark';
+        failDelete = failedKey;
+        failOnce = true;
+        await expectLater(
+          store.remove(fixtureConnection().id),
+          throwsA(isA<ConnectionFailure>()),
+        );
+        expect((await SecureConnectionStore().load())!.autoConnect, isFalse);
+        await store.remove(fixtureConnection().id);
+        expect(values, {'theme_mode': 'dark'});
+      }
+    },
+  );
+  test('removal preserves another profile and corrupt catalog data', () async {
+    final store = SecureConnectionStore();
+    await store.save(fixtureConnection(), fixtureToken());
+    final before = Map.of(values);
+    await expectLater(
+      store.remove('server-${List.filled(32, 'b').join()}'),
+      throwsA(isA<ConnectionFailure>()),
+    );
+    expect(values, before);
+    values[SecureConnectionStore.catalogKey] = '{invalid';
+    final corrupt = Map.of(values);
+    await expectLater(
+      store.remove(fixtureConnection().id),
+      throwsA(isA<ConnectionFailure>()),
+    );
+    expect(values, corrupt);
+  });
   test(
     'metadata round-trips; secret is separate; deletion preserves unrelated settings',
     () async {

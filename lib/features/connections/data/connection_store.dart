@@ -153,17 +153,32 @@ class SecureConnectionStore implements ConnectionStore {
   });
   @override
   Future<void> remove(String id) => _serial(() async {
+    var reconnectDisabled = false;
     try {
       final raw = await _storage.read(key: catalogKey);
-      if (raw != null && decode(raw).id != id) throw _storageFailure;
+      if (raw != null) {
+        final saved = decode(raw);
+        if (saved.id != id) throw _storageFailure;
+        // Persist removal intent before either deletion. If deletion fails,
+        // restoring this remaining profile must not reconnect automatically.
+        if (saved.autoConnect) {
+          await _writeVerified(
+            catalogKey,
+            _encode(saved.copyWith(autoConnect: false)),
+          );
+        }
+      }
+      reconnectDisabled = true;
       await _storage.delete(key: tokenKey(id));
       if (await _storage.read(key: tokenKey(id)) != null) throw _storageFailure;
       await _storage.delete(key: catalogKey);
       if (await _storage.read(key: catalogKey) != null) throw _storageFailure;
     } catch (_) {
-      throw const ConnectionFailure(
+      throw ConnectionFailure(
         ConnectionProblem.storage,
-        'Removal could not be completed. The connection is disconnected; retry removing its saved data.',
+        reconnectDisabled
+            ? 'Removal could not be completed. The connection will stay disconnected; retry removing its saved data.'
+            : 'I couldn’t save the removal change. This session is disconnected, but automatic reconnection may still be enabled. Check Keychain access and retry.',
       );
     }
   });

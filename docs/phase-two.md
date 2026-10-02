@@ -67,6 +67,9 @@ intended Proxmox server. Pairing endpoints with different certificates is deferr
   empty when the token ID is unchanged. Changing the token requires its secret.
 - **Remove connection** disconnects and deletes only this profile's saved metadata
   and token. It does not revoke the token on Proxmox or erase appearance settings.
+  Automatic reconnection is disabled before deletion, so an interrupted deletion
+  remains disconnected and can be retried. If Keychain cannot save that change,
+  the error explains that automatic reconnection may still be enabled.
 - **Explore sample server** keeps demo workflows available. Sample profiles are
   session-only and contain no credentials.
 
@@ -114,8 +117,38 @@ This records a user-observed check, rather than an agent-run live integration te
 No endpoint, token secret or private response data was collected in this record;
 the deployed Proxmox version has not been reported.
 
-Phase 2 still has live failure/fallback, persistent disconnect/removal and
-compatibility checks open. Automated development checks used fixtures and local
-HTTPS servers; no supported server-version range is claimed yet. Real inventory,
-polling, multiple live servers, password/2FA sign-in, guest operations and
-additional shipping platforms are separate work.
+## Designated-server recovery checks — 2026-10-02
+
+Phase 2 is validated for the existing macOS debug app and the user's designated
+**Proxmox VE 9.2.3** server. The agent reused the VS Code app, hot-reloaded the
+removal fix with the same native process, and invoked the production controller,
+client and Flutter secure-storage plugin through its local debug service.
+
+The token stayed inside the app and Keychain. An isolated Keychain namespace held
+a temporary profile/token copy for validation; the user's original profile,
+credential and connected session were preserved. Only safe check results and the
+version were returned. Temporary validation records were removed.
+
+- Authenticated primary and verified local-backup reads returned version 9.2.3.
+- Disconnect remained disconnected after recreating the provider container and
+  restoring from native storage. Manual reconnect enabled auto-connect again.
+- Removal left no profile or credential after restoration and preserved an
+  unrelated synthetic Keychain entry. Full app restart was already user-confirmed.
+- A controlled unreachable primary in the isolated profile recovered through the
+  real, pinned local backup. Controlled unreachable routes also covered both
+  unavailable and no backup; an unverified backup was refused.
+- A deliberately mismatched pin against the real primary failed with a certificate
+  error; a synthetic invalid token was rejected. Neither enabled fallback.
+- A regression test first reproduced interrupted deletion retaining auto-connect.
+  Removal now persists disabled auto-connect before deletion, preserves other
+  profiles/corrupt records, and explains failure to persist removal intent.
+
+Clean `flutter analyze` and **42 Flutter tests** passed after the fix. Native
+storage checks used the full Flutter/plugin path; earlier native/web builds remain
+the build evidence. No guest, server configuration, ACL or VPN state was changed.
+Physical Tailscale/LAN outages, an actual certificate rotation and live ACL-denial
+checks were not performed; permission errors and TLS protection also have local
+HTTPS/fixture coverage. No broader server-version or platform range is claimed.
+
+Live inventory, polling, multiple live servers, password/2FA sign-in, guest
+operations and additional shipping platforms are separate work.

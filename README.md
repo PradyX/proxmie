@@ -8,7 +8,7 @@ Start with **Explore with a sample server** to review the companion UI and conne
 
 Demo profiles reset on restart and make no server requests. Real connections perform authenticated reads and persist securely. The older authentication screens and DummyJSON API remain unused scaffolding.
 
-See [Connection setup](docs/phase-two.md) to connect your server, and [Phase 1 review guide](docs/phase-one.md) for the sample UI. One real server, authenticated version/permission reads, secure storage and certificate-scoped local fallback are implemented. The user confirmed connection and automatic restoration after restart on macOS. Live failure/recovery and compatibility checks remain open; real profiles do not display sample nodes or guests.
+See [Connection setup](docs/phase-two.md) to connect your server, and [Phase 1 review guide](docs/phase-one.md) for the sample UI. One real server, authenticated version/permission reads, secure storage and certificate-scoped local fallback are validated on the user's macOS app with Proxmox VE 9.2.3. Restart restoration is user-confirmed; disconnect/removal and controlled recovery checks passed in the existing app using isolated saved-state copies. Physical VPN/LAN outages and broader compatibility remain unverified. Real profiles do not display sample nodes or guests; live inventory is Phase 3.
 
 ---
 
