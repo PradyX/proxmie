@@ -14,8 +14,8 @@ Firebase remains deferred and disabled by default.
 - Home → Storage and backups shows mount capacity, recent server-wide backup
   tasks and token-visible files with independent manual reads.
 - Guest Start/Graceful shutdown and local Activity use confirmations, scoped
-  permissions, a secure journal and task tracking. Live operation acceptance is
-  still pending; use the read-only token for normal monitoring.
+  permissions, a secure journal and task tracking. One authorized CT100 shutdown/Start
+  cycle is verified; use the read-only token for normal monitoring.
 
 Guides: [Connection setup](phase-two.md), [live data](phase-three.md),
 [storage and backups](storage-and-backups.md), [guest actions](guest-actions.md).
@@ -92,7 +92,26 @@ all live reads. CT100 initially read as running, and real action preflight denie
 missing VM.PowerMgmt. The user then selected **Keep access read-only**. A later
 fresh inventory omitted CT100 and its status GET was permission-denied. Root audit
 and version reads still worked. No power request, permission change or operation
-journal entry was made. Current CT100 state cannot be verified with this token.
+journal entry was made. CT100’s state at that check could not be verified with the token.
+
+## Authorized CT100 cycle and corrected help — 2026-10-02
+
+The user renewed the CT100 test request, superseding the previous read-only-only
+choice for this exact test. Effective audit/power grants were verified after role
+correction. In the existing app, a graceful shutdown and Start each completed
+with matching stopped/OK server tasks; authoritative status GETs verified stopped
+then running. The real journal reloaded both completed records in the same process.
+No other guest action, force stop, ACL write or duplicate submission occurred.
+Full application-restart restoration and Heimdall HTTP-service health were not
+validated. See [guest actions](guest-actions.md) for the scope and evidence.
+
+The in-app guide now includes VM.Audit in the scoped power role so guest-path
+ACLs retain read visibility. Clean analysis and all 114 tests pass. Refreshed
+release APK/macOS builds pass, APK signature verification passes, and the extracted
+macOS package passes deep/strict verification with x86_64/arm64. Both packaged
+wordmarks still match the corrected SVG. The packaging helper re-sealed only its
+staging copy's outer app. Signing and Android's macOS-only live-connection gate
+are unchanged; these are local builds without fresh installation validation.
 
 ## Acceptance still requiring a real environment
 
@@ -103,14 +122,13 @@ journal entry was made. Current CT100 state cannot be verified with this token.
 - Open the release app, allow Keychain if needed, reconnect/restart, and verify
   disconnect/removal. Prior native checks used isolated saved-state copies and
   preserved the user's original token; do not remove a real setup casually.
-- Live Start/Graceful shutdown and real operation journal restoration remain
-  deferred by the user’s choice to keep access read-only. CT100 was designated,
-  but its preflight rejected missing power access; no mutation was submitted.
-  Its later status read was permission-denied: review effective audit visibility
-  without adding power access. See [guest validation](guest-actions.md).
+- Restore real operation history after a full app restart and verify live
+  failure/delay recovery on an explicitly authorized target. The CT100
+  shutdown/Start happy path and same-process secure journal reload now pass.
+  See [guest validation](guest-actions.md); this does not authorize more actions.
 
 Intermittent TLS/read failures and Proxmox browser slowness remain undiagnosed.
 The client reports observed errors without attributing a network or server cause.
-Phase 4 field acceptance and Phase 5 live-operation acceptance stay open until
-these checks are actually performed. The subsequent feature backlog has no
+Phase 4 field acceptance and the remaining Phase 5 restart/failure checks stay
+open until actually performed. The subsequent feature backlog has no
 defined phase scope and is not treated as a completed release.

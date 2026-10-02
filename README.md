@@ -2,7 +2,7 @@
 
 A Flutter companion app for Proxmox with a modern, adaptive interface. The reviewed UI includes secure macOS API-token connections and live read-only Home, Nodes, Guests, storage capacity and recent backup activity, with refresh, stale-data handling and permission guidance.
 
-[Guest actions and local activity](docs/guest-actions.md) add Start and Graceful shutdown with target confirmations, secure operation recovery and server task results. The native CT100 preflight correctly rejected missing power access; the user chose to retain read-only permissions, so live power execution remains deferred. [First-version scope and local macOS release](docs/first-version.md) records installation and field acceptance still to verify.
+[Guest actions and local activity](docs/guest-actions.md) add Start and Graceful shutdown with target confirmations, secure operation recovery and server task results. One authorized CT100 graceful-shutdown/Start cycle is verified in the native macOS app, with completed server tasks and secure journal readback. Optional power roles require both VM.Audit and VM.PowerMgmt on the guest path for the user and separated token; monitoring uses PVEAuditor. [First-version scope and local macOS release](docs/first-version.md) records installation and field acceptance still to verify.
 
 Product and UI references: [ProxUI demo](https://demo.proxui.app/) and [ProxUI repository](https://github.com/greenlogles/ProxUI). Project knowledge lives in `/Users/prady/Vault/Projects/proxmie/`; start with its `Project Map.md`.
 

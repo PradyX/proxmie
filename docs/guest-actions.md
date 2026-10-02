@@ -28,11 +28,17 @@ services must support clean shutdown; the task can fail or time out.
 with the read-only token. To opt into power management for a particular guest:
 
 1. In Proxmox **Datacenter → Permissions → Roles → Create**, create a role such
-   as `ProxmiePower` containing only **VM.PowerMgmt**.
+   as `ProxmiePower` containing **VM.Audit** and **VM.PowerMgmt**.
 2. Add a **User Permission** at `/vms/{id}` for the dedicated user and this role.
 3. With privilege separation enabled, add an **API Token Permission** at the same
-   guest path for its token and the same role. Keep the existing auditor grants.
+   guest path for the exact token used by the app and the same role. Keep the
+   existing PVEAuditor grants at `/` and privilege separation.
 4. Use **Recheck permissions** in Proxmie. Availability is checked per guest.
+
+A role assigned at a guest path can replace roles inherited from `/`; including
+VM.Audit retains guest visibility and status reads. Separated tokens use the
+intersection of user and token privileges, so both assignments are required.
+See the official [permission inheritance and token rules](https://github.com/proxmox/pve-docs/blob/master/pveum.adoc#inheritance).
 
 This privilege also permits other power operations through Proxmox's API; the
 Proxmie interface exposes only the two actions above. Do not broaden permissions
@@ -102,10 +108,51 @@ CT100 (16 visible guests), and its exact status GET returned permission-denied.
 The token could still read the server version and root audit metadata. The cause
 of CT100's changed visibility is unconfirmed; review its effective **VM.Audit**
 for the user and separated token, retaining PVEAuditor without adding power access.
-The earlier running observation does not establish its current state after the
-status read was denied. Live start/shutdown acceptance remains deferred.
+The earlier running observation did not establish its state after that denied
+status read. At that point, live start/shutdown acceptance was deferred.
 
 Read-only validation does not prove a mutation succeeds.
 Real operation journal restoration after an application restart and physical
 network-outage checks remain separate from the isolated native plugin check,
 mocked persistence and controlled recovery coverage.
+
+## Authorized CT100 live validation — 2026-10-02
+
+The user subsequently reported the permission setup done and explicitly asked
+to test CT100 again. This renews the scope for one graceful shutdown and Start
+of the designated Heimdall container, ending in its prior running state; other
+infrastructure remains outside the operation scope.
+
+The first exact permissions GET reported neither privilege. After the user
+updated assignments, VM.PowerMgmt appeared but VM.Audit was still absent and
+status reads were denied. After the role correction, both privileges were
+verified at `/vms/100`; CT100 returned to fresh inventory. The earlier power-only
+guide missed guest-path ACLs replacing inherited audit roles. The in-app help and
+this guide now require VM.Audit plus VM.PowerMgmt for both the user and exact
+separated token, while retaining the root auditor grants.
+
+The same normal macOS app completed the authorized test through its production
+Flutter controls and exact-target confirmations, invoked through the debug API:
+
+1. An initial confirmation expired before submission; the app showed the fixed
+   expiry error and created no journal entry or POST.
+2. A fresh **Graceful shutdown** confirmation sent one non-forced shutdown.
+   The matching server task returned `stopped` / `OK`, and the exact current-status
+   GET confirmed CT100 **stopped**.
+3. After refreshing inventory, **Start** sent one request for the same container.
+   Its matching task returned `stopped` / `OK`; an authoritative status GET
+   confirmed CT100 **running** again with renewed uptime.
+4. After pending journal writes settled, reloading the real Keychain journal in
+   the same app recovered both completed records, with no duplicate action.
+
+Only these two power requests were sent. No forced stop, action on another guest,
+ACL write or app replacement was performed. The inventory briefly retained the
+pre-shutdown running value after task completion; the status endpoint was checked
+before Start. This validates one native happy path and the real permission/expiry
+boundaries. Full application-restart journal restoration, physical outages,
+mouse-driven visual review, failed/delayed live tasks and broader compatibility
+remain unverified. Heimdall's HTTP service itself was not probed.
+
+The help correction passes clean analysis and all **114 tests**. Refreshed APK and
+macOS release builds pass; package signatures and corrected bundled logo bytes
+are verified. Android remains sample-UI only. See [release details](first-version.md).

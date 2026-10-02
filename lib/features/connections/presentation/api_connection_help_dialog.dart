@@ -101,7 +101,7 @@ class ApiConnectionHelpDialog extends StatelessWidget {
           ),
           SizedBox(height: 8),
           Text(
-            'For Start and Graceful shutdown on one guest, create a role such as ProxmiePower with only VM.PowerMgmt under Datacenter / Permissions / Roles. Add that role for both the dedicated user and separated API token at /vms/ID, replacing ID with the guest’s ID. Keep PVEAuditor and privilege separation. Then choose Recheck permissions on the guest. This privilege permits other power changes through Proxmox too; enable it only when you want power access. HA-managed guests use Proxmox’s HA controls.',
+            'For Start and Graceful shutdown on one guest, create or edit a role such as ProxmiePower with VM.Audit and VM.PowerMgmt under Datacenter / Permissions / Roles. Assign that role at /vms/ID to both the dedicated user and the exact separated API token used by Proxmie, replacing ID with the guest’s ID. A role at this guest path can replace inherited roles, so VM.Audit must be included to keep the guest visible. Keep the existing PVEAuditor grants at / and privilege separation. Then choose Recheck permissions on the guest. Power access also permits other power changes through Proxmox; enable it only when wanted. HA-managed guests use Proxmox’s HA controls.',
           ),
         ],
       ),
