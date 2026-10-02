@@ -8,7 +8,7 @@ Start with **Explore with a sample server**, or enter a server address to try th
 
 Demo profiles reset on restart. No requests are sent to the entered server addresses. The older authentication screens and DummyJSON API remain unused scaffolding.
 
-See [Connection setup](docs/phase-two.md) to connect your server, and [Phase 1 review guide](docs/phase-one.md) for the sample UI. One real server, authenticated version/permission reads, secure storage and certificate-scoped local fallback are implemented. Validation with a designated Proxmox server remains pending; real profiles do not display sample nodes or guests.
+See [Connection setup](docs/phase-two.md) to connect your server, and [Phase 1 review guide](docs/phase-one.md) for the sample UI. One real server, authenticated version/permission reads, secure storage and certificate-scoped local fallback are implemented. The user confirmed connection and automatic restoration after restart on macOS. Live failure/recovery and compatibility checks remain open; real profiles do not display sample nodes or guests.
 
 ---
 

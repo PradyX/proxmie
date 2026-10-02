@@ -104,11 +104,18 @@ displayed version and permission values are fixtures. macOS arm64 Debug native
 compilation and release JavaScript web compilation passed.
 An Xcode-hosted test also wrote, read, updated and deleted a unique synthetic
 item in the connection's login Keychain namespace with the app's existing local
-signing and sandbox. It did not access existing credentials. Full Flutter
-saved-token restoration still needs the designated-server check below.
+signing and sandbox. It did not access existing credentials.
 
-Phase 2 remains open until a designated server validates the complete flow,
-including saved-token restoration after restart and real network-failure recovery.
-No Proxmox server was contacted during development; no supported server-version
-range is claimed yet. Real inventory, polling, multiple live servers, password/2FA
-sign-in, guest operations and additional shipping platforms are separate work.
+## User-reported server check — 2026-10-02
+
+After user/API-token permission setup, the user confirmed that Proxmie connected
+and restored the saved connection automatically after restarting the macOS app.
+This records a user-observed check, rather than an agent-run live integration test.
+No endpoint, token secret or private response data was collected in this record;
+the deployed Proxmox version has not been reported.
+
+Phase 2 still has live failure/fallback, persistent disconnect/removal and
+compatibility checks open. Automated development checks used fixtures and local
+HTTPS servers; no supported server-version range is claimed yet. Real inventory,
+polling, multiple live servers, password/2FA sign-in, guest operations and
+additional shipping platforms are separate work.
