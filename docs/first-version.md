@@ -48,6 +48,19 @@ requirements. Project signing and the original build are unchanged. It requires
 Building and packaging do not establish fresh installation, Gatekeeper acceptance
 or restoration under a different signing identity.
 
+## Android UI build
+
+```sh
+flutter build apk --release
+```
+
+The APK is `build/app/outputs/flutter-apk/app-release.apk`. The current build is
+also copied to `build/releases/Proxmie-0.1.0-android.apk`. It uses the existing
+debug signing key for local installation; store release signing is unconfigured.
+Real connection support is currently enabled only on macOS. The Android APK
+provides the sample companion UI, not a validated live Proxmox client. Android
+device installation, secure-storage migration and runtime behavior remain untested.
+
 ## Local validation — 2026-10-02
 
 Clean Flutter analysis and **114 tests** pass. Release macOS and JavaScript web
@@ -62,6 +75,25 @@ Its test item was removed, with zero network requests. The normal `lib/main.dart
 debug artifact was rebuilt afterward; no replacement monitoring instance was
 launched. Real operation/release restart acceptance remains pending.
 
+## Requested rebuilds and live read-only check — 2026-10-02
+
+Release APK and macOS builds both passed after the wordmark correction. APK
+metadata reports **Proxmie**, **com.prady.proxmie**, version **0.1.0**, minimum
+Android API 24, and arm64-v8a/armeabi-v7a/x86_64 binaries. Its signature verifies;
+the 56.4 MB APK uses the existing debug key. The 20.6 MB macOS ZIP passes extracted
+deep/strict signature verification and contains x86_64/arm64. Both bundled SVGs
+match the corrected production source. Build success is not device/installation
+validation. Existing Kotlin-plugin migration and Cupertino font warnings remain;
+no dependency or signing settings were changed for these builds.
+
+No native app was running when this check began. One normal macOS debug instance
+was launched and restored the saved connection; that same instance was used for
+all live reads. CT100 initially read as running, and real action preflight denied
+missing VM.PowerMgmt. The user then selected **Keep access read-only**. A later
+fresh inventory omitted CT100 and its status GET was permission-denied. Root audit
+and version reads still worked. No power request, permission change or operation
+journal entry was made. Current CT100 state cannot be verified with this token.
+
 ## Acceptance still requiring a real environment
 
 - Review populated native guest/storage views; fixture rendering is already tested.
@@ -71,9 +103,11 @@ launched. Real operation/release restart acceptance remains pending.
 - Open the release app, allow Keychain if needed, reconnect/restart, and verify
   disconnect/removal. Prior native checks used isolated saved-state copies and
   preserved the user's original token; do not remove a real setup casually.
-- Use an expressly authorized disposable guest to verify actual start and clean
-  shutdown, task results and native journal restoration. Keep production guests
-  and token permissions unchanged until that environment is designated.
+- Live Start/Graceful shutdown and real operation journal restoration remain
+  deferred by the user’s choice to keep access read-only. CT100 was designated,
+  but its preflight rejected missing power access; no mutation was submitted.
+  Its later status read was permission-denied: review effective audit visibility
+  without adding power access. See [guest validation](guest-actions.md).
 
 Intermittent TLS/read failures and Proxmox browser slowness remain undiagnosed.
 The client reports observed errors without attributing a network or server cause.

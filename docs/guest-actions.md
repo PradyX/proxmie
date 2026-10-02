@@ -91,9 +91,21 @@ synthetic journal round trip, interrupted-submission restoration and preservatio
 of a future schema. Its test item was removed; zero network requests were made.
 Light/dark desktop and phone action/activity previews were visually checked.
 
-Live start/shutdown acceptance remains pending a designated disposable guest,
-its narrowly scoped permissions and explicit authorization for those operations.
-The existing read-only server validation does not prove a mutation succeeds.
+The user designated container **100**, **heimdall-dashboard**, on node
+**proxmox** for a live check. The normal macOS app initially read it as running
+and fresh. Its real read-only action preflight rejected the missing effective
+**VM.PowerMgmt** grant. No POST was sent and no operation was journaled.
+
+The user then chose **Keep access read-only**, superseding the power-cycle test.
+No power action or ACL change was performed. A later fresh inventory omitted
+CT100 (16 visible guests), and its exact status GET returned permission-denied.
+The token could still read the server version and root audit metadata. The cause
+of CT100's changed visibility is unconfirmed; review its effective **VM.Audit**
+for the user and separated token, retaining PVEAuditor without adding power access.
+The earlier running observation does not establish its current state after the
+status read was denied. Live start/shutdown acceptance remains deferred.
+
+Read-only validation does not prove a mutation succeeds.
 Real operation journal restoration after an application restart and physical
 network-outage checks remain separate from the isolated native plugin check,
 mocked persistence and controlled recovery coverage.
