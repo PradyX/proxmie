@@ -9,6 +9,7 @@ import 'package:proxmie/features/connections/application/live_connection_control
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
+import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../connections/helpers.dart';
 import 'fixtures.dart';
 
@@ -58,6 +59,17 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  void expectMatchingMetricHeights(WidgetTester tester) {
+    final cards = find.byType(MetricTile);
+    expect(cards, findsNWidgets(4));
+    for (var i = 0; i < 4; i += 2) {
+      expect(
+        tester.getSize(cards.at(i)).height,
+        tester.getSize(cards.at(i + 1)).height,
+      );
+    }
+  }
+
   void resourceTest(String name, Future<void> Function(WidgetTester) body) {
     testWidgets(name, (tester) async {
       try {
@@ -86,6 +98,7 @@ void main() {
       await boot(tester);
       expect(find.text('Hey, welcome home.'), findsOneWidget);
       expect(find.text('1 / 2 online'), findsOneWidget);
+      expectMatchingMetricHeights(tester);
       expect(find.byKey(const Key('resource-refresh')), findsOneWidget);
       expect(find.text('Active address'), findsNothing);
       expect(find.text('Proxmox VE version'), findsNothing);
@@ -95,6 +108,7 @@ void main() {
       await go(tester, '/nodes');
       expect(find.text('Active address'), findsOneWidget);
       await tap(tester, find.text('Explore alpha'));
+      expectMatchingMetricHeights(tester);
       expect(find.text('4.0 GiB / 16.0 GiB'), findsOneWidget);
       expect(find.text('4 visible VMs & LXCs on this node'), findsNothing);
       expect(find.text('3 visible VMs & LXCs on this node'), findsOneWidget);
@@ -111,6 +125,7 @@ void main() {
       expect(find.text('Atlas'), findsNothing);
       await tap(tester, find.text('LXC details'));
       expect(find.text('LXC container 101'), findsOneWidget);
+      expectMatchingMetricHeights(tester);
       expect(find.text('Root disk capacity'), findsOneWidget);
       expect(find.text('Unavailable'), findsWidgets);
       expect(find.text('8.0 GiB'), findsOneWidget);

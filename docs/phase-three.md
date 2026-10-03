@@ -17,6 +17,10 @@ identities are unchanged.
   tooltip shows the last successful read time. Connection metadata remains on
   the server/resource screens and in the toolbar popup. Stale/error/access
   notices are still visible, and refresh retains reconnect/recheck behavior.
+- Shared card rows match the tallest card at their available column width,
+  including Home and node/VM/LXC resource metrics. Layout keeps the existing
+  responsive column counts and 16px gaps; narrow single-column cards fit their
+  content. Card height adapts to wrapped text and optional usage bars.
 - Nodes show reported online/offline/unknown status and available CPU, memory,
   root filesystem capacity and uptime. Details link to visible guests on that node.
 - The VMs & LXCs screen supports name/ID/node search, type and status filters, templates, locks,

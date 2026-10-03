@@ -125,13 +125,33 @@ class TileGrid extends StatelessWidget {
           : box.maxWidth >= 560 * scaled
           ? 2
           : 1;
-      final width = (box.maxWidth - 16 * (columns - 1)) / columns;
-      return Wrap(
-        spacing: 16,
-        runSpacing: 16,
-        children: children
-            .map((child) => SizedBox(width: width, child: child))
-            .toList(),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var start = 0; start < children.length; start += columns) ...[
+            if (start > 0) const SizedBox(height: 16),
+            if (columns == 1)
+              children[start]
+            else
+              // Measure the tallest card at its available width, then stretch
+              // its row mates to match. Single-column cards keep natural height.
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var column = 0; column < columns; column++) ...[
+                      if (column > 0) const SizedBox(width: 16),
+                      Expanded(
+                        child: start + column < children.length
+                            ? children[start + column]
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+          ],
+        ],
       );
     },
   );
