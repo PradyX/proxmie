@@ -18,6 +18,10 @@ Notifications uses existing state for the saved server:
 
 The bell count describes current attention items, not unread messages. Failed
 historical tasks remain in activity without a permanent attention badge.
+Opening Settings/Servers pauses reads without making a recent successful read
+stale. That read expires at its original three-minute deadline, including while
+polling is paused. An expired-data warning stays visible during a refresh until
+new data succeeds. Navigation alone therefore cannot create or dismiss a warning.
 Warnings recompute from current state; there is no new notification store,
 threshold policy, OS push delivery or server-wide event subscription. Existing
 Keychain operation records remain the source of power history. The current
@@ -50,3 +54,27 @@ was updated; native widget inspection confirmed the bell, popup-only refresh,
 17 real VM/LXC entries and two completed operation notices. It remained connected
 with no pending operation and was left on Notifications. No live power request
 was submitted. Mouse-driven native review and release installation remain separate.
+
+
+## Navigation badge correction — 2026-10-03
+
+Settings/Servers previously paused polling and immediately marked the cache
+stale, producing a badge that vanished when Notifications resumed a read. A
+recent successful read now retains its original freshness deadline across a
+pause. Expired-data warnings remain during a pending refresh and clear only
+after success. No additional polling, credential changes or persistence were
+introduced; power preparation/submission still rejects paused inventory.
+
+Clean analysis and all 171 tests pass. Regression coverage checks healthy zero
+counts across Home/Settings/Servers/Notifications, persistent offline warnings,
+expiry without paused network reads, pending-refresh warning visibility and
+paused power-action rejection. Auth UI fixtures now dispose their container
+before the widget timer invariant runs.
+
+The same macOS debug process (PID 82738) was hot restarted and brought forward.
+Rendered-widget inspection found 17 VM/LXC entries and a consistent count of one
+across all four pages, corresponding to the existing unverified-local-backup
+notice shown in Notifications. Two completed operation records were visible and
+none was pending. No live power action or release build was performed. Native
+mouse-driven review remains with the user. Release packages are now built only
+on explicit request; routine checks may run/refresh the debug app.

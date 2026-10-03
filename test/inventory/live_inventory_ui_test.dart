@@ -313,7 +313,7 @@ void main() {
       expect(transport.resourceReads, hasLength(2));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       await tester.pump();
-      await tester.pump(const Duration(minutes: 2));
+      await tester.pump(const Duration(minutes: 3));
       expect(transport.resourceReads, hasLength(2));
       expect(container.read(liveInventoryProvider).fresh, isFalse);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);

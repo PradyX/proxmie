@@ -90,7 +90,7 @@ final notificationFeedProvider = Provider<NotificationFeed>((ref) {
       action: 'View overview',
     );
   }
-  if (owned && live.connected && !inventory.fresh && !inventory.loading) {
+  if (owned && live.connected && !inventory.fresh) {
     warning(
       'stale-inventory',
       'Your resource data is last-known.',

@@ -226,6 +226,26 @@ void main() {
       expect(journal.entries.single.phase, OperationPhase.succeeded);
     },
   );
+  check('paused fresh inventory cannot prepare or submit a power action', (
+    tester,
+  ) async {
+    final ticket = await getController().prepare(
+      target(),
+      GuestAction.shutdown,
+    );
+    container.read(liveInventoryProvider.notifier).setMonitoring(lease, false);
+    expect(container.read(liveInventoryProvider).fresh, isTrue);
+    await expectLater(
+      getController().prepare(target(), GuestAction.shutdown),
+      throwsA(isA<ConnectionFailure>()),
+    );
+    await expectLater(
+      getController().submit(ticket),
+      throwsA(isA<ConnectionFailure>()),
+    );
+    expect(transport.posts, isEmpty);
+    expect(journal.entries, isEmpty);
+  });
   check(
     'read-only permission, HA, stale, locked and offline targets never submit',
     (tester) async {

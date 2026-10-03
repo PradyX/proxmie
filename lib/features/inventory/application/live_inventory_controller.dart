@@ -36,6 +36,8 @@ class LiveInventoryState {
     this.failure,
   });
   final LiveInventory? snapshot;
+
+  /// Freshness belongs to the last read; pausing polling does not invalidate it.
   final bool loading, fresh, monitoring;
   final ConnectionFailure? failure;
 }
@@ -138,10 +140,12 @@ class LiveInventoryController extends Notifier<LiveInventoryState> {
       if (state.monitoring) return;
       state = LiveInventoryState(
         snapshot: state.snapshot,
+        fresh: state.fresh,
         failure: state.failure,
         monitoring: true,
       );
       _sync();
+      _scheduleExpiry();
       final live = ref.read(liveConnectionProvider);
       if (_identity != null && live.connected) {
         _requestSoon();
@@ -154,8 +158,38 @@ class LiveInventoryController extends Notifier<LiveInventoryState> {
       _cancel();
       state = LiveInventoryState(
         snapshot: state.snapshot,
+        fresh: state.fresh,
         failure: state.failure,
       );
+      _scheduleExpiry();
+    }
+  }
+
+  /// Expire the observation at its original deadline even while reads are
+  /// paused. This timer never fetches and resuming cannot extend freshness.
+  void _scheduleExpiry() {
+    _expiry?.cancel();
+    final snapshot = state.snapshot;
+    if (!state.fresh || snapshot == null) return;
+    void expire() {
+      if (!_alive || !identical(state.snapshot, snapshot) || !state.fresh) {
+        return;
+      }
+      state = LiveInventoryState(
+        snapshot: snapshot,
+        monitoring: state.monitoring,
+        loading: state.loading,
+        failure: state.failure,
+      );
+    }
+
+    final remaining =
+        ref.read(inventoryRefreshPolicyProvider).freshFor -
+        ref.read(inventoryClockProvider)().difference(snapshot.checkedAt);
+    if (remaining <= Duration.zero) {
+      expire();
+    } else {
+      _expiry = Timer(remaining, expire);
     }
   }
 
@@ -260,18 +294,7 @@ class LiveInventoryController extends Notifier<LiveInventoryState> {
         fresh: true,
         monitoring: true,
       );
-      _expiry?.cancel();
-      _expiry = Timer(ref.read(inventoryRefreshPolicyProvider).freshFor, () {
-        if (!_current(generation) || !identical(state.snapshot, snapshot)) {
-          return;
-        }
-        state = LiveInventoryState(
-          snapshot: snapshot,
-          monitoring: state.monitoring,
-          loading: state.loading,
-          failure: state.failure,
-        );
-      });
+      _scheduleExpiry();
     } catch (error) {
       if (!_current(generation)) return;
       final failure = error is ConnectionFailure

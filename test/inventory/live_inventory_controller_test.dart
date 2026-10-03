@@ -91,13 +91,41 @@ void main() {
     await controller.refresh();
     expect(transport.resourceReads, hasLength(3));
     controller.setMonitoring(owner, false);
-    expect(container.read(liveInventoryProvider).fresh, isFalse);
+    expect(container.read(liveInventoryProvider).fresh, isTrue);
+    expect(container.read(liveInventoryProvider).monitoring, isFalse);
     await tester.pump(const Duration(seconds: 10));
     expect(transport.resourceReads, hasLength(3));
     controller.setMonitoring(owner, true);
     await tester.pump();
     expect(transport.resourceReads, hasLength(4));
   });
+  inventoryTest(
+    'pausing keeps the original expiry and cannot freshen an expired read',
+    (tester) async {
+      await boot(tester);
+      controller.setMonitoring(owner, false);
+      await tester.pump(const Duration(seconds: 2));
+      expect(container.read(liveInventoryProvider).fresh, isTrue);
+      controller.setMonitoring(owner, true);
+      // The resume request remains pending beyond the original read's deadline.
+      transport.pendingResources = Completer<Object?>();
+      await tester.pump();
+      controller.setMonitoring(owner, false);
+      await tester.pump(const Duration(seconds: 1));
+      expect(container.read(liveInventoryProvider).fresh, isFalse);
+      expect(container.read(liveInventoryProvider).loading, isFalse);
+      final reads = transport.resourceReads.length;
+      await tester.pump(const Duration(seconds: 10));
+      expect(transport.resourceReads, hasLength(reads));
+      controller.setMonitoring(owner, true);
+      expect(container.read(liveInventoryProvider).fresh, isFalse);
+      transport.pendingResources!.complete(resourceFixture());
+      transport.pendingResources = null;
+      await tester.pump();
+      expect(container.read(liveInventoryProvider).fresh, isTrue);
+      expect(transport.maxConcurrent, 1);
+    },
+  );
   inventoryTest(
     'network failure keeps stale cache, invalidates connected status and recovers via verified backup',
     (tester) async {

@@ -131,10 +131,11 @@ stale verifications. Polling does not repeatedly read Keychain. No persisted
 schema or credentials store changes were needed.
 
 The timestamp is the successful client read, not the age of each server metric:
-Proxmox can return cached statistics. A failed read, paused refresh or a read
-older than three minutes marks values as last-known. Invalid rows/metrics produce
-an explicit partial-data warning; malformed whole responses fail rather than
-becoming an empty inventory. Unknown status never becomes stopped or healthy.
+Proxmox can return cached statistics. A failed read or a read older than three
+minutes marks values as last-known. Pausing polling preserves a recent read until
+its original expiry; it never extends freshness or permits a paused power action.
+Invalid rows/metrics produce an explicit partial-data warning; malformed whole
+responses fail rather than becoming an empty inventory. Unknown status never becomes stopped or healthy.
 
 Network failures invalidate the toolbar's Connected claim. Automatic recovery
 uses the Phase 2 verifier, so only a verified same-certificate local backup can

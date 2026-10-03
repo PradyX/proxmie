@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,7 @@ import 'package:proxmie/features/notifications/application/notification_feed.dar
 import 'package:proxmie/features/operations/application/operation_controller.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 import '../connections/helpers.dart';
+import '../inventory/fixtures.dart';
 import '../operations/fixtures.dart';
 
 void main() {
@@ -18,11 +20,17 @@ void main() {
   Future<void> boot(
     WidgetTester tester, {
     bool saved = true,
+    bool healthy = false,
     OperationPhase? phase,
   }) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     transport = OperationFixtureTransport();
+    if (healthy) {
+      transport.data = resourceFixture()
+          .where((row) => row['node'] != 'beta')
+          .toList();
+    }
     final journal = MemoryOperationStore();
     if (phase != null) journal.entries = [fixtureOperation(phase: phase)];
     container = ProviderContainer(
@@ -33,6 +41,7 @@ void main() {
         ),
         proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
         operationStoreProvider.overrideWithValue(journal),
+        inventoryClockProvider.overrideWithValue(tester.binding.clock.now),
       ],
     );
     await tester.pumpWidget(
@@ -42,6 +51,28 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  void expectBadge(WidgetTester tester, int count) {
+    final button = find.byKey(const Key('notifications-button'));
+    expect(
+      tester.widget<IconButton>(button).tooltip,
+      count == 0
+          ? 'Notifications'
+          : 'Notifications · $count item needs attention',
+    );
+    expect(
+      tester
+          .widget<Badge>(
+            find.descendant(of: button, matching: find.byType(Badge)),
+          )
+          .isLabelVisible,
+      count > 0,
+    );
+    expect(
+      container.read(notificationFeedProvider).attention,
+      hasLength(count),
+    );
   }
 
   Future<void> tap(WidgetTester tester, Finder target) async {
@@ -97,6 +128,84 @@ void main() {
       expect(transport.resourceReads, hasLength(reads));
       await tap(tester, find.text('View nodes'));
       expect(find.text('The heart of your lab.'), findsOneWidget);
+      expect(transport.posts, isEmpty);
+    },
+  );
+
+  check(
+    'fresh healthy data keeps the bell empty on Home, Settings, Servers and Notifications',
+    (tester) async {
+      await boot(tester, healthy: true);
+      expectBadge(tester, 0);
+      for (final route in ['/settings', '/connections']) {
+        final reads = transport.resourceReads.length;
+        container.read(appRouterProvider).go(route);
+        await tester.pumpAndSettle();
+        expect(container.read(liveInventoryProvider).monitoring, isFalse);
+        expectBadge(tester, 0);
+        expect(transport.resourceReads, hasLength(reads));
+        await tap(tester, find.byKey(const Key('notifications-button')));
+        expectBadge(tester, 0);
+        expect(
+          find.text('Nothing needs your attention right now.'),
+          findsOneWidget,
+        );
+        expect(transport.resourceReads, hasLength(reads + 1));
+      }
+      expect(transport.posts, isEmpty);
+    },
+  );
+
+  check(
+    'a genuine offline-node warning stays consistent across paused routes and the inbox',
+    (tester) async {
+      await boot(tester);
+      for (final route in ['/settings', '/connections']) {
+        container.read(appRouterProvider).go(route);
+        await tester.pumpAndSettle();
+        expectBadge(tester, 1);
+        expect(
+          container.read(notificationFeedProvider).attention.single.id,
+          'offline-nodes',
+        );
+        await tap(tester, find.byKey(const Key('notifications-button')));
+        expectBadge(tester, 1);
+        expect(find.text('1 node is offline.'), findsOneWidget);
+      }
+      expect(transport.posts, isEmpty);
+    },
+  );
+
+  check(
+    'paused data expires without fetching and its warning remains until a new read succeeds',
+    (tester) async {
+      await boot(tester, healthy: true);
+      container.read(appRouterProvider).go('/settings');
+      await tester.pumpAndSettle();
+      final reads = transport.resourceReads.length;
+      await tester.pump(const Duration(minutes: 2));
+      expectBadge(tester, 0);
+      await tester.pump(const Duration(minutes: 1));
+      expectBadge(tester, 1);
+      expect(
+        container.read(notificationFeedProvider).attention.single.id,
+        'stale-inventory',
+      );
+      expect(transport.resourceReads, hasLength(reads));
+      final response = Completer<Object?>();
+      transport.pendingResources = response;
+      await tap(tester, find.byKey(const Key('notifications-button')));
+      expect(container.read(liveInventoryProvider).loading, isTrue);
+      expectBadge(tester, 1);
+      expect(find.text('Your resource data is last-known.'), findsOneWidget);
+      response.complete(transport.data);
+      await tester.pumpAndSettle();
+      expectBadge(tester, 0);
+      expect(
+        find.text('Nothing needs your attention right now.'),
+        findsOneWidget,
+      );
+      expect(transport.resourceReads, hasLength(reads + 1));
       expect(transport.posts, isEmpty);
     },
   );

@@ -32,7 +32,18 @@ void main() {
           (_) async => null,
         );
   });
-  tearDown(() => container.dispose());
+  void check(String name, Future<void> Function(WidgetTester) body) {
+    testWidgets(name, (tester) async {
+      try {
+        await body(tester);
+      } finally {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+        container.dispose();
+      }
+    });
+  }
+
   Future<void> pump(WidgetTester tester, {double textScale = 1}) async {
     tester.view.physicalSize = const Size(320, 800);
     tester.view.devicePixelRatio = 1;
@@ -76,7 +87,7 @@ void main() {
     await tap(tester, 'Continue');
   }
 
-  testWidgets(
+  check(
     'server-required 2FA stays in shared setup, retries explicitly and clears code',
     (tester) async {
       await pump(tester);
@@ -150,7 +161,7 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-  testWidgets(
+  check(
     'restored 2FA prompt fits desktop and scaled phone in both themes, cancel is safe',
     (tester) async {
       store.saved = fixturePasswordConnection();
@@ -179,7 +190,7 @@ void main() {
       tester.platformDispatcher.clearPlatformBrightnessTestValue();
     },
   );
-  testWidgets(
+  check(
     'security-key-only accounts get honest guidance without a code submission',
     (tester) async {
       store.saved = fixturePasswordConnection();
@@ -200,7 +211,7 @@ void main() {
       expect(transport.factorSubmissions, 0);
     },
   );
-  testWidgets(
+  check(
     'auth selector shares the setup step, clears hidden secrets and defaults to recommended token',
     (tester) async {
       await pump(tester);
@@ -253,7 +264,7 @@ void main() {
       expect(transport.reads, isEmpty);
     },
   );
-  testWidgets(
+  check(
     'password setup, help and internal routes fit scaled phone in both themes',
     (tester) async {
       await pump(tester, textScale: 2);
@@ -307,7 +318,7 @@ void main() {
       expect(find.text('API token ID'), findsNothing);
     },
   );
-  testWidgets(
+  check(
     'editing retains blank password only for the same identity and method',
     (tester) async {
       store.saved = fixturePasswordConnection();
@@ -342,7 +353,7 @@ void main() {
       expect(container.read(liveConnectionProvider).connected, true);
     },
   );
-  testWidgets(
+  check(
     'API help scrolls at large text, preserves entered credentials and makes no requests',
     (tester) async {
       await pump(tester, textScale: 2);
@@ -405,41 +416,40 @@ void main() {
       expect(container.read(liveConnectionProvider).connected, isTrue);
     },
   );
-  testWidgets(
-    'live setup verifies trust before saving; sample values never appear',
-    (tester) async {
-      transport.requireTrust = true;
-      await pump(tester);
-      await fill(tester);
-      expect(find.text(fixtureToken().secretForStorage), findsNothing);
-      await tap(tester, 'Connect and save');
-      expect(find.text('Check your server certificate'), findsOneWidget);
-      expect(store.saved, isNull);
-      await tap(tester, 'Trust this certificate');
-      expect(container.read(liveConnectionProvider).connected, isTrue);
-      expect(find.text('Proxmox VE version'), findsNothing);
-      expect(
-        container.read(liveConnectionProvider).verification?.version,
-        '9.1.2',
-      );
-      expect(find.text('Immich'), findsNothing);
-      expect(
-        container.read(companionProvider).activeProfile!.id,
-        store.saved!.id,
-      );
-      await tester.tap(find.byKey(const Key('connection-status')));
-      await tester.pumpAndSettle();
-      expect(find.text('Verified Proxmox VE connection.'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('connection-status')));
-      await tester.pumpAndSettle();
-      container.read(appRouterProvider).go('/connections');
-      await tester.pumpAndSettle();
-      expect(find.text('Proxmox VE version'), findsOneWidget);
-      expect(find.text('9.1.2'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
-  testWidgets('auth rejection does not save credentials or mark connected', (
+  check('live setup verifies trust before saving; sample values never appear', (
+    tester,
+  ) async {
+    transport.requireTrust = true;
+    await pump(tester);
+    await fill(tester);
+    expect(find.text(fixtureToken().secretForStorage), findsNothing);
+    await tap(tester, 'Connect and save');
+    expect(find.text('Check your server certificate'), findsOneWidget);
+    expect(store.saved, isNull);
+    await tap(tester, 'Trust this certificate');
+    expect(container.read(liveConnectionProvider).connected, isTrue);
+    expect(find.text('Proxmox VE version'), findsNothing);
+    expect(
+      container.read(liveConnectionProvider).verification?.version,
+      '9.1.2',
+    );
+    expect(find.text('Immich'), findsNothing);
+    expect(
+      container.read(companionProvider).activeProfile!.id,
+      store.saved!.id,
+    );
+    await tester.tap(find.byKey(const Key('connection-status')));
+    await tester.pumpAndSettle();
+    expect(find.text('Verified Proxmox VE connection.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('connection-status')));
+    await tester.pumpAndSettle();
+    container.read(appRouterProvider).go('/connections');
+    await tester.pumpAndSettle();
+    expect(find.text('Proxmox VE version'), findsOneWidget);
+    expect(find.text('9.1.2'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  check('auth rejection does not save credentials or mark connected', (
     tester,
   ) async {
     transport.primaryFailure = ConnectionProblem.authentication;
@@ -451,7 +461,7 @@ void main() {
     expect(find.text('Connected'), findsNothing);
     expect(find.text('Synthetic endpoint failure.'), findsOneWidget);
   });
-  testWidgets(
+  check(
     'real authentication form and saved-server pages fit at 200 percent text',
     (tester) async {
       await pump(tester, textScale: 2);
