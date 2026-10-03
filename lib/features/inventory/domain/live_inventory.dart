@@ -15,9 +15,16 @@ class ResourceMetrics {
     this.disk,
     this.maxDisk,
     this.uptime,
+    this.netIn,
+    this.netOut,
+    this.diskRead,
+    this.diskWrite,
   });
   final double? cpu;
   final int? cpus, memory, maxMemory, disk, maxDisk, uptime;
+
+  /// Cumulative byte counters since start; these are not rates.
+  final int? netIn, netOut, diskRead, diskWrite;
   double? get memoryFraction =>
       memory != null && maxMemory != null ? memory! / maxMemory! : null;
 }
@@ -44,6 +51,8 @@ class LiveGuest {
     required this.template,
     required this.metrics,
     this.lock,
+    this.pool,
+    this.tags = const [],
   });
   final String connectionId;
   final int id;
@@ -53,6 +62,8 @@ class LiveGuest {
   final bool template;
   final ResourceMetrics metrics;
   final String? lock;
+  final String? pool;
+  final List<String> tags;
   String get routeId => '${kind.name}-$id';
   String get key => '$connectionId/$routeId';
 }

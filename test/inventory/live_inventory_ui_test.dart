@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:proxmie/app.dart';
 import 'package:proxmie/core/navigation/app_router.dart';
+import 'package:proxmie/core/theme/theme.dart';
 import 'package:proxmie/features/companion/presentation/companion_controller.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
@@ -136,6 +137,71 @@ void main() {
     },
   );
   resourceTest(
+    'VM/LXC cards fill two desktop columns with API metrics and distinct status dots',
+    (tester) async {
+      await boot(tester, size: const Size(1600, 1400));
+      await go(tester, '/guests');
+      final id = container.read(liveInventoryProvider).snapshot!.connectionId;
+      final running = find.byKey(ValueKey('$id/vm-100'));
+      final stopped = find.byKey(ValueKey('$id/container-101'));
+      expect(tester.getTopLeft(running).dy, tester.getTopLeft(stopped).dy);
+      expect(
+        tester.getTopLeft(stopped).dx,
+        greaterThan(tester.getTopLeft(running).dx),
+      );
+      expect(tester.getSize(running), tester.getSize(stopped));
+      for (final brightness in Brightness.values) {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        await tester.pumpAndSettle();
+        final colors = Theme.of(tester.element(running)).colorScheme;
+        final green = tester.widget<Icon>(
+          find.descendant(of: running, matching: find.byIcon(Icons.circle)),
+        );
+        final red = tester.widget<Icon>(
+          find.descendant(of: stopped, matching: find.byIcon(Icons.circle)),
+        );
+        expect(green.color, colors.connectionOnline);
+        expect(red.color, colors.resourceStopped);
+        expect(green.color, isNot(red.color));
+      }
+      expect(
+        find.descendant(of: running, matching: find.text('12.0 MiB')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: running, matching: find.text('2 configured CPUs')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: running, matching: find.text('1h 0m')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: stopped, matching: find.text('1 CPU')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: stopped, matching: find.text('1.0 GiB')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: stopped, matching: find.text('8.0 GiB')),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const Key('live-guest-search')),
+        'production',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Atlas'), findsOneWidget);
+      expect(find.text('Garden'), findsNothing);
+      await tap(tester, find.text('VM details'));
+      expect(find.text('Network & disk activity'), findsOneWidget);
+      expect(find.text('32.0 MiB'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  resourceTest(
     'failure shows stale data and disconnected toolbar; refresh recovers',
     (tester) async {
       await boot(tester);
@@ -145,6 +211,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('These are last-known values.'), findsOneWidget);
       expect(find.text('Last-known running'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(StatusTag, 'Last-known running'),
+          matching: find.byIcon(Icons.history),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.widgetWithText(StatusTag, 'Last-known running'),
+          matching: find.byIcon(Icons.circle),
+        ),
+        findsNothing,
+      );
       expect(find.text('Connected'), findsNothing);
       expect(find.text('Atlas'), findsOneWidget);
       await go(tester, '/home');

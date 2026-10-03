@@ -29,8 +29,43 @@ void main() {
       expect(data.stopped, 1);
       expect(data.unknown, 1);
       expect(data.guests.last.lock, 'backup');
+      expect(data.guests.first.pool, 'Services');
+      expect(data.guests.first.tags, ['web', 'production']);
+      expect(data.guests.first.metrics.netIn, 12 * 1048576);
+      expect(data.guests.first.metrics.netOut, 8 * 1048576);
+      expect(data.guests.first.metrics.diskRead, 32 * 1048576);
+      expect(data.guests.first.metrics.diskWrite, 4 * 1048576);
+      expect(data.guests[1].metrics.netIn, isNull);
+      expect(data.guests[1].metrics.netOut, isNull);
+      expect(data.guests[1].metrics.diskRead, isNull);
+      expect(data.guests[1].metrics.diskWrite, isNull);
       expect(data.guests[2].metrics.maxMemory, isNull);
       expect(data.partial, isFalse);
+    },
+  );
+  test(
+    'optional counters preserve zero and reject invalid values; private fields stay out of models',
+    () {
+      final fixture = resourceFixture();
+      fixture[2].addAll({
+        'netin': 0,
+        'netout': -1,
+        'diskread': 'bad',
+        'diskwrite': double.infinity,
+        'pool': 'unsafe\ntext',
+        'tags': 'unsafe\u0000text',
+        'password': 'synthetic-do-not-retain',
+      });
+      final data = parse(fixture);
+      final guest = data.guests.first;
+      expect(guest.metrics.netIn, 0);
+      expect(guest.metrics.netOut, isNull);
+      expect(guest.metrics.diskRead, isNull);
+      expect(guest.metrics.diskWrite, isNull);
+      expect(guest.pool, isNull);
+      expect(guest.tags, isEmpty);
+      expect(data.invalidMetrics, 3);
+      expect(data.partial, isTrue);
     },
   );
   test(

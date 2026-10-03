@@ -2,6 +2,7 @@ import 'package:proxmie/features/inventory/presentation/live_resource_pages.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:proxmie/core/theme/theme.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../domain/companion_models.dart';
 import 'companion_controller.dart';
@@ -202,9 +203,18 @@ class _GuestsPageState extends ConsumerState<GuestsPage> {
                                   StatusTag(
                                     label:
                                         '${session.scenario.isCurrent ? '' : 'Last-known '}${item.running ? 'Running' : 'Stopped'}',
-                                    icon: item.running
-                                        ? Icons.play_circle_outline
-                                        : Icons.stop_circle_outlined,
+                                    icon: session.scenario.isCurrent
+                                        ? Icons.circle
+                                        : Icons.history,
+                                    iconColor: session.scenario.isCurrent
+                                        ? item.running
+                                              ? Theme.of(
+                                                  context,
+                                                ).colorScheme.connectionOnline
+                                              : Theme.of(
+                                                  context,
+                                                ).colorScheme.resourceStopped
+                                        : null,
                                   ),
                                 ],
                               ),
@@ -255,9 +265,12 @@ class _GuestDetails extends ConsumerWidget {
             StatusTag(
               label:
                   '${current ? '' : 'Last-known '}${guest.running ? 'Running' : 'Stopped'}',
-              icon: guest.running
-                  ? Icons.play_circle_outline
-                  : Icons.stop_circle_outlined,
+              icon: current ? Icons.circle : Icons.history,
+              iconColor: current
+                  ? guest.running
+                        ? Theme.of(context).colorScheme.connectionOnline
+                        : Theme.of(context).colorScheme.resourceStopped
+                  : null,
             ),
             const SizedBox(height: 14),
             Text(

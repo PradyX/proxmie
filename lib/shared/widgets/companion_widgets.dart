@@ -12,10 +12,12 @@ class StatusTag extends StatelessWidget {
     super.key,
     required this.label,
     this.icon = Icons.circle_outlined,
+    this.iconColor,
     this.warning = false,
   });
   final String label;
   final IconData icon;
+  final Color? iconColor;
   final bool warning;
   @override
   Widget build(BuildContext context) {
@@ -32,9 +34,11 @@ class StatusTag extends StatelessWidget {
           Icon(
             icon,
             size: 14,
-            color: warning
-                ? colors.onErrorContainer
-                : colors.onSecondaryContainer,
+            color:
+                iconColor ??
+                (warning
+                    ? colors.onErrorContainer
+                    : colors.onSecondaryContainer),
           ),
           const SizedBox(width: 6),
           Flexible(
@@ -114,17 +118,31 @@ class CompanionPanel extends StatelessWidget {
 }
 
 class TileGrid extends StatelessWidget {
-  const TileGrid({super.key, required this.children});
+  const TileGrid({
+    super.key,
+    required this.children,
+    this.maxColumns = 4,
+    this.minTileWidth,
+  }) : assert(maxColumns > 0),
+       assert(minTileWidth == null || minTileWidth > 0);
   final List<Widget> children;
+  final int maxColumns;
+  final double? minTileWidth;
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final scaled = MediaQuery.textScalerOf(context).scale(16) / 16;
-      final columns = box.maxWidth >= 1000 * scaled
+      final defaultColumns = box.maxWidth >= 1000 * scaled
           ? 4
           : box.maxWidth >= 560 * scaled
           ? 2
           : 1;
+      final columns =
+          (minTileWidth == null
+                  ? defaultColumns
+                  : ((box.maxWidth + 16) / (minTileWidth! * scaled + 16))
+                        .floor())
+              .clamp(1, maxColumns);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

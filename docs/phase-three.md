@@ -23,9 +23,19 @@ identities are unchanged.
   content. Card height adapts to wrapped text and optional usage bars.
 - Nodes show reported online/offline/unknown status and available CPU, memory,
   root filesystem capacity and uptime. Details link to visible guests on that node.
-- The VMs & LXCs screen supports name/ID/node search, type and status filters, templates, locks,
-  and read-only details linked to their node. Identity includes the connection,
-  guest type and ID.
+- The VMs & LXCs screen supports name/ID/node/pool/tag search, type and status
+  filters, templates, locks and read-only details linked to their node. Identity
+  includes the connection, guest type and ID. Large layouts use two equally sized
+  card columns; narrow layouts use one. Fresh running/stopped states have filled
+  green/red dots with explicit labels; stale states retain a history icon and
+  **Last-known** label.
+- Cards include CPU use/count, memory use/allocation, root-disk capacity (plus
+  reported LXC root use), uptime and network byte totals. Stopped entries show
+  configured CPU/memory/disk values without inventing current usage. Optional
+  pool membership and tags appear only when supplied by the API. Details also
+  include disk-read/write byte totals. Network/disk counters are cumulative
+  **since start**, not throughput rates. All fields use the existing shared
+  inventory read, without per-VM/LXC polling or additional permission grants.
 - API bytes are formatted with binary units (GiB, etc.); CPU is a fraction shown
   as a percentage and uptime is in seconds formatted as days/hours/minutes.
   Missing values stay **Unavailable**, including metrics on offline/unknown
@@ -41,6 +51,32 @@ The field/permission contract was checked against the primary
 [cluster resource API](https://github.com/proxmox/pve-manager/blob/master/PVE/API2/Cluster.pm)
 and [resource extraction](https://github.com/proxmox/pve-manager/blob/master/PVE/API2Tools.pm).
 No upstream source or assets were copied.
+
+## Richer VM/LXC cards — 2026-10-03
+
+The user requested clearer running/stopped indicators and more useful inventory
+cards on large screens. The updated list shows configured resources and available
+usage, root-disk capacity, uptime, network totals, pool membership and tags in up
+to two equal-height columns. Details add cumulative disk-read/write totals. Search
+also matches pool names and tags. Semantic green/red filled dots accompany fresh
+status text in both themes; stale data keeps history icons and Last-known labels.
+The parser retains genuine zero counters, rejects invalid counters and malformed
+labels, and omits current usage for stopped/unknown/template entries.
+
+Validation: clean Flutter analysis and all **116 tests** pass, including API units,
+optional/invalid counters, metadata parsing/search, status colors in both themes,
+stale labeling, equal desktop card sizes and narrow 200% text layouts. Actual
+Flutter fixture previews were rendered and reviewed on desktop and phone.
+
+The existing macOS process (PID 82738) was updated with a Flutter hot restart for
+the model changes, followed by hot reload for the final theme refinement. Its
+saved connection restored successfully, with 17 entries, configured CPU/memory/
+disk values on all 17, and network counters on 14. The window was hidden, so
+polling remained paused and values were visibly last-known. One debug warm-up
+frame verified 17 real-data cards and two equally sized first-row cards, each
+516.5 × 444 logical pixels. This is native widget inspection, not a mouse-driven
+visual review. No live power action, permission/credential change, extra per-card
+request or release rebuild was part of this increment.
 
 ## Refresh, recovery and access
 

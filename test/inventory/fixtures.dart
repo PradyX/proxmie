@@ -39,6 +39,12 @@ List<Map<String, Object?>> resourceFixture() => [
     'maxmem': 4 * 1073741824,
     'maxdisk': 32 * 1073741824,
     'uptime': 3601,
+    'netin': 12 * 1048576,
+    'netout': 8 * 1048576,
+    'diskread': 32 * 1048576,
+    'diskwrite': 4 * 1048576,
+    'pool': 'Services',
+    'tags': ' web ;production;web;',
   },
   {
     'id': 'lxc/101',
@@ -52,6 +58,10 @@ List<Map<String, Object?>> resourceFixture() => [
     'maxmem': 1073741824,
     'maxcpu': 1,
     'maxdisk': 8 * 1073741824,
+    'netin': 999,
+    'netout': 999,
+    'diskread': 999,
+    'diskwrite': 999,
   },
   {
     'id': 'qemu/102',

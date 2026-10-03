@@ -190,11 +190,23 @@ void main() {
     } else if (phaseThree) {
       await capture('phase-three-home', '/home', const Size(1440, 1200));
       await capture('phase-three-nodes', '/nodes', const Size(1440, 1200));
-      await capture('phase-three-guests', '/guests', const Size(1440, 1200));
+      await capture('phase-three-guests', '/guests', const Size(1440, 1900));
+      await capture(
+        'phase-three-guests-dark',
+        '/guests',
+        const Size(1440, 1900),
+        brightness: Brightness.dark,
+      );
+      await capture(
+        'phase-three-guests-phone',
+        '/guests',
+        const Size(390, 1200),
+        reveal: find.byKey(ValueKey('${fixtureConnection().id}/vm-100')),
+      );
       await capture(
         'phase-three-details',
         '/guests/vm-100',
-        const Size(1440, 1200),
+        const Size(1440, 1800),
       );
       await capture(
         'phase-three-dark',

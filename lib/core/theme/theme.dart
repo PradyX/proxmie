@@ -290,3 +290,10 @@ extension ConnectionStatusColors on ColorScheme {
       ? const Color(0xFF75D8A2)
       : const Color(0xFF247B4F);
 }
+
+/// Filled resource-state dots, paired with an explicit text status.
+extension ResourceStatusColors on ColorScheme {
+  Color get resourceStopped => brightness == Brightness.dark
+      ? const Color(0xFFFF747A)
+      : const Color(0xFFC62828);
+}

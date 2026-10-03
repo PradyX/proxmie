@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:proxmie/core/theme/theme.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/companion/presentation/companion_controller.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
@@ -438,7 +439,21 @@ class _ResourceStatus extends StatelessWidget {
         ? Icons.history
         : warning
         ? Icons.info_outline
+        : label == 'running' ||
+              label == 'stopped' ||
+              label == 'online' ||
+              label == 'offline'
+        ? Icons.circle
         : Icons.circle_outlined,
+    iconColor: !fresh || warning
+        ? null
+        : switch (label) {
+            'running' ||
+            'online' => Theme.of(context).colorScheme.connectionOnline,
+            'stopped' ||
+            'offline' => Theme.of(context).colorScheme.resourceStopped,
+            _ => null,
+          },
     warning: warning || !fresh,
   );
 }
@@ -600,35 +615,154 @@ class _GuestLink extends StatelessWidget {
   final LiveGuest guest;
   final bool fresh;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
+  Widget build(BuildContext context) {
+    final metrics = guest.metrics;
+    final active = !guest.template && guest.status == GuestStatus.running;
+    final configuredCpus = metrics.cpus == null
+        ? 'CPU count unavailable'
+        : '${metrics.cpus} configured ${metrics.cpus == 1 ? 'CPU' : 'CPUs'}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(guest.name, style: Theme.of(context).textTheme.titleMedium),
+              _ResourceStatus(
+                guest.template ? 'template' : guest.status.name,
+                fresh,
+                warning: !guest.template && guest.status == GuestStatus.unknown,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text('${guest.kind.shortLabel} ${guest.id} · ${guest.node}'),
+          if (guest.pool != null) Text('Pool · ${guest.pool}'),
+          if (guest.lock != null) Text('Server lock: ${guest.lock}'),
+          if (guest.tags.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final tag in guest.tags)
+                  StatusTag(label: tag, icon: Icons.sell_outlined),
+              ],
+            ),
+          ],
+          const SizedBox(height: 8),
+          const Divider(),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 16,
+            runSpacing: 18,
+            children: [
+              _GuestStat(
+                label: 'CPU',
+                value: active
+                    ? percent(metrics.cpu)
+                    : metrics.cpus == null
+                    ? 'Unavailable'
+                    : '${metrics.cpus} ${metrics.cpus == 1 ? 'CPU' : 'CPUs'}',
+                detail: active ? configuredCpus : 'Configured',
+                fraction: active ? metrics.cpu : null,
+              ),
+              _GuestStat(
+                label: 'Memory',
+                value: bytes(active ? metrics.memory : metrics.maxMemory),
+                detail: active ? 'of ${bytes(metrics.maxMemory)}' : 'Allocated',
+                fraction: active ? metrics.memoryFraction : null,
+              ),
+              _GuestStat(
+                label: 'Root disk',
+                value: bytes(metrics.maxDisk),
+                detail:
+                    guest.kind == GuestKind.container && metrics.disk != null
+                    ? '${bytes(metrics.disk)} used'
+                    : 'Capacity · root image only',
+              ),
+              _GuestStat(
+                label: 'Uptime',
+                value: uptime(metrics.uptime),
+                detail: 'Since start',
+              ),
+              _GuestStat(
+                label: 'Network received',
+                value: bytes(metrics.netIn),
+                detail: 'Total since start',
+              ),
+              _GuestStat(
+                label: 'Network sent',
+                value: bytes(metrics.netOut),
+                detail: 'Total since start',
+              ),
+            ],
+          ),
+          if (!active) ...[
+            const SizedBox(height: 16),
+            Text(
+              guest.template
+                  ? 'Templates have no current usage.'
+                  : guest.status == GuestStatus.unknown
+                  ? 'Current usage wasn’t reported by the server.'
+                  : 'Current usage is available while running.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+          const SizedBox(height: 12),
+          TextButton(
+            onPressed: () => context.push('/guests/${guest.routeId}'),
+            child: Text('${guest.kind.shortLabel} details'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GuestStat extends StatelessWidget {
+  const _GuestStat({
+    required this.label,
+    required this.value,
+    required this.detail,
+    this.fraction,
+  });
+  final String label, value, detail;
+  final double? fraction;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 136 * MediaQuery.textScalerOf(context).scale(16) / 16,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(guest.name, style: Theme.of(context).textTheme.titleMedium),
-            _ResourceStatus(
-              guest.template ? 'template' : guest.status.name,
-              fresh,
-              warning: !guest.template && guest.status == GuestStatus.unknown,
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text('${guest.kind.shortLabel} ${guest.id} · ${guest.node}'),
-        if (guest.lock != null) Text('Server lock: ${guest.lock}'),
-        const SizedBox(height: 8),
+        Text(label, style: Theme.of(context).textTheme.labelMedium),
+        const SizedBox(height: 6),
+        Text(value, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
         Text(
-          'CPU ${percent(guest.metrics.cpu)} · Memory ${memory(guest.metrics)}',
+          detail,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
-        TextButton(
-          onPressed: () => context.push('/guests/${guest.routeId}'),
-          child: Text('${guest.kind.shortLabel} details'),
-        ),
+        if (fraction != null) ...[
+          const SizedBox(height: 8),
+          Semantics(
+            label: '$label usage',
+            value: '${(fraction! * 100).round()} percent',
+            child: ExcludeSemantics(
+              child: LinearProgressIndicator(
+                value: fraction!.clamp(0, 1),
+                minHeight: 4,
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+          ),
+        ],
       ],
     ),
   );
@@ -688,6 +822,9 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
                   const SizedBox(height: 16),
                   DetailLine('Type and ID', '${guest.kind.label} ${guest.id}'),
                   DetailLine('Node', guest.node),
+                  if (guest.pool != null) DetailLine('Pool', guest.pool!),
+                  if (guest.tags.isNotEmpty)
+                    DetailLine('Tags', guest.tags.join(', ')),
                   if (guest.lock != null)
                     DetailLine('Server lock', guest.lock!),
                   TextButton(
@@ -701,6 +838,36 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
             ),
             const SizedBox(height: 20),
             ResourceMetricTiles(metrics: guest.metrics),
+            const SizedBox(height: 20),
+            CompanionPanel(
+              title: 'Network & disk activity',
+              child: Wrap(
+                spacing: 24,
+                runSpacing: 20,
+                children: [
+                  _GuestStat(
+                    label: 'Network received',
+                    value: bytes(guest.metrics.netIn),
+                    detail: 'Total since start',
+                  ),
+                  _GuestStat(
+                    label: 'Network sent',
+                    value: bytes(guest.metrics.netOut),
+                    detail: 'Total since start',
+                  ),
+                  _GuestStat(
+                    label: 'Disk read',
+                    value: bytes(guest.metrics.diskRead),
+                    detail: 'Total since start',
+                  ),
+                  _GuestStat(
+                    label: 'Disk written',
+                    value: bytes(guest.metrics.diskWrite),
+                    detail: 'Total since start',
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 20),
             GuestActionsPanel(
               key: ValueKey('actions/${guest.key}'),
@@ -721,7 +888,9 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
                 (_kind == null || g.kind == _kind) &&
                 (g.name.toLowerCase().contains(query) ||
                     g.id.toString().contains(query) ||
-                    g.node.toLowerCase().contains(query)) &&
+                    g.node.toLowerCase().contains(query) ||
+                    (g.pool?.toLowerCase().contains(query) ?? false) ||
+                    g.tags.any((tag) => tag.toLowerCase().contains(query))) &&
                 switch (_filter) {
                   _Filter.all => true,
                   _Filter.templates => g.template,
@@ -743,7 +912,7 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               labelText: 'Find a VM or LXC',
-              hintText: 'Name, ID, or node',
+              hintText: 'Name, ID, node, pool or tag',
               prefixIcon: const Icon(Icons.search),
               suffixIcon: query.isEmpty
                   ? null
@@ -809,13 +978,17 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
                   ? 'Check VM.Audit for both the token and its user. VMs and LXCs outside your access are omitted by Proxmox.'
                   : 'Try another name, ID, node or filter.',
             ),
-          for (final guest in filtered) ...[
-            CompanionPanel(
-              key: ValueKey(guest.key),
-              child: _GuestLink(guest: guest, fresh: fresh),
-            ),
-            const SizedBox(height: 14),
-          ],
+          TileGrid(
+            maxColumns: 2,
+            minTileWidth: 440,
+            children: [
+              for (final guest in filtered)
+                CompanionPanel(
+                  key: ValueKey(guest.key),
+                  child: _GuestLink(guest: guest, fresh: fresh),
+                ),
+            ],
+          ),
         ],
       );
     },

@@ -46,6 +46,10 @@ class ResourceParser {
     disk: active ? _integer(row['disk']) : null,
     maxDisk: _integer(row['maxdisk'], positive: true),
     uptime: active ? _integer(row['uptime']) : null,
+    netIn: active ? _integer(row['netin']) : null,
+    netOut: active ? _integer(row['netout']) : null,
+    diskRead: active ? _integer(row['diskread']) : null,
+    diskWrite: active ? _integer(row['diskwrite']) : null,
   );
 
   LiveInventory parse(
@@ -170,6 +174,15 @@ class ResourceParser {
             status: status,
             template: template,
             lock: _text(value['lock']),
+            pool: _text(value['pool']),
+            tags: List.unmodifiable(
+              _text(value['tags'])
+                      ?.split(';')
+                      .map((tag) => tag.trim())
+                      .where((tag) => tag.isNotEmpty)
+                      .toSet() ??
+                  <String>{},
+            ),
             metrics: _metrics(
               value,
               active: !template && status == GuestStatus.running,
