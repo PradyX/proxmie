@@ -5,12 +5,15 @@ import 'package:proxmie/core/theme/theme_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/presentation/second_factor_monitor.dart';
+import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
+import 'package:proxmie/features/notifications/presentation/notification_history_monitor.dart';
 
 class ProxmieApp extends ConsumerWidget {
   const ProxmieApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(notificationHistoryProvider);
     final router = ref.watch(appRouterProvider);
     ref.listen(
       liveConnectionProvider.select((live) => (live.saved?.id, live.busy)),
@@ -35,9 +38,11 @@ class ProxmieApp extends ConsumerWidget {
       highContrastDarkTheme: theme.darkHighContrast(),
       themeMode: themeMode,
       routerConfig: router,
-      builder: (context, child) => SecondFactorMonitor(
-        navigatorKey: ref.watch(appNavigatorKeyProvider),
-        child: child!,
+      builder: (context, child) => NotificationHistoryMonitor(
+        child: SecondFactorMonitor(
+          navigatorKey: ref.watch(appNavigatorKeyProvider),
+          child: child!,
+        ),
       ),
     );
   }

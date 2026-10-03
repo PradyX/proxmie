@@ -6,8 +6,11 @@ import 'package:proxmie/features/inventory/domain/live_inventory.dart';
 import 'package:proxmie/features/operations/application/operation_controller.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 import '../domain/companion_notice.dart';
+import 'notification_history_controller.dart';
+import '../domain/notification_history.dart';
+import 'package:proxmie/features/connections/domain/live_connection.dart';
 
-/// Derives a connection-owned inbox without polling, thresholds or persistence.
+/// Derives current attention from existing state without additional reads.
 final notificationFeedProvider = Provider<NotificationFeed>((ref) {
   final live = ref.watch(liveConnectionProvider);
   final saved = live.saved;
@@ -20,6 +23,8 @@ final notificationFeedProvider = Provider<NotificationFeed>((ref) {
     String route = '/connections',
     String action = 'Review server',
     DateTime? checkedAt,
+    NoticeCategory category = NoticeCategory.connection,
+    NoticeSeverity severity = NoticeSeverity.warning,
   }) => attention.add(
     CompanionNotice(
       id: id,
@@ -29,11 +34,24 @@ final notificationFeedProvider = Provider<NotificationFeed>((ref) {
       route: route,
       actionLabel: action,
       checkedAt: checkedAt,
+      category: category,
+      severity: severity,
     ),
   );
 
   if (live.failure != null) {
-    warning('connection', live.label, live.failure!.message);
+    warning(
+      'connection',
+      live.label,
+      live.failure!.message,
+      severity:
+          {
+            ConnectionProblem.certificate,
+            ConnectionProblem.certificateChanged,
+          }.contains(live.failure!.problem)
+          ? NoticeSeverity.critical
+          : NoticeSeverity.warning,
+    );
   } else if (saved != null && !live.connected && !live.busy) {
     warning(
       'connection',
@@ -42,6 +60,16 @@ final notificationFeedProvider = Provider<NotificationFeed>((ref) {
     );
   }
   if (saved == null) return NotificationFeed(attention: attention);
+  final history = ref.watch(notificationHistoryProvider);
+  if (history.failure) {
+    warning(
+      'notification-store',
+      'Notification history needs attention.',
+      history.failureMessage,
+      route: '/settings/notifications',
+      action: 'Review history',
+    );
+  }
 
   if (live.connected) {
     final privileges = live.verification!.permissions.values
@@ -88,6 +116,7 @@ final notificationFeedProvider = Provider<NotificationFeed>((ref) {
       inventory.failure!.message,
       route: '/home',
       action: 'View overview',
+      category: NoticeCategory.resources,
     );
   }
   if (owned && live.connected && !inventory.fresh) {
@@ -97,6 +126,7 @@ final notificationFeedProvider = Provider<NotificationFeed>((ref) {
       'Refresh from the Connected popup before relying on these values.',
       route: '/home',
       action: 'View overview',
+      category: NoticeCategory.resources,
       checkedAt: snapshot!.checkedAt,
     );
   }
@@ -113,6 +143,7 @@ final notificationFeedProvider = Provider<NotificationFeed>((ref) {
         'The latest read contains missing or unreadable information.',
         route: '/home',
         action: 'View overview',
+        category: NoticeCategory.resources,
         checkedAt: snapshot.checkedAt,
       );
     }
@@ -126,6 +157,7 @@ final notificationFeedProvider = Provider<NotificationFeed>((ref) {
         'Reported by the latest inventory read. Open Nodes to inspect the affected server.',
         route: '/nodes',
         action: 'View nodes',
+        category: NoticeCategory.resources,
         checkedAt: snapshot.checkedAt,
       );
     }
@@ -138,6 +170,7 @@ final notificationFeedProvider = Provider<NotificationFeed>((ref) {
       operations.failure!.message,
       route: '/guests/activity',
       action: 'View activity',
+      category: NoticeCategory.operations,
     );
   }
   final entries =
@@ -218,5 +251,11 @@ CompanionNotice _operationNotice(GuestOperation entry) {
     route: '/guests/activity',
     actionLabel: 'View activity',
     checkedAt: entry.checkedAt ?? entry.submittedAt,
+    category: NoticeCategory.operations,
+    severity: entry.phase == OperationPhase.uncertain
+        ? NoticeSeverity.critical
+        : tone == NoticeTone.attention
+        ? NoticeSeverity.warning
+        : NoticeSeverity.information,
   );
 }

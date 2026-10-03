@@ -1,49 +1,51 @@
 # Notifications
 
-The toolbar bell, immediately left of **Connected**, opens Notifications.
-Inventory refresh now lives inside the Connected popup. The popup shows the
-last successful inventory read and keeps the existing reconnect/access-recheck
-behavior. On Settings/Servers, **Open Home and refresh** returns to a monitored
-resource screen and resumes its shared read. Hidden apps remain paused.
+The toolbar bell opens Notifications, with **Current attention** and **History**.
+The bell counts current actionable issues; unread history has a separate inbox
+count. Both views offer category/severity filters. Reading, dismissing, clearing,
+muting or filtering history does not resolve an active issue or reduce the bell.
+A filtered empty view explains that other current issues still need attention.
 
-Notifications uses existing state for the saved server:
+Current attention still derives from existing connection, shared inventory and
+power-operation providers. It includes safe sign-in/trust/access guidance,
+stale/failed/partial reads, freshly reported offline nodes, secure-history/journal errors
+and uncertain power outcomes. Only fresh inventory owned by the selected
+connection and active verified route can report node states. Accepted requests,
+confirmed matching stopped/OK tasks and explicit user reviews remain distinct.
 
-- **Needs attention:** connection/sign-in/certificate failures, missing audit
-  grants, unverified local backup, failed/stale/partial inventory reads, freshly
-  reported offline nodes, journal failures and uncertain power-action outcomes.
-- **Updates & activity:** the current verified local route and saved Proxmie
-  power requests, with accepted/running/completed/failed/rejected/reviewed states.
-- Each item links to Servers, Home, Nodes or Activity for inspection/recovery.
-  The page never executes or retries a power action.
+Phase 7 adds bounded, connection-owned local event history, stable source
+checkpoints and verified secure persistence under a separate version-1 Keychain
+key. Initial resource reads quietly establish baselines; old operation records
+are imported as read history. Repeated/reordered observations and restart do not
+replay retained events. History records observation/task times, evidence, scope,
+policy decisions and detection gaps, without credentials, URLs, UPIDs or raw
+server/log bodies. Clearing history preserves duplicate-suppression checkpoints;
+connection removal verifies deletion of its history/preferences/checkpoints
+before existing journal/profile removal. Disconnect retains local history.
 
-The bell count describes current attention items, not unread messages. Failed
-historical tasks remain in activity without a permanent attention badge.
-Opening Settings/Servers pauses reads without making a recent successful read
-stale. That read expires at its original three-minute deadline, including while
-polling is paused. An expired-data warning stays visible during a refresh until
-new data succeeds. Navigation alone therefore cannot create or dismiss a warning.
-Warnings recompute from current state; there is no new notification store,
-threshold policy, OS push delivery or server-wide event subscription. Existing
-Keychain operation records remain the source of power history. The current
-single saved-server scope and existing 50-record journal limit are unchanged.
+Settings → Notifications exposes category mute, minimum severity, snooze,
+maintenance, configurable quiet hours, a separate opt-in critical bypass and
+7/30/90-day retention (30 days and up to 200 events by default). These preferences
+classify history events; OS notifications/background delivery are not enabled.
+Suppressed events remain inspectable. No new network collector or polling loop
+is added; collection stops while hidden/paused. Corrupt/newer history stays
+preserved with recovery guidance, while current attention remains available.
 
-Only a fresh inventory owned by the saved connection and read through its
-active verified route can report an offline node. Cached offline observations
-become last-known warnings rather than current outage claims. A failed connection
-deduplicates its corresponding read failure. Removing/replacing the saved server
-removes its feed items. Accepted requests and user-reviewed uncertain outcomes
-never appear as verified successful task completions.
+Refresh stays inside Connected, with last successful read time/cadence and
+existing reconnect/access recheck. Settings/Servers → **Open Home and refresh**
+resumes the shared read. Pausing retains a recent read until its original
+three-minute expiry; stale warnings clear only after a successful new read.
+Hidden apps remain paused. The five main navigation destinations stay unchanged.
 
-The page sits under Home at `/home/notifications`; the five main navigation
-destinations retain their order. It shares resource-screen lifecycle polling,
-with no additional fetch loop. The bell itself derives state without network
-requests. Small/light/dark layouts, large text and popup recovery are covered by
-deterministic fixtures in `test/notifications/` and existing inventory UI tests.
+Details, schema, acceptance evidence and actual Flutter previews:
+[Phase 7](phase-seven.md). These additions supersede the earlier foreground
+inbox's lack of general history. Backup lifecycle/health collection is Phase 8;
+Android support and OS/background delivery remain later selected work.
 
 Actual Flutter preview command:
 
 ```sh
-flutter test tool/preview_companion.dart --dart-define=FLUTTER_SDK=/path/to/flutter --dart-define=NOTIFICATIONS_PREVIEW=true
+flutter test tool/preview_companion.dart --dart-define=FLUTTER_SDK=/path/to/flutter --dart-define=PHASE_SEVEN_PREVIEW=true
 ```
 
 ## Validation — 2026-10-03
@@ -78,3 +80,25 @@ notice shown in Notifications. Two completed operation records were visible and
 none was pending. No live power action or release build was performed. Native
 mouse-driven review remains with the user. Release packages are now built only
 on explicit request; routine checks may run/refresh the debug app.
+
+
+## Phase 7 delivery — 2026-10-03
+
+The user selected Phase 7. Durable connection-owned history, checkpoints, inbox
+category/severity filters, read/remove/clear controls, category mute, severity,
+snooze, maintenance, quiet hours, opt-in critical bypass and retention are now
+implemented. The bell retains current-attention semantics; muted/dismissed events
+cannot hide active issues. Collection uses only existing foreground providers and
+stops while hidden. Separate schema-1 secure history preserves the operation
+journal and corrupt/newer records, with specific safe recovery guidance.
+
+Clean analysis and all 202 tests pass. Actual Flutter desktop/phone, light/dark
+and 200% renders were inspected. An isolated native Keychain check passed and
+cleaned up its fixtures. The production debug app fully restarted: the same two
+read history identities restored without duplication, both completed operation
+records stayed intact, and 17 VM/LXC entries were fresh with no pending operation.
+The new process was left on Notifications. No live power request, Proxmox ACL
+change, release build, new backup/log source or background/OS delivery occurred.
+Native mouse-driven review and previously recorded platform/field limits remain.
+
+Implementation and acceptance details: [Phase 7](phase-seven.md).

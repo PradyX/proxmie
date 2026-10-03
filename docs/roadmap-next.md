@@ -298,3 +298,15 @@ These are upstream contracts, not live validation of the designated server:
 Android scheduling, OS delivery and widget limitations are recorded with primary
 sources in the two linked platform plans. No new dependency was selected or
 installed. No server, permissions or release artifacts were changed.
+
+
+## Phase 7 delivery record — 2026-10-03
+
+The user selected Phase 7 after this planning record. Its deliverables and
+acceptance checks are implemented and validated in [Phase 7](phase-seven.md):
+secure bounded history/checkpoints, current-attention and history filters,
+notification controls, retention/removal, 202 passing tests, inspected Flutter
+renders, an isolated native Keychain check and a real debug-app restart with
+unchanged history identities. The original planning checklist above is retained.
+Phases 8–14 remain pending and are not authorized by this Phase 7 task. No live
+mutation, release package or background/OS notification delivery was added.

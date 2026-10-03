@@ -1,3 +1,5 @@
+import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
+import '../notifications/fixtures.dart';
 import 'dart:ui' show Tristate;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -21,6 +23,7 @@ void main() {
     transport = FixtureTransport();
     container = ProviderContainer(
       overrides: [
+        notificationStoreProvider.overrideWithValue(MemoryNotificationStore()),
         liveConnectionsSupportedProvider.overrideWithValue(true),
         connectionStoreProvider.overrideWithValue(store),
         proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),

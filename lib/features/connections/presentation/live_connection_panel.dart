@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../application/live_connection_controller.dart';
 import '../domain/live_connection.dart';
+import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
 
 class LiveConnectionPanel extends ConsumerWidget {
   const LiveConnectionPanel({super.key});
@@ -115,7 +116,7 @@ class LiveConnectionPanel extends ConsumerWidget {
                             builder: (context) => AlertDialog(
                               title: Text('Remove ${saved.name}?'),
                               content: Text(
-                                'Remove ${saved.primary.url}, its saved credentials and local operation history from this device? Server tasks can continue after removal. This does not revoke access in Proxmox.',
+                                'Remove ${saved.primary.url}, its saved credentials, notification preferences and local notification/operation history from this device? Server tasks can continue after removal. This does not revoke access in Proxmox.',
                               ),
                               actions: [
                                 TextButton(
@@ -145,6 +146,21 @@ class LiveConnectionPanel extends ConsumerWidget {
                               return;
                             }
                             await controller.disconnect();
+                            final historyForgotten = await ref
+                                .read(notificationHistoryProvider.notifier)
+                                .forgetConnection(saved.id);
+                            if (!historyForgotten) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Notification history could not be removed. Check Keychain access, then retry removing the connection.',
+                                    ),
+                                  ),
+                                );
+                              }
+                              return;
+                            }
                             final forgotten = await ref
                                 .read(operationsProvider.notifier)
                                 .forgetConnection(saved.id);

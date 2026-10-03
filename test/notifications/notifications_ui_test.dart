@@ -1,3 +1,5 @@
+import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
+import '../notifications/fixtures.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +10,10 @@ import 'package:proxmie/features/connections/application/live_connection_control
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 import 'package:proxmie/features/notifications/application/notification_feed.dart';
+import 'package:proxmie/features/notifications/application/notification_observations.dart';
+import 'package:proxmie/features/notifications/domain/notification_history.dart';
+import 'package:proxmie/features/notifications/data/notification_store.dart';
+import 'package:proxmie/features/notifications/presentation/notification_preferences_page.dart';
 import 'package:proxmie/features/operations/application/operation_controller.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 import '../connections/helpers.dart';
@@ -22,6 +28,10 @@ void main() {
     bool saved = true,
     bool healthy = false,
     OperationPhase? phase,
+    NotificationLedger? history,
+    bool unreadableHistory = false,
+    NotificationStorageProblem historyProblem =
+        NotificationStorageProblem.access,
   }) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
@@ -35,6 +45,17 @@ void main() {
     if (phase != null) journal.entries = [fixtureOperation(phase: phase)];
     container = ProviderContainer(
       overrides: [
+        notificationStoreProvider.overrideWithValue(
+          MemoryNotificationStore()
+            ..ledger = history ?? const NotificationLedger()
+            ..failLoad = unreadableHistory
+            ..loadProblem = historyProblem,
+        ),
+        notificationClockProvider.overrideWithValue(
+          () => DateTime.utc(2026, 10, 3, 12),
+        ),
+        if (history != null)
+          notificationObservationsProvider.overrideWithValue(null),
         liveConnectionsSupportedProvider.overrideWithValue(true),
         connectionStoreProvider.overrideWithValue(
           MemoryConnectionStore()..saved = saved ? fixtureConnection() : null,
@@ -267,6 +288,242 @@ void main() {
         await tap(tester, find.text('View activity'));
         expect(find.text('Following things through.'), findsOneWidget);
       }
+      expect(transport.posts, isEmpty);
+    },
+  );
+
+  check(
+    'history read, filters, dismissal and clear leave current attention and the journal intact',
+    (tester) async {
+      await boot(
+        tester,
+        history: fixtureNotificationHistory(),
+        phase: OperationPhase.succeeded,
+      );
+      final originalJournal = container.read(operationsProvider).entries;
+      container.read(appRouterProvider).go(AppRoutes.notifications);
+      await tester.pumpAndSettle();
+      expectBadge(tester, 1);
+      await tap(tester, find.widgetWithText(ChoiceChip, 'Critical'));
+      expect(
+        find.text('No current issues match these filters.'),
+        findsOneWidget,
+      );
+      expectBadge(tester, 1);
+      await tap(tester, find.text('All severities'));
+      await tap(tester, find.textContaining('History ·'));
+      expect(
+        find.text(
+          'Monitoring gap: changes between observations may have been missed.',
+        ),
+        findsWidgets,
+      );
+      expect(find.text('Category muted when observed'), findsOneWidget);
+      await tap(tester, find.text('Mark history read'));
+      expect(
+        container
+            .read(notificationHistoryProvider)
+            .ledger
+            .events
+            .every((e) => e.read),
+        isTrue,
+      );
+      expectBadge(tester, 1);
+      await tap(tester, find.widgetWithText(ChoiceChip, 'Resources'));
+      expect(find.text('Resources couldn’t refresh'), findsOneWidget);
+      expect(find.text('Power task completed successfully'), findsNothing);
+      await tap(tester, find.text('All categories'));
+      await tap(tester, find.text('Power actions').first);
+      await tap(tester, find.text('View VM'));
+      expect(
+        container
+            .read(appRouterProvider)
+            .routeInformationProvider
+            .value
+            .uri
+            .path,
+        '/guests/vm-100',
+      );
+      container.read(appRouterProvider).go(AppRoutes.notifications);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('History'));
+      await tap(tester, find.text('Remove from history').first);
+      expect(
+        container.read(notificationHistoryProvider).ledger.events,
+        hasLength(4),
+      );
+      expectBadge(tester, 1);
+      await tap(tester, find.text('Clear history'));
+      await tap(
+        tester,
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Clear history'),
+        ),
+      );
+      expect(
+        container.read(notificationHistoryProvider).ledger.events,
+        isEmpty,
+      );
+      expect(
+        container.read(notificationHistoryProvider).ledger.checkpoints,
+        isNotEmpty,
+      );
+      expect(container.read(operationsProvider).entries, originalJournal);
+      expectBadge(tester, 1);
+      await tap(tester, find.text('Current attention'));
+      expect(find.text('1 node is offline.'), findsOneWidget);
+      expect(transport.posts, isEmpty);
+    },
+  );
+
+  check(
+    'preferences persist per server, remain separate from attention and fit a scaled phone',
+    (tester) async {
+      await boot(tester, history: fixtureNotificationHistory());
+      container.read(appRouterProvider).go('/settings/notifications');
+      await tester.pumpAndSettle();
+      expect(find.byType(NotificationPreferencesPage), findsOneWidget);
+      await tap(tester, find.widgetWithText(SwitchListTile, 'Connection'));
+      var preferences = container
+          .read(notificationHistoryProvider)
+          .ledger
+          .preferences[fixtureConnection().id]!;
+      expect(preferences.muted, contains(NoticeCategory.connection));
+      expectBadge(tester, 1);
+      await tap(tester, find.text('Critical'));
+      await tap(tester, find.text('Snooze 15 minutes'));
+      await tap(tester, find.text('Maintenance for 1 hour'));
+      await tap(tester, find.widgetWithText(SwitchListTile, 'Use quiet hours'));
+      await tap(tester, find.text('7 days'));
+      preferences = container
+          .read(notificationHistoryProvider)
+          .ledger
+          .preferences[fixtureConnection().id]!;
+      expect(preferences.minimum, NoticeSeverity.critical);
+      expect(preferences.snoozedUntil, DateTime.utc(2026, 10, 3, 12, 15));
+      expect(preferences.maintenanceUntil, DateTime.utc(2026, 10, 3, 13));
+      expect(preferences.quietHours, isTrue);
+      expect(preferences.criticalBypass, isFalse);
+      expect(preferences.retentionDays, 7);
+      final persisted =
+          (container.read(notificationStoreProvider) as MemoryNotificationStore)
+              .ledger;
+      expect(persisted.preferences[fixtureConnection().id]!.quietHours, isTrue);
+      tester.view.physicalSize = const Size(320, 900);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      for (final brightness in Brightness.values) {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        await tester.pumpAndSettle();
+        for (final title in [
+          'A quieter companion.',
+          'Categories and severity',
+          'Take a break',
+          'Quiet hours',
+          'History retention',
+        ]) {
+          await tester.ensureVisible(find.text(title));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+      }
+      expect(transport.posts, isEmpty);
+    },
+  );
+
+  check(
+    'unreadable history has matching badge and recovery guidance on every route',
+    (tester) async {
+      await boot(tester, healthy: true, unreadableHistory: true);
+      for (final route in [
+        '/home',
+        '/settings',
+        '/connections',
+        '/home/notifications',
+        '/settings/notifications',
+      ]) {
+        container.read(appRouterProvider).go(route);
+        await tester.pumpAndSettle();
+        expectBadge(tester, 1);
+        expect(
+          container.read(notificationFeedProvider).attention.single.id,
+          'notification-store',
+        );
+      }
+      expect(find.text('Retry history'), findsOneWidget);
+      await tap(tester, find.text('Retry history'));
+      expect(container.read(notificationHistoryProvider).failure, isTrue);
+      (container.read(notificationStoreProvider) as MemoryNotificationStore)
+              .failLoad =
+          false;
+      await tap(tester, find.text('Retry history'));
+      expectBadge(tester, 0);
+      expect(transport.posts, isEmpty);
+    },
+  );
+
+  for (final problem in [
+    NotificationStorageProblem.corrupt,
+    NotificationStorageProblem.newer,
+  ]) {
+    check(
+      '${problem.name} history has specific guidance and cannot erase the retained store',
+      (tester) async {
+        await boot(
+          tester,
+          healthy: true,
+          unreadableHistory: true,
+          historyProblem: problem,
+        );
+        container.read(appRouterProvider).go(AppRoutes.notifications);
+        await tester.pumpAndSettle();
+        await tap(tester, find.text('History'));
+        expect(
+          find.text(NotificationStorageFailure(problem).explanation),
+          findsOneWidget,
+        );
+        expectBadge(tester, 1);
+        expect(
+          (container.read(notificationStoreProvider) as MemoryNotificationStore)
+              .writes,
+          0,
+        );
+        expect(container.read(notificationHistoryProvider).problem, problem);
+        expect(container.read(notificationHistoryProvider).ready, isFalse);
+        expect(transport.posts, isEmpty);
+      },
+    );
+  }
+
+  check(
+    'history stops collecting while hidden and survives disconnect until explicit removal',
+    (tester) async {
+      await boot(tester, history: fixtureNotificationHistory());
+      final store =
+          container.read(notificationStoreProvider) as MemoryNotificationStore;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pumpAndSettle();
+      final writes = store.writes;
+      await tester.pump(const Duration(minutes: 4));
+      expect(store.writes, writes);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      container.read(appRouterProvider).go('/connections');
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Disconnect'));
+      expect(store.ledger.events, hasLength(5));
+      await tap(tester, find.text('Remove connection'));
+      expect(
+        find.textContaining(
+          'notification preferences and local notification/operation history',
+        ),
+        findsOneWidget,
+      );
+      await tap(tester, find.text('Remove saved data'));
+      expect(container.read(liveConnectionProvider).saved, isNull);
+      expect(store.ledger.events, isEmpty);
+      expect(store.ledger.preferences, isEmpty);
+      expect(store.ledger.checkpoints, isEmpty);
       expect(transport.posts, isEmpty);
     },
   );

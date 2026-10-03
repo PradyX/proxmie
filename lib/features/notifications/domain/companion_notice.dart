@@ -1,3 +1,5 @@
+import 'notification_history.dart';
+
 enum NoticeTone { information, success, attention }
 
 /// A view of existing connection/inventory/journal state, never a new log.
@@ -11,11 +13,15 @@ class CompanionNotice {
     required this.actionLabel,
     this.detail,
     this.checkedAt,
+    this.category = NoticeCategory.connection,
+    this.severity = NoticeSeverity.information,
   });
   final String id, title, message, route, actionLabel;
   final String? detail;
   final DateTime? checkedAt;
   final NoticeTone tone;
+  final NoticeCategory category;
+  final NoticeSeverity severity;
 }
 
 class NotificationFeed {

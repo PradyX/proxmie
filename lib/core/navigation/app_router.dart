@@ -12,6 +12,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:proxmie/features/storage/presentation/storage_page.dart';
 import 'package:proxmie/features/operations/presentation/activity_page.dart';
 import 'package:proxmie/features/notifications/presentation/notifications_page.dart';
+import 'package:proxmie/features/notifications/presentation/notification_preferences_page.dart';
 
 part 'app_router.g.dart';
 
@@ -145,6 +146,13 @@ GoRouter appRouter(Ref ref) {
             path: AppRoutes.settings,
             pageBuilder: (context, state) =>
                 _companionPage(state, const CompanionSettingsPage()),
+            routes: [
+              GoRoute(
+                path: 'notifications',
+                pageBuilder: (context, state) =>
+                    _companionPage(state, const NotificationPreferencesPage()),
+              ),
+            ],
           ),
         ],
       ),

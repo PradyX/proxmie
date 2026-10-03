@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:proxmie/core/theme/theme_provider.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
+import 'package:go_router/go_router.dart';
 
 class CompanionSettingsPage extends ConsumerWidget {
   const CompanionSettingsPage({super.key});
@@ -59,6 +60,24 @@ class CompanionSettingsPage extends ConsumerWidget {
                       ),
                     )
                     .toList(),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        CompanionPanel(
+          title: 'Notifications',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'History, category preferences and quiet hours for your saved server.',
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: () => context.go('/settings/notifications'),
+                icon: const Icon(Icons.notifications_outlined),
+                label: const Text('Alert preferences'),
               ),
             ],
           ),

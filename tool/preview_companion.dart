@@ -1,3 +1,7 @@
+import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
+import 'package:proxmie/features/notifications/application/notification_observations.dart';
+import 'package:proxmie/features/notifications/data/notification_store.dart';
+import '../test/notifications/fixtures.dart';
 // flutter test tool/preview_companion.dart --dart-define=FLUTTER_SDK=/path/to/flutter
 // Exports the actual Flutter UI for visual review, not illustrative mockups.
 import 'dart:io';
@@ -65,7 +69,11 @@ void main() {
     const phaseThree = bool.fromEnvironment('PHASE_THREE_PREVIEW');
     const storagePreview = bool.fromEnvironment('STORAGE_PREVIEW');
     const phaseFive = bool.fromEnvironment('PHASE_FIVE_PREVIEW');
-    const notificationsPreview = bool.fromEnvironment('NOTIFICATIONS_PREVIEW');
+    const phaseSeven = bool.fromEnvironment('PHASE_SEVEN_PREVIEW');
+    const notificationsPreview =
+        bool.fromEnvironment('NOTIFICATIONS_PREVIEW') || phaseSeven;
+    final notificationStore = MemoryNotificationStore();
+    if (phaseSeven) notificationStore.ledger = fixtureNotificationHistory();
     final transport = phaseFive || notificationsPreview
         ? OperationFixtureTransport()
         : storagePreview
@@ -76,6 +84,13 @@ void main() {
     if (factorPreview) transport.challenge = fixtureChallenge();
     final container = ProviderContainer(
       overrides: [
+        notificationStoreProvider.overrideWithValue(notificationStore),
+        if (phaseSeven) ...[
+          notificationObservationsProvider.overrideWithValue(null),
+          notificationClockProvider.overrideWithValue(
+            () => DateTime.utc(2026, 10, 3, 12),
+          ),
+        ],
         liveConnectionsSupportedProvider.overrideWithValue(true),
         connectionStoreProvider.overrideWithValue(
           MemoryConnectionStore()
@@ -217,6 +232,98 @@ void main() {
         reveal: find.byKey(const Key('proxmox-password')),
       );
       tester.platformDispatcher.clearTextScaleFactorTestValue();
+    } else if (phaseSeven) {
+      await capture(
+        'phase-seven-attention',
+        AppRoutes.notifications,
+        const Size(1440, 1400),
+      );
+      await tester.tap(find.textContaining('History ·'));
+      await tester.pumpAndSettle();
+      await capture(
+        'phase-seven-history',
+        AppRoutes.notifications,
+        const Size(1440, 1500),
+        navigate: false,
+      );
+      await capture(
+        'phase-seven-history-dark',
+        AppRoutes.notifications,
+        const Size(1440, 1500),
+        brightness: Brightness.dark,
+        navigate: false,
+      );
+      await capture(
+        'phase-seven-history-phone',
+        AppRoutes.notifications,
+        const Size(390, 1500),
+        navigate: false,
+      );
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await capture(
+        'phase-seven-history-scaled',
+        AppRoutes.notifications,
+        const Size(320, 1600),
+        navigate: false,
+      );
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+      await capture(
+        'phase-seven-preferences',
+        '/settings/notifications',
+        const Size(1440, 1500),
+      );
+      await capture(
+        'phase-seven-preferences-dark',
+        '/settings/notifications',
+        const Size(1440, 1500),
+        brightness: Brightness.dark,
+      );
+      await capture(
+        'phase-seven-preferences-phone',
+        '/settings/notifications',
+        const Size(390, 1600),
+      );
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await capture(
+        'phase-seven-preferences-scaled',
+        '/settings/notifications',
+        const Size(320, 1600),
+      );
+      await capture(
+        'phase-seven-preferences-scaled-retention',
+        '/settings/notifications',
+        const Size(320, 1600),
+        navigate: false,
+        reveal: find.text('History retention'),
+      );
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+      transport.response = fixtureResponse()
+        ..['permissions'] = <String, dynamic>{};
+      await container.read(liveConnectionProvider.notifier).reconnect();
+      await capture(
+        'phase-seven-limited-access',
+        AppRoutes.notifications,
+        const Size(1440, 1400),
+      );
+      notificationStore.failLoad = true;
+      await container.read(notificationHistoryProvider.notifier).restore();
+      await capture(
+        'phase-seven-history-unavailable',
+        AppRoutes.notifications,
+        const Size(1440, 1400),
+      );
+      for (final problem in [
+        NotificationStorageProblem.corrupt,
+        NotificationStorageProblem.newer,
+      ]) {
+        notificationStore.loadProblem = problem;
+        await container.read(notificationHistoryProvider.notifier).restore();
+        await capture(
+          'phase-seven-history-${problem.name}',
+          AppRoutes.notifications,
+          const Size(1440, 1400),
+        );
+      }
     } else if (notificationsPreview) {
       await capture(
         'notifications',

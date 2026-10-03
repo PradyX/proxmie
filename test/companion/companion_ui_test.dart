@@ -1,3 +1,5 @@
+import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
+import '../notifications/fixtures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,6 +41,7 @@ void main() {
     transport = InventoryFixtureTransport();
     container = ProviderContainer(
       overrides: [
+        notificationStoreProvider.overrideWithValue(MemoryNotificationStore()),
         liveConnectionsSupportedProvider.overrideWithValue(supported),
         connectionStoreProvider.overrideWithValue(store),
         proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
