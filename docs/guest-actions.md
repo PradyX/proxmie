@@ -1,8 +1,17 @@
 # Guest actions and local activity
 
-Open a guest under **Guests** for **Start**, **Graceful shutdown** and **Activity**.
+Open a VM or LXC under **VMs & LXCs** for **Start**, **Graceful shutdown** and **Activity**.
 The activity route is `/guests/activity`; it shows operations requested from
 Proxmie for the selected connection, separate from server-wide backup activity.
+
+VM/LXC inventory cards also expose outlined icon-only Start and Graceful shutdown
+controls at their top right. They use the same preflight, confirmation, journal
+and task tracking as the details screen. The stop icon requests graceful
+shutdown. Tooltips explain disabled controls, including stale data, locks,
+templates, current status, missing per-target permissions and unresolved work.
+After submission, an Activity shortcut lets the user follow the outcome; the
+notice does not claim successful completion. Preflight failures appear in a safe
+message. Long confirmation titles and contents scroll on small or scaled screens.
 
 ## Scope and confirmation
 
@@ -81,6 +90,21 @@ The journal keeps up to 50 records, retaining unresolved entries when pruning
 older completed records. Removing a connection explicitly forgets its local
 operation history and token; it does not stop server tasks or revoke the token
 in Proxmox. Failed journal cleanup leaves the connection disconnected for retry.
+
+## Card action entry points — 2026-10-03
+
+The user's UI refinement adds Start/Graceful shutdown icons to VM/LXC cards and
+outlined details links. Cached availability uses the closest known target grant;
+a power grant for another VM/LXC cannot enable the control. Authoritative
+per-target checks before confirmation/submission remain unchanged. This increment
+changes no operation transport, persistence, task polling or live authorization.
+
+Clean Flutter analysis and all **119 tests** pass. New fixtures verify exact-target
+card confirmations, cancellation without POST, a single tracked fixture request,
+other-target permission isolation and rejected preflight without submission.
+Long titles fit 320px/200% text in both themes. Actual Flutter fixture previews
+were visually checked. The existing macOS app was updated and its card control
+counts/availability inspected; no additional live power action was executed.
 
 ## Validation status — 2026-10-02
 

@@ -9,6 +9,7 @@ import 'package:proxmie/features/connections/application/live_connection_control
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import 'package:proxmie/features/operations/application/operation_controller.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
+import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 import '../connections/helpers.dart';
 import 'fixtures.dart';
 
@@ -96,6 +97,95 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Server task completed'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+  check(
+    'card power icons share exact-target confirmation, cancellation and tracked submission',
+    (tester) async {
+      await boot(tester);
+      container.read(appRouterProvider).go('/guests');
+      await tester.pumpAndSettle();
+      final id = fixtureConnection().id;
+      final stop = find.byKey(ValueKey('guest-card-shutdown/$id/vm-100'));
+      final start = find.byKey(ValueKey('guest-card-start/$id/vm-100'));
+      expect(tester.widget<IconButton>(start).onPressed, isNull);
+      expect(
+        find.widgetWithText(OutlinedButton, 'VM details'),
+        findsNWidgets(2),
+      );
+      expect(transport.posts, isEmpty);
+      await tap(tester, stop);
+      expect(find.text('Graceful shutdown Atlas?'), findsOneWidget);
+      expect(find.text('Test server · Virtual machine 100'), findsOneWidget);
+      expect(find.text('Node · alpha'), findsOneWidget);
+      expect(transport.posts, isEmpty);
+      await tap(tester, find.text('Cancel'));
+      expect(transport.posts, isEmpty);
+      await tap(tester, stop);
+      await tap(tester, find.byKey(const Key('confirm-guest-action')));
+      expect(transport.posts, hasLength(1));
+      expect(transport.posts.single.$2.id, 100);
+      expect(transport.posts.single.$3, GuestAction.shutdown);
+      expect(tester.widget<IconButton>(stop).onPressed, isNull);
+      expect(find.text('Server task completed'), findsNothing);
+      container.read(appRouterProvider).go('/guests/activity');
+      await tester.pumpAndSettle();
+      expect(find.text('Graceful shutdown · Atlas'), findsOneWidget);
+      expect(transport.posts, hasLength(1));
+    },
+  );
+  check(
+    'card start confirms the LXC; other-target grants and rejected preflight cannot submit',
+    (tester) async {
+      await boot(tester);
+      container.read(appRouterProvider).go('/guests');
+      await tester.pumpAndSettle();
+      final id = fixtureConnection().id;
+      final start = find.byKey(ValueKey('guest-card-start/$id/container-101'));
+      await tap(tester, start);
+      expect(find.text('Start Garden?'), findsOneWidget);
+      expect(find.text('Test server · LXC container 101'), findsOneWidget);
+      await tap(tester, find.text('Cancel'));
+      final permissions = transport.response!['permissions'] as Map;
+      permissions.remove('/vms/101');
+      await container.read(liveConnectionProvider.notifier).reconnect();
+      await tester.pumpAndSettle();
+      expect(tester.widget<IconButton>(start).onPressed, isNull);
+      expect(
+        tester.widget<IconButton>(start).tooltip,
+        contains('VM.PowerMgmt'),
+      );
+      transport.power = false;
+      await tap(tester, find.byKey(ValueKey('guest-card-shutdown/$id/vm-100')));
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.textContaining('This token cannot change'), findsOneWidget);
+      expect(transport.posts, isEmpty);
+    },
+  );
+  check(
+    'card header and icon confirmation fit narrow 200 percent text in both themes',
+    (tester) async {
+      await boot(tester, size: const Size(320, 900), scale: 2);
+      final rows = (transport.data as List).cast<Map>();
+      rows[2]['name'] = 'heimdall-dashboard-with-a-long-name';
+      await container.read(liveInventoryProvider.notifier).refresh();
+      container.read(appRouterProvider).go('/guests');
+      final stop = find.byKey(
+        ValueKey('guest-card-shutdown/${fixtureConnection().id}/vm-100'),
+      );
+      for (final brightness in Brightness.values) {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        await tester.pumpAndSettle();
+        await tap(tester, stop);
+        expect(
+          find.text('Graceful shutdown heimdall-dashboard-with-a-long-name?'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await tap(tester, find.text('Cancel'));
+        expect(tester.takeException(), isNull);
+      }
+      expect(transport.posts, isEmpty);
     },
   );
   check(

@@ -16,9 +16,10 @@ class GuestActionsPanel extends ConsumerStatefulWidget {
     required this.guest,
     required this.fresh,
     this.demo = false,
+    this.compact = false,
   });
   final LiveGuest guest;
-  final bool fresh, demo;
+  final bool fresh, demo, compact;
   @override
   ConsumerState<GuestActionsPanel> createState() => _GuestActionsPanelState();
 }
@@ -34,12 +35,14 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
     final guest = widget.guest, target = GuestTarget.fromGuest(guest);
     final history = widget.demo ? null : ref.watch(operationsProvider);
     final live = widget.demo ? null : ref.watch(liveConnectionProvider);
-    final hasPower =
-        widget.demo ||
-        live?.verification?.permissions.values.any(
-              (p) => p.contains('VM.PowerMgmt'),
-            ) ==
-            true;
+    final permissions = live?.verification?.permissions;
+    // Cached grants are a UI hint. prepare/submit still recheck the exact
+    // target on the server; a grant on another VM/LXC cannot enable this one.
+    final grants =
+        permissions?['/vms/${guest.id}'] ??
+        permissions?['/vms'] ??
+        permissions?['/'];
+    final hasPower = widget.demo || grants?.contains('VM.PowerMgmt') == true;
     final available =
         widget.fresh &&
         !guest.template &&
@@ -61,6 +64,55 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
                         e.phase == OperationPhase.submitting ||
                         (e.target.key == target.key && e.blocksTarget),
                   ));
+    if (widget.compact) {
+      String hint(GuestAction action) {
+        final reason = !widget.fresh
+            ? 'Refresh the VM or LXC first.'
+            : guest.template
+            ? 'Templates cannot use power actions.'
+            : guest.lock != null
+            ? 'Locked by the server.'
+            : guest.status == GuestStatus.unknown
+            ? 'Current state is unknown.'
+            : !hasPower
+            ? 'VM.PowerMgmt is required for this VM or LXC.'
+            : !available
+            ? 'Wait for the current check or review Activity.'
+            : guest.status != action.requiredStatus
+            ? action == GuestAction.start
+                  ? 'Already running.'
+                  : 'Already stopped.'
+            : null;
+        return '${action.label}${reason == null ? '' : ' · $reason'}';
+      }
+
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final action in GuestAction.values) ...[
+            if (action == GuestAction.shutdown) const SizedBox(width: 6),
+            IconButton.outlined(
+              key: ValueKey('guest-card-${action.name}/${guest.key}'),
+              tooltip: hint(action),
+              onPressed:
+                  available && hasPower && guest.status == action.requiredStatus
+                  ? () => _action(action)
+                  : null,
+              icon: checking && guest.status == action.requiredStatus
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(
+                      action == GuestAction.start
+                          ? Icons.play_arrow
+                          : Icons.stop_rounded,
+                    ),
+            ),
+          ],
+        ],
+      );
+    }
     return CompanionPanel(
       title: 'A hand with this ${guest.kind.shortLabel}',
       child: Column(
@@ -215,22 +267,21 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
           title: Text('${action.label} ${widget.guest.name}?'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('$server · ${target.kind.label} ${target.id}'),
-                Text('Node · ${target.node}'),
-                if (ticket != null)
-                  Text('Active address · ${ticket.verification.activeUrl}'),
-                const SizedBox(height: 14),
-                Text(action.consequence),
-                if (widget.demo)
-                  const Text('Demo only. No server request will be sent.'),
-              ],
-            ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('$server · ${target.kind.label} ${target.id}'),
+              Text('Node · ${target.node}'),
+              if (ticket != null)
+                Text('Active address · ${ticket.verification.activeUrl}'),
+              const SizedBox(height: 14),
+              Text(action.consequence),
+              if (widget.demo)
+                const Text('Demo only. No server request will be sent.'),
+            ],
           ),
           actions: [
             TextButton(
@@ -261,15 +312,26 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
         );
       } else {
         await ref.read(operationsProvider.notifier).submit(ticket!);
+        if (mounted && widget.compact) {
+          _notice(
+            ref.read(operationsProvider).failure?.message ??
+                'Follow this request in Activity. Completion is checked separately.',
+            activity: true,
+          );
+        }
       }
     } on ConnectionFailure catch (error) {
-      if (mounted) setState(() => message = error.message);
+      if (mounted) {
+        setState(() => message = error.message);
+        if (widget.compact) _notice(error.message);
+      }
     } catch (_) {
       if (mounted) {
         setState(
           () => message =
               'This action could not be checked. Refresh the VM or LXC and try again.',
         );
+        if (widget.compact) _notice(message!);
       }
     } finally {
       if (mounted) {
@@ -279,6 +341,20 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
         });
       }
     }
+  }
+
+  void _notice(String text, {bool activity = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text),
+        action: activity
+            ? SnackBarAction(
+                label: 'Activity',
+                onPressed: () => context.push('/guests/activity'),
+              )
+            : null,
+      ),
+    );
   }
 }
 

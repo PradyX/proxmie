@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:proxmie/core/theme/theme.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
-import 'package:proxmie/features/companion/presentation/companion_controller.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/connections/presentation/api_connection_help_dialog.dart';
@@ -40,13 +39,6 @@ String memory(ResourceMetrics metrics) =>
     ? 'Unavailable'
     : '${bytes(metrics.memory)} / ${bytes(metrics.maxMemory)}';
 
-String _refreshCadence(Duration interval) {
-  if (interval.inSeconds % 60 == 0 && interval.inMinutes > 0) {
-    return interval.inMinutes == 1 ? 'minute' : '${interval.inMinutes} minutes';
-  }
-  return interval.inSeconds == 1 ? 'second' : '${interval.inSeconds} seconds';
-}
-
 class LiveInventoryFrame extends ConsumerWidget {
   const LiveInventoryFrame({
     super.key,
@@ -54,9 +46,7 @@ class LiveInventoryFrame extends ConsumerWidget {
     required this.subtitle,
     required this.builder,
     this.back,
-    this.showConnectionDetails = true,
   });
-  final bool showConnectionDetails;
   final String title, subtitle;
   final String? back;
   final Widget Function(LiveInventory data, bool fresh) builder;
@@ -64,8 +54,6 @@ class LiveInventoryFrame extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final resource = ref.watch(liveInventoryProvider);
     final live = ref.watch(liveConnectionProvider);
-    final profile = ref.watch(companionProvider).activeProfile;
-    final interval = ref.watch(inventoryRefreshPolicyProvider).interval;
     final data = resource.snapshot;
     final fresh = resource.fresh && live.connected;
     final privileges = live.verification?.permissions.values
@@ -78,33 +66,6 @@ class LiveInventoryFrame extends ConsumerWidget {
               'VM.Audit (VM/LXC visibility)',
             if (!privileges.contains('Sys.Audit')) 'Sys.Audit (node metrics)',
           ];
-    final recheckAccess =
-        missingAudit.isNotEmpty ||
-        resource.failure?.problem == ConnectionProblem.permission;
-    final refreshButton = OutlinedButton.icon(
-      key: const Key('resource-refresh'),
-      onPressed: resource.loading || live.busy || !resource.monitoring
-          ? null
-          : () => ref
-                .read(liveInventoryProvider.notifier)
-                .refresh(reconnect: !live.connected || recheckAccess),
-      icon: resource.loading || live.busy
-          ? const SizedBox.square(
-              dimension: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : const Icon(Icons.refresh),
-      label: Text(
-        live.connected
-            ? recheckAccess
-                  ? 'Recheck access'
-                  : 'Refresh now'
-            : 'Reconnect and refresh',
-      ),
-    );
-    final refreshHint = data == null
-        ? 'Refresh your server’s inventory'
-        : '${fresh ? 'Updated' : 'Last successful read'} ${data.checkedAt.toLocal().toString().split('.').first}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -122,107 +83,12 @@ class LiveInventoryFrame extends ConsumerWidget {
               }),
             ),
           ),
-        PageHeading(
-          title: title,
-          subtitle: subtitle,
-          action: showConnectionDetails
-              ? null
-              : Tooltip(message: refreshHint, child: refreshButton),
-        ),
-        if (showConnectionDetails) ...[
-          CompanionPanel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 10,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      profile?.name ?? 'Your server',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    StatusTag(
-                      label: live.label,
-                      icon: live.connected ? Icons.link : Icons.link_off,
-                      warning: !live.connected,
-                    ),
-                    if (live.connected &&
-                        live.verification?.activeUrl ==
-                            live.saved?.localBackup?.url)
-                      const StatusTag(
-                        label: 'Using local backup',
-                        icon: Icons.home_outlined,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  live.connected ? 'Active address' : 'Saved primary',
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
-                SelectableText(
-                  live.verification?.activeUrl ??
-                      live.saved?.primary.url ??
-                      'Unavailable',
-                ),
-                if (live.connected) ...[
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      Text(
-                        'Proxmox VE version',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      Text(
-                        live.verification!.version,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ],
-                if (data != null) ...[
-                  Text(
-                    '${fresh ? 'Updated' : 'Last successful read'} ${data.checkedAt.toLocal().toString().split('.').first}',
-                    key: const Key('resource-timestamp'),
-                  ),
-                  if (data.sourceUrl != live.verification?.activeUrl)
-                    DetailLine('Last data came from', data.sourceUrl),
-                ],
-                const SizedBox(height: 8),
-                Text(
-                  resource.monitoring
-                      ? 'Auto-refresh · every ${_refreshCadence(interval)} while visible.'
-                      : 'Refresh paused. Return to a resource screen to get current data.',
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    refreshButton,
-                    TextButton(
-                      onPressed: () => context.go('/connections'),
-                      child: const Text('Connection settings'),
-                    ),
-                  ],
-                ),
-                if (resource.loading || live.busy) ...[
-                  const SizedBox(height: 12),
-                  const LinearProgressIndicator(),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
+        PageHeading(title: title, subtitle: subtitle),
         if (live.connected && missingAudit.isNotEmpty) ...[
           MessagePanel(
             title: 'Your token’s access is limited.',
             message:
-                'Proxmox reported no ${missingAudit.join(' or ')} grant. For full read-only visibility, assign PVEAuditor at / with Propagate to both the user and its API token. Keep Privilege Separation enabled, then select Recheck access.',
+                'Proxmox reported no ${missingAudit.join(' or ')} grant. For full read-only visibility, assign PVEAuditor at / with Propagate to both the user and its API token. Keep Privilege Separation enabled, then use the toolbar refresh icon to recheck access.',
             action: TextButton(
               onPressed: () => showDialog<void>(
                 context: context,
@@ -299,7 +165,6 @@ class LiveHomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LiveInventoryFrame(
     title: 'Hey, welcome home.',
-    showConnectionDetails: false,
     subtitle:
         'A little perspective on your lab. And a hand with what comes next.',
     builder: (data, fresh) {
@@ -626,16 +491,35 @@ class _GuestLink extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(guest.name, style: Theme.of(context).textTheme.titleMedium),
-              _ResourceStatus(
-                guest.template ? 'template' : guest.status.name,
-                fresh,
-                warning: !guest.template && guest.status == GuestStatus.unknown,
+              Expanded(
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      guest.name,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    _ResourceStatus(
+                      guest.template ? 'template' : guest.status.name,
+                      fresh,
+                      warning:
+                          !guest.template &&
+                          guest.status == GuestStatus.unknown,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              GuestActionsPanel(
+                key: ValueKey('card-actions/${guest.key}'),
+                guest: guest,
+                fresh: fresh,
+                compact: true,
               ),
             ],
           ),
@@ -714,7 +598,7 @@ class _GuestLink extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 12),
-          TextButton(
+          OutlinedButton(
             onPressed: () => context.push('/guests/${guest.routeId}'),
             child: Text('${guest.kind.shortLabel} details'),
           ),

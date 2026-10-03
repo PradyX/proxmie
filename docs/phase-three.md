@@ -13,10 +13,11 @@ identities are unchanged.
   only resources visible to the token. CPU is weighted by logical CPU count
   across visible online nodes; memory totals require complete values for those
   nodes. Neither is a claim that the entire cluster is healthy.
-  A compact refresh button replaces the connection-details card on Home; its
-  tooltip shows the last successful read time. Connection metadata remains on
-  the server/resource screens and in the toolbar popup. Stale/error/access
-  notices are still visible, and refresh retains reconnect/recheck behavior.
+  Live resource pages share an icon-only toolbar refresh immediately left of
+  Connected; its tooltip shows the last successful read time and refresh cadence.
+  Connection metadata remains in Servers and the toolbar popup. Resource pages
+  omit repeated connection-details cards. Stale/error/access notices remain
+  visible, and refresh retains reconnect/recheck behavior.
 - Shared card rows match the tallest card at their available column width,
   including Home and node/VM/LXC resource metrics. Layout keeps the existing
   responsive column counts and 16px gaps; narrow single-column cards fit their
@@ -29,6 +30,11 @@ identities are unchanged.
   card columns; narrow layouts use one. Fresh running/stopped states have filled
   green/red dots with explicit labels; stale states retain a history icon and
   **Last-known** label.
+- VM/LXC cards have outlined details links and top-right Start/Graceful shutdown
+  icons. Disabled actions explain the reason in tooltips. Available actions reuse
+  the existing exact-target confirmation and tracked workflow; see
+  [Guest actions](guest-actions.md). Cached permission hints are scoped to the
+  target rather than a grant for another VM/LXC.
 - Cards include CPU use/count, memory use/allocation, root-disk capacity (plus
   reported LXC root use), uptime and network byte totals. Stopped entries show
   configured CPU/memory/disk values without inventing current usage. Optional
@@ -77,6 +83,30 @@ frame verified 17 real-data cards and two equally sized first-row cards, each
 516.5 × 444 logical pixels. This is native widget inspection, not a mouse-driven
 visual review. No live power action, permission/credential change, extra per-card
 request or release rebuild was part of this increment.
+
+## Toolbar refresh and card actions — 2026-10-03
+
+At the user's request, live Home, VM/LXC, node and storage routes share one
+icon-only toolbar refresh immediately left of Connected. Resource subpages no
+longer repeat the server's connection-details card. Servers and the toolbar
+popup retain connection metadata, while stale/error/permission notices remain
+visible. Existing inventory polling, recovery and request concurrency are
+unchanged. VM/LXC details links are outlined, with top-right Start/Graceful
+shutdown icons using the existing operation flow.
+
+Validation: clean Flutter analysis and all **119 tests** pass. Fixtures cover
+toolbar placement, missing duplicate metadata, exact-target confirmation,
+cancellation, one tracked submission, denied permission/preflight and a long
+confirmation title at 200% text in light/dark phone layouts. Actual Flutter
+desktop/phone inventory and confirmation previews were rendered and reviewed.
+
+The existing macOS process (PID 82738) was hot restarted without launching a new
+app. Its saved connection restored, with fresh inventory and visible monitoring.
+Native widget inspection found toolbar refresh left of Connected, no repeated
+metadata, 17 outlined details buttons and 17 pairs of power icons. One shutdown
+control was enabled by the scoped permission; no operation was pending. The app
+was left on VMs & LXCs for review. No live power request, ACL/credential change,
+schema change or release rebuild was performed for this increment.
 
 ## Refresh, recovery and access
 

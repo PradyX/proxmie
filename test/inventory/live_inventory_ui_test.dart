@@ -101,19 +101,33 @@ void main() {
       expect(find.text('1 / 2 online'), findsOneWidget);
       expectMatchingMetricHeights(tester);
       expect(find.byKey(const Key('resource-refresh')), findsOneWidget);
+      final refresh = find.byKey(const Key('resource-refresh'));
+      expect(
+        find.ancestor(of: refresh, matching: find.byType(AppBar)),
+        findsOneWidget,
+      );
+      expect(
+        tester.getTopLeft(refresh).dx,
+        lessThan(
+          tester.getTopLeft(find.byKey(const Key('connection-status'))).dx,
+        ),
+      );
+      expect(find.text('Refresh now'), findsNothing);
       expect(find.text('Active address'), findsNothing);
       expect(find.text('Proxmox VE version'), findsNothing);
       expect(find.text('Connection settings'), findsNothing);
       expect(find.text('Immich'), findsNothing);
       expect(transport.resourceReads, hasLength(1));
       await go(tester, '/nodes');
-      expect(find.text('Active address'), findsOneWidget);
+      expect(find.text('Active address'), findsNothing);
+      expect(find.text('Proxmox VE version'), findsNothing);
       await tap(tester, find.text('Explore alpha'));
       expectMatchingMetricHeights(tester);
       expect(find.text('4.0 GiB / 16.0 GiB'), findsOneWidget);
       expect(find.text('4 visible VMs & LXCs on this node'), findsNothing);
       expect(find.text('3 visible VMs & LXCs on this node'), findsOneWidget);
       await go(tester, '/guests');
+      expect(find.text('Active address'), findsNothing);
       await tester.enterText(
         find.byKey(const Key('live-guest-search')),
         'gard',
@@ -126,6 +140,7 @@ void main() {
       expect(find.text('Atlas'), findsNothing);
       await tap(tester, find.text('LXC details'));
       expect(find.text('LXC container 101'), findsOneWidget);
+      expect(find.text('Active address'), findsNothing);
       expectMatchingMetricHeights(tester);
       expect(find.text('Root disk capacity'), findsOneWidget);
       expect(find.text('Unavailable'), findsWidgets);
@@ -256,7 +271,12 @@ void main() {
           .refresh(reconnect: true);
       await tester.pumpAndSettle();
       expect(find.text('Your token’s access is limited.'), findsOneWidget);
-      expect(find.text('Recheck access'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('resource-refresh')))
+            .tooltip,
+        startsWith('Recheck access'),
+      );
       final verifications = transport.reads.length;
       transport.response = fixtureResponse();
       transport.data = resourceFixture();
