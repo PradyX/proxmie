@@ -1,6 +1,6 @@
 # Next roadmap — Alerts, Android and a more useful companion
 
-**Created:** 2026-10-03. **Status:** planning only; every new phase is pending.
+**Created:** 2026-10-03. **Status:** Phase 7 complete on 2026-10-03; Phases 8–14 pending.
 Work by deliverables and acceptance criteria, without calendar deadlines or
 assumed weekly availability. This roadmap defines future work, not authorization
 to execute live server operations or change permissions.
@@ -14,56 +14,63 @@ roadmaps used Phases 1–6, so new work starts at **Phase 7**.
 
 - macOS has real connections, conditional password/2FA, live resources,
   read-only storage/recent backup activity and confirmed Start/Graceful shutdown.
-- Notifications derives current warnings and saved Proxmie power history. It
-  has no persistent general event history, OS delivery or background monitor.
+- Notifications derives current warnings and saved Proxmie power history,
+  with bounded secure event history, source checkpoints and notification controls.
+  Collection remains foreground-only; OS delivery and background monitoring are pending.
 - Backup activity currently reads the recent cluster task cache lazily. It is
   not continuous backup observation or a complete archive.
 - Android has Flutter/platform scaffolding and secure-storage dependencies, but
   real connections are explicitly disabled. Its main manifest has no Internet
   permission, notification permission, worker or widget declarations. A compiled
   APK is not evidence that Android integration works.
-- Latest completed change: clean analysis and 171 tests. No new implementation,
-  live validation or release build is part of this planning request.
+- Latest completed change: Phase 7, with clean analysis and 202 passing tests,
+  inspected Flutter renders, isolated native Keychain validation and a full
+  debug-app restart preserving history identities and completed operation records.
+  No live power request, release package or OS/background delivery was added.
 
 ## Recommended sequence
 
-| Phase | Deliverable | Prerequisite |
-| --- | --- | --- |
-| 7 | Durable event history and notification controls | Current app |
-| 8 | Backup lifecycle and useful health alerts | 7 |
-| 9 | Real Android server connections | Existing connection layer; 7 for shared history |
-| 10 | Opt-in background checks and OS notifications | 7–9 for Android; 7–8 for macOS |
-| 11 | Android home-screen widgets | 9; reuse 10's scheduler for periodic refresh |
-| 12 | Journal/kernel diagnostics and selected error alerts | 7 plus verified log capability/permission; 10 for background delivery |
-| 13 | Daily lab brief and everyday shortcuts | 7–8; platform support from 9 |
-| 14 | Optional self-hosted monitoring and push delivery | 7–10; explicit delivery/setup decision |
+| Phase | Deliverable | Prerequisite | Status |
+| --- | --- | --- | --- |
+| 7 | Durable event history and notification controls | Current app | Complete |
+| 8 | Backup lifecycle and useful health alerts | 7 | Pending |
+| 9 | Real Android server connections | Existing connection layer; 7 for shared history | Pending |
+| 10 | Opt-in background checks and OS notifications | 7–9 for Android; 7–8 for macOS | Pending |
+| 11 | Android home-screen widgets | 9; reuse 10's scheduler for periodic refresh | Pending |
+| 12 | Journal/kernel diagnostics and selected error alerts | 7 plus verified log capability/permission; 10 for background delivery | Pending |
+| 13 | Daily lab brief and everyday shortcuts | 7–8; platform support from 9 | Pending |
+| 14 | Optional self-hosted monitoring and push delivery | 7–10; explicit delivery/setup decision | Pending |
 
 Each phase starts with fixture-based UI and user review, then contract checks,
 integration and complete-workflow validation. Fixtures stay in tests/developer
-tools; production sample mode stays removed. Start with Phase 7 next. Phase 12
+tools; production sample mode stays removed. Phase 7 is complete; Phase 8 is
+the next recommended unit and requires selection before implementation. Phase 12
 need not delay useful Android widgets; Phase 14 is an optional branch.
 
 ## Phase 7 — An event history users can trust
 
 **Goal:** remember what happened and let people control alert noise.
 
-- [ ] Design one inbox with Current attention and History, category/severity
+**Status:** complete on 2026-10-03. Implementation, acceptance evidence and
+remaining platform/field limits: [Phase 7](phase-seven.md).
+
+- [x] Design one inbox with Current attention and History, category/severity
   filters, server/VM/LXC links, readable timestamps and useful next steps.
-- [ ] Keep the toolbar badge counting current actionable issues. Reading or
+- [x] Keep the toolbar badge counting current actionable issues. Reading or
   dismissing history must not claim that an active problem is fixed; unread
   history can have a separate indicator within the inbox.
-- [ ] Define a versioned, bounded event store and source checkpoints, isolated
+- [x] Define a versioned, bounded event store and source checkpoints, isolated
   by connection. Preserve existing power-operation journal schema/records.
-- [ ] Give source events stable identities; preserve occurrence and observation
+- [x] Give source events stable identities; preserve occurrence and observation
   times, evidence, scope and detection gaps. Distinguish an observation from an
   inferred transition or a confirmed task result.
-- [ ] Establish initial baselines without notifying about every historical
+- [x] Establish initial baselines without notifying about every historical
   backup or stopped VM/LXC. Repeated reads, restart and route fallback must not
   generate duplicate events. Disconnect/removal cancels its work and handles
   its retained history explicitly.
-- [ ] Add per-category preferences, severity, mute/snooze, quiet hours and a
+- [x] Add per-category preferences, severity, mute/snooze, quiet hours and a
   maintenance window. Critical bypass is a separate opt-in; defaults stay quiet.
-- [ ] Add fixture previews for history, active issues, muted events, missing
+- [x] Add fixture previews for history, active issues, muted events, missing
   permission, corrupt/newer persistence and monitoring gaps.
 
 **Complete when:** history survives restart, duplicate/reordered data converges
@@ -307,6 +314,7 @@ acceptance checks are implemented and validated in [Phase 7](phase-seven.md):
 secure bounded history/checkpoints, current-attention and history filters,
 notification controls, retention/removal, 202 passing tests, inspected Flutter
 renders, an isolated native Keychain check and a real debug-app restart with
-unchanged history identities. The original planning checklist above is retained.
+unchanged history identities. The Phase 7 checklist above now records completed
+work; the scope and acceptance criteria for Phases 8–14 are preserved.
 Phases 8–14 remain pending and are not authorized by this Phase 7 task. No live
 mutation, release package or background/OS notification delivery was added.
