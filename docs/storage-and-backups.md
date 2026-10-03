@@ -82,3 +82,14 @@ unverified. Native mouse-driven review was not performed in this check.
 The cached router configuration was refreshed in the reused debug process. The
 final reconnect to its debug service was refused, so a final hot reload and route
 registration check could not be confirmed; no replacement app was launched.
+
+
+## Foreground task observation — 2026-10-03
+
+[Phase 8](phase-eight.md) adds bounded active/archive/exact node-task observation
+on shared visible inventory ticks, a Backups history filter and opt-in health/
+backup-age policies. Effective audit permission is read on each exact node path.
+The existing mount-file and recent cluster-cache views remain lazy. Server task
+success does not verify every guest, retained files or restorability; limited
+coverage stays unknown. The designated VE 9.2.3 check verifies 10 historical
+tasks (8 successful, 2 failed), with no server mutation or grant change.

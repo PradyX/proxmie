@@ -6,8 +6,8 @@ count. Both views offer category/severity filters. Reading, dismissing, clearing
 muting or filtering history does not resolve an active issue or reduce the bell.
 A filtered empty view explains that other current issues still need attention.
 
-Current attention still derives from existing connection, shared inventory and
-power-operation providers. It includes safe sign-in/trust/access guidance,
+Current attention derives from connection, shared inventory, power-operation
+and bounded foreground backup observation providers. It includes safe sign-in/trust/access guidance,
 stale/failed/partial reads, freshly reported offline nodes, secure-history/journal errors
 and uncertain power outcomes. Only fresh inventory owned by the selected
 connection and active verified route can report node states. Accepted requests,
@@ -102,3 +102,14 @@ change, release build, new backup/log source or background/OS delivery occurred.
 Native mouse-driven review and previously recorded platform/field limits remain.
 
 Implementation and acceptance details: [Phase 7](phase-seven.md).
+
+
+## Phase 8 extension — 2026-10-03
+
+Backup task starts/exact outcomes and a Backups category now join history.
+Opt-in pressure, selected guest changes and backup-age expectations live in Alert
+preferences; missing coverage stays unknown. The payload is schema 2, reading
+schema 1 under the unchanged secure key. Foreground reads pause with monitoring.
+Clean analysis, 226 tests, inspected Flutter renders, isolated native storage and
+designated VE 9.2.3 read-only task checks pass. No OS delivery or live mutation.
+Details: [Backup and health alerts](phase-eight.md).

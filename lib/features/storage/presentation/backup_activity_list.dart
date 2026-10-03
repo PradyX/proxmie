@@ -98,6 +98,7 @@ class _BackupActivityListState extends State<BackupActivityList> {
                         label: switch (task.outcome) {
                           BackupOutcome.reportedOk => 'Reported OK',
                           BackupOutcome.reportedError => 'Reported error',
+                          BackupOutcome.reportedWarning => 'Reported warnings',
                           BackupOutcome.running => 'Reported running',
                           BackupOutcome.unknown => 'Outcome unavailable',
                         },

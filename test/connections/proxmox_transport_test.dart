@@ -686,6 +686,95 @@ void main() {
       expect(requests, before);
     },
   );
+  test(
+    'external backup task reads are bounded GETs with exact encoded identity',
+    () async {
+      final transport = NativeProxmoxTransport();
+      final certificate = await transport.inspect(
+        address,
+        CancelToken(),
+        expectedFingerprint: pin,
+      );
+      final since = DateTime.utc(2026, 10, 1),
+          until = DateTime.utc(2026, 10, 3);
+      await transport.nodeBackupTasks(
+        address,
+        fixtureToken(),
+        certificate,
+        CancelToken(),
+        node: 'alpha',
+        source: 'archive',
+        start: 50,
+        limit: 50,
+        since: since,
+        until: until,
+      );
+      expect(requestUris.single.path, '/api2/json/nodes/alpha/tasks');
+      expect(requestUris.single.queryParameters, {
+        'typefilter': 'vzdump',
+        'source': 'archive',
+        'start': '50',
+        'limit': '50',
+        'since': '${since.millisecondsSinceEpoch ~/ 1000}',
+        'until': '${until.millisecondsSinceEpoch ~/ 1000}',
+      });
+      final task =
+          'UPID:alpha:00000001:00000001:6AC00000:vzdump:100:fixture@pve:';
+      await transport.backupTaskStatus(
+        address,
+        fixtureToken(),
+        certificate,
+        CancelToken(),
+        node: 'alpha',
+        taskId: task,
+      );
+      expect(
+        Uri.decodeComponent(requestUris.last.path),
+        '/api2/json/nodes/alpha/tasks/$task/status',
+      );
+      expect(requestMethods, ['GET', 'GET']);
+      expect(authorizationMatches, true);
+      await transport.backupNodePermissions(
+        address,
+        fixtureToken(),
+        certificate,
+        CancelToken(),
+        node: 'alpha',
+      );
+      expect(requestUris.last.path, '/api2/json/access/permissions');
+      expect(requestUris.last.queryParameters, {'path': '/nodes/alpha'});
+      expect(requestMethods.last, 'GET');
+      final before = requests;
+      await expectLater(
+        transport.nodeBackupTasks(
+          address,
+          fixtureToken(),
+          certificate,
+          CancelToken(),
+          node: '../other',
+          source: 'all',
+          start: 0,
+          limit: 100,
+          since: since,
+          until: until,
+        ),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      await expectLater(
+        transport.backupTaskStatus(
+          address,
+          fixtureToken(),
+          certificate,
+          CancelToken(),
+          node: 'beta',
+          taskId: task,
+        ),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(requests, before);
+    },
+  );
+
   test('HTTP credentials are rejected without touching the network', () async {
     final httpAddress = ServerAddress.parse('http://127.0.0.1:${server.port}');
     await expectLater(

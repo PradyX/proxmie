@@ -1,7 +1,8 @@
+import 'package:proxmie/features/health/domain/health_policy.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 
-enum NoticeCategory { connection, resources, operations }
+enum NoticeCategory { connection, resources, operations, backups }
 
 enum NoticeSeverity { information, warning, critical }
 
@@ -10,6 +11,7 @@ enum EventEvidence {
   inventoryObservation,
   taskResult,
   userReview,
+  backupTask,
 }
 
 enum AlertDecision {
@@ -20,6 +22,7 @@ enum AlertDecision {
   snoozed,
   quietHours,
   maintenance,
+  cooldown,
 }
 
 enum EventCode {
@@ -49,10 +52,58 @@ enum EventCode {
   rejected,
   uncertain,
   resolved,
+  reachabilityLost,
+  reachabilityRecovered,
+  guestRunning,
+  guestStopped,
+  guestUnknown,
+  storageUnavailable,
+  storageAvailable,
+  storageUnknown,
+  storagePressure,
+  storageNormal,
+  cpuPressure,
+  cpuNormal,
+  memoryPressure,
+  memoryNormal,
+  metricUnknown,
+  backupStarted,
+  backupSucceeded,
+  backupWarning,
+  backupFailed,
+  backupUnknown,
+  backupCoverageUnknown,
+  backupCoverageAvailable,
+  backupOverdue,
+  backupRecent,
+  backupAgeUnknown,
 }
 
 extension EventDescription on EventCode {
   NoticeCategory get category => switch (this) {
+    EventCode.backupStarted ||
+    EventCode.backupSucceeded ||
+    EventCode.backupWarning ||
+    EventCode.backupFailed ||
+    EventCode.backupUnknown ||
+    EventCode.backupCoverageUnknown ||
+    EventCode.backupCoverageAvailable ||
+    EventCode.backupOverdue ||
+    EventCode.backupRecent ||
+    EventCode.backupAgeUnknown => NoticeCategory.backups,
+    EventCode.guestRunning ||
+    EventCode.guestStopped ||
+    EventCode.guestUnknown ||
+    EventCode.storageUnavailable ||
+    EventCode.storageAvailable ||
+    EventCode.storageUnknown ||
+    EventCode.storagePressure ||
+    EventCode.storageNormal ||
+    EventCode.cpuPressure ||
+    EventCode.cpuNormal ||
+    EventCode.memoryPressure ||
+    EventCode.memoryNormal ||
+    EventCode.metricUnknown ||
     EventCode.inventoryFailed ||
     EventCode.inventoryAvailable ||
     EventCode.inventoryStale ||
@@ -74,6 +125,16 @@ extension EventDescription on EventCode {
   NoticeSeverity get severity => switch (this) {
     EventCode.certificateReview ||
     EventCode.uncertain => NoticeSeverity.critical,
+    EventCode.reachabilityLost ||
+    EventCode.storageUnavailable ||
+    EventCode.storagePressure ||
+    EventCode.cpuPressure ||
+    EventCode.memoryPressure ||
+    EventCode.backupWarning ||
+    EventCode.backupFailed ||
+    EventCode.backupUnknown ||
+    EventCode.backupCoverageUnknown ||
+    EventCode.backupOverdue ||
     EventCode.disconnected ||
     EventCode.connectionFailed ||
     EventCode.auditLimited ||
@@ -87,6 +148,31 @@ extension EventDescription on EventCode {
     _ => NoticeSeverity.information,
   };
   String get title => switch (this) {
+    EventCode.reachabilityLost => 'Server address is unreachable from this app',
+    EventCode.reachabilityRecovered => 'Server reachability recovered',
+    EventCode.guestRunning => 'VM/LXC observed running',
+    EventCode.guestStopped => 'VM/LXC observed stopped',
+    EventCode.guestUnknown => 'VM/LXC state is unknown',
+    EventCode.storageUnavailable => 'Storage reported unavailable',
+    EventCode.storageAvailable => 'Storage reported available',
+    EventCode.storageUnknown => 'Storage state is unknown',
+    EventCode.storagePressure => 'Storage is nearly full',
+    EventCode.storageNormal => 'Storage pressure recovered',
+    EventCode.cpuPressure => 'Sustained CPU pressure',
+    EventCode.cpuNormal => 'CPU pressure recovered',
+    EventCode.memoryPressure => 'Sustained memory pressure',
+    EventCode.memoryNormal => 'Memory pressure recovered',
+    EventCode.metricUnknown => 'Resource metric is unavailable',
+    EventCode.backupStarted => 'Backup first observed running',
+    EventCode.backupSucceeded => 'Backup task finished successfully',
+    EventCode.backupWarning => 'Backup task finished with warnings',
+    EventCode.backupFailed => 'Backup task failed',
+    EventCode.backupUnknown => 'Backup task outcome is unknown',
+    EventCode.backupCoverageUnknown => 'Backup history coverage is unknown',
+    EventCode.backupCoverageAvailable => 'Backup task history is readable',
+    EventCode.backupOverdue => 'Selected backup expectation is overdue',
+    EventCode.backupRecent => 'Selected backup expectation has recent evidence',
+    EventCode.backupAgeUnknown => 'Selected backup coverage is unknown',
     EventCode.connected => 'Connected to your server',
     EventCode.disconnected => 'Server connection disconnected',
     EventCode.connectionFailed => 'Server connection needs attention',
@@ -115,6 +201,22 @@ extension EventDescription on EventCode {
     EventCode.resolved => 'Power outcome reviewed by you',
   };
   String get message => switch (category) {
+    NoticeCategory.backups => switch (this) {
+      EventCode.backupStarted =>
+        'This device first saw an active server task. Its start time may precede this observation.',
+      EventCode.backupSucceeded =>
+        'The matching exact task status returned stopped/OK. A successful task does not prove restorability or the outcome of every guest in a multi-VM job.',
+      EventCode.backupOverdue =>
+        'No successful task naming this guest ID was visible within your selected interval and fully read audited task window. This is task-history guidance, not proof that no backup file exists.',
+      EventCode.backupRecent =>
+        'A recent successful task naming this guest ID is visible. Task evidence does not verify a restorable backup.',
+      EventCode.backupAgeUnknown || EventCode.backupCoverageUnknown =>
+        'Permissions, task retention, unread pages or missing evidence limit coverage. Missing history does not mean no backup.',
+      EventCode.backupUnknown =>
+        'No authoritative terminal result is available. A missing task or a limited list cannot verify success.',
+      _ =>
+        'Observed from allowed server tasks. Logs and raw error text are not saved; inspect Proxmox for details.',
+    },
     NoticeCategory.connection =>
       'Open Servers to inspect the connection, trust and permissions. This records what Proxmie observed, not an exact server outage time.',
     NoticeCategory.resources =>
@@ -133,19 +235,46 @@ extension EventDescription on EventCode {
 }
 
 class EventScope {
-  const EventScope({this.node, this.kind, this.guestId, this.action});
-  final String? node;
+  const EventScope({
+    this.node,
+    this.kind,
+    this.guestId,
+    this.action,
+    this.storage,
+    this.durationSeconds,
+  });
+  final String? node, storage;
   final GuestKind? kind;
-  final int? guestId;
+  final int? guestId, durationSeconds;
   final GuestAction? action;
-  String? get detail => guestId != null
-      ? '${action!.label} · ${kind!.shortLabel} $guestId · $node'
-      : node;
+  String? get detail {
+    final parts = <String>[
+      if (action != null) action!.label,
+      if (guestId != null) '${kind?.shortLabel ?? 'Guest ID'} $guestId',
+      if (storage != null) storage!,
+      if (node != null) node!,
+      if (durationSeconds != null)
+        'Duration ${_durationLabel(durationSeconds!)}',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  static String _durationLabel(int seconds) => [
+    if (seconds >= 3600) '${seconds ~/ 3600} hr',
+    if ((seconds % 3600) ~/ 60 > 0) '${(seconds % 3600) ~/ 60} min',
+    if (seconds % 60 > 0 || seconds == 0) '${seconds % 60} sec',
+  ].join(' ');
   String? get guestRoute =>
-      guestId == null ? null : '/guests/${kind!.name}-$guestId';
+      guestId == null || kind == null ? null : '/guests/${kind!.name}-$guestId';
   String? get guestLabel => kind?.shortLabel;
   String route(EventCode code) => code.category == NoticeCategory.operations
       ? '/guests/activity'
+      : storage != null
+      ? '/home/storage/$node/$storage'
+      : guestRoute != null
+      ? guestRoute!
+      : code.category == NoticeCategory.backups
+      ? '/home/storage'
       : node != null
       ? '/nodes/$node'
       : code.category == NoticeCategory.resources
@@ -198,10 +327,16 @@ class SourceCheckpoint {
     required this.code,
     required this.observedAt,
     required this.revision,
+    this.candidate,
+    this.samples = 0,
+    this.lastEventAt,
   });
   final String connectionId, source;
   final EventCode code;
   final DateTime observedAt, revision;
+  final EventCode? candidate;
+  final int samples;
+  final DateTime? lastEventAt;
   String get key => '$connectionId/$source';
 }
 
@@ -216,7 +351,9 @@ class AlertPreferences {
     this.quietEnd = 7 * 60,
     this.criticalBypass = false,
     this.retentionDays = 30,
+    this.health = const HealthPolicy(),
   });
+  final HealthPolicy health;
   final Set<NoticeCategory> muted;
   final NoticeSeverity minimum;
   final DateTime? snoozedUntil, maintenanceUntil;
@@ -253,7 +390,9 @@ class AlertPreferences {
     int? quietEnd,
     bool? criticalBypass,
     int? retentionDays,
+    HealthPolicy? health,
   }) => AlertPreferences(
+    health: health ?? this.health,
     muted: muted ?? this.muted,
     minimum: minimum ?? this.minimum,
     snoozedUntil: clearSnooze ? null : snoozedUntil ?? this.snoozedUntil,

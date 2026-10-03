@@ -1,3 +1,5 @@
+import 'package:proxmie/features/health/domain/health_policy.dart';
+import 'package:proxmie/features/storage/application/backup_observer.dart';
 import 'dart:async';
 import 'package:proxmie/features/notifications/data/notification_store.dart';
 import 'package:proxmie/features/notifications/domain/notification_history.dart';
@@ -81,4 +83,71 @@ class MemoryNotificationStore implements NotificationStore {
       SecureNotificationStore.encode(value),
     );
   }
+}
+
+NotificationLedger fixturePhaseEightHistory() {
+  final connection = fixtureConnection();
+  final now = DateTime.utc(2026, 10, 3, 11);
+  var ledger = fixtureNotificationHistory().copyWith(
+    preferences: {
+      connection.id: const AlertPreferences(
+        health: HealthPolicy(storagePressure: true, resourcePressure: true),
+      ),
+    },
+  );
+  final source = 'backup:${List.filled(64, 'b').join()}';
+  ledger = mergeObservations(
+    ledger,
+    ObservationBatch(connection.id, now, [
+      NoticeObservation(
+        source,
+        EventCode.backupStarted,
+        now,
+        evidence: EventEvidence.backupTask,
+        initialEvent: true,
+        occurredAt: now.subtract(const Duration(minutes: 2)),
+        scope: const EventScope(node: 'alpha', guestId: 100),
+      ),
+    ]),
+  );
+  final end = now.add(const Duration(minutes: 1));
+  return mergeObservations(
+    ledger,
+    ObservationBatch(connection.id, end, [
+      NoticeObservation(
+        source,
+        EventCode.backupWarning,
+        end,
+        evidence: EventEvidence.backupTask,
+        occurredAt: end,
+        scope: const EventScope(
+          node: 'alpha',
+          guestId: 100,
+          durationSeconds: 180,
+        ),
+      ),
+      NoticeObservation(
+        'backup:${List.filled(64, 'c').join()}',
+        EventCode.backupUnknown,
+        end,
+        evidence: EventEvidence.backupTask,
+        initialEvent: true,
+        gap: true,
+        scope: const EventScope(node: 'alpha'),
+      ),
+    ]),
+  );
+}
+
+/// Developer/UI fixtures suppress transport collection without adding product mode.
+class PreviewBackupObserver extends BackupObserver {
+  @override
+  BackupObserverState build() => BackupObserverState(
+    connectionId: fixtureConnection().id,
+    sourceUrl: fixtureConnection().primary.url,
+    checkedAt: DateTime.utc(2026, 10, 3, 12),
+    fresh: true,
+  );
+  @override
+  void setVisible(bool visible) {}
 }

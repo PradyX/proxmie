@@ -1,6 +1,6 @@
 # Next roadmap — Alerts, Android and a more useful companion
 
-**Created:** 2026-10-03. **Status:** Phase 7 complete on 2026-10-03; Phases 8–14 pending.
+**Created:** 2026-10-03. **Status:** Phases 7–8 complete on 2026-10-03; Phases 9–14 pending.
 Work by deliverables and acceptance criteria, without calendar deadlines or
 assumed weekly availability. This roadmap defines future work, not authorization
 to execute live server operations or change permissions.
@@ -17,15 +17,17 @@ roadmaps used Phases 1–6, so new work starts at **Phase 7**.
 - Notifications derives current warnings and saved Proxmie power history,
   with bounded secure event history, source checkpoints and notification controls.
   Collection remains foreground-only; OS delivery and background monitoring are pending.
-- Backup activity currently reads the recent cluster task cache lazily. It is
+- The storage activity view reads the recent cluster task cache lazily. Phase 8
+  also observes bounded active/archived node tasks on visible inventory ticks. It is
   not continuous backup observation or a complete archive.
 - Android has Flutter/platform scaffolding and secure-storage dependencies, but
   real connections are explicitly disabled. Its main manifest has no Internet
   permission, notification permission, worker or widget declarations. A compiled
   APK is not evidence that Android integration works.
-- Latest completed change: Phase 7, with clean analysis and 202 passing tests,
-  inspected Flutter renders, isolated native Keychain validation and a full
-  debug-app restart preserving history identities and completed operation records.
+- Latest completed change: Phase 8, with clean analysis and 226 passing tests,
+  inspected Flutter renders, isolated Keychain validation and designated VE 9.2.3
+  read-only task contracts. Restart retains 15 history events and both completed
+  operation records. Backup/health collection uses existing foreground ticks.
   No live power request, release package or OS/background delivery was added.
 
 ## Recommended sequence
@@ -33,7 +35,7 @@ roadmaps used Phases 1–6, so new work starts at **Phase 7**.
 | Phase | Deliverable | Prerequisite | Status |
 | --- | --- | --- | --- |
 | 7 | Durable event history and notification controls | Current app | Complete |
-| 8 | Backup lifecycle and useful health alerts | 7 | Pending |
+| 8 | Backup lifecycle and useful health alerts | 7 | Complete |
 | 9 | Real Android server connections | Existing connection layer; 7 for shared history | Pending |
 | 10 | Opt-in background checks and OS notifications | 7–9 for Android; 7–8 for macOS | Pending |
 | 11 | Android home-screen widgets | 9; reuse 10's scheduler for periodic refresh | Pending |
@@ -43,8 +45,8 @@ roadmaps used Phases 1–6, so new work starts at **Phase 7**.
 
 Each phase starts with fixture-based UI and user review, then contract checks,
 integration and complete-workflow validation. Fixtures stay in tests/developer
-tools; production sample mode stays removed. Phase 7 is complete; Phase 8 is
-the next recommended unit and requires selection before implementation. Phase 12
+tools; production sample mode stays removed. Phases 7–8 are complete. Phase 9
+(Android connections) is the next recommended unit and requires selection. Phase 12
 need not delay useful Android widgets; Phase 14 is an optional branch.
 
 ## Phase 7 — An event history users can trust
@@ -80,24 +82,26 @@ history, diagnostic logs or exports. No background collection in this phase.
 
 ## Phase 8 — Backup lifecycle and health alerts
 
+**Status:** Complete on 2026-10-03. Evidence, limits and defaults: [Phase 8](phase-eight.md).
+
 **Goal:** “Your backup finished” and “This needs attention” from server evidence.
 
-- [ ] Observe allowed active/recent/archived tasks with bounded reads, pagination
+- [x] Observe allowed active/recent/archived tasks with bounded reads, pagination
   and per-node catch-up. Reuse existing task-status logic where appropriate;
   keep externally initiated tasks separate from Proxmie's mutation journal.
-- [ ] Add backup first-observed-running, completed, warning, failed and unknown
+- [x] Add backup first-observed-running, completed, warning, failed and unknown
   results. Validate task-list status variants; a list marker and an exact task
   status need not use the same encoding.
-- [ ] Show duration and VM/LXC scope only when actually available. A multi-VM
+- [x] Show duration and VM/LXC scope only when actually available. A multi-VM
   backup job must not be presented as a verified backup of every guest.
-- [ ] When a task finishes between checks, show its verified outcome with the
+- [x] When a task finishes between checks, show its verified outcome with the
   original event time. Do not send a stale “started now” notification. A task
   disappearing from a limited list is not proof of success.
-- [ ] Add reachability lost/recovered, reported node offline/online, selected
+- [x] Add reachability lost/recovered, reported node offline/online, selected
   VM/LXC state changes, storage nearly full/unavailable and sustained resource
   pressure. Use configured thresholds, consecutive observations, recovery
   hysteresis and cooldowns; distinguish app/VPN reachability from server failure.
-- [ ] Add backup-age guidance only for user-selected protected VM/LXCs and
+- [x] Add backup-age guidance only for user-selected protected VM/LXCs and
   sufficiently visible history. Incomplete ACL/history means “coverage unknown,”
   not “no backup.” Do not claim that a successful task proves restorability.
 
@@ -318,3 +322,15 @@ unchanged history identities. The Phase 7 checklist above now records completed
 work; the scope and acceptance criteria for Phases 8–14 are preserved.
 Phases 8–14 remain pending and are not authorized by this Phase 7 task. No live
 mutation, release package or background/OS notification delivery was added.
+
+
+## Phase 8 delivery record — 2026-10-03
+
+The user selected Phase 8. Backup lifecycle observation, opt-in health policies,
+selected backup-age guidance and schema-2 history migration are delivered.
+Clean analysis, 226 tests, inspected Flutter renders and isolated Keychain checks
+pass. The designated VE 9.2.3 read-only check verifies 10 historical tasks
+(8 successful, 2 failed), one audited window, 17 fresh VM/LXCs and unchanged
+power records. Restart retains 15 history events without replay. See [Phase 8](phase-eight.md).
+Phases 9–14 remain pending. No live mutation, ACL change, release package or
+background/OS delivery was added. Original phase criteria are preserved.

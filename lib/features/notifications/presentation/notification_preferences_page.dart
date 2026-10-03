@@ -1,3 +1,5 @@
+import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
+import 'health_preferences_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -135,6 +137,16 @@ class NotificationPreferencesPage extends ConsumerWidget {
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 24),
+          HealthPreferencesPanel(
+            policy: prefs.health,
+            inventory:
+                ref.watch(liveInventoryProvider).snapshot?.connectionId ==
+                    saved.id
+                ? ref.watch(liveInventoryProvider).snapshot
+                : null,
+            onChanged: enabled ? (p) => set(prefs.copyWith(health: p)) : null,
           ),
           const SizedBox(height: 24),
           CompanionPanel(

@@ -47,24 +47,58 @@ NotificationLedger mergeObservations(
       continue;
     }
     final operation = o.source.startsWith('operation:');
+    final backup = o.source.startsWith('backup:');
     if (operation && before != null && !_taskAdvance(before.code, o.code)) {
       continue;
     }
-    final changed = before == null || before.code != o.code;
-    if (!changed && before.revision == o.revision) continue;
+    if (backup && before != null && !_backupAdvance(before.code, o.code)) {
+      continue;
+    }
+    if (before != null &&
+        before.revision == o.revision &&
+        (before.code == o.code || before.candidate == o.code)) {
+      continue;
+    }
+    final stable = before?.code ?? o.initialCode ?? o.code;
+    final needsConfirmation = stable != o.code && o.confirmations > 1;
+    final consecutive =
+        before != null &&
+        before.candidate == o.code &&
+        batch.observedAt.difference(before.observedAt) <=
+            const Duration(minutes: 3);
+    final samples = needsConfirmation
+        ? (consecutive ? before.samples + 1 : 1)
+        : 0;
+    final confirmed = !needsConfirmation || samples >= o.confirmations;
+    final nextCode = confirmed ? o.code : stable;
+    final changed = before == null
+        ? (operation ||
+                  o.initialEvent &&
+                      (o.initialCode == null || o.code != o.initialCode)) &&
+              confirmed
+        : before.code != nextCode;
+    final baseline =
+        o.baseline ||
+        operation && !ledger.operationBaselines.contains(batch.connectionId);
+    final cooling =
+        changed &&
+        !baseline &&
+        before?.lastEventAt != null &&
+        batch.observedAt.difference(before!.lastEventAt!) < o.cooldown;
     checkpoints[key] = SourceCheckpoint(
       connectionId: batch.connectionId,
       source: o.source,
-      code: o.code,
+      code: nextCode,
       observedAt: batch.observedAt,
       revision: o.revision,
+      candidate: confirmed ? null : o.code,
+      samples: confirmed ? 0 : samples,
+      lastEventAt: changed && !baseline && !cooling
+          ? batch.observedAt
+          : before?.lastEventAt,
     );
-    // First non-task reads establish a silent baseline. Historical tasks are
-    // retained as read entries, with no implication that they just occurred.
-    if (!changed || (!operation && before == null)) continue;
-    final baseline =
-        operation && !ledger.operationBaselines.contains(batch.connectionId);
-    final identity = operation
+    if (!changed || o.silent) continue;
+    final identity = operation || backup
         ? '$key/${o.code.name}'
         : '$key/${o.code.name}/${o.revision.toUtc().toIso8601String()}';
     final id = 'event-${sha256.convert(utf8.encode(identity))}';
@@ -81,12 +115,15 @@ NotificationLedger mergeObservations(
         scope: o.scope,
         decision: baseline
             ? AlertDecision.baseline
+            : cooling
+            ? AlertDecision.cooldown
             : preferences.decide(o.code, batch.observedAt),
         read: baseline,
         gap:
+            o.gap ||
             before != null &&
-            batch.observedAt.difference(before.observedAt) >
-                const Duration(minutes: 3),
+                batch.observedAt.difference(before.observedAt) >
+                    const Duration(minutes: 3),
       ),
     );
   }
@@ -109,6 +146,19 @@ NotificationLedger mergeObservations(
         },
       )
       .retained(batch.observedAt);
+}
+
+bool _backupAdvance(EventCode before, EventCode after) {
+  if (before == after) return true;
+  if ({
+    EventCode.backupSucceeded,
+    EventCode.backupFailed,
+    EventCode.backupWarning,
+  }.contains(before)) {
+    return false;
+  }
+  return before == EventCode.backupStarted ||
+      before == EventCode.backupUnknown && after != EventCode.backupStarted;
 }
 
 bool _taskAdvance(EventCode before, EventCode after) {
@@ -266,11 +316,42 @@ class NotificationHistoryController extends Notifier<NotificationHistoryState> {
     return result;
   }
 
+  Future<bool> observe(ObservationBatch batch) {
+    if (!_visible || !state.ready || _removed.contains(batch.connectionId)) {
+      return Future.value(false);
+    }
+    final next = mergeObservations(state.ledger, batch);
+    if (SecureNotificationStore.encode(next) ==
+        SecureNotificationStore.encode(state.ledger)) {
+      return Future.value(true);
+    }
+    return _replace(next);
+  }
+
   Future<bool> preferences(String connectionId, AlertPreferences value) =>
       _replace(
         state.ledger
             .copyWith(
               preferences: {...state.ledger.preferences, connectionId: value},
+              checkpoints:
+                  identical(
+                    state.ledger.preferences[connectionId]?.health,
+                    value.health,
+                  )
+                  ? state.ledger.checkpoints
+                  : state.ledger.checkpoints
+                        .where(
+                          (c) =>
+                              c.connectionId != connectionId ||
+                              ![
+                                'storage:',
+                                'cpu:',
+                                'memory:',
+                                'guest:',
+                                'age:',
+                              ].any(c.source.startsWith),
+                        )
+                        .toList(),
             )
             .retained(ref.read(notificationClockProvider)()),
       );

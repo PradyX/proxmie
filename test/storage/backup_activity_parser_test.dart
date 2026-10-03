@@ -52,6 +52,30 @@ void main() {
     },
   );
   test(
+    'recent list uppercase running, warnings and unknown match upstream encodings',
+    () {
+      final row = activityFixture().first;
+      expect(
+        parse([
+          {...row, 'status': 'RUNNING', 'endtime': null},
+        ]).activities.single.outcome,
+        BackupOutcome.running,
+      );
+      expect(
+        parse([
+          {...row, 'status': 'WARNINGS: 2'},
+        ]).activities.single.outcome,
+        BackupOutcome.reportedWarning,
+      );
+      expect(
+        parse([
+          {...row, 'status': 'unexpected status'},
+        ]).activities.single.outcome,
+        BackupOutcome.unknown,
+      );
+    },
+  );
+  test(
     'malformed and duplicate activity is partial and invalid whole replies fail',
     () {
       final snapshot = parse([

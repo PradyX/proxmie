@@ -1,3 +1,6 @@
+import 'package:proxmie/features/storage/application/backup_observer.dart';
+import 'package:proxmie/features/storage/domain/observed_backup.dart';
+import 'package:proxmie/features/storage/domain/storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
@@ -7,6 +10,7 @@ import 'package:proxmie/features/operations/application/operation_controller.dar
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 import '../domain/companion_notice.dart';
 import 'notification_history_controller.dart';
+import 'notification_observations.dart';
 import '../domain/notification_history.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 
@@ -159,6 +163,150 @@ final notificationFeedProvider = Provider<NotificationFeed>((ref) {
         action: 'View nodes',
         category: NoticeCategory.resources,
         checkedAt: snapshot.checkedAt,
+      );
+    }
+  }
+  final backups = ref.watch(backupObserverProvider);
+  if (backups.connectionId == saved.id &&
+      backups.failure != null &&
+      live.connected) {
+    warning(
+      'backup-read',
+      'Backup observation needs attention.',
+      backups.failure!.message,
+      route: '/home/storage',
+      action: 'Review backup coverage',
+      category: NoticeCategory.backups,
+    );
+  }
+  if (verified) {
+    final policy = history.ledger.preferences[saved.id]?.health;
+    final active = history.ledger.checkpoints.where(
+      (c) => c.connectionId == saved.id,
+    );
+    for (final c in active) {
+      EventScope? scope;
+      if (c.source.startsWith('storage:')) {
+        final parts = c.source.split(':');
+        final mount = snapshot.storages
+            .where(
+              (s) => s.target.node == parts[1] && s.target.storage == parts[2],
+            )
+            .firstOrNull;
+        if (mount != null &&
+            (c.code == EventCode.storageUnavailable &&
+                    mount.status == StorageStatus.unavailable ||
+                c.code == EventCode.storagePressure &&
+                    policy?.storagePressure == true &&
+                    mount.status == StorageStatus.available &&
+                    mount.fraction != null &&
+                    mount.fraction! * 100 >= policy!.storagePercent - 10)) {
+          scope = EventScope(
+            node: mount.target.node,
+            storage: mount.target.storage,
+          );
+        }
+      } else if ((c.code == EventCode.cpuPressure ||
+              c.code == EventCode.memoryPressure) &&
+          policy?.resourcePressure == true) {
+        final identity = c.source.substring(c.source.indexOf(':') + 1);
+        final node = identity.startsWith('node:')
+            ? snapshot.nodes
+                  .where(
+                    (n) =>
+                        'node:${n.name}' == identity &&
+                        n.status == NodeStatus.online,
+                  )
+                  .firstOrNull
+            : null;
+        final guest = snapshot.guests
+            .where(
+              (g) =>
+                  g.routeId == identity &&
+                  g.status == GuestStatus.running &&
+                  !g.template,
+            )
+            .firstOrNull;
+        final metrics = node?.metrics ?? guest?.metrics;
+        final fraction = c.code == EventCode.cpuPressure
+            ? metrics?.cpu
+            : metrics?.memoryFraction;
+        final threshold = c.code == EventCode.cpuPressure
+            ? policy!.cpuPercent
+            : policy!.memoryPercent;
+        if (fraction != null && fraction * 100 >= threshold - 10) {
+          scope = EventScope(
+            node: node?.name ?? guest!.node,
+            kind: guest?.kind,
+            guestId: guest?.id,
+          );
+        }
+      } else if (c.code == EventCode.backupOverdue &&
+          backups.fresh &&
+          backups.sourceUrl == live.verification!.activeUrl &&
+          policy?.protectedGuests.contains(c.source.substring(4)) == true) {
+        final guest = snapshot.guests
+            .where((g) => g.routeId == c.source.substring(4))
+            .firstOrNull;
+        final latest = backups.checkedAt;
+        if (guest != null && latest != null && c.revision == latest) {
+          scope = EventScope(
+            node: guest.node,
+            kind: guest.kind,
+            guestId: guest.id,
+          );
+        }
+      }
+      if (scope != null) {
+        warning(
+          c.source,
+          c.code.title,
+          c.code.message,
+          route: scope.route(c.code),
+          action: 'Inspect evidence',
+          checkedAt: c.revision,
+          category: c.code.category,
+          severity: c.code.severity,
+        );
+      }
+    }
+  }
+  if (verified &&
+      backups.fresh &&
+      backups.connectionId == saved.id &&
+      backups.sourceUrl == live.verification!.activeUrl) {
+    final latest = <String, ObservedBackup>{};
+    final ordered = backups.tasks.toList()
+      ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+    for (final task in ordered) {
+      latest.putIfAbsent('${task.node}/${task.guestId ?? 'job'}', () => task);
+    }
+    for (final task in latest.values.where(
+      (t) =>
+          !t.startedAt.isBefore(
+            ref
+                .read(notificationClockProvider)()
+                .subtract(const Duration(days: 1)),
+          ) &&
+          {
+            ObservedBackupResult.failed,
+            ObservedBackupResult.warning,
+            ObservedBackupResult.unknown,
+          }.contains(t.result),
+    )) {
+      final code = switch (task.result) {
+        ObservedBackupResult.failed => EventCode.backupFailed,
+        ObservedBackupResult.warning => EventCode.backupWarning,
+        _ => EventCode.backupUnknown,
+      };
+      warning(
+        task.source,
+        code.title,
+        code.message,
+        route: '/home/storage',
+        action: 'Review backup history',
+        checkedAt: task.endedAt ?? backups.checkedAt,
+        category: NoticeCategory.backups,
       );
     }
   }

@@ -343,7 +343,7 @@ void main() {
     },
   );
   test('expired prompt rejects before sending any factor request', () async {
-    transport.challenge = fixtureChallenge();
+    transport.challenge = fixtureChallenge(now: now);
     final connecting = start();
     await tick();
     await tick();

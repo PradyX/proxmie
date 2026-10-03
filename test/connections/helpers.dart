@@ -184,6 +184,38 @@ class FixtureTransport implements ProxmoxTransport {
     'Synthetic read-only token.',
   );
   @override
+  Future<Object?> backupNodePermissions(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+  }) async => {
+    '/nodes/$node': {'Sys.Audit': 0},
+  };
+  @override
+  Future<Object?> nodeBackupTasks(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String source,
+    required int start,
+    required int limit,
+    required DateTime since,
+    required DateTime until,
+  }) async => <Object>[];
+  @override
+  Future<Object?> backupTaskStatus(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String taskId,
+  }) async => throw UnimplementedError();
+  @override
   Future<Object?> backupTasks(
     ServerAddress address,
     RequestAuthentication token,

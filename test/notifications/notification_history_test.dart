@@ -304,7 +304,7 @@ void main() {
       );
       final raw = SecureNotificationStore.encode(ledger);
       for (final mutate in <void Function(Map<String, dynamic>)>[
-        (m) => m['schemaVersion'] = 2,
+        (m) => m['schemaVersion'] = 3,
         (m) => (m['events'][0]['scope'] as Map)['node'] = '../../secret',
         (m) =>
             (m['events'][0] as Map)['password'] = 'synthetic-sensitive-value',
@@ -604,7 +604,7 @@ void main() {
     );
     test('corrupt and newer records are preserved without reset', () async {
       final store = SecureNotificationStore();
-      for (final raw in ['broken', '{"schemaVersion":2}']) {
+      for (final raw in ['broken', '{"schemaVersion":3}']) {
         values[SecureNotificationStore.key] = raw;
         await expectLater(
           store.load(),

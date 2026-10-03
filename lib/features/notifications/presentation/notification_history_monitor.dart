@@ -1,3 +1,4 @@
+import 'package:proxmie/features/storage/application/backup_observer.dart';
 import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,21 +17,24 @@ class _NotificationHistoryMonitorState
     extends ConsumerState<NotificationHistoryMonitor>
     with WidgetsBindingObserver {
   late NotificationHistoryController _controller;
+  late BackupObserver _observer;
   @override
   void initState() {
     super.initState();
     _controller = ref.read(notificationHistoryProvider.notifier);
+    _observer = ref.read(backupObserverProvider.notifier);
     WidgetsBinding.instance.addObserver(this);
     _update(WidgetsBinding.instance.lifecycleState);
   }
 
   void _update(AppLifecycleState? state) => scheduleMicrotask(() {
     if (mounted) {
-      _controller.setVisible(
-        state == null ||
-            state == AppLifecycleState.resumed ||
-            state == AppLifecycleState.inactive,
-      );
+      final visible =
+          state == null ||
+          state == AppLifecycleState.resumed ||
+          state == AppLifecycleState.inactive;
+      _controller.setVisible(visible);
+      _observer.setVisible(visible);
     }
   });
   @override
@@ -38,7 +42,11 @@ class _NotificationHistoryMonitorState
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    scheduleMicrotask(() => _controller.setVisible(false));
+
+    scheduleMicrotask(() {
+      _controller.setVisible(false);
+      _observer.setVisible(false);
+    });
     super.dispose();
   }
 

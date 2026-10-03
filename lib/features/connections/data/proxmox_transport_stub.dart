@@ -60,6 +60,36 @@ class _UnsupportedTransport implements ProxmoxTransport {
     GuestOperation operation,
   ) async => _unsupported();
   @override
+  Future<Object?> backupNodePermissions(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+  }) async => _unsupported();
+  @override
+  Future<Object?> nodeBackupTasks(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String source,
+    required int start,
+    required int limit,
+    required DateTime since,
+    required DateTime until,
+  }) async => _unsupported();
+  @override
+  Future<Object?> backupTaskStatus(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String taskId,
+  }) async => _unsupported();
+  @override
   Future<Object?> backupTasks(
     ServerAddress address,
     RequestAuthentication token,

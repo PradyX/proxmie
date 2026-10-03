@@ -64,8 +64,15 @@ class BackupActivityParser {
           ? BackupOutcome.unknown
           : switch (status) {
               'OK' when end != null => BackupOutcome.reportedOk,
-              'running' =>
+              'running' || 'RUNNING' =>
                 end == null ? BackupOutcome.running : BackupOutcome.unknown,
+              'unexpected status' ||
+              'unknown' ||
+              'UNKNOWN' => BackupOutcome.unknown,
+              String()
+                  when RegExp(r'^WARNINGS: [0-9]+$').hasMatch(status) &&
+                      end != null =>
+                BackupOutcome.reportedWarning,
               String() when status.isNotEmpty && end != null =>
                 BackupOutcome.reportedError,
               _ => BackupOutcome.unknown,

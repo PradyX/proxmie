@@ -80,7 +80,13 @@ class BackupSnapshot {
   bool get partial => skippedRows > 0 || invalidFields > 0;
 }
 
-enum BackupOutcome { reportedOk, reportedError, running, unknown }
+enum BackupOutcome {
+  reportedOk,
+  reportedWarning,
+  reportedError,
+  running,
+  unknown,
+}
 
 class BackupActivity {
   const BackupActivity({

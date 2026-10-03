@@ -1,3 +1,4 @@
+import 'package:proxmie/features/health/domain/health_policy.dart';
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
@@ -51,7 +52,7 @@ class SecureNotificationStore implements NotificationStore {
   }
 
   static String encode(NotificationLedger ledger) => jsonEncode({
-    'schemaVersion': 1,
+    'schemaVersion': 2,
     'events': [
       for (final e in ledger.events)
         {
@@ -70,6 +71,8 @@ class SecureNotificationStore implements NotificationStore {
             'kind': e.scope.kind?.name,
             'guestId': e.scope.guestId,
             'action': e.scope.action?.name,
+            'storage': e.scope.storage,
+            'durationSeconds': e.scope.durationSeconds,
           },
         },
     ],
@@ -81,6 +84,9 @@ class SecureNotificationStore implements NotificationStore {
           'code': c.code.name,
           'observedAt': c.observedAt.toUtc().toIso8601String(),
           'revision': c.revision.toUtc().toIso8601String(),
+          'candidate': c.candidate?.name,
+          'samples': c.samples,
+          'lastEventAt': c.lastEventAt?.toUtc().toIso8601String(),
         },
     ],
     'preferences': {
@@ -97,6 +103,18 @@ class SecureNotificationStore implements NotificationStore {
           'quietEnd': entry.value.quietEnd,
           'criticalBypass': entry.value.criticalBypass,
           'retentionDays': entry.value.retentionDays,
+          'health': {
+            'storagePressure': entry.value.health.storagePressure,
+            'resourcePressure': entry.value.health.resourcePressure,
+            'storagePercent': entry.value.health.storagePercent,
+            'cpuPercent': entry.value.health.cpuPercent,
+            'memoryPercent': entry.value.health.memoryPercent,
+            'samples': entry.value.health.samples,
+            'cooldownMinutes': entry.value.health.cooldownMinutes,
+            'stateGuests': entry.value.health.stateGuests.toList(),
+            'protectedGuests': entry.value.health.protectedGuests.toList(),
+            'backupAgeDays': entry.value.health.backupAgeDays,
+          },
         },
     },
     'operationBaselines': ledger.operationBaselines.toList(),
@@ -107,7 +125,7 @@ class SecureNotificationStore implements NotificationStore {
       final decoded = jsonDecode(raw);
       if (decoded is Map &&
           decoded['schemaVersion'] is int &&
-          (decoded['schemaVersion'] as int) > 1) {
+          (decoded['schemaVersion'] as int) > 2) {
         throw const NotificationStorageFailure(
           NotificationStorageProblem.newer,
         );
@@ -119,7 +137,8 @@ class SecureNotificationStore implements NotificationStore {
         'preferences',
         'operationBaselines',
       });
-      if (root['schemaVersion'] != 1) throw const FormatException();
+      final legacy = root['schemaVersion'] == 1;
+      if (!legacy && root['schemaVersion'] != 2) throw const FormatException();
       final events = _list(root['events'], NotificationLedger.maxEvents).map((
         value,
       ) {
@@ -142,7 +161,13 @@ class SecureNotificationStore implements NotificationStore {
         }
         final code = EventCode.values.byName(m['code'] as String);
         final source = _source(m['source'], code);
-        final s = _map(m['scope'], {'node', 'kind', 'guestId', 'action'});
+        final s = _map(m['scope'], {
+          'node',
+          'kind',
+          'guestId',
+          'action',
+          if (!legacy) ...{'storage', 'durationSeconds'},
+        });
         final node = s['node'] as String?;
         if (node != null &&
             !RegExp(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$').hasMatch(node)) {
@@ -155,27 +180,84 @@ class SecureNotificationStore implements NotificationStore {
             ? null
             : GuestAction.values.byName(s['action'] as String);
         final guestId = s['guestId'] as int?;
+        final storage = s['storage'] as String?;
+        final duration = s['durationSeconds'] as int?;
         final operation = source.startsWith('operation:');
-        if (operation
-            ? node == null ||
-                  kind == null ||
-                  action == null ||
-                  guestId == null ||
-                  guestId <= 0 ||
-                  guestId > 999999999
-            : kind != null ||
-                  action != null ||
-                  guestId != null ||
-                  (source.startsWith('node:')
-                      ? source != 'node:$node'
-                      : node != null)) {
+        final backup = source.startsWith('backup:');
+        final guest = source.startsWith('guest:') || source.startsWith('age:');
+        final mount = source.startsWith('storage:');
+        final metric =
+            source.startsWith('cpu:') || source.startsWith('memory:');
+        if (guestId != null && (guestId <= 0 || guestId > 999999999) ||
+            duration != null && (duration < 0 || duration > 31536000) ||
+            storage != null &&
+                !RegExp(
+                  r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,255}$',
+                ).hasMatch(storage)) {
+          throw const FormatException();
+        }
+        if (operation) {
+          if (node == null ||
+              kind == null ||
+              action == null ||
+              guestId == null ||
+              storage != null ||
+              duration != null) {
+            throw const FormatException();
+          }
+        } else if (backup) {
+          if (node == null ||
+              kind != null ||
+              action != null ||
+              storage != null) {
+            throw const FormatException();
+          }
+        } else if (guest) {
+          if (kind == null ||
+              guestId == null ||
+              node == null ||
+              action != null ||
+              storage != null ||
+              duration != null ||
+              source != '${source.split(':').first}:${kind.name}-$guestId') {
+            throw const FormatException();
+          }
+        } else if (mount) {
+          if (node == null ||
+              storage == null ||
+              kind != null ||
+              guestId != null ||
+              action != null ||
+              duration != null ||
+              source != 'storage:$node:$storage:${source.split(':').last}') {
+            throw const FormatException();
+          }
+        } else if (metric) {
+          if (action != null ||
+              storage != null ||
+              duration != null ||
+              node == null ||
+              ((kind == null) != (guestId == null)) ||
+              source !=
+                  '${source.split(':').first}:${kind == null ? 'node:$node' : '${kind.name}-$guestId'}') {
+            throw const FormatException();
+          }
+        } else if (kind != null ||
+            action != null ||
+            guestId != null ||
+            storage != null ||
+            duration != null ||
+            (source.startsWith('node:') || source.startsWith('coverage:')
+                ? source != '${source.split(':').first}:$node'
+                : node != null)) {
           throw const FormatException();
         }
         final evidence = EventEvidence.values.byName(m['evidence'] as String);
         if ((evidence == EventEvidence.taskResult) !=
                 (code == EventCode.succeeded || code == EventCode.failed) ||
             (evidence == EventEvidence.userReview) !=
-                (code == EventCode.resolved)) {
+                (code == EventCode.resolved) ||
+            (evidence == EventEvidence.backupTask) != backup) {
           throw const FormatException();
         }
         return NoticeEvent(
@@ -192,6 +274,8 @@ class SecureNotificationStore implements NotificationStore {
             kind: kind,
             guestId: guestId,
             action: action,
+            storage: storage,
+            durationSeconds: duration,
           ),
           gap: m['gap'] as bool,
           read: m['read'] as bool,
@@ -207,14 +291,30 @@ class SecureNotificationStore implements NotificationStore {
               'code',
               'observedAt',
               'revision',
+              if (!legacy) ...{'candidate', 'samples', 'lastEventAt'},
             });
             final code = EventCode.values.byName(m['code'] as String);
+            final candidate = m['candidate'] == null
+                ? null
+                : EventCode.values.byName(m['candidate'] as String);
+            if (candidate != null) _source(m['source'], candidate);
+            final samples = legacy ? 0 : m['samples'] as int;
+            if (samples < 0 ||
+                samples > 5 ||
+                (candidate == null && samples != 0)) {
+              throw const FormatException();
+            }
             return SourceCheckpoint(
               connectionId: _connection(m['connectionId']),
               source: _source(m['source'], code),
               code: code,
               observedAt: _date(m['observedAt']),
               revision: _date(m['revision']),
+              candidate: candidate,
+              samples: samples,
+              lastEventAt: m['lastEventAt'] == null
+                  ? null
+                  : _date(m['lastEventAt']),
             );
           }).toList();
       final p = root['preferences'];
@@ -231,6 +331,7 @@ class SecureNotificationStore implements NotificationStore {
           'quietEnd',
           'criticalBypass',
           'retentionDays',
+          if (!legacy) 'health',
         });
         final start = m['quietStart'] as int,
             end = m['quietEnd'] as int,
@@ -246,7 +347,7 @@ class SecureNotificationStore implements NotificationStore {
         preferences[_connection(entry.key)] = AlertPreferences(
           muted: _list(
             m['muted'],
-            3,
+            4,
           ).map((e) => NoticeCategory.values.byName(e as String)).toSet(),
           minimum: NoticeSeverity.values.byName(m['minimum'] as String),
           snoozedUntil: m['snoozedUntil'] == null
@@ -260,6 +361,7 @@ class SecureNotificationStore implements NotificationStore {
           quietEnd: end,
           criticalBypass: m['criticalBypass'] as bool,
           retentionDays: days,
+          health: legacy ? const HealthPolicy() : _health(m['health']),
         );
       }
       final baselines = _list(
@@ -350,14 +452,130 @@ class SecureNotificationStore implements NotificationStore {
         EventCode.inventoryPartial,
         EventCode.inventoryComplete,
       }.contains(code),
+      'reachability' => {
+        EventCode.reachabilityLost,
+        EventCode.reachabilityRecovered,
+      }.contains(code),
       _ =>
-        RegExp(r'^node:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$').hasMatch(v)
-            ? {EventCode.nodeOffline, EventCode.nodeOnline}.contains(code)
-            : RegExp(r'^operation:op-[a-f0-9]{32}$').hasMatch(v) &&
-                  code.category == NoticeCategory.operations,
+        _extendedSource(v, code) ||
+            (RegExp(r'^node:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$').hasMatch(v)
+                ? {EventCode.nodeOffline, EventCode.nodeOnline}.contains(code)
+                : RegExp(r'^operation:op-[a-f0-9]{32}$').hasMatch(v) &&
+                      code.category == NoticeCategory.operations),
     };
     if (!valid) throw const FormatException();
     return v;
+  }
+
+  static bool _extendedSource(String source, EventCode code) {
+    const node = r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}';
+    const guest = r'(vm|container)-[1-9][0-9]{0,8}';
+    if (RegExp(r'^backup:[a-f0-9]{64}$').hasMatch(source)) {
+      return {
+        EventCode.backupStarted,
+        EventCode.backupSucceeded,
+        EventCode.backupWarning,
+        EventCode.backupFailed,
+        EventCode.backupUnknown,
+      }.contains(code);
+    }
+    if (RegExp('^coverage:$node\$').hasMatch(source)) {
+      return {
+        EventCode.backupCoverageUnknown,
+        EventCode.backupCoverageAvailable,
+      }.contains(code);
+    }
+    if (RegExp('^guest:$guest\$').hasMatch(source)) {
+      return {
+        EventCode.guestRunning,
+        EventCode.guestStopped,
+        EventCode.guestUnknown,
+      }.contains(code);
+    }
+    if (RegExp('^age:$guest\$').hasMatch(source)) {
+      return {
+        EventCode.backupOverdue,
+        EventCode.backupRecent,
+        EventCode.backupAgeUnknown,
+      }.contains(code);
+    }
+    if (RegExp(
+      '^storage:$node:[A-Za-z0-9][A-Za-z0-9_.-]{0,255}:availability\$',
+    ).hasMatch(source)) {
+      return {
+        EventCode.storageUnavailable,
+        EventCode.storageAvailable,
+        EventCode.storageUnknown,
+      }.contains(code);
+    }
+    if (RegExp(
+      '^storage:$node:[A-Za-z0-9][A-Za-z0-9_.-]{0,255}:pressure\$',
+    ).hasMatch(source)) {
+      return {
+        EventCode.storagePressure,
+        EventCode.storageNormal,
+        EventCode.metricUnknown,
+      }.contains(code);
+    }
+    for (final metric in ['cpu', 'memory']) {
+      if (RegExp('^$metric:(node:$node|$guest)\$').hasMatch(source)) {
+        return {
+          if (metric == 'cpu') ...{
+            EventCode.cpuPressure,
+            EventCode.cpuNormal,
+          } else ...{
+            EventCode.memoryPressure,
+            EventCode.memoryNormal,
+          },
+          EventCode.metricUnknown,
+        }.contains(code);
+      }
+    }
+    return false;
+  }
+
+  static HealthPolicy _health(Object? value) {
+    final m = _map(value, {
+      'storagePressure',
+      'resourcePressure',
+      'storagePercent',
+      'cpuPercent',
+      'memoryPercent',
+      'samples',
+      'cooldownMinutes',
+      'stateGuests',
+      'protectedGuests',
+      'backupAgeDays',
+    });
+    for (final key in ['storagePercent', 'cpuPercent', 'memoryPercent']) {
+      if (m[key] is! int || !{80, 90, 95}.contains(m[key])) {
+        throw const FormatException();
+      }
+    }
+    if (!{2, 3, 5}.contains(m['samples']) ||
+        !{15, 30, 60}.contains(m['cooldownMinutes']) ||
+        !{1, 3, 7}.contains(m['backupAgeDays'])) {
+      throw const FormatException();
+    }
+    Set<String> guests(Object? v) => _list(v, 64).map((g) {
+      if (g is! String ||
+          !RegExp(r'^(vm|container)-[1-9][0-9]{0,8}$').hasMatch(g)) {
+        throw const FormatException();
+      }
+      return g;
+    }).toSet();
+    return HealthPolicy(
+      storagePressure: m['storagePressure'] as bool,
+      resourcePressure: m['resourcePressure'] as bool,
+      storagePercent: m['storagePercent'] as int,
+      cpuPercent: m['cpuPercent'] as int,
+      memoryPercent: m['memoryPercent'] as int,
+      samples: m['samples'] as int,
+      cooldownMinutes: m['cooldownMinutes'] as int,
+      stateGuests: guests(m['stateGuests']),
+      protectedGuests: guests(m['protectedGuests']),
+      backupAgeDays: m['backupAgeDays'] as int,
+    );
   }
 
   @override

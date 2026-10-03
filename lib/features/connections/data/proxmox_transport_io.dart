@@ -1,3 +1,4 @@
+import 'package:proxmie/features/storage/data/backup_task_parser.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
@@ -282,6 +283,71 @@ class NativeProxmoxTransport implements ProxmoxTransport {
   ) async => (await _read(address, token, certificate, cancellation, [
     'cluster/tasks',
   ]))['cluster/tasks'];
+
+  @override
+  Future<Object?> backupNodePermissions(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+  }) async {
+    if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,63}$').hasMatch(node)) {
+      throw BackupTaskParser.invalid;
+    }
+    final path =
+        'access/permissions?path=${Uri.encodeQueryComponent('/nodes/$node')}';
+    return (await _read(address, token, certificate, cancellation, [
+      path,
+    ]))[path];
+  }
+
+  @override
+  Future<Object?> nodeBackupTasks(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String source,
+    required int start,
+    required int limit,
+    required DateTime since,
+    required DateTime until,
+  }) async {
+    if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,63}$').hasMatch(node) ||
+        !{'active', 'archive'}.contains(source) ||
+        start < 0 ||
+        start > 10000 ||
+        limit < 1 ||
+        limit > 50 ||
+        since.isAfter(until)) {
+      throw BackupTaskParser.invalid;
+    }
+    final path =
+        'nodes/$node/tasks?typefilter=vzdump&source=$source&start=$start&limit=$limit&since=${since.millisecondsSinceEpoch ~/ 1000}&until=${until.millisecondsSinceEpoch ~/ 1000}';
+    return (await _read(address, token, certificate, cancellation, [
+      path,
+    ]))[path];
+  }
+
+  @override
+  Future<Object?> backupTaskStatus(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String taskId,
+  }) async {
+    if (BackupTaskParser.identity(taskId).node != node) {
+      throw BackupTaskParser.invalid;
+    }
+    final path = 'nodes/$node/tasks/${Uri.encodeComponent(taskId)}/status';
+    return (await _read(address, token, certificate, cancellation, [
+      path,
+    ]))[path];
+  }
 
   void _target(GuestTarget target) {
     if (!target.valid) {

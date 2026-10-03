@@ -19,6 +19,13 @@ class NoticeObservation {
     this.scope = const EventScope(),
     this.occurredAt,
     this.evidence = EventEvidence.appObservation,
+    this.confirmations = 1,
+    this.initialCode,
+    this.initialEvent = false,
+    this.baseline = false,
+    this.cooldown = Duration.zero,
+    this.gap = false,
+    this.silent = false,
   });
   final String source;
   final EventCode code;
@@ -26,6 +33,10 @@ class NoticeObservation {
   final EventScope scope;
   final DateTime? occurredAt;
   final EventEvidence evidence;
+  final int confirmations;
+  final EventCode? initialCode;
+  final bool initialEvent, baseline, gap, silent;
+  final Duration cooldown;
 }
 
 class ObservationBatch {
@@ -64,6 +75,16 @@ final notificationObservationsProvider = Provider<ObservationBatch?>((ref) {
         : EventCode.disconnected,
     revision: live.connected ? live.verification?.checkedAt : null,
   );
+  if (live.connected ||
+      live.failure?.problem == ConnectionProblem.unreachable) {
+    add(
+      'reachability',
+      live.connected
+          ? EventCode.reachabilityRecovered
+          : EventCode.reachabilityLost,
+      revision: live.connected ? live.verification?.checkedAt : null,
+    );
+  }
   if (saved.localBackup != null) {
     add(
       'fallback',

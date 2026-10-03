@@ -61,6 +61,36 @@ abstract interface class ProxmoxTransport {
     CancelToken cancellation,
   );
 
+  Future<Object?> backupNodePermissions(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+  });
+
+  /// Bounded node task reads; external tasks stay separate from mutations.
+  Future<Object?> nodeBackupTasks(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String source,
+    required int start,
+    required int limit,
+    required DateTime since,
+    required DateTime until,
+  });
+  Future<Object?> backupTaskStatus(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String taskId,
+  });
+
   Future<Object?> guestPreflight(
     ServerAddress address,
     RequestAuthentication token,

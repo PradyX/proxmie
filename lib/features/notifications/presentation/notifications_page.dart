@@ -1,3 +1,4 @@
+import 'package:proxmie/features/storage/application/backup_observer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -26,6 +27,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     final events = store.ledger.events
         .where((e) => e.connectionId == saved?.id)
         .toList();
+    final backup = ref.watch(backupObserverProvider);
     final unread = events.where((e) => !e.read).length;
     bool matches(CompanionNotice n) =>
         (category == null || n.category == category) &&
@@ -60,7 +62,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
               Text(
                 feed.serverName == null
                     ? 'A place for updates from your lab.'
-                    : 'Connection, resource and power-action updates for ${feed.serverName}.',
+                    : 'Connection, resource, backup and power-action updates for ${feed.serverName}.',
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -134,6 +136,20 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
                   onSelected: (_) => setState(() => severity = s),
                 ),
             ],
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (saved != null && !history) ...[
+          MessagePanel(
+            title: 'Backup observation',
+            message: backup.connectionId != saved.id || backup.checkedAt == null
+                ? 'Waiting for a visible, verified resource read. Backup history coverage is unknown.'
+                : backup.failure != null
+                ? backup.failure!.message
+                : !backup.fresh
+                ? 'Backup reads are paused or last-known. Coverage is unknown until monitoring resumes.'
+                : '${backup.tasks.length} visible tasks · ${backup.coverage.where((c) => c.complete).length} nodes with fully read audited task windows. Other coverage is unknown. Multi-VM jobs do not verify every guest.',
+            icon: Icons.backup_outlined,
           ),
           const SizedBox(height: 16),
         ],
@@ -280,6 +296,7 @@ String categoryLabel(NoticeCategory c) => switch (c) {
   NoticeCategory.connection => 'Connection',
   NoticeCategory.resources => 'Resources',
   NoticeCategory.operations => 'Power actions',
+  NoticeCategory.backups => 'Backups',
 };
 String severityLabel(NoticeSeverity s) => switch (s) {
   NoticeSeverity.information => 'Information',
@@ -327,6 +344,7 @@ class _HistoryCard extends ConsumerWidget {
               'Change between server inventory reads',
             EventEvidence.taskResult => 'Confirmed task result',
             EventEvidence.userReview => 'Explicit user review',
+            EventEvidence.backupTask => 'External backup task observation',
           }),
           Text('Observed ${localTime(event.observedAt)}'),
           if (event.occurredAt != null)
@@ -347,6 +365,7 @@ class _HistoryCard extends ConsumerWidget {
             AlertDecision.snoozed => 'Alerts snoozed when observed',
             AlertDecision.quietHours => 'Observed during quiet hours',
             AlertDecision.maintenance => 'Observed during maintenance',
+            AlertDecision.cooldown => 'Repeat alert held during cooldown',
           }),
           const SizedBox(height: 16),
           Wrap(
@@ -358,8 +377,18 @@ class _HistoryCard extends ConsumerWidget {
                 child: Text(switch (event.code.category) {
                   NoticeCategory.connection => 'View server',
                   NoticeCategory.resources =>
-                    event.scope.node != null ? 'View node' : 'View overview',
+                    event.scope.storage != null
+                        ? 'View storage'
+                        : event.scope.guestRoute != null
+                        ? 'View VM/LXC'
+                        : event.scope.node != null
+                        ? 'View node'
+                        : 'View overview',
                   NoticeCategory.operations => 'View activity',
+                  NoticeCategory.backups =>
+                    event.scope.guestRoute != null
+                        ? 'View VM/LXC'
+                        : 'View storage & backups',
                 }),
               ),
               if (event.scope.guestRoute != null)

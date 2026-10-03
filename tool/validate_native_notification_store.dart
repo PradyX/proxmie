@@ -1,3 +1,4 @@
+import 'package:proxmie/features/health/domain/health_policy.dart';
 // flutter run -d macos -t tool/validate_native_notification_store.dart
 // Synthetic history in an isolated Keychain namespace; no network requests.
 import 'dart:io';
@@ -55,7 +56,15 @@ Future<void> main() async {
       );
       ledger = ledger.copyWith(
         preferences: {
-          owner: const AlertPreferences(quietHours: true, retentionDays: 7),
+          owner: const AlertPreferences(
+            quietHours: true,
+            retentionDays: 7,
+            health: HealthPolicy(
+              resourcePressure: true,
+              samples: 5,
+              protectedGuests: {'vm-100'},
+            ),
+          ),
         },
       );
       const journal = '{"schemaVersion":1,"operations":[]}';
@@ -64,6 +73,10 @@ Future<void> main() async {
       final restored = await SecureNotificationStore(storage: storage).load();
       if (restored.events.single.id != ledger.events.single.id ||
           !restored.preferences[owner]!.quietHours ||
+          restored.preferences[owner]!.health.samples != 5 ||
+          !restored.preferences[owner]!.health.protectedGuests.contains(
+            'vm-100',
+          ) ||
           restored.checkpoints.single.code != EventCode.connectionFailed) {
         throw StateError('Restore mismatch');
       }
@@ -79,7 +92,7 @@ Future<void> main() async {
       if (await storage.read(key: SecureOperationStore.key) != journal) {
         throw StateError('Journal changed');
       }
-      for (final raw in ['broken', '{"schemaVersion":2}']) {
+      for (final raw in ['broken', '{"schemaVersion":3}']) {
         await storage.write(key: SecureNotificationStore.key, value: raw);
         try {
           await store.load();

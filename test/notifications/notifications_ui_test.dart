@@ -528,6 +528,81 @@ void main() {
     },
   );
 
+  check(
+    'backup history shows original timing, generic scope and a dedicated category',
+    (tester) async {
+      await boot(tester, healthy: true, history: fixturePhaseEightHistory());
+      container.read(appRouterProvider).go('/home/notifications');
+      await tester.pumpAndSettle();
+      await tap(tester, find.textContaining('History ·'));
+      await tap(
+        tester,
+        find
+            .ancestor(
+              of: find.text('Backups'),
+              matching: find.byType(ChoiceChip),
+            )
+            .first,
+      );
+      expect(find.text('Backup task finished with warnings'), findsOneWidget);
+      expect(
+        find.text('Guest ID 100 · alpha · Duration 3 min'),
+        findsOneWidget,
+      );
+      expect(find.text('Backup task outcome is unknown'), findsOneWidget);
+      expect(find.text('Power task completed successfully'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  check(
+    'opt-in health thresholds persist and selected guests survive a reload',
+    (tester) async {
+      await boot(tester, healthy: true);
+      container.read(appRouterProvider).go('/settings/notifications');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Alert on storage pressure'));
+      final row = find
+          .ancestor(
+            of: find.text('Alert on storage pressure'),
+            matching: find.byType(Row),
+          )
+          .first;
+      await tap(
+        tester,
+        find.descendant(of: row, matching: find.byType(Switch)),
+      );
+      expect(
+        container
+            .read(notificationHistoryProvider)
+            .ledger
+            .preferences[fixtureConnection().id]!
+            .health
+            .storagePressure,
+        true,
+      );
+      await tap(tester, find.text('VM/LXC state changes'));
+      final guest = find
+          .ancestor(of: find.text('VM 100 · Atlas'), matching: find.byType(Row))
+          .first;
+      await tap(
+        tester,
+        find.descendant(of: guest, matching: find.byType(Switch)),
+      );
+      await container.read(notificationHistoryProvider.notifier).restore();
+      await tester.pumpAndSettle();
+      expect(
+        container
+            .read(notificationHistoryProvider)
+            .ledger
+            .preferences[fixtureConnection().id]!
+            .health
+            .stateGuests,
+        {'vm-100'},
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   check('no saved server uses an honest empty state and setup link', (
     tester,
   ) async {

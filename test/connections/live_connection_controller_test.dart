@@ -38,6 +38,7 @@ void main() {
     () async {
       store.saved = fixturePasswordConnection();
       store.token = fixturePassword();
+      transport.session = fixtureTicket(fixturePassword().id, now);
       await boot();
       final controller = container.read(liveConnectionProvider.notifier);
       final verification = container.read(liveConnectionProvider).verification!;

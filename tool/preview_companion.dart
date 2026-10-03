@@ -1,3 +1,4 @@
+import 'package:proxmie/features/storage/application/backup_observer.dart';
 import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
 import 'package:proxmie/features/notifications/application/notification_observations.dart';
 import 'package:proxmie/features/notifications/data/notification_store.dart';
@@ -69,11 +70,17 @@ void main() {
     const phaseThree = bool.fromEnvironment('PHASE_THREE_PREVIEW');
     const storagePreview = bool.fromEnvironment('STORAGE_PREVIEW');
     const phaseFive = bool.fromEnvironment('PHASE_FIVE_PREVIEW');
-    const phaseSeven = bool.fromEnvironment('PHASE_SEVEN_PREVIEW');
+    const phaseEight = bool.fromEnvironment('PHASE_EIGHT_PREVIEW');
+    const phaseSeven =
+        bool.fromEnvironment('PHASE_SEVEN_PREVIEW') || phaseEight;
     const notificationsPreview =
         bool.fromEnvironment('NOTIFICATIONS_PREVIEW') || phaseSeven;
     final notificationStore = MemoryNotificationStore();
-    if (phaseSeven) notificationStore.ledger = fixtureNotificationHistory();
+    if (phaseSeven) {
+      notificationStore.ledger = phaseEight
+          ? fixturePhaseEightHistory()
+          : fixtureNotificationHistory();
+    }
     final transport = phaseFive || notificationsPreview
         ? OperationFixtureTransport()
         : storagePreview
@@ -85,6 +92,8 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         notificationStoreProvider.overrideWithValue(notificationStore),
+        if (phaseEight)
+          backupObserverProvider.overrideWith(PreviewBackupObserver.new),
         if (phaseSeven) ...[
           notificationObservationsProvider.overrideWithValue(null),
           notificationClockProvider.overrideWithValue(
@@ -230,6 +239,91 @@ void main() {
         const Size(320, 1800),
         navigate: false,
         reveal: find.byKey(const Key('proxmox-password')),
+      );
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    } else if (phaseEight) {
+      await capture(
+        'phase-eight-attention',
+        AppRoutes.notifications,
+        const Size(1440, 1300),
+      );
+      await tester.tap(find.textContaining('History ·'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .ancestor(
+              of: find.text('Backups'),
+              matching: find.byType(ChoiceChip),
+            )
+            .first,
+      );
+      await capture(
+        'phase-eight-history',
+        AppRoutes.notifications,
+        const Size(1440, 1500),
+        navigate: false,
+      );
+      await capture(
+        'phase-eight-history-dark',
+        AppRoutes.notifications,
+        const Size(1440, 1500),
+        brightness: Brightness.dark,
+        navigate: false,
+      );
+      await capture(
+        'phase-eight-history-phone',
+        AppRoutes.notifications,
+        const Size(390, 1500),
+        navigate: false,
+      );
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await capture(
+        'phase-eight-history-scaled',
+        AppRoutes.notifications,
+        const Size(320, 1700),
+        navigate: false,
+      );
+      await capture(
+        'phase-eight-history-scaled-evidence',
+        AppRoutes.notifications,
+        const Size(320, 1800),
+        navigate: false,
+        reveal: find.text('Backup task finished with warnings'),
+      );
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+      await capture(
+        'phase-eight-preferences',
+        '/settings/notifications',
+        const Size(1440, 1500),
+        reveal: find.text('Backup and health monitoring'),
+      );
+      await capture(
+        'phase-eight-preferences-dark',
+        '/settings/notifications',
+        const Size(1440, 1500),
+        brightness: Brightness.dark,
+        reveal: find.text('Backup and health monitoring'),
+      );
+      await capture(
+        'phase-eight-preferences-phone',
+        '/settings/notifications',
+        const Size(390, 1600),
+        reveal: find.text('Backup and health monitoring'),
+      );
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await capture(
+        'phase-eight-preferences-scaled',
+        '/settings/notifications',
+        const Size(320, 1600),
+        reveal: find.text('Backup and health monitoring'),
+      );
+      await tester.ensureVisible(find.text('Backup-age expectations'));
+      await tester.tap(find.text('Backup-age expectations'));
+      await capture(
+        'phase-eight-preferences-scaled-expectations',
+        '/settings/notifications',
+        const Size(320, 1600),
+        reveal: find.text('Backup-age expectations'),
       );
       tester.platformDispatcher.clearTextScaleFactorTestValue();
     } else if (phaseSeven) {
