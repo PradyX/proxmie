@@ -47,8 +47,9 @@ Firebase remains disabled by default.
    **in the app**. Use a dedicated user/token with read-only permissions. With
    privilege separation, the token's permissions are limited by both its own
    and its user's permissions. For password sign-in, enter `user@realm` and that
-   user's password. Required server 2FA is not supported in this increment; use
-   an API token while keeping 2FA enabled.
+   user's password. If the server requires 2FA, the shared dialog offers its
+   configured authenticator codes, recovery keys or Yubico OTP. WebAuthn/U2F
+   security keys remain unsupported; API token stays recommended. Keep 2FA enabled.
 4. Review and select **Connect and save**. The connection is confirmed only
    after authenticated reads and verified secure-storage writes succeed.
 

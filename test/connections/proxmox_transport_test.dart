@@ -7,6 +7,7 @@ import 'package:proxmie/features/companion/domain/server_address.dart';
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import 'package:proxmie/features/connections/data/proxmox_transport_io.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
+import 'package:proxmie/features/connections/domain/second_factor.dart';
 import 'helpers.dart';
 import '../operations/fixtures.dart' show fixtureTask, fixtureOperation;
 import 'package:proxmie/features/companion/domain/companion_models.dart';
@@ -154,6 +155,107 @@ void main() {
   });
   tearDown(() => server.close(force: true));
   test(
+    'modern 2FA sends only signed challenge and code then receives full cookie session',
+    () async {
+      final complete = Map<String, Object?>.from(loginPayload);
+      loginPayload = fixtureChallengePayload();
+      final signed = loginPayload['ticket'];
+      final transport = NativeProxmoxTransport();
+      final connection = await ProxmoxClient(transport).connect(
+        address,
+        fixturePassword(),
+        CancelToken(),
+        expectedFingerprint: pin,
+        onSecondFactor: (challenge, certificate) async {
+          expect(requests, 1);
+          expect(
+            requestAuth.single.values.every((value) => value == null),
+            true,
+          );
+          loginPayload = complete;
+          return transport.completeSecondFactor(
+            address,
+            challenge,
+            SecondFactor.totp,
+            '123456',
+            certificate,
+            CancelToken(),
+          );
+        },
+      );
+      expect(requests, 4);
+      final second = Uri.splitQueryString(requestBodies[1]);
+      expect(second, {
+        'username': fixturePassword().id,
+        'tfa-challenge': signed,
+        'password': 'totp:123456',
+      });
+      expect(requestAuth[1].values.every((value) => value == null), true);
+      expect(requestAuth[2]['cookie'], startsWith('PVEAuthCookie=PVE'));
+      expect(connection.authentication, isA<TicketAuthentication>());
+      final renewed = await transport.renew(
+        address,
+        connection.authentication as TicketAuthentication,
+        connection.verification.certificate,
+        CancelToken(),
+      );
+      expect(requests, 5);
+      expect(Uri.splitQueryString(requestBodies.last), {
+        'username': fixturePassword().id,
+        'password': complete['ticket'],
+      });
+      expect(requestBodies.last, isNot(contains('tfa-challenge')));
+      expect(renewed.id, fixturePassword().id);
+    },
+  );
+  test(
+    'unavailable or malformed factors and changed leaf block submission',
+    () async {
+      final transport = NativeProxmoxTransport();
+      final cert = await transport.inspect(
+        address,
+        CancelToken(),
+        expectedFingerprint: pin,
+      );
+      for (final pair in [
+        (
+          fixtureChallenge(factors: {'totp': true}),
+          SecondFactor.recovery,
+          'abcd-1234-abcd-1234',
+          cert,
+        ),
+        (fixtureChallenge(), SecondFactor.totp, '12', cert),
+        (fixtureChallenge(), SecondFactor.totp, '123456', fixtureCertificate),
+      ]) {
+        await expectLater(
+          transport.completeSecondFactor(
+            address,
+            pair.$1,
+            pair.$2,
+            pair.$3,
+            pair.$4,
+            CancelToken(),
+          ),
+          throwsA(isA<ConnectionFailure>()),
+        );
+      }
+      expect(requests, 0);
+      status = 401;
+      await expectLater(
+        transport.completeSecondFactor(
+          address,
+          fixtureChallenge(),
+          SecondFactor.recovery,
+          'abcd-1234-abcd-1234',
+          cert,
+          CancelToken(),
+        ),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(requests, 1); // No replay of a one-time factor.
+    },
+  );
+  test(
     'password signs in once over pinned TLS; reads and power POST use ticket and CSRF',
     () async {
       final transport = NativeProxmoxTransport();
@@ -259,7 +361,7 @@ void main() {
           isA<ConnectionFailure>().having(
             (e) => e.problem,
             'problem',
-            ConnectionProblem.authentication,
+            ConnectionProblem.response,
           ),
         ),
       );

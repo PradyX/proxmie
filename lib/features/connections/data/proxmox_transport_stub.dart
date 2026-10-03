@@ -1,12 +1,29 @@
 import 'package:dio/dio.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import '../domain/live_connection.dart';
+import '../domain/second_factor.dart';
 import 'proxmox_client.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 
 ProxmoxTransport createProxmoxTransport() => _UnsupportedTransport();
 
 class _UnsupportedTransport implements ProxmoxTransport {
+  @override
+  Future<TicketAuthentication> completeSecondFactor(
+    ServerAddress address,
+    SecondFactorChallenge challenge,
+    SecondFactor factor,
+    String code,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async => _unsupported();
+  @override
+  Future<TicketAuthentication> renew(
+    ServerAddress address,
+    TicketAuthentication session,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async => _unsupported();
   @override
   Future<TicketAuthentication> login(
     ServerAddress address,

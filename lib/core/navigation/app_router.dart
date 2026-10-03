@@ -15,6 +15,10 @@ import 'package:proxmie/features/notifications/presentation/notifications_page.d
 
 part 'app_router.g.dart';
 
+final appNavigatorKeyProvider = Provider<GlobalKey<NavigatorState>>(
+  (ref) => GlobalKey<NavigatorState>(),
+);
+
 abstract class AppRoutes {
   static const welcome = '/';
   static const home = '/home';
@@ -33,6 +37,7 @@ abstract class AppRoutes {
 @riverpod
 GoRouter appRouter(Ref ref) {
   final router = GoRouter(
+    navigatorKey: ref.read(appNavigatorKeyProvider),
     initialLocation: AppRoutes.welcome,
     routes: [
       GoRoute(

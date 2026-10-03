@@ -77,6 +77,130 @@ void main() {
   }
 
   testWidgets(
+    'server-required 2FA stays in shared setup, retries explicitly and clears code',
+    (tester) async {
+      await pump(tester);
+      await tester.enterText(
+        find.byKey(const Key('server-address')),
+        'https://primary.example:8006',
+      );
+      await tap(tester, 'Continue');
+      await tap(tester, 'Skip for now');
+      await tap(tester, 'Username & password');
+      await tester.enterText(
+        find.byKey(const Key('proxmox-username')),
+        fixturePassword().id,
+      );
+      await tester.enterText(
+        find.byKey(const Key('proxmox-password')),
+        fixturePassword().secretForStorage,
+      );
+      await tap(tester, 'Continue');
+      transport.challenge = fixtureChallenge();
+      await tap(tester, 'Connect and save');
+      expect(find.byKey(const Key('two-factor-dialog')), findsOneWidget);
+      expect(
+        container
+            .read(appRouterProvider)
+            .routeInformationProvider
+            .value
+            .uri
+            .path,
+        '/',
+      );
+      expect(find.byKey(const Key('factor-totp')), findsOneWidget);
+      expect(find.byKey(const Key('factor-recovery')), findsOneWidget);
+      expect(find.byKey(const Key('factor-yubico')), findsNothing);
+      transport.factorFailure = const ConnectionFailure(
+        ConnectionProblem.authentication,
+        'Synthetic rejection.',
+      );
+      await tester.enterText(
+        find.byKey(const Key('second-factor-code')),
+        '123456',
+      );
+      await tap(tester, 'Verify and connect');
+      expect(find.textContaining('The code was not accepted'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('second-factor-code')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+      expect(store.saved, isNull);
+      transport.factorFailure = null;
+      await tap(tester, 'Recovery key');
+      await tester.enterText(
+        find.byKey(const Key('second-factor-code')),
+        'abcd-1234-abcd-1234',
+      );
+      await tap(tester, 'Verify and connect');
+      expect(find.byKey(const Key('two-factor-dialog')), findsNothing);
+      expect(container.read(liveConnectionProvider).connected, true);
+      expect(
+        container
+            .read(appRouterProvider)
+            .routeInformationProvider
+            .value
+            .uri
+            .path,
+        '/home',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'restored 2FA prompt fits desktop and scaled phone in both themes, cancel is safe',
+    (tester) async {
+      store.saved = fixturePasswordConnection();
+      store.token = fixturePassword();
+      transport.challenge = fixtureChallenge();
+      await pump(tester, textScale: 2);
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('two-factor-dialog')), findsOneWidget);
+        await tester.ensureVisible(find.byKey(const Key('second-factor-code')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      tester.view.physicalSize = const Size(1440, 1000);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tap(tester, 'Cancel sign-in');
+      expect(find.byKey(const Key('two-factor-dialog')), findsNothing);
+      expect(
+        container.read(liveConnectionProvider).phase,
+        LivePhase.disconnected,
+      );
+      expect(transport.factorSubmissions, 0);
+      expect(store.metadataWrites, 0);
+      tester.platformDispatcher.clearPlatformBrightnessTestValue();
+    },
+  );
+  testWidgets(
+    'security-key-only accounts get honest guidance without a code submission',
+    (tester) async {
+      store.saved = fixturePasswordConnection();
+      store.token = fixturePassword();
+      transport.challenge = fixtureChallenge(
+        factors: {
+          'webauthn': {'publicKey': {}},
+        },
+      );
+      await pump(tester);
+      expect(
+        find.textContaining('Native security-key sign-in is not supported yet'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('second-factor-code')), findsNothing);
+      expect(find.byKey(const Key('verify-second-factor')), findsNothing);
+      await tap(tester, 'Cancel sign-in');
+      expect(transport.factorSubmissions, 0);
+    },
+  );
+  testWidgets(
     'auth selector shares the setup step, clears hidden secrets and defaults to recommended token',
     (tester) async {
       await pump(tester);

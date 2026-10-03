@@ -69,7 +69,7 @@ class ApiConnectionHelpDialog extends ConsumerWidget {
                     'Authentication: Username & password\nUsername: proxmie@pve\nPassword: the password for this user',
                   ),
                   Text(
-                    'Use the correct realm. Proxmie securely saves the password on this device and renews its Proxmox session when needed. If Proxmox requires two-factor authentication, use an API token for now; keep 2FA enabled.',
+                    'Use the correct realm. Proxmie securely saves the password on this device. If this account requires 2FA, a prompt offers only its available authenticator codes, recovery keys or Yubico OTP. Codes are never saved. WebAuthn/U2F security-key login is not supported yet; use an API token for those accounts. Keep 2FA enabled in Proxmox.',
                   ),
                 ],
               )

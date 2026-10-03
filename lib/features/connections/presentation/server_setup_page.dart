@@ -331,7 +331,9 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
                         ),
                         label: Text(
                           busy
-                              ? 'Checking your server…'
+                              ? live.secondFactor != null
+                                    ? 'Waiting for verification…'
+                                    : 'Checking your server…'
                               : _step == _finalStep
                               ? 'Connect and save'
                               : 'Continue',
@@ -726,7 +728,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
       const SizedBox(height: 20),
       Text(
         _passwordMode
-            ? 'Use a dedicated Proxmox user with PVEAuditor for read-only access. Features follow that user’s permissions. Accounts requiring two-factor authentication can use an API token for now.'
+            ? 'Use a dedicated Proxmox user with PVEAuditor for read-only access. Features follow that user’s permissions. If your account has two-factor authentication enabled, I’ll ask for its code after checking your password.'
             : 'Use PVEAuditor read-only access for both the user and token, with Privilege Separation enabled. The help above walks you through each setting.',
       ),
     ],

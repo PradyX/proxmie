@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import '../domain/live_connection.dart';
+import '../domain/second_factor.dart';
 import 'proxmox_client.dart';
 import 'package:proxmie/features/storage/domain/storage.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
@@ -154,9 +155,64 @@ class NativeProxmoxTransport implements ProxmoxTransport {
         'password': credential.secretForStorage,
       },
     );
+    final now = DateTime.now();
+    final challenge = SecondFactorChallenge.fromLogin(
+      result['access/ticket'],
+      credential.id,
+      now,
+    );
+    if (challenge != null) throw SecondFactorRequired(challenge);
     return TicketAuthentication.parse(
       result['access/ticket'],
       credential.id,
+      now,
+    );
+  }
+
+  @override
+  Future<TicketAuthentication> completeSecondFactor(
+    ServerAddress address,
+    SecondFactorChallenge challenge,
+    SecondFactor factor,
+    String code,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async {
+    final result = await _read(
+      address,
+      null,
+      certificate,
+      cancellation,
+      ['access/ticket'],
+      method: 'POST',
+      body: challenge.responseForm(factor, code, DateTime.now()),
+    );
+    return TicketAuthentication.parse(
+      result['access/ticket'],
+      challenge.username,
+      DateTime.now(),
+    );
+  }
+
+  @override
+  Future<TicketAuthentication> renew(
+    ServerAddress address,
+    TicketAuthentication session,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async {
+    final result = await _read(
+      address,
+      null,
+      certificate,
+      cancellation,
+      ['access/ticket'],
+      method: 'POST',
+      body: session.renewalForm(DateTime.now()),
+    );
+    return TicketAuthentication.parse(
+      result['access/ticket'],
+      session.id,
       DateTime.now(),
     );
   }

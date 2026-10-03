@@ -27,7 +27,8 @@ class LiveConnectionPanel extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 14),
-          if (live.busy) const LinearProgressIndicator(),
+          if (live.busy && live.secondFactor == null)
+            const LinearProgressIndicator(),
           if (live.failure != null) ...[
             Text(live.failure!.message),
             const SizedBox(height: 12),

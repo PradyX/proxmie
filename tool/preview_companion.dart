@@ -60,6 +60,7 @@ void main() {
         );
     tester.view.devicePixelRatio = 1;
     const authPreview = bool.fromEnvironment('AUTH_PREVIEW');
+    const factorPreview = bool.fromEnvironment('SECOND_FACTOR_PREVIEW');
     const phaseTwo = bool.fromEnvironment('PHASE_TWO_PREVIEW');
     const phaseThree = bool.fromEnvironment('PHASE_THREE_PREVIEW');
     const storagePreview = bool.fromEnvironment('STORAGE_PREVIEW');
@@ -72,16 +73,18 @@ void main() {
         : phaseThree
         ? InventoryFixtureTransport()
         : FixtureTransport();
+    if (factorPreview) transport.challenge = fixtureChallenge();
     final container = ProviderContainer(
       overrides: [
         liveConnectionsSupportedProvider.overrideWithValue(true),
         connectionStoreProvider.overrideWithValue(
           MemoryConnectionStore()
-            ..saved =
-                phaseThree ||
-                    storagePreview ||
-                    phaseFive ||
-                    notificationsPreview
+            ..saved = factorPreview
+                ? fixturePasswordConnection()
+                : phaseThree ||
+                      storagePreview ||
+                      phaseFive ||
+                      notificationsPreview
                 ? fixtureConnection()
                 : null,
         ),
@@ -95,6 +98,11 @@ void main() {
           ),
       ],
     );
+    if (factorPreview) {
+      // Preview-only synthetic credential; never a production secret.
+      (container.read(connectionStoreProvider) as MemoryConnectionStore).token =
+          fixturePassword();
+    }
     final boundaryKey = GlobalKey();
     await tester.pumpWidget(
       RepaintBoundary(
@@ -141,7 +149,33 @@ void main() {
       });
     }
 
-    if (authPreview) {
+    if (factorPreview) {
+      await capture('auth-2fa', '/', const Size(1440, 1000), navigate: false);
+      await capture(
+        'auth-2fa-dark',
+        '/',
+        const Size(1440, 1000),
+        brightness: Brightness.dark,
+        navigate: false,
+      );
+      await capture(
+        'auth-2fa-phone',
+        '/',
+        const Size(390, 1000),
+        navigate: false,
+      );
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await capture(
+        'auth-2fa-scaled',
+        '/',
+        const Size(320, 1200),
+        navigate: false,
+        reveal: find.byKey(const Key('second-factor-code')),
+      );
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+      await tester.tap(find.text('Cancel sign-in'));
+      await tester.pumpAndSettle();
+    } else if (authPreview) {
       tester.view.physicalSize = const Size(1440, 1100);
       await tester.pumpAndSettle();
       await tester.enterText(

@@ -102,7 +102,7 @@ void main() {
               .having(
                 (e) => e.message,
                 'guidance',
-                contains('keep two-factor authentication enabled'),
+                contains('requires a second factor'),
               ),
         ),
       );

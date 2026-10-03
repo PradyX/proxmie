@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import '../domain/live_connection.dart';
+import '../domain/second_factor.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 
 abstract interface class ProxmoxTransport {
@@ -12,6 +13,20 @@ abstract interface class ProxmoxTransport {
   Future<TicketAuthentication> login(
     ServerAddress address,
     PasswordCredential credential,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  );
+  Future<TicketAuthentication> completeSecondFactor(
+    ServerAddress address,
+    SecondFactorChallenge challenge,
+    SecondFactor factor,
+    String code,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  );
+  Future<TicketAuthentication> renew(
+    ServerAddress address,
+    TicketAuthentication session,
     CertificateDetails certificate,
     CancelToken cancellation,
   );
@@ -95,6 +110,11 @@ class ProxmoxClient {
     CancelToken cancellation, {
     String? expectedFingerprint,
     RequestAuthentication? session,
+    Future<TicketAuthentication> Function(
+      SecondFactorChallenge challenge,
+      CertificateDetails certificate,
+    )?
+    onSecondFactor,
   }) async {
     if (address.uri.scheme != 'https') {
       throw const ConnectionFailure(
@@ -107,24 +127,77 @@ class ProxmoxClient {
       cancellation,
       expectedFingerprint: expectedFingerprint,
     );
-    final auth =
-        session != null &&
-            session.id == credential.id &&
-            session.usableAt(DateTime.now())
-        ? session
-        : credential is ApiToken
-        ? credential
-        : await transport.login(
-            address,
-            credential as PasswordCredential,
-            certificate,
-            cancellation,
-          );
-    final data = await transport.read(address, auth, certificate, cancellation);
-    return (
-      verification: _verification(address, certificate, data),
-      authentication: auth,
-    );
+    var challenged = false;
+    try {
+      final auth =
+          session != null &&
+              session.id == credential.id &&
+              session.usableAt(DateTime.now())
+          ? session
+          : credential is ApiToken
+          ? credential
+          : session is TicketAuthentication &&
+                session.id == credential.id &&
+                session.canRenewAt(DateTime.now())
+          ? await transport.renew(address, session, certificate, cancellation)
+          : await _login(
+              address,
+              credential as PasswordCredential,
+              certificate,
+              cancellation,
+              (challenge, certificate) {
+                challenged = true;
+                if (onSecondFactor == null) {
+                  throw SecondFactorRequired(challenge);
+                }
+                return onSecondFactor(challenge, certificate);
+              },
+            );
+      final data = await transport.read(
+        address,
+        auth,
+        certificate,
+        cancellation,
+      );
+      return (
+        verification: _verification(address, certificate, data),
+        authentication: auth,
+      );
+    } on ConnectionFailure catch (failure) {
+      if (challenged && failure.problem == ConnectionProblem.unreachable) {
+        // A one-time response may have been consumed. Never restart login on
+        // the fallback route after a challenge begins, including later reads.
+        throw const ConnectionFailure(
+          ConnectionProblem.response,
+          'Two-factor sign-in could not finish. Start sign-in again; a submitted recovery key may already have been used.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<TicketAuthentication> _login(
+    ServerAddress address,
+    PasswordCredential credential,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    Future<TicketAuthentication> Function(
+      SecondFactorChallenge,
+      CertificateDetails,
+    )?
+    onSecondFactor,
+  ) async {
+    try {
+      return await transport.login(
+        address,
+        credential,
+        certificate,
+        cancellation,
+      );
+    } on SecondFactorRequired catch (required) {
+      if (onSecondFactor == null) rethrow;
+      return onSecondFactor(required.challenge, certificate);
+    }
   }
 
   Future<ConnectionVerification> verify(

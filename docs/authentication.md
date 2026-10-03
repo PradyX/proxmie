@@ -20,12 +20,40 @@ same grant for the separated token. Optional Start/Graceful shutdown needs
 using token sign-in. Existing audit grants should remain. The server is the
 permission authority; Proxmie never provisions users or broadens ACLs.
 
-Server-required two-factor authentication is **not supported by password sign-in
-in this increment**, at the user's request. Partial/challenge tickets are rejected
-before authenticated reads or persistence. The app recommends an API token while
-keeping Proxmox 2FA enabled. No second-factor setup or separate login pages are
-introduced. Other realm types are not live-validated; interactive SSO is outside
-this flow.
+## Conditional two-factor authentication
+
+On 2026-10-03 the user requested 2FA for accounts that have it configured. The
+existing password flow now opens one in-app dialog **only after Proxmox returns
+its signed modern second-factor challenge**. Users without a challenge finish
+normally; API-token access remains recommended/default and has no code prompt.
+No separate login route, factor enrollment, permission expansion or mandatory
+app-level 2FA is introduced.
+
+The dialog offers only factors advertised in the challenge: **authenticator
+(TOTP) codes**, available **single-use recovery keys**, and **Yubico OTP**.
+Empty recovery-key lists are unavailable. WebAuthn/U2F security-key authentication
+and old legacy challenge formats remain unsupported, with API-token/web-interface
+guidance. Other realm types and interactive SSO are not live-validated.
+
+A partial ticket never becomes a request cookie/session. After verifying the
+same origin and current leaf pin, the second POST to `/access/ticket` sends
+`username`, the signed ticket in `tfa-challenge`, and the typed factor response
+in `password`; it does not resend the account password. A complete matching
+session, version and effective permission read are required before saving a new
+connection. Challenges and codes stay private/in memory; observable state holds
+only the account, verified address, factor choices, local expiry and safe errors.
+The input clears on submission/switch/disposal. Neither codes nor challenges are
+persisted or exported.
+
+The prompt has a conservative local five-minute limit. Cancellation, expiry,
+new sign-in, disconnect/removal and disposal invalidate it. Late responses cannot
+save or lend a session. Concurrent clicks submit once. An authentication rejection
+allows a **manual** retry; transport uncertainty closes the pending challenge
+without replay or fallback, including a possibly consumed recovery key. Reachability
+failures after the challenge starts, including post-factor version/permission
+reads, never restart login through the backup route. Saved
+password restoration can request a fresh factor, since tickets are not persisted.
+Navigation waits for sign-in resolution so restoration does not dismiss the prompt.
 
 ## Transport and sessions
 
@@ -38,9 +66,13 @@ port; HTTP and redirects remain blocked.
 
 Tickets stay in application memory, outside observable state, logs, exports and
 snapshots. Before a request, a session nearing its two-hour expiry renews once
-through the verified active route using the securely saved password. Concurrent
-reads share one renewal. Renewal uses the earlier of the ticket timestamp and
-receipt time, with a five-minute margin. There is no background login timer and
+through the verified active route using the **full existing ticket** as the
+renewal credential. This avoids repeating the second factor while the ticket is
+valid. Concurrent reads share one renewal. If the ticket has expired, password
+login may require a fresh challenge: active reads stop with sign-in guidance,
+and explicit reconnect opens the shared prompt. An operation is never queued
+or resumed automatically after factor completion. Renewal uses the earlier of
+the ticket timestamp and receipt time, with a five-minute margin. There is no background login timer and
 no login/renewal retry after a rejected or uncertain power POST. Existing
 reservation, confirmation and server-task rules still apply.
 
@@ -76,10 +108,10 @@ identity are unchanged**. Changing either requires a new secret. Switching the
 selector clears the hidden secret field. Inventory and backup cache ownership
 includes method and identity so one sign-in cannot lend data to another.
 
-## Validation — 2026-10-03
+## Shared-credential validation — 2026-10-03
 
-Clean Flutter analysis and **147 tests** pass. Added checks cover native loopback
-HTTPS login form encoding, cookie/CSRF use, certificate-before-password,
+The original shared-credential increment passed clean Flutter analysis and
+**147 tests**. Added checks cover native loopback HTTPS login form encoding, cookie/CSRF use, certificate-before-password,
 redirect/401 boundaries, rejection of malformed/expired/TFA tickets, single-flight
 renewal, canceled late renewal, shared exact-target power permissions and
 confirmations, v1 compatibility, method-switch rollback/removal and the unified
@@ -107,13 +139,45 @@ storage/restoration has native synthetic coverage; real saved-password
 restoration is not claimed. Real server connections remain macOS-only. No
 additional live power operation is authorized.
 
+## Two-factor validation — 2026-10-03
+
+Clean analysis and **166 tests** pass. New coverage checks challenge parsing,
+configured/empty factor choices, mismatched/malformed/expired challenges,
+no-2FA and API-token regressions, form/cookie boundaries on native loopback pinned
+HTTPS, ticket-only renewal, explicit wrong-code retries, uncertain recovery
+responses, cancellation/late replies/new owners, saved-password challenges,
+expiry before submission, and shared desktop/phone/light/dark/200% text UI.
+Power preparation is blocked during pending 2FA; completing it performs no
+VM/LXC POST, reservation or implicit action replay. No live power request was made.
+
+Actual Flutter prompt previews were rendered and reviewed. The existing macOS
+debug process (PID 82738) was hot restarted and restored its saved API-token
+connection. Native widget inspection confirmed both auth field sets and
+conditional 2FA guidance, two completed operation records and none pending; the
+app is left on the unified auth step. No password/code was entered or production
+credential copied for this check.
+
+The final macOS release build and deep/strict ad-hoc signature verification pass.
+Its generated bundle was recreated to correct a stale incremental App.framework
+seal; signing settings were unchanged. The web release build also passes
+(`--no-wasm-dry-run`); its existing Cupertino font-family warning remains. These
+builds do not validate live password/2FA authentication or additional platforms.
+Live password/2FA sign-in, actual realm behavior, hardware OTP devices and
+long-lived real ticket renewal remain unverified; credentials and codes must
+be entered by the user inside the app. No server account or factor settings were
+changed. Real connections remain macOS-only.
+
 ## Primary sources
 
 - [Proxmox ticket login API](https://github.com/proxmox/pve-access-control/blob/master/src/PVE/API2/AccessControl.pm): full username, form password, NeedTFA and returned ticket/CSRF fields.
 - [Proxmox access control](https://github.com/proxmox/pve-access-control/blob/master/src/PVE/AccessControl.pm): two-hour lifetime and legacy/modern partial tickets.
+- [Proxmox second-factor dialog](https://github.com/proxmox/proxmox-widget-toolkit/blob/master/src/window/TfaWindow.js): server-offered factors and challenge response form.
 - [Proxmox HTTP authentication](https://github.com/proxmox/pve-manager/blob/master/PVE/HTTPServer.pm): ticket/token handling and CSRF requirements.
 - [Ticket formats](https://github.com/proxmox/pve-common/blob/master/src/PVE/Ticket.pm) and [cookie encoding](https://github.com/proxmox/pve-http-server/blob/master/src/PVE/APIServer/Formatter.pm).
 
 Preview: [password setup](previews/auth-password.png), [token setup](previews/auth-token.png),
 [phone](previews/auth-password-phone.png), [dark](previews/auth-password-dark.png),
 [large text](previews/auth-password-scaled.png).
+
+Two-factor previews: [desktop](previews/auth-2fa.png), [phone](previews/auth-2fa-phone.png),
+[dark](previews/auth-2fa-dark.png), [large text](previews/auth-2fa-scaled.png).

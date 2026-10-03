@@ -4,6 +4,7 @@ import 'package:proxmie/core/theme/theme.dart';
 import 'package:proxmie/core/theme/theme_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
+import 'package:proxmie/features/connections/presentation/second_factor_monitor.dart';
 
 class ProxmieApp extends ConsumerWidget {
   const ProxmieApp({super.key});
@@ -11,14 +12,16 @@ class ProxmieApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
-    ref.listen(liveConnectionProvider.select((live) => live.saved?.id), (
-      _,
-      id,
-    ) {
-      if (id != null && router.routeInformationProvider.value.uri.path == '/') {
-        router.go('/home');
-      }
-    });
+    ref.listen(
+      liveConnectionProvider.select((live) => (live.saved?.id, live.busy)),
+      (_, connection) {
+        if (connection.$1 != null &&
+            !connection.$2 &&
+            router.routeInformationProvider.value.uri.path == '/') {
+          router.go('/home');
+        }
+      },
+    );
     final themeMode = ref.watch(themeModeNotifierProvider);
     final textTheme = Theme.of(context).textTheme;
     final theme = MaterialTheme(textTheme);
@@ -32,6 +35,10 @@ class ProxmieApp extends ConsumerWidget {
       highContrastDarkTheme: theme.darkHighContrast(),
       themeMode: themeMode,
       routerConfig: router,
+      builder: (context, child) => SecondFactorMonitor(
+        navigatorKey: ref.watch(appNavigatorKeyProvider),
+        child: child!,
+      ),
     );
   }
 }

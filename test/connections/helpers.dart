@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import 'package:proxmie/features/connections/data/connection_store.dart';
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
+import 'package:proxmie/features/connections/domain/second_factor.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 
 final fixturePin = List.filled(64, 'a').join();
@@ -87,6 +89,45 @@ class MemoryConnectionStore implements ConnectionStore {
 }
 
 class FixtureTransport implements ProxmoxTransport {
+  SecondFactorChallenge? challenge;
+  int factorSubmissions = 0;
+  int renewals = 0;
+  ConnectionFailure? readFailure;
+  ConnectionFailure? factorFailure;
+  Completer<TicketAuthentication>? pendingFactor;
+  final factorAddresses = <String>[];
+  @override
+  Future<TicketAuthentication> completeSecondFactor(
+    ServerAddress address,
+    SecondFactorChallenge challenge,
+    SecondFactor factor,
+    String code,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async {
+    factorSubmissions++;
+    factorAddresses.add(address.url);
+    challenge.responseForm(factor, code, DateTime.now());
+    if (factorFailure != null) throw factorFailure!;
+    return pendingFactor == null
+        ? fixtureTicket(challenge.username)
+        : pendingFactor!.future;
+  }
+
+  @override
+  Future<TicketAuthentication> renew(
+    ServerAddress address,
+    TicketAuthentication session,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async {
+    renewals++;
+    if (loginFailure != null) throw loginFailure!;
+    return pendingLogin == null
+        ? this.session ?? fixtureTicket(session.id)
+        : pendingLogin!.future;
+  }
+
   int logins = 0;
   Completer<TicketAuthentication>? pendingLogin;
   TicketAuthentication? session;
@@ -102,6 +143,7 @@ class FixtureTransport implements ProxmoxTransport {
     logins++;
     loginAddresses.add(address.url);
     if (loginFailure != null) throw loginFailure!;
+    if (challenge != null) throw SecondFactorRequired(challenge!);
     return pendingLogin == null
         ? session ?? fixtureTicket(credential.id)
         : pendingLogin!.future;
@@ -201,10 +243,41 @@ class FixtureTransport implements ProxmoxTransport {
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async {
+    if (readFailure != null) throw readFailure!;
     reads.add(address.url);
     return pending == null ? response ?? fixtureResponse() : pending!.future;
   }
 }
+
+Map<String, Object> fixtureChallengePayload({
+  String username = 'fixture@pve',
+  DateTime? now,
+  Map<String, Object?> factors = const {
+    'totp': true,
+    'recovery': [0, 2],
+  },
+}) => {
+  'username': username,
+  'NeedTFA': 1,
+  'ticket':
+      'PVE:!tfa!${jsonEncode(factors).replaceAll(':', '%3A')}:${((now ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000).toRadixString(16)}::c3ludGhldGlj',
+};
+SecondFactorChallenge fixtureChallenge({
+  DateTime? now,
+  Map<String, Object?>? factors,
+}) => SecondFactorChallenge.fromLogin(
+  fixtureChallengePayload(
+    now: now,
+    factors:
+        factors ??
+        const {
+          'totp': true,
+          'recovery': [0, 2],
+        },
+  ),
+  'fixture@pve',
+  now ?? DateTime.now(),
+)!;
 
 PasswordCredential fixturePassword() =>
     PasswordCredential('fixture@pve', 'synthetic password only');

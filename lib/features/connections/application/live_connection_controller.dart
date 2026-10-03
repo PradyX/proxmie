@@ -8,6 +8,7 @@ import '../data/connection_store.dart';
 import '../data/proxmox_client.dart';
 import '../data/proxmox_transport.dart';
 import '../domain/live_connection.dart';
+import '../domain/second_factor.dart';
 
 final liveConnectionsSupportedProvider = Provider<bool>(
   (ref) => !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS,
@@ -35,6 +36,165 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
   ConnectionCredential? _sessionCredential;
   Future<RequestAuthentication>? _renewal;
   Object? _tokenOwner;
+  _PendingSecondFactor? _pendingFactor;
+
+  void _clearFactor(ConnectionFailure failure) {
+    final pending = _pendingFactor;
+    _pendingFactor = null;
+    pending?.timer?.cancel();
+    if (pending != null && !pending.result.isCompleted) {
+      pending.result.completeError(failure);
+    }
+  }
+
+  Future<TicketAuthentication> _awaitSecondFactor(
+    int generation,
+    ServerAddress address,
+    SecondFactorChallenge challenge,
+    CertificateDetails certificate,
+  ) {
+    if (!_current(generation) || _cancellation!.isCancelled) throw _cancelled;
+    if (!challenge.usableAt(ref.read(connectionClockProvider)())) {
+      throw const ConnectionFailure(
+        ConnectionProblem.authentication,
+        'This two-factor prompt has expired. Start sign-in again.',
+      );
+    }
+    final prompt = SecondFactorPrompt(
+      username: challenge.username,
+      url: address.url,
+      factors: challenge.factors,
+      expiresAt: challenge.expiresAt,
+      hardwareKeyAvailable: challenge.hardwareKeyAvailable,
+    );
+    final pending = _PendingSecondFactor(
+      generation,
+      address,
+      challenge,
+      certificate,
+      prompt,
+      _cancellation!,
+    );
+    _pendingFactor = pending;
+    state = LiveConnectionState(
+      saved: state.saved,
+      phase: LivePhase.secondFactor,
+      secondFactor: prompt,
+      backupNote: state.backupNote,
+    );
+    pending.timer = Timer(
+      challenge.expiresAt.difference(ref.read(connectionClockProvider)()),
+      () {
+        if (identical(_pendingFactor, pending)) {
+          _clearFactor(
+            const ConnectionFailure(
+              ConnectionProblem.authentication,
+              'This two-factor prompt has expired. Start sign-in again.',
+            ),
+          );
+          state = LiveConnectionState(
+            saved: state.saved,
+            phase: LivePhase.connecting,
+          );
+        }
+      },
+    );
+    return pending.result.future;
+  }
+
+  void cancelSecondFactor(SecondFactorPrompt prompt) {
+    if (!identical(_pendingFactor?.prompt, prompt)) return;
+    _begin();
+    _forgetToken();
+    state = LiveConnectionState(
+      saved: state.saved,
+      phase: LivePhase.disconnected,
+    );
+  }
+
+  Future<void> submitSecondFactor(
+    SecondFactorPrompt prompt,
+    SecondFactor factor,
+    String code,
+  ) async {
+    final pending = _pendingFactor;
+    if (pending == null ||
+        !identical(pending.prompt, prompt) ||
+        pending.submitting) {
+      return;
+    }
+    pending.submitting = true;
+    state = LiveConnectionState(
+      saved: state.saved,
+      phase: LivePhase.secondFactor,
+      secondFactor: prompt,
+      factorSubmitting: true,
+      backupNote: state.backupNote,
+    );
+    try {
+      // Validate locally as well as at the transport boundary.
+      pending.challenge.responseForm(
+        factor,
+        code,
+        ref.read(connectionClockProvider)(),
+      );
+      final auth = await ref
+          .read(proxmoxClientProvider)
+          .transport
+          .completeSecondFactor(
+            pending.address,
+            pending.challenge,
+            factor,
+            code,
+            pending.certificate,
+            pending.cancellation,
+          );
+      if (!identical(_pendingFactor, pending) ||
+          !_current(pending.generation)) {
+        return;
+      }
+      if (!pending.challenge.usableAt(ref.read(connectionClockProvider)())) {
+        throw const ConnectionFailure(
+          ConnectionProblem.authentication,
+          'This two-factor prompt has expired. Start sign-in again.',
+        );
+      }
+      _pendingFactor = null;
+      pending.timer?.cancel();
+      state = LiveConnectionState(
+        saved: state.saved,
+        phase: LivePhase.connecting,
+        backupNote: state.backupNote,
+      );
+      pending.result.complete(auth);
+    } catch (error) {
+      if (!identical(_pendingFactor, pending) ||
+          !_current(pending.generation)) {
+        return;
+      }
+      final failure = _safe(error);
+      if (failure.problem == ConnectionProblem.authentication &&
+          pending.challenge.usableAt(ref.read(connectionClockProvider)())) {
+        pending.submitting = false;
+        state = LiveConnectionState(
+          saved: state.saved,
+          phase: LivePhase.secondFactor,
+          secondFactor: prompt,
+          factorError:
+              'The code was not accepted. Check it and try again, or cancel sign-in.',
+          backupNote: state.backupNote,
+        );
+      } else {
+        // Uncertain responses (including consumed recovery codes) are never retried.
+        _clearFactor(failure);
+        state = LiveConnectionState(
+          saved: state.saved,
+          phase: LivePhase.connecting,
+        );
+      }
+    }
+  }
+
   Object _ownerFor(SavedConnection saved) => (
     saved.id,
     saved.authenticationMethod,
@@ -110,20 +270,35 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
     try {
       final credential = await _credentialFor(saved);
       if (!_owns(saved, verification)) throw _cancelled;
+      final previous = _tokenOwner == _ownerFor(saved) ? _sessionToken : null;
+      final transport = ref.read(proxmoxClientProvider).transport;
+      final address = ServerAddress.parse(verification.activeUrl);
       final auth = credential is ApiToken
           ? credential
-          : await ref
-                .read(proxmoxClientProvider)
-                .transport
-                .login(
-                  ServerAddress.parse(verification.activeUrl),
-                  credential as PasswordCredential,
-                  verification.certificate,
-                  _cancellation!,
-                );
+          : previous is TicketAuthentication &&
+                previous.canRenewAt(ref.read(connectionClockProvider)())
+          ? await transport.renew(
+              address,
+              previous,
+              verification.certificate,
+              _cancellation!,
+            )
+          : await transport.login(
+              address,
+              credential as PasswordCredential,
+              verification.certificate,
+              _cancellation!,
+            );
       if (!_owns(saved, verification)) throw _cancelled;
       _rememberToken(saved, credential, auth);
       return auth;
+    } on SecondFactorRequired {
+      const failure = ConnectionFailure(
+        ConnectionProblem.authentication,
+        'Your account requires two-factor authentication. Reconnect to verify sign-in.',
+      );
+      reportReadFailure(verification, failure);
+      throw failure;
     } on ConnectionFailure catch (failure) {
       if (failure.problem != ConnectionProblem.cancelled) {
         reportReadFailure(verification, failure);
@@ -136,6 +311,7 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
   LiveConnectionState build() {
     ref.onDispose(() {
       _alive = false;
+      _clearFactor(_cancelled);
       _forgetToken();
       _generation++;
       _cancellation?.cancel();
@@ -152,6 +328,7 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
 
   bool _current(int generation) => _alive && generation == _generation;
   int _begin() {
+    _clearFactor(_cancelled);
     _cancellation?.cancel();
     _cancellation = CancelToken();
     return ++_generation;
@@ -203,7 +380,11 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
       if (!_current(generation)) return;
       state = LiveConnectionState(
         saved: saved,
-        phase: saved == null ? LivePhase.idle : LivePhase.disconnected,
+        phase: saved == null
+            ? LivePhase.idle
+            : saved.autoConnect
+            ? LivePhase.restoring
+            : LivePhase.disconnected,
       );
       if (saved?.autoConnect == true) await reconnect();
     } catch (error) {
@@ -252,6 +433,8 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
                 (old?.primary.url == primary.url
                     ? old?.primaryFingerprint
                     : null),
+            onSecondFactor: (challenge, certificate) =>
+                _awaitSecondFactor(generation, primary, challenge, certificate),
           );
       final verification = connected.verification;
       if (!_current(generation)) return false;
@@ -346,6 +529,12 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
               _cancellation!,
               expectedFingerprint: saved.primaryFingerprint,
               session: _tokenOwner == _ownerFor(saved) ? _sessionToken : null,
+              onSecondFactor: (challenge, certificate) => _awaitSecondFactor(
+                generation,
+                saved.primary,
+                challenge,
+                certificate,
+              ),
             );
       } on ConnectionFailure catch (error) {
         if (error.problem != ConnectionProblem.unreachable ||
@@ -368,6 +557,12 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
                 _cancellation!,
                 expectedFingerprint: saved.backupFingerprint,
                 session: _tokenOwner == _ownerFor(saved) ? _sessionToken : null,
+                onSecondFactor: (challenge, certificate) => _awaitSecondFactor(
+                  generation,
+                  saved.localBackup!,
+                  challenge,
+                  certificate,
+                ),
               );
         } on ConnectionFailure catch (backupError) {
           if (backupError.problem == ConnectionProblem.unreachable) {
@@ -509,4 +704,24 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
       if (_current(generation)) _committing = false;
     }
   }
+}
+
+class _PendingSecondFactor {
+  _PendingSecondFactor(
+    this.generation,
+    this.address,
+    this.challenge,
+    this.certificate,
+    this.prompt,
+    this.cancellation,
+  );
+  final int generation;
+  final ServerAddress address;
+  final SecondFactorChallenge challenge;
+  final CertificateDetails certificate;
+  final SecondFactorPrompt prompt;
+  final CancelToken cancellation;
+  final result = Completer<TicketAuthentication>();
+  Timer? timer;
+  bool submitting = false;
 }

@@ -7,6 +7,7 @@ import 'package:proxmie/features/companion/presentation/companion_controller.dar
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
+import 'package:proxmie/features/connections/domain/second_factor.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 import 'package:proxmie/features/operations/application/operation_controller.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
@@ -69,6 +70,35 @@ void main() {
           await tester.pump();
         }
       });
+  check(
+    'pending 2FA blocks power preparation and completing it never submits an action',
+    (tester) async {
+      transport.challenge = fixtureChallenge();
+      final connecting = container
+          .read(liveConnectionProvider.notifier)
+          .connectAndSave(
+            name: 'Test',
+            primary: fixtureConnection().primary,
+            kind: fixtureConnection().kind,
+            credential: fixturePassword(),
+          );
+      await tester.pump();
+      final prompt = container.read(liveConnectionProvider).secondFactor!;
+      await expectLater(
+        getController().prepare(target(), GuestAction.shutdown),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(transport.posts, isEmpty);
+      await container
+          .read(liveConnectionProvider.notifier)
+          .submitSecondFactor(prompt, SecondFactor.totp, '123456');
+      expect(await connecting, true);
+      await tester.pump();
+      expect(transport.posts, isEmpty);
+      expect(journal.entries, isEmpty);
+      expect(container.read(operationsProvider).entries, isEmpty);
+    },
+  );
   check(
     'password sign-in shares power preflight, confirmation and one-POST task tracking',
     (tester) async {

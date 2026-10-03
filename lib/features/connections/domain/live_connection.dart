@@ -1,5 +1,6 @@
 import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
+import 'second_factor.dart';
 
 enum ConnectionProblem {
   address,
@@ -92,6 +93,19 @@ class TicketAuthentication implements RequestAuthentication {
   final String _ticket;
   final String _csrf;
   final DateTime renewAfter;
+  // A full ticket can renew itself without repeating the second factor.
+  bool canRenewAt(DateTime now) =>
+      now.isBefore(renewAfter.add(const Duration(minutes: 5)));
+  Map<String, String> renewalForm(DateTime now) {
+    if (!canRenewAt(now)) {
+      throw const ConnectionFailure(
+        ConnectionProblem.authentication,
+        'Your sign-in session has expired. Sign in again.',
+      );
+    }
+    return {'username': id, 'password': _ticket};
+  }
+
   static TicketAuthentication parse(
     Object? payload,
     String username,
@@ -111,7 +125,7 @@ class TicketAuthentication implements RequestAuthentication {
                 ticket.startsWith('PVE:u2f!')))) {
       throw const ConnectionFailure(
         ConnectionProblem.authentication,
-        'This account requires two-factor authentication. Use an API token for now; keep two-factor authentication enabled in Proxmox.',
+        'The server requires a second factor before this sign-in can finish.',
       );
     }
     final csrf = payload['CSRFPreventionToken'];
@@ -312,7 +326,15 @@ class ConnectionVerification {
   int get privilegeCount => permissions.values.expand((p) => p).toSet().length;
 }
 
-enum LivePhase { idle, restoring, connecting, connected, disconnected, failed }
+enum LivePhase {
+  idle,
+  restoring,
+  connecting,
+  secondFactor,
+  connected,
+  disconnected,
+  failed,
+}
 
 class LiveConnectionState {
   const LiveConnectionState({
@@ -321,17 +343,27 @@ class LiveConnectionState {
     this.verification,
     this.failure,
     this.backupNote,
+    this.secondFactor,
+    this.factorSubmitting = false,
+    this.factorError,
   });
   final SavedConnection? saved;
   final LivePhase phase;
   final ConnectionVerification? verification;
   final ConnectionFailure? failure;
   final String? backupNote;
+  final SecondFactorPrompt? secondFactor;
+  final bool factorSubmitting;
+  final String? factorError;
   bool get busy =>
-      phase == LivePhase.connecting || phase == LivePhase.restoring;
+      phase == LivePhase.connecting ||
+      phase == LivePhase.restoring ||
+      phase == LivePhase.secondFactor;
   bool get connected => phase == LivePhase.connected && verification != null;
   String get label => connected
       ? 'Connected'
+      : phase == LivePhase.secondFactor
+      ? 'Verify sign-in'
       : busy
       ? 'Connecting'
       : switch (failure?.problem) {
