@@ -1,5 +1,5 @@
 import 'package:proxmie/features/inventory/presentation/resource_monitor.dart';
-import 'package:proxmie/features/inventory/presentation/resource_refresh_button.dart';
+import 'package:proxmie/features/notifications/presentation/notification_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -69,8 +69,7 @@ class CompanionShell extends ConsumerWidget {
       appBar: AppBar(
         title: const ProxmieLogo(width: 120),
         actions: [
-          if (session.activeProfile != null && index <= 2)
-            const ResourceRefreshButton(),
+          const NotificationButton(),
           const Padding(
             padding: EdgeInsets.only(right: 12),
             child: ConnectionStatusButton(),

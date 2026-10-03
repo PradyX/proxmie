@@ -63,6 +63,7 @@ lib/
 │   ├── connections/                   # Pinned transport, secure store, connection orchestration and setup
 │   ├── inventory/                     # Live read-only models, parsing, refresh orchestration and screens
 │   ├── operations/                    # Guest confirmations, secure journal and task tracking
+│   ├── notifications/                 # Current attention items and connection-owned operation updates
 │   ├── home/                          # Unused starter below
 │   │   └── presentation/
 │   │       ├── home_page.dart         # Drawer + BottomNav + AppBar
@@ -323,6 +324,7 @@ dart run build_runner watch --delete-conflicting-outputs
 |---|---|
 | `/` | Welcome and guided server setup |
 | `/home` | Contextual companion home |
+| `/home/notifications` | Current connection/resource warnings and saved Proxmie power-action updates |
 | `/home/storage`, `/home/storage/:node/:storage` | Storage capacity, recent backup activity and visible backup files |
 | `/nodes`, `/nodes/:id` | Node inventory and details |
 | `/guests`, `/guests/:id` | VMs & LXCs: search/filter inventory and VM/LXC details |

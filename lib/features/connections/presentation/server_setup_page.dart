@@ -239,7 +239,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
                             ),
                           ),
                           SizedBox(width: 8),
-                          ConnectionStatusButton(),
+                          ConnectionStatusButton(showRefresh: false),
                         ],
                       ),
                       const SizedBox(height: 40),

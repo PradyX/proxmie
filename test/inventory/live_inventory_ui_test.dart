@@ -99,19 +99,23 @@ void main() {
       expect(find.text('Hey, welcome home.'), findsOneWidget);
       expect(find.text('1 / 2 online'), findsOneWidget);
       expectMatchingMetricHeights(tester);
-      expect(find.byKey(const Key('resource-refresh')), findsOneWidget);
-      final refresh = find.byKey(const Key('resource-refresh'));
+      expect(find.byKey(const Key('resource-refresh')), findsNothing);
+      final bell = find.byKey(const Key('notifications-button'));
       expect(
-        find.ancestor(of: refresh, matching: find.byType(AppBar)),
+        find.ancestor(of: bell, matching: find.byType(AppBar)),
         findsOneWidget,
       );
       expect(
-        tester.getTopLeft(refresh).dx,
+        tester.getTopLeft(bell).dx,
         lessThan(
           tester.getTopLeft(find.byKey(const Key('connection-status'))).dx,
         ),
       );
       expect(find.text('Refresh now'), findsNothing);
+      await tap(tester, find.byKey(const Key('connection-status')));
+      expect(find.byKey(const Key('resource-refresh')), findsOneWidget);
+      expect(find.text('Refresh now'), findsOneWidget);
+      await tap(tester, find.byKey(const Key('connection-status')));
       expect(find.text('Active address'), findsNothing);
       expect(find.text('Proxmox VE version'), findsNothing);
       expect(find.text('Connection settings'), findsNothing);
@@ -245,6 +249,7 @@ void main() {
       expect(find.text('These are last-known values.'), findsOneWidget);
       expect(find.text('Active address'), findsNothing);
       transport.resourceFailure = null;
+      await tap(tester, find.byKey(const Key('connection-status')));
       await tap(tester, find.byKey(const Key('resource-refresh')));
       expect(find.text('These are last-known values.'), findsNothing);
       expect(container.read(liveConnectionProvider).connected, isTrue);
@@ -270,10 +275,18 @@ void main() {
           .refresh(reconnect: true);
       await tester.pumpAndSettle();
       expect(find.text('Your token’s access is limited.'), findsOneWidget);
+      await tap(tester, find.byKey(const Key('connection-status')));
       expect(
         tester
-            .widget<IconButton>(find.byKey(const Key('resource-refresh')))
-            .tooltip,
+            .widget<Tooltip>(
+              find
+                  .ancestor(
+                    of: find.byKey(const Key('resource-refresh')),
+                    matching: find.byType(Tooltip),
+                  )
+                  .first,
+            )
+            .message,
         startsWith('Recheck access'),
       );
       final verifications = transport.reads.length;

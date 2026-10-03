@@ -14,8 +14,8 @@ identities are unchanged.
   only resources visible to the token. CPU is weighted by logical CPU count
   across visible online nodes; memory totals require complete values for those
   nodes. Neither is a claim that the entire cluster is healthy.
-  Live resource pages share an icon-only toolbar refresh immediately left of
-  Connected; its tooltip shows the last successful read time and refresh cadence.
+  Refresh is inside the Connected popup, with the last successful read time
+  and cadence in its tooltip. The toolbar bell opens Notifications.
   Connection metadata remains in Servers and the toolbar popup. Resource pages
   omit repeated connection-details cards. Stale/error/access notices remain
   visible, and refresh retains reconnect/recheck behavior.
@@ -86,6 +86,9 @@ visual review. No live power action, permission/credential change, extra per-car
 request or release rebuild was part of this increment.
 
 ## Toolbar refresh and card actions — 2026-10-03
+
+Historical placement: refresh subsequently moved inside the Connected popup;
+the toolbar bell now opens [Notifications](notifications.md).
 
 At the user's request, live Home, VM/LXC, node and storage routes share one
 icon-only toolbar refresh immediately left of Connected. Resource subpages no

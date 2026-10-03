@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:proxmie/core/theme/theme.dart';
 import 'companion_controller.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
+import 'package:proxmie/features/inventory/presentation/resource_refresh_button.dart';
 
 /// Compact active route context for the securely saved server.
 class ConnectionStatusButton extends ConsumerWidget {
-  const ConnectionStatusButton({super.key});
+  const ConnectionStatusButton({super.key, this.showRefresh = true});
+  final bool showRefresh;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -70,6 +72,10 @@ class ConnectionStatusButton extends ConsumerWidget {
                   context,
                 ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
               ),
+              if (profile != null && showRefresh) ...[
+                const SizedBox(height: 16),
+                const ResourceRefreshButton(),
+              ],
             ],
           ),
         ),

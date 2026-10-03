@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import '../application/live_inventory_controller.dart';
@@ -20,8 +21,15 @@ class ResourceRefreshButton extends ConsumerWidget {
             (!privileges.contains('VM.Audit') ||
                 !privileges.contains('Sys.Audit')));
     final busy = resource.loading || live.busy;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final visible =
+        lifecycle == null ||
+        lifecycle == AppLifecycleState.resumed ||
+        lifecycle == AppLifecycleState.inactive;
     final label = busy
         ? 'Refreshing inventory'
+        : !resource.monitoring
+        ? 'Open Home and refresh'
         : !live.connected
         ? 'Reconnect and refresh'
         : recheck
@@ -32,25 +40,46 @@ class ResourceRefreshButton extends ConsumerWidget {
     final cadence = interval.inSeconds == 60
         ? 'every minute'
         : 'every ${interval.inSeconds} seconds';
-    return IconButton(
-      key: const Key('resource-refresh'),
-      tooltip: [
-        label,
-        if (data != null)
-          '${resource.fresh && live.connected ? 'Updated' : 'Last successful read'} ${data.checkedAt.toLocal().toString().split('.').first}',
-        'Auto-refresh · $cadence while visible.',
-      ].join('\n'),
-      onPressed: busy || !resource.monitoring
-          ? null
-          : () => ref
-                .read(liveInventoryProvider.notifier)
-                .refresh(reconnect: !live.connected || recheck),
-      icon: busy
-          ? const SizedBox.square(
-              dimension: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : const Icon(Icons.refresh),
+    final lastRead = data == null
+        ? null
+        : '${resource.fresh && live.connected ? 'Updated' : 'Last successful read'} ${data.checkedAt.toLocal().toString().split('.').first}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Tooltip(
+          message: [
+            label,
+            ?lastRead,
+            'Auto-refresh · $cadence while visible.',
+          ].join('\n'),
+          child: OutlinedButton.icon(
+            key: const Key('resource-refresh'),
+            onPressed: busy || !visible || live.saved == null
+                ? null
+                : () {
+                    if (!resource.monitoring) {
+                      context.go('/home');
+                    } else {
+                      ref
+                          .read(liveInventoryProvider.notifier)
+                          .refresh(reconnect: !live.connected || recheck);
+                    }
+                  },
+            icon: busy
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh),
+            label: Text(label),
+          ),
+        ),
+        if (lastRead != null) ...[
+          const SizedBox(height: 10),
+          Text(lastRead, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ],
     );
   }
 }

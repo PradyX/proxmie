@@ -11,12 +11,14 @@ import 'package:proxmie/features/connections/presentation/server_setup_page.dart
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:proxmie/features/storage/presentation/storage_page.dart';
 import 'package:proxmie/features/operations/presentation/activity_page.dart';
+import 'package:proxmie/features/notifications/presentation/notifications_page.dart';
 
 part 'app_router.g.dart';
 
 abstract class AppRoutes {
   static const welcome = '/';
   static const home = '/home';
+  static const notifications = '/home/notifications';
   static const guests = '/guests';
   static const nodes = '/nodes';
   static const connections = '/connections';
@@ -72,6 +74,11 @@ GoRouter appRouter(Ref ref) {
             pageBuilder: (context, state) =>
                 _companionPage(state, const CompanionHomePage()),
             routes: [
+              GoRoute(
+                path: 'notifications',
+                pageBuilder: (context, state) =>
+                    _companionPage(state, const NotificationsPage()),
+              ),
               GoRoute(
                 path: 'storage',
                 pageBuilder: (context, state) =>

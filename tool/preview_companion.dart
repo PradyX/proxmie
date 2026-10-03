@@ -18,6 +18,7 @@ import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 import '../test/operations/fixtures.dart';
 import 'package:proxmie/features/operations/application/operation_controller.dart';
+import 'package:proxmie/features/operations/domain/guest_operation.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -62,7 +63,8 @@ void main() {
     const phaseThree = bool.fromEnvironment('PHASE_THREE_PREVIEW');
     const storagePreview = bool.fromEnvironment('STORAGE_PREVIEW');
     const phaseFive = bool.fromEnvironment('PHASE_FIVE_PREVIEW');
-    final transport = phaseFive
+    const notificationsPreview = bool.fromEnvironment('NOTIFICATIONS_PREVIEW');
+    final transport = phaseFive || notificationsPreview
         ? OperationFixtureTransport()
         : storagePreview
         ? StorageFixtureTransport()
@@ -74,13 +76,22 @@ void main() {
         liveConnectionsSupportedProvider.overrideWithValue(true),
         connectionStoreProvider.overrideWithValue(
           MemoryConnectionStore()
-            ..saved = phaseThree || storagePreview || phaseFive
+            ..saved =
+                phaseThree ||
+                    storagePreview ||
+                    phaseFive ||
+                    notificationsPreview
                 ? fixtureConnection()
                 : null,
         ),
         proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
-        if (phaseFive)
-          operationStoreProvider.overrideWithValue(MemoryOperationStore()),
+        if (phaseFive || notificationsPreview)
+          operationStoreProvider.overrideWithValue(
+            MemoryOperationStore()
+              ..entries = notificationsPreview
+                  ? [fixtureOperation(phase: OperationPhase.succeeded)]
+                  : [],
+          ),
       ],
     );
     final boundaryKey = GlobalKey();
@@ -129,7 +140,40 @@ void main() {
       });
     }
 
-    if (phaseFive) {
+    if (notificationsPreview) {
+      await capture(
+        'notifications',
+        AppRoutes.notifications,
+        const Size(1440, 1400),
+      );
+      await capture(
+        'notifications-dark',
+        AppRoutes.notifications,
+        const Size(1440, 1400),
+        brightness: Brightness.dark,
+      );
+      await capture(
+        'notifications-phone',
+        AppRoutes.notifications,
+        const Size(390, 1400),
+      );
+      await tester.tap(find.byKey(const Key('connection-status')));
+      await tester.pumpAndSettle();
+      await capture(
+        'connection-refresh-popup',
+        AppRoutes.notifications,
+        const Size(390, 1400),
+        navigate: false,
+      );
+      await tester.tap(find.byKey(const Key('connection-status')));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await capture(
+        'notifications-scaled',
+        AppRoutes.notifications,
+        const Size(320, 1400),
+      );
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    } else if (phaseFive) {
       await capture('guest-actions', '/guests/vm-100', const Size(1440, 1600));
       await tester.ensureVisible(find.byKey(const Key('guest-shutdown')));
       await tester.tap(find.byKey(const Key('guest-shutdown')));
