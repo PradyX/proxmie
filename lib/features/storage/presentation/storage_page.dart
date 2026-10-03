@@ -40,7 +40,7 @@ class StoragePage extends ConsumerWidget {
         return const MessagePanel(
           title: 'This storage is not visible.',
           message:
-              'It may have been removed, moved, or hidden by your token’s permissions. Return to All storage and refresh.',
+              'It may have been removed, moved, or hidden by your sign-in’s permissions. Return to All storage and refresh.',
         );
       }
       final mount = matches.first;
@@ -68,7 +68,7 @@ class StoragePage extends ConsumerWidget {
       return MessagePanel(
         title: 'No storage is visible yet.',
         message:
-            'Check Datastore.Audit for the user and its API token. An empty list does not prove the server has no storage.',
+            'Check Datastore.Audit for the user, and its API token if using one. An empty list does not prove the server has no storage.',
         action: TextButton(
           onPressed: () => showDialog<void>(
             context: context,
@@ -257,7 +257,7 @@ class _BackupListState extends State<_BackupList> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Backup files visible to your token on this storage. The list loads when opened; refresh it when you need an update.',
+                'Backup files visible to your sign-in on this storage. The list loads when opened; refresh it when you need an update.',
               ),
               const SizedBox(height: 8),
               const Text(
@@ -291,7 +291,7 @@ class _BackupListState extends State<_BackupList> {
                 ? 'Let’s check backup access.'
                 : 'I couldn’t refresh your backups.',
             message: widget.failure!.problem == ConnectionProblem.permission
-                ? 'Check Datastore.Audit for the user and its token. Proxmox may also restrict individual backup volumes using privileges beyond audit access. Keep your read-only setup; recent backup activity is shown separately.'
+                ? 'Check Datastore.Audit for the user, and its token if using one. Proxmox may also restrict individual backup volumes using privileges beyond audit access. Keep your read-only setup; recent backup activity is shown separately.'
                 : widget.failure!.message,
             action: TextButton(
               onPressed: () => showDialog<void>(

@@ -78,7 +78,8 @@ class LiveInventoryController extends Notifier<LiveInventoryState> {
       saved.localBackup?.url,
       saved.primaryFingerprint,
       saved.backupFingerprint,
-      saved.tokenId,
+      saved.authenticationMethod,
+      saved.credentialId,
     );
   }
 
@@ -229,7 +230,7 @@ class LiveInventoryController extends Notifier<LiveInventoryState> {
       final saved = live.saved!;
       final token = await ref
           .read(liveConnectionProvider.notifier)
-          .tokenForRead(verification);
+          .authenticationForRead(verification);
       if (!_current(generation)) return;
       final data = await ref
           .read(proxmoxClientProvider)

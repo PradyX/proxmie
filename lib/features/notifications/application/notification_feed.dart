@@ -50,7 +50,7 @@ final notificationFeedProvider = Provider<NotificationFeed>((ref) {
     if (!privileges.contains('Sys.Audit') || !privileges.contains('VM.Audit')) {
       warning(
         'audit-access',
-        'Your token’s inventory access is limited.',
+        'Your account’s inventory access is limited.',
         'Some resources may be hidden. Review the read-only permission setup in Servers.',
       );
     }

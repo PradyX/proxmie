@@ -155,7 +155,7 @@ void main() {
       transport.power = false;
       await tap(tester, find.byKey(ValueKey('guest-card-shutdown/$id/vm-100')));
       expect(find.byType(AlertDialog), findsNothing);
-      expect(find.textContaining('This token cannot change'), findsOneWidget);
+      expect(find.textContaining('This sign-in cannot change'), findsOneWidget);
       expect(transport.posts, isEmpty);
     },
   );

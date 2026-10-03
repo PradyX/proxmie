@@ -121,7 +121,7 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
             ),
           if (!hasPower) ...[
             const Text(
-              'Your token is read-only. Power actions require VM.PowerMgmt on this VM or LXC’s path for both the user and a separated token. Keep read-only access unless you want to allow power changes.',
+              'Your sign-in is read-only. Power actions require VM.PowerMgmt on this VM or LXC’s path for the user, and its token if using one. Keep read-only access unless you want to allow power changes.',
             ),
             Align(
               alignment: Alignment.centerLeft,

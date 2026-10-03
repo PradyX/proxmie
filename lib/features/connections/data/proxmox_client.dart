@@ -9,9 +9,15 @@ abstract interface class ProxmoxTransport {
     CancelToken cancellation, {
     String? expectedFingerprint,
   });
+  Future<TicketAuthentication> login(
+    ServerAddress address,
+    PasswordCredential credential,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  );
   Future<Map<String, dynamic>> read(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
   );
@@ -19,7 +25,7 @@ abstract interface class ProxmoxTransport {
   /// Authenticated, read-only inventory. The origin and leaf are already verified.
   Future<Object?> resources(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
   );
@@ -27,7 +33,7 @@ abstract interface class ProxmoxTransport {
   /// Backup metadata only; no download, restore, delete or job initiation.
   Future<Object?> backups(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation, {
     required String node,
@@ -35,21 +41,21 @@ abstract interface class ProxmoxTransport {
   });
   Future<Object?> backupTasks(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
   );
 
   Future<Object?> guestPreflight(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
     GuestTarget target,
   );
   Future<Object?> guestAction(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
     GuestTarget target,
@@ -57,7 +63,7 @@ abstract interface class ProxmoxTransport {
   );
   Future<Object?> taskStatus(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
     GuestOperation operation,
@@ -77,9 +83,53 @@ class ProxmoxClient {
     expectedFingerprint: expectedFingerprint,
   );
 
+  Future<
+    ({
+      ConnectionVerification verification,
+      RequestAuthentication authentication,
+    })
+  >
+  connect(
+    ServerAddress address,
+    ConnectionCredential credential,
+    CancelToken cancellation, {
+    String? expectedFingerprint,
+    RequestAuthentication? session,
+  }) async {
+    if (address.uri.scheme != 'https') {
+      throw const ConnectionFailure(
+        ConnectionProblem.address,
+        'Real connections require HTTPS.',
+      );
+    }
+    final certificate = await inspect(
+      address,
+      cancellation,
+      expectedFingerprint: expectedFingerprint,
+    );
+    final auth =
+        session != null &&
+            session.id == credential.id &&
+            session.usableAt(DateTime.now())
+        ? session
+        : credential is ApiToken
+        ? credential
+        : await transport.login(
+            address,
+            credential as PasswordCredential,
+            certificate,
+            cancellation,
+          );
+    final data = await transport.read(address, auth, certificate, cancellation);
+    return (
+      verification: _verification(address, certificate, data),
+      authentication: auth,
+    );
+  }
+
   Future<ConnectionVerification> verify(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CancelToken cancellation, {
     String? expectedFingerprint,
   }) async {
@@ -100,6 +150,14 @@ class ProxmoxClient {
       certificate,
       cancellation,
     );
+    return _verification(address, certificate, data);
+  }
+
+  ConnectionVerification _verification(
+    ServerAddress address,
+    CertificateDetails certificate,
+    Map<String, dynamic> data,
+  ) {
     try {
       final version = data['version'] as Map;
       final fullVersion = version['version'] as String;

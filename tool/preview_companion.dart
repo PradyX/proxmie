@@ -59,6 +59,7 @@ void main() {
           (_) async => null,
         );
     tester.view.devicePixelRatio = 1;
+    const authPreview = bool.fromEnvironment('AUTH_PREVIEW');
     const phaseTwo = bool.fromEnvironment('PHASE_TWO_PREVIEW');
     const phaseThree = bool.fromEnvironment('PHASE_THREE_PREVIEW');
     const storagePreview = bool.fromEnvironment('STORAGE_PREVIEW');
@@ -140,7 +141,49 @@ void main() {
       });
     }
 
-    if (notificationsPreview) {
+    if (authPreview) {
+      tester.view.physicalSize = const Size(1440, 1100);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('server-address')),
+        'https://primary.example:8006',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Skip for now'));
+      await tester.tap(find.text('Skip for now'));
+      await capture('auth-token', '/', const Size(1440, 1100), navigate: false);
+      await tester.ensureVisible(find.byKey(const Key('auth-password')));
+      await tester.tap(find.byKey(const Key('auth-password')));
+      await capture(
+        'auth-password',
+        '/',
+        const Size(1440, 1100),
+        navigate: false,
+      );
+      await capture(
+        'auth-password-dark',
+        '/',
+        const Size(1440, 1100),
+        brightness: Brightness.dark,
+        navigate: false,
+      );
+      await capture(
+        'auth-password-phone',
+        '/',
+        const Size(390, 1300),
+        navigate: false,
+      );
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await capture(
+        'auth-password-scaled',
+        '/',
+        const Size(320, 1800),
+        navigate: false,
+        reveal: find.byKey(const Key('proxmox-password')),
+      );
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    } else if (notificationsPreview) {
       await capture(
         'notifications',
         AppRoutes.notifications,
@@ -277,7 +320,7 @@ void main() {
             primary: fixture.primary,
             kind: fixture.kind,
             localBackup: fixture.localBackup,
-            token: fixtureToken(),
+            credential: fixtureToken(),
           );
       await capture('phase-two-connected', '/home', const Size(1440, 1000));
       await capture('phase-two-phone', '/home', const Size(390, 844));

@@ -57,7 +57,7 @@ class OperationFixtureTransport extends InventoryFixtureTransport {
   @override
   Future<Object?> guestPreflight(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
     GuestTarget target,
@@ -81,7 +81,7 @@ class OperationFixtureTransport extends InventoryFixtureTransport {
   @override
   Future<Object?> guestAction(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
     GuestTarget target,
@@ -101,7 +101,7 @@ class OperationFixtureTransport extends InventoryFixtureTransport {
   @override
   Future<Object?> taskStatus(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
     GuestOperation operation,

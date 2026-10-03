@@ -40,7 +40,7 @@ Map<String, dynamic> fixtureResponse() => {
 
 class MemoryConnectionStore implements ConnectionStore {
   SavedConnection? saved;
-  ApiToken? token;
+  ConnectionCredential? token;
   bool failSave = false;
   bool failRemove = false;
   Completer<void>? pendingMetadata;
@@ -49,13 +49,13 @@ class MemoryConnectionStore implements ConnectionStore {
   @override
   Future<SavedConnection?> load() async => saved;
   @override
-  Future<ApiToken> tokenFor(SavedConnection profile) async {
+  Future<ConnectionCredential> credentialFor(SavedConnection profile) async {
     tokenReads++;
     return token ?? fixtureToken();
   }
 
   @override
-  Future<void> save(SavedConnection profile, ApiToken token) async {
+  Future<void> save(SavedConnection profile, ConnectionCredential token) async {
     if (failSave) {
       throw const ConnectionFailure(
         ConnectionProblem.storage,
@@ -87,10 +87,30 @@ class MemoryConnectionStore implements ConnectionStore {
 }
 
 class FixtureTransport implements ProxmoxTransport {
+  int logins = 0;
+  Completer<TicketAuthentication>? pendingLogin;
+  TicketAuthentication? session;
+  ConnectionFailure? loginFailure;
+  final loginAddresses = <String>[];
+  @override
+  Future<TicketAuthentication> login(
+    ServerAddress address,
+    PasswordCredential credential,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async {
+    logins++;
+    loginAddresses.add(address.url);
+    if (loginFailure != null) throw loginFailure!;
+    return pendingLogin == null
+        ? session ?? fixtureTicket(credential.id)
+        : pendingLogin!.future;
+  }
+
   @override
   Future<Object?> guestPreflight(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
     GuestTarget target,
@@ -101,7 +121,7 @@ class FixtureTransport implements ProxmoxTransport {
   @override
   Future<Object?> guestAction(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
     GuestTarget target,
@@ -113,7 +133,7 @@ class FixtureTransport implements ProxmoxTransport {
   @override
   Future<Object?> taskStatus(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
     GuestOperation operation,
@@ -124,14 +144,14 @@ class FixtureTransport implements ProxmoxTransport {
   @override
   Future<Object?> backupTasks(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async => <Object>[];
   @override
   Future<Object?> backups(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation, {
     required String node,
@@ -140,7 +160,7 @@ class FixtureTransport implements ProxmoxTransport {
   @override
   Future<Object?> resources(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async => <Object>[];
@@ -177,11 +197,46 @@ class FixtureTransport implements ProxmoxTransport {
   @override
   Future<Map<String, dynamic>> read(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async {
     reads.add(address.url);
     return pending == null ? response ?? fixtureResponse() : pending!.future;
   }
+}
+
+PasswordCredential fixturePassword() =>
+    PasswordCredential('fixture@pve', 'synthetic password only');
+TicketAuthentication fixtureTicket([
+  String username = 'fixture@pve',
+  DateTime? now,
+]) {
+  now ??= DateTime.now();
+  return TicketAuthentication.parse(
+    {
+      'username': username,
+      'ticket':
+          'PVE:$username:${(now.millisecondsSinceEpoch ~/ 1000).toRadixString(16)}::c3ludGhldGlj',
+      'CSRFPreventionToken': '12345678:c3ludGhldGlj',
+    },
+    username,
+    now,
+  );
+}
+
+SavedConnection fixturePasswordConnection({bool autoConnect = true}) {
+  final token = fixtureConnection(autoConnect: autoConnect);
+  return SavedConnection(
+    id: token.id,
+    name: token.name,
+    primary: token.primary,
+    kind: token.kind,
+    primaryFingerprint: token.primaryFingerprint,
+    localBackup: token.localBackup,
+    backupFingerprint: token.backupFingerprint,
+    authenticationMethod: AuthenticationMethod.password,
+    username: fixturePassword().id,
+    autoConnect: autoConnect,
+  );
 }

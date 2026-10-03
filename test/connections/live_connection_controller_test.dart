@@ -12,12 +12,15 @@ void main() {
   late MemoryConnectionStore store;
   late FixtureTransport transport;
   late ProviderContainer container;
+  late DateTime now;
   setUp(() {
+    now = DateTime.now();
     store = MemoryConnectionStore();
     transport = FixtureTransport();
     container = ProviderContainer(
       overrides: [
         liveConnectionsSupportedProvider.overrideWithValue(true),
+        connectionClockProvider.overrideWithValue(() => now),
         connectionStoreProvider.overrideWithValue(store),
         proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
       ],
@@ -30,6 +33,131 @@ void main() {
     await Future<void>.delayed(Duration.zero);
   }
 
+  test(
+    'password restoration caches session and credential, renewing concurrent requests once',
+    () async {
+      store.saved = fixturePasswordConnection();
+      store.token = fixturePassword();
+      await boot();
+      final controller = container.read(liveConnectionProvider.notifier);
+      final verification = container.read(liveConnectionProvider).verification!;
+      expect(transport.logins, 1);
+      final session = await controller.authenticationForRead(verification);
+      expect(session, isA<TicketAuthentication>());
+      expect(
+        await controller.authenticationForRequest(verification),
+        same(session),
+      );
+      expect(store.tokenReads, 1);
+      now = now.add(const Duration(hours: 2));
+      transport.pendingLogin = Completer<TicketAuthentication>();
+      final first = controller.authenticationForRead(verification);
+      final second = controller.authenticationForRequest(verification);
+      await Future<void>.delayed(Duration.zero);
+      expect(transport.logins, 2);
+      final renewed = fixtureTicket(fixturePassword().id, now);
+      transport.pendingLogin!.complete(renewed);
+      expect(await first, same(renewed));
+      expect(await second, same(renewed));
+      expect(store.tokenReads, 1);
+      expect(
+        await controller.authenticationForRead(verification),
+        same(renewed),
+      );
+      expect(transport.logins, 2);
+    },
+  );
+  test(
+    'late password renewal cannot survive disconnect or lend a ticket to a new sign-in',
+    () async {
+      store.saved = fixturePasswordConnection();
+      store.token = fixturePassword();
+      await boot();
+      final controller = container.read(liveConnectionProvider.notifier);
+      final verification = container.read(liveConnectionProvider).verification!;
+      now = now.add(const Duration(hours: 2));
+      transport.pendingLogin = Completer<TicketAuthentication>();
+      final renewal = controller.authenticationForRead(verification);
+      final assertion = expectLater(
+        renewal,
+        throwsA(
+          isA<ConnectionFailure>().having(
+            (e) => e.problem,
+            'problem',
+            ConnectionProblem.cancelled,
+          ),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      await controller.disconnect();
+      transport.pendingLogin!.complete(fixtureTicket());
+      await assertion;
+      transport.pendingLogin = null;
+      final token = fixtureToken();
+      expect(
+        await controller.connectAndSave(
+          name: 'Test',
+          primary: fixtureConnection().primary,
+          kind: fixtureConnection().kind,
+          credential: token,
+        ),
+        true,
+      );
+      await expectLater(
+        controller.authenticationForRead(verification),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(
+        await controller.authenticationForRead(
+          container.read(liveConnectionProvider).verification!,
+        ),
+        same(token),
+      );
+    },
+  );
+  test(
+    '2FA or rejected renewal invalidates connection without switching routes',
+    () async {
+      store.saved = fixturePasswordConnection();
+      store.token = fixturePassword();
+      await boot();
+      final controller = container.read(liveConnectionProvider.notifier);
+      final verification = container.read(liveConnectionProvider).verification!;
+      now = now.add(const Duration(hours: 2));
+      transport.loginFailure = const ConnectionFailure(
+        ConnectionProblem.authentication,
+        'Synthetic 2FA requirement.',
+      );
+      await expectLater(
+        controller.authenticationForRequest(verification),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(container.read(liveConnectionProvider).connected, false);
+      expect(transport.loginAddresses, [
+        store.saved!.primary.url,
+        store.saved!.primary.url,
+      ]);
+      expect(store.token, isA<PasswordCredential>());
+    },
+  );
+  test(
+    'password fallback sends credentials only to the verified matching route',
+    () async {
+      store.saved = fixturePasswordConnection();
+      store.token = fixturePassword();
+      transport.primaryFailure = ConnectionProblem.unreachable;
+      await boot();
+      expect(
+        container.read(liveConnectionProvider).verification!.activeUrl,
+        store.saved!.localBackup!.url,
+      );
+      expect(transport.loginAddresses, [store.saved!.localBackup!.url]);
+      transport.primaryFailure = ConnectionProblem.certificateChanged;
+      await container.read(liveConnectionProvider.notifier).reconnect();
+      expect(transport.logins, 1);
+      expect(container.read(liveConnectionProvider).connected, false);
+    },
+  );
   test(
     'restores, verifies, disconnects persistently and removes only the owned connection',
     () async {
@@ -140,7 +268,7 @@ void main() {
             name: profile.name,
             primary: profile.primary,
             kind: profile.kind,
-            token: fixtureToken(),
+            credential: fixtureToken(),
           );
       expect(success, isFalse);
       expect(store.saved, isNull);

@@ -2,8 +2,8 @@
 
 Phase 3 connects **Home, VMs & LXCs and Nodes** to the saved macOS connection.
 Demo/sample mode was removed on 2026-10-03. Synthetic inventory is now restricted
-to tests and developer previews. See [Connection setup](phase-two.md) for the API
-token and certificate-trust flow. The inventory tab is named
+to tests and developer previews. See [Connection setup](phase-two.md) for the shared
+API-token/password setup and certificate-trust flow. The inventory tab is named
 **VMs & LXCs** and comes before **Nodes**, with VMs/LXCs filters and type-specific
 detail links. Internal guest models, `/guests` routes and connection-owned cache
 identities are unchanged.

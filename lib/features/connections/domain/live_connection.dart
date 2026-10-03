@@ -42,7 +42,114 @@ class ConnectionFailure implements Exception {
   String toString() => 'ConnectionFailure(${problem.name})';
 }
 
-class ApiToken {
+enum AuthenticationMethod { apiToken, password }
+
+abstract interface class ConnectionCredential {
+  AuthenticationMethod get method;
+  String get id;
+  String get secretForStorage;
+}
+
+abstract interface class RequestAuthentication {
+  String get id;
+  bool usableAt(DateTime now);
+  Map<String, String> headersFor(String method);
+}
+
+class PasswordCredential implements ConnectionCredential {
+  PasswordCredential(String username, String password)
+    : id = username.trim(),
+      _password = password {
+    if (!validUsername(id) ||
+        password.isEmpty ||
+        password.length > 4096 ||
+        password.contains('\x00')) {
+      throw const ConnectionFailure(
+        ConnectionProblem.authentication,
+        'Enter your Proxmox username with its realm (user@pve or user@pam) and password.',
+      );
+    }
+  }
+  static bool validUsername(String username) =>
+      username.length <= 64 &&
+      RegExp(r'^[^\s@:!=]+@[A-Za-z0-9_.-]+$').hasMatch(username);
+  @override
+  final String id;
+  final String _password;
+  @override
+  AuthenticationMethod get method => AuthenticationMethod.password;
+  @override
+  String get secretForStorage => _password;
+  @override
+  String toString() => 'PasswordCredential(redacted)';
+}
+
+/// Only full, matching tickets are accepted. Challenges never become sessions.
+class TicketAuthentication implements RequestAuthentication {
+  TicketAuthentication._(this.id, this._ticket, this._csrf, this.renewAfter);
+  @override
+  final String id;
+  final String _ticket;
+  final String _csrf;
+  final DateTime renewAfter;
+  static TicketAuthentication parse(
+    Object? payload,
+    String username,
+    DateTime now,
+  ) {
+    const invalid = ConnectionFailure(
+      ConnectionProblem.response,
+      'The server did not return a complete Proxmox sign-in session.',
+    );
+    if (payload is! Map) throw invalid;
+    final ticket = payload['ticket'];
+    if (payload['NeedTFA'] == 1 ||
+        payload['NeedTFA'] == true ||
+        (ticket is String &&
+            (ticket.startsWith('PVE:!tfa!') ||
+                ticket.startsWith('PVE:tfa!') ||
+                ticket.startsWith('PVE:u2f!')))) {
+      throw const ConnectionFailure(
+        ConnectionProblem.authentication,
+        'This account requires two-factor authentication. Use an API token for now; keep two-factor authentication enabled in Proxmox.',
+      );
+    }
+    final csrf = payload['CSRFPreventionToken'];
+    if (payload['username'] != username ||
+        ticket is! String ||
+        ticket.length > 8192 ||
+        csrf is! String ||
+        csrf.length > 4096 ||
+        !RegExp(r'^[A-Fa-f0-9]{8}:[A-Za-z0-9+/=_-]+$').hasMatch(csrf)) {
+      throw invalid;
+    }
+    final match = RegExp(
+      '^PVE:${RegExp.escape(username)}:([A-Fa-f0-9]{8})::[A-Za-z0-9+/=_-]+\$',
+    ).firstMatch(ticket);
+    if (match == null) throw invalid;
+    final issued = DateTime.fromMillisecondsSinceEpoch(
+      int.parse(match.group(1)!, radix: 16) * 1000,
+    );
+    // Proxmox tickets last two hours. Renew early, using the shorter of the
+    // server timestamp and receipt time so an old/future ticket cannot extend it.
+    final start = issued.isBefore(now) ? issued : now;
+    final renewAfter = start.add(const Duration(hours: 1, minutes: 55));
+    if (!now.isBefore(renewAfter)) throw invalid;
+    return TicketAuthentication._(username, ticket, csrf, renewAfter);
+  }
+
+  @override
+  bool usableAt(DateTime now) => now.isBefore(renewAfter);
+  @override
+  Map<String, String> headersFor(String method) => {
+    'Cookie': 'PVEAuthCookie=${Uri.encodeComponent(_ticket)}',
+    if (method != 'GET') 'CSRFPreventionToken': _csrf,
+  };
+  @override
+  String toString() => 'TicketAuthentication(redacted)';
+}
+
+class ApiToken implements ConnectionCredential, RequestAuthentication {
   ApiToken(String id, String secret) : id = id.trim(), _secret = secret.trim() {
     if (!RegExp(r'^[^\s@!=]+@[^\s@!=]+![A-Za-z0-9_.-]+$').hasMatch(this.id) ||
         this.id.length > 128 ||
@@ -55,9 +162,19 @@ class ApiToken {
       );
     }
   }
+  @override
   final String id;
   final String _secret;
+  @override
+  AuthenticationMethod get method => AuthenticationMethod.apiToken;
+  @override
+  bool usableAt(DateTime now) => true;
+  @override
+  Map<String, String> headersFor(String method) => {
+    'Authorization': authorization,
+  };
   String get authorization => 'PVEAPIToken=$id=$_secret';
+  @override
   String get secretForStorage => _secret;
   @override
   String toString() => 'ApiToken(redacted)';
@@ -69,7 +186,9 @@ class SavedConnection {
     required this.name,
     required this.primary,
     required this.kind,
-    required this.tokenId,
+    this.tokenId = '',
+    this.authenticationMethod = AuthenticationMethod.apiToken,
+    this.username = '',
     required this.primaryFingerprint,
     this.localBackup,
     this.backupFingerprint,
@@ -80,6 +199,12 @@ class SavedConnection {
   final ServerAddress primary;
   final AddressKind kind;
   final String tokenId;
+  final AuthenticationMethod authenticationMethod;
+  final String username;
+  String get credentialId =>
+      authenticationMethod == AuthenticationMethod.apiToken
+      ? tokenId
+      : username;
   final String primaryFingerprint;
   final ServerAddress? localBackup;
   final String? backupFingerprint;
@@ -100,6 +225,8 @@ class SavedConnection {
         primary: primary,
         kind: kind,
         tokenId: tokenId,
+        authenticationMethod: authenticationMethod,
+        username: username,
         primaryFingerprint: primaryFingerprint,
         localBackup: localBackup,
         backupFingerprint: backupFingerprint ?? this.backupFingerprint,
@@ -111,7 +238,11 @@ class SavedConnection {
     'name': name,
     'primary': primary.url,
     'kind': kind.name,
-    'tokenId': tokenId,
+    'authenticationMethod': authenticationMethod.name,
+    if (authenticationMethod == AuthenticationMethod.apiToken)
+      'tokenId': tokenId,
+    if (authenticationMethod == AuthenticationMethod.password)
+      'username': username,
     'primaryFingerprint': primaryFingerprint,
     'localBackup': localBackup?.url,
     'backupFingerprint': backupFingerprint,
@@ -125,7 +256,11 @@ class SavedConnection {
         name: json['name'] as String,
         primary: ServerAddress.parse(json['primary'] as String),
         kind: AddressKind.values.byName(json['kind'] as String),
-        tokenId: json['tokenId'] as String,
+        authenticationMethod: AuthenticationMethod.values.byName(
+          json['authenticationMethod'] as String? ?? 'apiToken',
+        ),
+        tokenId: json['tokenId'] as String? ?? '',
+        username: json['username'] as String? ?? '',
         primaryFingerprint: json['primaryFingerprint'] as String,
         localBackup: json['localBackup'] == null
             ? null
@@ -142,7 +277,13 @@ class SavedConnection {
           result.localBackup?.url == result.primary.url) {
         throw const FormatException();
       }
-      ApiToken(result.tokenId, 'validation-only');
+      if (result.authenticationMethod == AuthenticationMethod.apiToken) {
+        ApiToken(result.tokenId, 'validation-only');
+        if (result.username.isNotEmpty) throw const FormatException();
+      } else {
+        PasswordCredential(result.username, 'validation-only');
+        if (result.tokenId.isNotEmpty) throw const FormatException();
+      }
       return result;
     } catch (_) {
       throw const ConnectionFailure(

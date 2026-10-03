@@ -12,6 +12,9 @@ import '../domain/live_connection.dart';
 final liveConnectionsSupportedProvider = Provider<bool>(
   (ref) => !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS,
 );
+final connectionClockProvider = Provider<DateTime Function()>(
+  (ref) => DateTime.now,
+);
 final connectionStoreProvider = Provider<ConnectionStore>(
   (ref) => SecureConnectionStore(),
 );
@@ -28,52 +31,105 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
   bool _alive = true;
   bool _committing = false;
   CancelToken? _cancellation;
-  ApiToken? _sessionToken;
+  RequestAuthentication? _sessionToken;
+  ConnectionCredential? _sessionCredential;
+  Future<RequestAuthentication>? _renewal;
   Object? _tokenOwner;
-  Object _ownerFor(SavedConnection saved) =>
-      (saved.id, saved.tokenId, saved.primary.url, saved.primaryFingerprint);
+  Object _ownerFor(SavedConnection saved) => (
+    saved.id,
+    saved.authenticationMethod,
+    saved.credentialId,
+    saved.primary.url,
+    saved.primaryFingerprint,
+    saved.localBackup?.url,
+    saved.backupFingerprint,
+  );
   void _forgetToken() {
     _sessionToken = null;
+    _sessionCredential = null;
     _tokenOwner = null;
+    _renewal = null;
   }
 
-  void _rememberToken(SavedConnection saved, ApiToken token) {
-    _sessionToken = token;
+  void _rememberToken(
+    SavedConnection saved,
+    ConnectionCredential credential,
+    RequestAuthentication auth,
+  ) {
+    _sessionCredential = credential;
+    _sessionToken = auth;
     _tokenOwner = _ownerFor(saved);
   }
 
-  Future<ApiToken> _tokenFor(SavedConnection saved) async =>
-      _sessionToken != null && _tokenOwner == _ownerFor(saved)
-      ? _sessionToken!
-      : await ref.read(connectionStoreProvider).tokenFor(saved);
+  Future<ConnectionCredential> _credentialFor(SavedConnection saved) async =>
+      _sessionCredential != null && _tokenOwner == _ownerFor(saved)
+      ? _sessionCredential!
+      : await ref.read(connectionStoreProvider).credentialFor(saved);
 
-  Future<ApiToken> tokenForRead(ConnectionVerification verification) =>
-      tokenForRequest(verification);
+  Future<RequestAuthentication> authenticationForRead(
+    ConnectionVerification verification,
+  ) => authenticationForRequest(verification);
 
-  /// Credentials remain application-owned; widgets and snapshots never contain
-  /// them. A stale verification cannot borrow another connection's token.
-  Future<ApiToken> tokenForRequest(ConnectionVerification verification) async {
-    if (!_alive ||
-        !state.connected ||
-        !identical(state.verification, verification)) {
-      throw const ConnectionFailure(
-        ConnectionProblem.cancelled,
-        'Resource read cancelled.',
-      );
+  bool _owns(SavedConnection saved, ConnectionVerification verification) =>
+      _alive &&
+      state.connected &&
+      identical(state.verification, verification) &&
+      state.saved != null &&
+      _ownerFor(state.saved!) == _ownerFor(saved);
+
+  /// Renew before a request, never after a mutation or an uncertain response.
+  /// One login serves concurrent reads; no timers or repeated Keychain access.
+  Future<RequestAuthentication> authenticationForRequest(
+    ConnectionVerification verification,
+  ) async {
+    final saved = state.saved;
+    if (saved == null || !_owns(saved, verification)) throw _cancelled;
+    if (_tokenOwner == _ownerFor(saved) &&
+        _sessionToken?.usableAt(ref.read(connectionClockProvider)()) == true) {
+      return _sessionToken!;
     }
-    final saved = state.saved!;
-    final token = await _tokenFor(saved);
-    if (!_alive ||
-        !state.connected ||
-        !identical(state.verification, verification) ||
-        _ownerFor(state.saved!) != _ownerFor(saved)) {
-      throw const ConnectionFailure(
-        ConnectionProblem.cancelled,
-        'Resource read cancelled.',
-      );
+    if (_renewal != null) return _renewal!;
+    final future = _renewAuthentication(saved, verification);
+    _renewal = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_renewal, future)) _renewal = null;
     }
-    _rememberToken(saved, token);
-    return token;
+  }
+
+  static const _cancelled = ConnectionFailure(
+    ConnectionProblem.cancelled,
+    'Resource request cancelled.',
+  );
+
+  Future<RequestAuthentication> _renewAuthentication(
+    SavedConnection saved,
+    ConnectionVerification verification,
+  ) async {
+    try {
+      final credential = await _credentialFor(saved);
+      if (!_owns(saved, verification)) throw _cancelled;
+      final auth = credential is ApiToken
+          ? credential
+          : await ref
+                .read(proxmoxClientProvider)
+                .transport
+                .login(
+                  ServerAddress.parse(verification.activeUrl),
+                  credential as PasswordCredential,
+                  verification.certificate,
+                  _cancellation!,
+                );
+      if (!_owns(saved, verification)) throw _cancelled;
+      _rememberToken(saved, credential, auth);
+      return auth;
+    } on ConnectionFailure catch (failure) {
+      if (failure.problem != ConnectionProblem.cancelled) {
+        reportReadFailure(verification, failure);
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -165,7 +221,7 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
     required ServerAddress primary,
     required AddressKind kind,
     ServerAddress? localBackup,
-    required ApiToken token,
+    required ConnectionCredential credential,
     String? approvedFingerprint,
   }) async {
     if (_committing) return false;
@@ -185,11 +241,11 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
     final generation = _begin();
     state = LiveConnectionState(saved: old, phase: LivePhase.connecting);
     try {
-      final verification = await ref
+      final connected = await ref
           .read(proxmoxClientProvider)
-          .verify(
+          .connect(
             primary,
-            token,
+            credential,
             _cancellation!,
             expectedFingerprint:
                 approvedFingerprint ??
@@ -197,6 +253,7 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
                     ? old?.primaryFingerprint
                     : null),
           );
+      final verification = connected.verification;
       if (!_current(generation)) return false;
       String? backupFingerprint;
       String? backupNote;
@@ -231,15 +288,21 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
         name: name,
         primary: primary,
         kind: kind,
-        tokenId: token.id,
+        tokenId: credential.method == AuthenticationMethod.apiToken
+            ? credential.id
+            : '',
+        authenticationMethod: credential.method,
+        username: credential.method == AuthenticationMethod.password
+            ? credential.id
+            : '',
         primaryFingerprint: verification.certificate.fingerprint,
         localBackup: localBackup,
         backupFingerprint: backupFingerprint,
       );
       _committing = true;
-      await ref.read(connectionStoreProvider).save(saved, token);
+      await ref.read(connectionStoreProvider).save(saved, credential);
       if (!_current(generation)) return false;
-      _rememberToken(saved, token);
+      _rememberToken(saved, credential, connected.authentication);
       state = LiveConnectionState(
         saved: saved,
         phase: LivePhase.connected,
@@ -267,17 +330,22 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
     final generation = _begin();
     state = LiveConnectionState(saved: saved, phase: LivePhase.connecting);
     try {
-      final token = await _tokenFor(saved);
+      final credential = await _credentialFor(saved);
       if (!_current(generation)) return;
-      ConnectionVerification result;
+      late ({
+        ConnectionVerification verification,
+        RequestAuthentication authentication,
+      })
+      connected;
       try {
-        result = await ref
+        connected = await ref
             .read(proxmoxClientProvider)
-            .verify(
+            .connect(
               saved.primary,
-              token,
+              credential,
               _cancellation!,
               expectedFingerprint: saved.primaryFingerprint,
+              session: _tokenOwner == _ownerFor(saved) ? _sessionToken : null,
             );
       } on ConnectionFailure catch (error) {
         if (error.problem != ConnectionProblem.unreachable ||
@@ -292,13 +360,14 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
               'The primary address isn’t responding. Trying your verified local backup…',
         );
         try {
-          result = await ref
+          connected = await ref
               .read(proxmoxClientProvider)
-              .verify(
+              .connect(
                 saved.localBackup!,
-                token,
+                credential,
                 _cancellation!,
                 expectedFingerprint: saved.backupFingerprint,
+                session: _tokenOwner == _ownerFor(saved) ? _sessionToken : null,
               );
         } on ConnectionFailure catch (backupError) {
           if (backupError.problem == ConnectionProblem.unreachable) {
@@ -315,11 +384,11 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
       _committing = true;
       await ref.read(connectionStoreProvider).saveMetadata(updated);
       if (_current(generation)) {
-        _rememberToken(updated, token);
+        _rememberToken(updated, credential, connected.authentication);
         state = LiveConnectionState(
           saved: updated,
           phase: LivePhase.connected,
-          verification: result,
+          verification: connected.verification,
           backupNote: saved.localBackup != null && !saved.backupVerified
               ? 'Local backup is unverified. Automatic fallback is off.'
               : null,

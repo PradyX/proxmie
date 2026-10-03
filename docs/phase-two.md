@@ -1,7 +1,8 @@
 # Connect your Proxmox server
 
 Phase 2 adds one saved, read-only connection to the **macOS app**. It verifies
-your API token and reads Proxmox VE permissions and version. [Phase 3 resource
+your sign-in and reads Proxmox VE permissions and version. The same setup step
+now supports recommended API tokens or username/password; see [Authentication](authentication.md). [Phase 3 resource
 screens](phase-three.md) use real inventory. Demo/sample mode was removed on
 2026-10-03; browser and other unsupported platforms show macOS availability
 guidance without a simulated connection option.
@@ -10,7 +11,7 @@ guidance without a simulated connection option.
 
 At the user's request, product demo/sample mode is removed across welcome/setup,
 Servers, Settings, inventory, storage/backups and action outcomes. Old `?demo=1`
-links use the regular token setup; an obsolete sample profile ID shows the missing
+links use the regular connection setup; an obsolete sample profile ID shows the missing
 server message. UI server context is projected only from secure saved metadata,
 with synchronous notifications so removal/replacement cancels pending reads.
 No persistence schema, credential namespace, trust flow or server permission is
@@ -41,10 +42,13 @@ Firebase remains disabled by default.
    guessed. Paths, queries, fragments and credentials in URLs are rejected.
 2. Review the address hint. A likely Tailscale address offers an optional local
    backup for the same server. You can skip it or correct the hint.
-3. Enter a full **API token ID**, such as `companion@pve!proxmie`, and its secret
+3. Choose **API token · Recommended** or **Username & password** on the same step.
+   For token sign-in, enter a full **API token ID**, such as `companion@pve!proxmie`, and its secret
    **in the app**. Use a dedicated user/token with read-only permissions. With
    privilege separation, the token's permissions are limited by both its own
-   and its user's permissions. Do not enter a Proxmox account password here.
+   and its user's permissions. For password sign-in, enter `user@realm` and that
+   user's password. Required server 2FA is not supported in this increment; use
+   an API token while keeping 2FA enabled.
 4. Review and select **Connect and save**. The connection is confirmed only
    after authenticated reads and verified secure-storage writes succeed.
 
@@ -53,7 +57,7 @@ Core use requires no hosted Proxmie account or Firebase sign-in.
 
 ## Create a read-only API token
 
-Select **API connection help** above the token fields for an in-app, scrollable
+Select **Connection help** above the token fields for an in-app, scrollable
 guide. Opening it preserves your entered fields and does not contact the server.
 In the Proxmox web interface, use an account that can manage users and permissions:
 
@@ -104,7 +108,7 @@ the primary connection to work. **Verify local backup** lets you check it later.
 
 On startup or **Check connection**, the client tries the primary. A transport
 reachability failure permits one attempt on a verified backup, with the active
-address shown in Home and the toolbar popup. Authentication, permissions,
+address shown in Servers and the toolbar popup. Authentication, permissions,
 certificate or response errors do not trigger route switching. Local fallback
 still requires a network route to that address.
 
@@ -120,16 +124,18 @@ intended Proxmox server. Pairing endpoints with different certificates is deferr
 - **Disconnect** cancels current checks and disables automatic reconnection after
   restart. **Check connection** enables it again after a successful check.
 - **Edit connection** can retain the existing secret by leaving the secret field
-  empty when the token ID is unchanged. Changing the token requires its secret.
+  empty when the method and identity are unchanged. Changing either requires its secret.
 - **Remove connection** disconnects and deletes only this profile's saved metadata
-  and token. It does not revoke the token on Proxmox or erase appearance settings.
+  and credentials. It does not revoke access on Proxmox or erase appearance settings.
   Automatic reconnection is disabled before deletion, so an interrupted deletion
   remains disconnected and can be retried. If Keychain cannot save that change,
   the error explains that automatic reconnection may still be enabled.
 - Setup, Servers and Settings have no sample-profile or connection-preview controls.
   Only the securely saved real server supplies product data.
 
-Metadata has schema version 1. The token secret has its own secure-storage key;
+Metadata now has schema version 2; legacy version 1 remains readable as token
+metadata and upgrades on the next write. Token secrets and passwords have
+separate secure-storage keys (see [Authentication](authentication.md));
 neither is written to a plaintext file. macOS connections use the login Keychain
 service `proxmie.connections.v1`, separately from the existing appearance store.
 Failed saves attempt rollback; storage failures never claim a confirmed save.
@@ -225,7 +231,8 @@ Physical Tailscale/LAN outages, an actual certificate rotation and live ACL-deni
 checks were not performed; permission errors and TLS protection also have local
 HTTPS/fixture coverage. No broader server-version or platform range is claimed.
 
-Live inventory, polling, multiple live servers, password/2FA sign-in, guest
+Original Phase 2 boundary (2026-10-02; later increments are linked above):
+live inventory, polling, multiple live servers, password/2FA sign-in, guest
 operations and additional shipping platforms are separate work.
 
 ## API help UI follow-up — 2026-10-02

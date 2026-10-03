@@ -1,12 +1,12 @@
 # Proxmie
 
-A Flutter companion app for Proxmox with a modern, adaptive interface. The reviewed UI includes secure macOS API-token connections and live read-only Home, VMs & LXCs, Nodes, storage capacity and recent backup activity, with refresh, stale-data handling and permission guidance.
+A Flutter companion app for Proxmox with a modern, adaptive interface. The reviewed UI includes secure macOS API-token and username/password connections and live read-only Home, VMs & LXCs, Nodes, storage capacity and recent backup activity, with refresh, stale-data handling and permission guidance.
 
-[Guest actions and local activity](docs/guest-actions.md) add Start and Graceful shutdown with target confirmations, secure operation recovery and server task results. One authorized CT100 graceful-shutdown/Start cycle is verified in the native macOS app, with completed server tasks and secure journal readback. Optional power roles require both VM.Audit and VM.PowerMgmt on the guest path for the user and separated token; monitoring uses PVEAuditor. [First-version scope and local macOS release](docs/first-version.md) records installation and field acceptance still to verify.
+[Guest actions and local activity](docs/guest-actions.md) add Start and Graceful shutdown with target confirmations, secure operation recovery and server task results. One authorized CT100 graceful-shutdown/Start cycle is verified in the native macOS app, with completed server tasks and secure journal readback. Optional power roles require both VM.Audit and VM.PowerMgmt on the guest path for the user, and the separated token if using one; monitoring uses PVEAuditor. [First-version scope and local macOS release](docs/first-version.md) records installation and field acceptance still to verify.
 
 Product and UI references: [ProxUI demo](https://demo.proxui.app/) and [ProxUI repository](https://github.com/greenlogles/ProxUI). Project knowledge lives in `/Users/prady/Vault/Projects/proxmie/`; start with its `Project Map.md`.
 
-On macOS, start with your server's HTTPS address, then add a dedicated API token and an optional local backup. Saved connections restore from secure storage.
+On macOS, start with your server's HTTPS address, then choose a dedicated API token (recommended) or username/password on the same setup screen, with an optional local backup. Saved connections restore from secure storage. Both methods share the same app screens and server-permission checks; see [Authentication](docs/authentication.md).
 
 Demo/sample mode has been removed from the product. Synthetic data remains only in tests and developer preview tools. Real connections are currently supported on macOS; other platforms show availability guidance. The older authentication screens and DummyJSON API remain unused scaffolding.
 

@@ -68,7 +68,7 @@ void main() {
       await expectLater(
         container
             .read(liveConnectionProvider.notifier)
-            .tokenForRead(verification),
+            .authenticationForRead(verification),
         throwsA(isA<ConnectionFailure>()),
       );
       await controller.refresh(reconnect: true);

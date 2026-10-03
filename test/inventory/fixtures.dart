@@ -108,7 +108,7 @@ class InventoryFixtureTransport extends FixtureTransport {
   @override
   Future<Object?> resources(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async {

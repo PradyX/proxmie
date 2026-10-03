@@ -1,3 +1,4 @@
+import 'dart:ui' show Tristate;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -76,6 +77,148 @@ void main() {
   }
 
   testWidgets(
+    'auth selector shares the setup step, clears hidden secrets and defaults to recommended token',
+    (tester) async {
+      await pump(tester);
+      await tester.enterText(
+        find.byKey(const Key('server-address')),
+        'https://primary.example:8006',
+      );
+      await tap(tester, 'Continue');
+      await tap(tester, 'Skip for now');
+      expect(
+        tester
+            .getSemantics(find.byKey(const Key('auth-apiToken')))
+            .flagsCollection
+            .isSelected,
+        Tristate.isTrue,
+      );
+      await tester.enterText(
+        find.byKey(const Key('api-token-id')),
+        fixtureToken().id,
+      );
+      await tester.enterText(
+        find.byKey(const Key('api-token-secret')),
+        fixtureToken().secretForStorage,
+      );
+      await tap(tester, 'Username & password');
+      expect(find.byKey(const Key('api-token-id')), findsNothing);
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('proxmox-password')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+      await tap(tester, 'API token · Recommended');
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('api-token-id')))
+            .controller!
+            .text,
+        fixtureToken().id,
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('api-token-secret')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+      expect(transport.logins, 0);
+      expect(transport.reads, isEmpty);
+    },
+  );
+  testWidgets(
+    'password setup, help and internal routes fit scaled phone in both themes',
+    (tester) async {
+      await pump(tester, textScale: 2);
+      await tester.enterText(
+        find.byKey(const Key('server-address')),
+        'https://primary.example:8006',
+      );
+      await tap(tester, 'Continue');
+      await tap(tester, 'Skip for now');
+      await tap(tester, 'Username & password');
+      for (final brightness in Brightness.values) {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      await tester.enterText(
+        find.byKey(const Key('proxmox-username')),
+        fixturePassword().id,
+      );
+      await tester.enterText(
+        find.byKey(const Key('proxmox-password')),
+        fixturePassword().secretForStorage,
+      );
+      await tap(tester, 'Connection help');
+      expect(find.text('Password connection help'), findsOneWidget);
+      expect(find.text('3. Create the API token'), findsNothing);
+      expect(find.textContaining('Username: proxmie@pve'), findsOneWidget);
+      await tap(tester, 'Got it');
+      expect(transport.logins, 0);
+      await tap(tester, 'Continue');
+      expect(find.text(fixturePassword().secretForStorage), findsNothing);
+      await tap(tester, 'Connect and save');
+      expect(store.saved!.authenticationMethod, AuthenticationMethod.password);
+      expect(container.read(liveConnectionProvider).connected, true);
+      for (final route in [
+        '/home',
+        '/guests',
+        '/nodes',
+        '/connections',
+        '/settings',
+      ]) {
+        container.read(appRouterProvider).go(route);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: route);
+      }
+      container.read(appRouterProvider).go('/connections');
+      await tester.pumpAndSettle();
+      expect(find.text('Username & password'), findsOneWidget);
+      expect(find.text(fixturePassword().id), findsOneWidget);
+      expect(find.text('API token ID'), findsNothing);
+    },
+  );
+  testWidgets(
+    'editing retains blank password only for the same identity and method',
+    (tester) async {
+      store.saved = fixturePasswordConnection();
+      store.token = fixturePassword();
+      await pump(tester);
+      container
+          .read(appRouterProvider)
+          .go('/connections/edit/${store.saved!.id}');
+      await tester.pumpAndSettle();
+      await tap(tester, 'Continue');
+      await tap(tester, 'Continue');
+      expect(
+        tester
+            .getSemantics(find.byKey(const Key('auth-password')))
+            .flagsCollection
+            .isSelected,
+        Tristate.isTrue,
+      );
+      await tester.enterText(
+        find.byKey(const Key('proxmox-username')),
+        'other@pve',
+      );
+      await tap(tester, 'Continue');
+      expect(find.text('Enter the password for this user.'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('proxmox-username')),
+        fixturePassword().id,
+      );
+      await tap(tester, 'Continue');
+      await tap(tester, 'Connect and save');
+      expect(store.token, isA<PasswordCredential>());
+      expect(container.read(liveConnectionProvider).connected, true);
+    },
+  );
+  testWidgets(
     'API help scrolls at large text, preserves entered credentials and makes no requests',
     (tester) async {
       await pump(tester, textScale: 2);
@@ -93,12 +236,12 @@ void main() {
         find.byKey(const Key('api-token-secret')),
         fixtureToken().secretForStorage,
       );
-      await tap(tester, 'API connection help');
+      await tap(tester, 'Connection help');
       expect(
         find.byKey(const Key('api-connection-help-dialog')),
         findsOneWidget,
       );
-      expect(find.text('API connection help'), findsNWidgets(2));
+      expect(find.text('API connection help'), findsOneWidget);
       expect(
         find.text(
           'Path: /\nUser: proxmie@pve\nRole: PVEAuditor\nPropagate: checked',

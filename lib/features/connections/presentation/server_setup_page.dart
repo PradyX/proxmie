@@ -26,6 +26,19 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
   final _form = GlobalKey<FormState>();
   final _tokenId = TextEditingController();
   final _secret = TextEditingController();
+  final _username = TextEditingController();
+  AuthenticationMethod _method = AuthenticationMethod.apiToken;
+  bool get _passwordMode => _method == AuthenticationMethod.password;
+  String get _credentialId =>
+      (_passwordMode ? _username.text : _tokenId.text).trim();
+  bool get _canRetainCredential {
+    final saved = ref.read(liveConnectionProvider).saved;
+    return widget.profileId == saved?.id &&
+        saved != null &&
+        saved.authenticationMethod == _method &&
+        saved.credentialId == _credentialId;
+  }
+
   String? _approvedFingerprint;
   String? _approvedOrigin;
   static const _finalStep = 3;
@@ -54,7 +67,10 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
         _addBackup = profile.localBackup != null;
         _kind = profile.kind;
         _changedKind = true;
-        _tokenId.text = ref.read(liveConnectionProvider).saved?.tokenId ?? '';
+        final saved = ref.read(liveConnectionProvider).saved;
+        _tokenId.text = saved?.tokenId ?? '';
+        _username.text = saved?.username ?? '';
+        _method = saved?.authenticationMethod ?? AuthenticationMethod.apiToken;
       }
     }
   }
@@ -66,6 +82,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
     _name.dispose();
     _tokenId.dispose();
     _secret.dispose();
+    _username.dispose();
     super.dispose();
   }
 
@@ -114,9 +131,13 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
     final controller = ref.read(liveConnectionProvider.notifier);
     try {
       final old = ref.read(liveConnectionProvider).saved;
-      final token =
-          _secret.text.trim().isEmpty && old?.tokenId == _tokenId.text.trim()
-          ? await ref.read(connectionStoreProvider).tokenFor(old!)
+      final blank = _passwordMode
+          ? _secret.text.isEmpty
+          : _secret.text.trim().isEmpty;
+      final credential = blank && _canRetainCredential
+          ? await ref.read(connectionStoreProvider).credentialFor(old!)
+          : _passwordMode
+          ? PasswordCredential(_username.text, _secret.text)
           : ApiToken(_tokenId.text, _secret.text);
       if (!mounted) return;
       final connected = await controller.connectAndSave(
@@ -124,7 +145,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
         primary: _parsed!,
         kind: _kind,
         localBackup: _addBackup ? ServerAddress.parse(_backup.text) : null,
-        token: token,
+        credential: credential,
         approvedFingerprint: _approvedFingerprint,
       );
       if (!mounted) return;
@@ -278,9 +299,9 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
                           1 =>
                             'Let’s choose how you reach this server. You can change my address hint.',
                           2 =>
-                            'Use a dedicated Proxmox API token. Your main account password stays with you.',
+                            'Choose how to sign in. An API token is recommended for dedicated, scoped access.',
                           _ =>
-                            'I’ll verify your server, read its version and check your token’s permissions.',
+                            'I’ll verify your server, read its version and check your permissions.',
                         },
                         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                           color: colors.onSurfaceVariant,
@@ -345,7 +366,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
                         ),
                       ],
                       Text(
-                        'Your token stays in this device’s secure storage.\nNo hosted account is needed.',
+                        'Your credentials stay in this device’s secure storage.\nNo hosted account is needed.',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
@@ -561,7 +582,11 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
           'One server, with its primary and optional backup address. The backup will only be enabled when its certificate matches the primary.',
         ),
         const SizedBox(height: 10),
-        DetailLine('API token ID', _tokenId.text.trim()),
+        DetailLine(
+          'Authentication',
+          _passwordMode ? 'Username & password' : 'API token',
+        ),
+        DetailLine(_passwordMode ? 'Username' : 'API token ID', _credentialId),
         const SizedBox(height: 12),
         TextButton.icon(
           onPressed: ref.read(liveConnectionProvider).busy
@@ -577,59 +602,132 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
   Widget _authenticationStep() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          for (final method in AuthenticationMethod.values)
+            Semantics(
+              key: Key('auth-${method.name}'),
+              selected: _method == method,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: _method == method
+                      ? Theme.of(context).colorScheme.secondaryContainer
+                      : null,
+                  foregroundColor: _method == method
+                      ? Theme.of(context).colorScheme.onSecondaryContainer
+                      : null,
+                ),
+                icon: Icon(
+                  _method == method
+                      ? Icons.check_rounded
+                      : method == AuthenticationMethod.apiToken
+                      ? Icons.key_outlined
+                      : Icons.person_outline,
+                ),
+                label: Text(
+                  method == AuthenticationMethod.apiToken
+                      ? 'API token · Recommended'
+                      : 'Username & password',
+                  softWrap: true,
+                ),
+                onPressed: () {
+                  if (_method == method) return;
+                  FocusScope.of(context).unfocus();
+                  setState(() {
+                    _method = method;
+                    _secret.clear();
+                  });
+                },
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 20),
       OutlinedButton.icon(
         key: const Key('api-connection-help'),
         onPressed: () => showDialog<void>(
           context: context,
-          builder: (_) => const ApiConnectionHelpDialog(),
+          builder: (_) => ApiConnectionHelpDialog(method: _method),
         ),
         icon: const Icon(Icons.help_outline_rounded),
-        label: const Text('API connection help'),
+        label: const Text('Connection help'),
       ),
       const SizedBox(height: 20),
       TextFormField(
-        controller: _tokenId,
-        key: const Key('api-token-id'),
+        controller: _passwordMode ? _username : _tokenId,
+        key: Key(_passwordMode ? 'proxmox-username' : 'api-token-id'),
         autocorrect: false,
-        decoration: const InputDecoration(
-          labelText: 'API token ID',
-          hintText: 'proxmie@pve!proxmie',
-          helperText: 'Include the user, realm and token name.',
+        enableSuggestions: false,
+        decoration: InputDecoration(
+          labelText: _passwordMode ? 'Username' : 'API token ID',
+          hintText: _passwordMode ? 'proxmie@pve' : 'proxmie@pve!proxmie',
+          helperText: _passwordMode
+              ? 'Use your Proxmox realm, such as @pve or @pam.'
+              : 'Include the user, realm and token name.',
+          helperMaxLines: 3,
         ),
+        onChanged: (_) => setState(() {}),
         textInputAction: TextInputAction.next,
         validator: (value) {
           try {
-            ApiToken(value ?? '', 'validation-only');
+            if (_passwordMode) {
+              PasswordCredential(value ?? '', 'validation-only');
+            } else {
+              ApiToken(value ?? '', 'validation-only');
+            }
             return null;
           } on ConnectionFailure {
-            return 'Use user@realm!token-name.';
+            return _passwordMode
+                ? 'Use user@realm, such as proxmie@pve.'
+                : 'Use user@realm!token-name.';
           }
         },
       ),
       const SizedBox(height: 20),
       TextFormField(
         controller: _secret,
-        key: const Key('api-token-secret'),
+        key: Key(_passwordMode ? 'proxmox-password' : 'api-token-secret'),
         obscureText: true,
         autocorrect: false,
         enableSuggestions: false,
         keyboardType: TextInputType.visiblePassword,
         decoration: InputDecoration(
-          labelText: 'Token secret',
-          helperText: widget.profileId == null
-              ? 'Shown once when you create the token in Proxmox.'
-              : 'Leave blank to retain the saved token.',
+          labelText: _passwordMode ? 'Password' : 'Token secret',
+          helperText: _canRetainCredential
+              ? 'Leave blank to retain the saved credentials.'
+              : _passwordMode
+              ? 'Stored securely on this device for reconnecting.'
+              : 'Shown once when you create the token in Proxmox.',
+          helperMaxLines: 3,
         ),
         textInputAction: TextInputAction.done,
-        validator: (value) =>
-            (value?.trim().isEmpty ?? true) && widget.profileId == null
-            ? 'Enter the token secret.'
-            : null,
+        validator: (value) {
+          final blank = _passwordMode
+              ? (value?.isEmpty ?? true)
+              : (value?.trim().isEmpty ?? true);
+          if (blank && _canRetainCredential) return null;
+          try {
+            if (_passwordMode) {
+              PasswordCredential(_username.text, value ?? '');
+            } else {
+              ApiToken(_tokenId.text, value ?? '');
+            }
+            return null;
+          } on ConnectionFailure {
+            return _passwordMode
+                ? 'Enter the password for this user.'
+                : 'Enter a valid token secret.';
+          }
+        },
         onFieldSubmitted: (_) => _continue(),
       ),
       const SizedBox(height: 20),
-      const Text(
-        'Use PVEAuditor read-only access for both the user and token, with Privilege Separation enabled. The help above walks you through each setting.',
+      Text(
+        _passwordMode
+            ? 'Use a dedicated Proxmox user with PVEAuditor for read-only access. Features follow that user’s permissions. Accounts requiring two-factor authentication can use an API token for now.'
+            : 'Use PVEAuditor read-only access for both the user and token, with Privilege Separation enabled. The help above walks you through each setting.',
       ),
     ],
   );

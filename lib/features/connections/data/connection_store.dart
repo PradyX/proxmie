@@ -4,8 +4,8 @@ import '../domain/live_connection.dart';
 
 abstract interface class ConnectionStore {
   Future<SavedConnection?> load();
-  Future<ApiToken> tokenFor(SavedConnection profile);
-  Future<void> save(SavedConnection profile, ApiToken token);
+  Future<ConnectionCredential> credentialFor(SavedConnection profile);
+  Future<void> save(SavedConnection profile, ConnectionCredential credential);
   Future<void> saveMetadata(SavedConnection profile);
   Future<void> remove(String id);
 }
@@ -29,6 +29,11 @@ class SecureConnectionStore implements ConnectionStore {
   final FlutterSecureStorage _storage;
   static const catalogKey = 'proxmie.connection.catalog';
   static String tokenKey(String id) => 'proxmie.connection.token.v1.$id';
+  static String passwordKey(String id) => 'proxmie.connection.password.v1.$id';
+  static String _credentialKey(SavedConnection profile) =>
+      profile.authenticationMethod == AuthenticationMethod.apiToken
+      ? tokenKey(profile.id)
+      : passwordKey(profile.id);
   Future<void> _tail = Future.value();
   Future<T> _serial<T>(Future<T> Function() action) {
     final result = _tail.then((_) => action());
@@ -39,15 +44,21 @@ class SecureConnectionStore implements ConnectionStore {
   static SavedConnection decode(String raw) {
     try {
       final json = jsonDecode(raw) as Map<String, dynamic>;
-      if (json['schemaVersion'] != 1) {
+      if (json['schemaVersion'] != 1 && json['schemaVersion'] != 2) {
         throw const ConnectionFailure(
           ConnectionProblem.storage,
           'This saved connection uses an unsupported format. Its data has been preserved.',
         );
       }
-      return SavedConnection.fromJson(
-        Map<String, dynamic>.from(json['profile'] as Map),
-      );
+      final profile = Map<String, dynamic>.from(json['profile'] as Map);
+      if (json['schemaVersion'] == 1) {
+        // Legacy records remain token-only; do not reinterpret injected fields.
+        profile.remove('authenticationMethod');
+        profile.remove('username');
+      } else if (!profile.containsKey('authenticationMethod')) {
+        throw const FormatException();
+      }
+      return SavedConnection.fromJson(profile);
     } on ConnectionFailure {
       rethrow;
     } catch (_) {
@@ -59,7 +70,7 @@ class SecureConnectionStore implements ConnectionStore {
   }
 
   String _encode(SavedConnection profile) =>
-      jsonEncode({'schemaVersion': 1, 'profile': profile.toJson()});
+      jsonEncode({'schemaVersion': 2, 'profile': profile.toJson()});
   static const _storageFailure = ConnectionFailure(
     ConnectionProblem.storage,
     'I couldn’t access secure storage. The connection has not been confirmed as saved. Check Keychain access and retry.',
@@ -77,16 +88,20 @@ class SecureConnectionStore implements ConnectionStore {
     }
   });
   @override
-  Future<ApiToken> tokenFor(SavedConnection profile) => _serial(() async {
+  Future<ConnectionCredential> credentialFor(
+    SavedConnection profile,
+  ) => _serial(() async {
     try {
-      final secret = await _storage.read(key: tokenKey(profile.id));
+      final secret = await _storage.read(key: _credentialKey(profile));
       if (secret == null) {
         throw const ConnectionFailure(
           ConnectionProblem.authentication,
-          'The saved token is unavailable. Edit this connection to enter it again.',
+          'The saved credentials are unavailable. Edit this connection to enter it again.',
         );
       }
-      return ApiToken(profile.tokenId, secret);
+      return profile.authenticationMethod == AuthenticationMethod.apiToken
+          ? ApiToken(profile.tokenId, secret)
+          : PasswordCredential(profile.username, secret);
     } on ConnectionFailure {
       rethrow;
     } catch (_) {
@@ -101,33 +116,49 @@ class SecureConnectionStore implements ConnectionStore {
   @override
   Future<void> save(
     SavedConnection profile,
-    ApiToken token,
+    ConnectionCredential credential,
   ) => _serial(() async {
     String? oldMetadata;
-    String? oldSecret;
+    final oldSecrets = <String, String?>{};
     var captured = false;
     try {
+      if (credential.method != profile.authenticationMethod ||
+          credential.id != profile.credentialId) {
+        throw _storageFailure;
+      }
+      // Validate caller metadata before writing anything.
+      SavedConnection.fromJson(profile.toJson());
       oldMetadata = await _storage.read(key: catalogKey);
       if (oldMetadata != null && decode(oldMetadata).id != profile.id) {
-        throw const ConnectionFailure(
-          ConnectionProblem.storage,
-          'One real server is supported for now. Edit or remove the saved connection first.',
-        );
+        throw _storageFailure;
       }
-      oldSecret = await _storage.read(key: tokenKey(profile.id));
+      for (final key in [tokenKey(profile.id), passwordKey(profile.id)]) {
+        oldSecrets[key] = await _storage.read(key: key);
+      }
       captured = true;
-      await _writeVerified(tokenKey(profile.id), token.secretForStorage);
+      await _writeVerified(
+        _credentialKey(profile),
+        credential.secretForStorage,
+      );
       await _writeVerified(catalogKey, _encode(profile));
+      // Retire the previous method only after the replacement is durably saved.
+      for (final key in oldSecrets.keys.where(
+        (key) => key != _credentialKey(profile),
+      )) {
+        await _deleteVerified(key);
+      }
     } catch (_) {
       if (captured) {
         try {
-          if (oldSecret == null) {
-            await _storage.delete(key: tokenKey(profile.id));
-          } else {
-            await _writeVerified(tokenKey(profile.id), oldSecret);
+          for (final entry in oldSecrets.entries) {
+            if (entry.value == null) {
+              await _deleteVerified(entry.key);
+            } else {
+              await _writeVerified(entry.key, entry.value!);
+            }
           }
           if (oldMetadata == null) {
-            await _storage.delete(key: catalogKey);
+            await _deleteVerified(catalogKey);
           } else {
             await _writeVerified(catalogKey, oldMetadata);
           }
@@ -141,11 +172,26 @@ class SecureConnectionStore implements ConnectionStore {
       throw _storageFailure;
     }
   });
+
+  Future<void> _deleteVerified(String key) async {
+    // The login-Keychain plugin can reject deletion of an absent item.
+    // Read first so optional credential kinds and interrupted retries are no-ops.
+    if (await _storage.read(key: key) == null) return;
+    await _storage.delete(key: key);
+    if (await _storage.read(key: key) != null) throw _storageFailure;
+  }
+
   @override
   Future<void> saveMetadata(SavedConnection profile) => _serial(() async {
     try {
       final raw = await _storage.read(key: catalogKey);
-      if (raw == null || decode(raw).id != profile.id) throw _storageFailure;
+      if (raw == null) throw _storageFailure;
+      final current = decode(raw);
+      if (current.id != profile.id ||
+          current.authenticationMethod != profile.authenticationMethod ||
+          current.credentialId != profile.credentialId) {
+        throw _storageFailure;
+      }
       await _writeVerified(catalogKey, _encode(profile));
     } catch (_) {
       throw _storageFailure;
@@ -169,10 +215,9 @@ class SecureConnectionStore implements ConnectionStore {
         }
       }
       reconnectDisabled = true;
-      await _storage.delete(key: tokenKey(id));
-      if (await _storage.read(key: tokenKey(id)) != null) throw _storageFailure;
-      await _storage.delete(key: catalogKey);
-      if (await _storage.read(key: catalogKey) != null) throw _storageFailure;
+      await _deleteVerified(tokenKey(id));
+      await _deleteVerified(passwordKey(id));
+      await _deleteVerified(catalogKey);
     } catch (_) {
       throw ConnectionFailure(
         ConnectionProblem.storage,

@@ -21,6 +21,8 @@ void main() {
   var requests = 0;
   var status = 200;
   var authorizationMatches = true;
+  late Map<String, Object?> loginPayload;
+  final requestAuth = <Map<String, String?>>[];
   final requestUris = <Uri>[];
   final requestMethods = <String>[];
   final requestBodies = <String>[];
@@ -56,6 +58,13 @@ void main() {
   tearDownAll(() => temporary.delete(recursive: true));
   setUp(() async {
     requests = 0;
+    requestAuth.clear();
+    loginPayload = {
+      'username': fixturePassword().id,
+      'ticket':
+          'PVE:${fixturePassword().id}:${(DateTime.now().millisecondsSinceEpoch ~/ 1000).toRadixString(16)}::c3ludGhldGlj',
+      'CSRFPreventionToken': '12345678:c3ludGhldGlj',
+    };
     status = 200;
     authorizationMatches = true;
     requestUris.clear();
@@ -69,6 +78,11 @@ void main() {
     address = ServerAddress.parse('https://127.0.0.1:${server.port}');
     server.listen((request) async {
       requests++;
+      requestAuth.add({
+        'authorization': request.headers.value('Authorization'),
+        'cookie': request.headers.value('Cookie'),
+        'csrf': request.headers.value('CSRFPreventionToken'),
+      });
       requestUris.add(request.uri);
       requestMethods.add(request.method);
       requestBodies.add(await utf8.decoder.bind(request).join());
@@ -82,7 +96,9 @@ void main() {
       }
       request.response.write(
         jsonEncode({
-          'data': request.method == 'POST'
+          'data': request.uri.path.endsWith('/access/ticket')
+              ? loginPayload
+              : request.method == 'POST'
               ? fixtureTask(
                   GuestTarget(
                     fixtureConnection().id,
@@ -137,6 +153,145 @@ void main() {
     });
   });
   tearDown(() => server.close(force: true));
+  test(
+    'password signs in once over pinned TLS; reads and power POST use ticket and CSRF',
+    () async {
+      final transport = NativeProxmoxTransport();
+      final connected = await ProxmoxClient(transport).connect(
+        address,
+        PasswordCredential(
+          fixturePassword().id,
+          '  synthetic password with + & =  ',
+        ),
+        CancelToken(),
+        expectedFingerprint: pin,
+      );
+      expect(connected.verification.version, '9.1.2');
+      expect(requestMethods, ['POST', 'GET', 'GET']);
+      expect(requestUris.first.path, '/api2/json/access/ticket');
+      expect(Uri.splitQueryString(requestBodies.first), {
+        'username': fixturePassword().id,
+        'password': '  synthetic password with + & =  ',
+      });
+      expect(requestAuth.first.values, everyElement(isNull));
+      expect(requestAuth[1]['authorization'], isNull);
+      expect(requestAuth[1]['csrf'], isNull);
+      expect(requestAuth[1]['cookie'], startsWith('PVEAuthCookie='));
+      await transport.guestAction(
+        address,
+        connected.authentication,
+        connected.verification.certificate,
+        CancelToken(),
+        GuestTarget(fixtureConnection().id, 'alpha', GuestKind.container, 100),
+        GuestAction.shutdown,
+      );
+      expect(requests, 4);
+      expect(requestAuth.last['cookie'], requestAuth[1]['cookie']);
+      expect(requestAuth.last['csrf'], loginPayload['CSRFPreventionToken']);
+      expect(requestAuth.last['authorization'], isNull);
+      status = 401;
+      await expectLater(
+        transport.guestAction(
+          address,
+          connected.authentication,
+          connected.verification.certificate,
+          CancelToken(),
+          GuestTarget(
+            fixtureConnection().id,
+            'alpha',
+            GuestKind.container,
+            100,
+          ),
+          GuestAction.start,
+        ),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(requests, 5); // No retry, renewal or replay after a rejected POST.
+    },
+  );
+  test(
+    'untrusted or changed leaf blocks password before any HTTP body is sent',
+    () async {
+      await expectLater(
+        ProxmoxClient(
+          NativeProxmoxTransport(),
+        ).connect(address, fixturePassword(), CancelToken()),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      await expectLater(
+        NativeProxmoxTransport().login(
+          address,
+          fixturePassword(),
+          fixtureCertificate,
+          CancelToken(),
+        ),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(requests, 0);
+    },
+  );
+  test(
+    'rejected password, redirect, malformed ticket and TFA never read resources',
+    () async {
+      final client = ProxmoxClient(NativeProxmoxTransport());
+      for (final httpStatus in [401, 302]) {
+        status = httpStatus;
+        await expectLater(
+          client.connect(
+            address,
+            fixturePassword(),
+            CancelToken(),
+            expectedFingerprint: pin,
+          ),
+          throwsA(isA<ConnectionFailure>()),
+        );
+      }
+      status = 200;
+      loginPayload['NeedTFA'] = 1;
+      await expectLater(
+        client.connect(
+          address,
+          fixturePassword(),
+          CancelToken(),
+          expectedFingerprint: pin,
+        ),
+        throwsA(
+          isA<ConnectionFailure>().having(
+            (e) => e.problem,
+            'problem',
+            ConnectionProblem.authentication,
+          ),
+        ),
+      );
+      loginPayload.remove('NeedTFA');
+      loginPayload['username'] = 'other@pve';
+      await expectLater(
+        client.connect(
+          address,
+          fixturePassword(),
+          CancelToken(),
+          expectedFingerprint: pin,
+        ),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(requests, 4);
+      expect(
+        requestUris.every((uri) => uri.path.endsWith('/access/ticket')),
+        true,
+      );
+      final before = requests;
+      await expectLater(
+        client.connect(
+          address,
+          fixturePassword(),
+          CancelToken()..cancel(),
+          expectedFingerprint: pin,
+        ),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(requests, before);
+    },
+  );
   test(
     'power preflight uses exact guest permission path and current status; shutdown is a single form POST with force disabled',
     () async {

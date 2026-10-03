@@ -31,7 +31,7 @@ class StorageFixtureTransport extends InventoryFixtureTransport {
   @override
   Future<Object?> backupTasks(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async {
@@ -51,7 +51,7 @@ class StorageFixtureTransport extends InventoryFixtureTransport {
   @override
   Future<Object?> backups(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation, {
     required String node,

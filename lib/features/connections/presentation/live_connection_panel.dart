@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../application/live_connection_controller.dart';
+import '../domain/live_connection.dart';
 
 class LiveConnectionPanel extends ConsumerWidget {
   const LiveConnectionPanel({super.key});
@@ -36,7 +37,18 @@ class LiveConnectionPanel extends ConsumerWidget {
               live.connected ? 'Active address' : 'Saved primary',
               verification?.activeUrl ?? saved.primary.url,
             ),
-            DetailLine('API token ID', saved.tokenId),
+            DetailLine(
+              'Authentication',
+              saved.authenticationMethod == AuthenticationMethod.apiToken
+                  ? 'API token'
+                  : 'Username & password',
+            ),
+            DetailLine(
+              saved.authenticationMethod == AuthenticationMethod.apiToken
+                  ? 'API token ID'
+                  : 'Username',
+              saved.credentialId,
+            ),
             if (verification != null && live.connected) ...[
               DetailLine('Proxmox VE version', verification.version),
               DetailLine(
@@ -46,7 +58,7 @@ class LiveConnectionPanel extends ConsumerWidget {
               Text(
                 verification.privilegeCount == 0
                     ? 'Signed in, but no resource privileges were reported. Review permissions in Proxmox.'
-                    : 'Your token’s permissions were read successfully. Resource views will respect those permissions.',
+                    : 'Your account’s permissions were read successfully. Resource views will respect those permissions.',
               ),
             ],
             const SizedBox(height: 12),
@@ -102,7 +114,7 @@ class LiveConnectionPanel extends ConsumerWidget {
                             builder: (context) => AlertDialog(
                               title: Text('Remove ${saved.name}?'),
                               content: Text(
-                                'Remove ${saved.primary.url}, its saved token and local operation history from this device? Server tasks can continue after removal. This does not revoke the token in Proxmox.',
+                                'Remove ${saved.primary.url}, its saved credentials and local operation history from this device? Server tasks can continue after removal. This does not revoke access in Proxmox.',
                               ),
                               actions: [
                                 TextButton(
@@ -126,7 +138,9 @@ class LiveConnectionPanel extends ConsumerWidget {
                                 current?.primary.url != saved.primary.url ||
                                 current?.primaryFingerprint !=
                                     saved.primaryFingerprint ||
-                                current?.tokenId != saved.tokenId) {
+                                current?.authenticationMethod !=
+                                    saved.authenticationMethod ||
+                                current?.credentialId != saved.credentialId) {
                               return;
                             }
                             await controller.disconnect();
@@ -156,7 +170,7 @@ class LiveConnectionPanel extends ConsumerWidget {
             ),
           const SizedBox(height: 18),
           const Text(
-            'Home, VMs & LXCs and Nodes show read-only server data. Resources outside your token’s permissions are omitted by Proxmox.',
+            'Home, VMs & LXCs and Nodes show read-only server data. Resources outside your sign-in’s permissions are omitted by Proxmox.',
           ),
         ],
       ),

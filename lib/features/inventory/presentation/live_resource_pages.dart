@@ -86,9 +86,9 @@ class LiveInventoryFrame extends ConsumerWidget {
         PageHeading(title: title, subtitle: subtitle),
         if (live.connected && missingAudit.isNotEmpty) ...[
           MessagePanel(
-            title: 'Your token’s access is limited.',
+            title: 'Your account’s access is limited.',
             message:
-                'Proxmox reported no ${missingAudit.join(' or ')} grant. For full read-only visibility, assign PVEAuditor at / with Propagate to both the user and its API token. Keep Privilege Separation enabled, then use the toolbar refresh icon to recheck access.',
+                'Proxmox reported no ${missingAudit.join(' or ')} grant. For full read-only visibility, assign PVEAuditor at / with Propagate to the user, and to its token if using one. Keep token Privilege Separation enabled. Open Connected and refresh to recheck access.',
             action: TextButton(
               onPressed: () => showDialog<void>(
                 context: context,
@@ -103,7 +103,7 @@ class LiveInventoryFrame extends ConsumerWidget {
           MessagePanel(
             title: switch ((resource.failure ?? live.failure)?.problem) {
               ConnectionProblem.permission => 'Let’s check your permissions.',
-              ConnectionProblem.authentication => 'Your token needs a look.',
+              ConnectionProblem.authentication => 'Your sign-in needs a look.',
               ConnectionProblem.certificate ||
               ConnectionProblem.certificateChanged =>
                 'Review the server certificate.',
@@ -130,7 +130,7 @@ class LiveInventoryFrame extends ConsumerWidget {
             message: live.saved == null && !live.busy
                 ? 'Connect your Proxmox server to see your nodes, VMs, LXCs and storage.'
                 : resource.loading || live.busy
-                ? 'Reading the nodes, VMs and LXCs visible to your token.'
+                ? 'Reading the nodes, VMs and LXCs visible to your sign-in.'
                 : 'Reconnect to read your server’s inventory. Your saved connection stays on this device.',
             busy: resource.loading || live.busy,
             action: live.saved == null && !live.busy
@@ -161,7 +161,7 @@ class LiveInventoryFrame extends ConsumerWidget {
           builder(data, fresh),
           const SizedBox(height: 18),
           Text(
-            'Only resources visible to this API token are included. Missing metrics can mean limited permissions or unavailable server statistics; they are never assumed to be zero. Proxmox may return cached statistics even after a successful refresh.',
+            'Only resources visible to this sign-in are included. Missing metrics can mean limited permissions or unavailable server statistics; they are never assumed to be zero. Proxmox may return cached statistics even after a successful refresh.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
@@ -294,7 +294,7 @@ class LiveHomePage extends StatelessWidget {
             const MessagePanel(
               title: 'No resources are visible yet.',
               message:
-                  'A successful empty read does not prove the cluster is empty. Check VM.Audit and Sys.Audit for both the token and its user using Connection help.',
+                  'A successful empty read does not prove the cluster is empty. Check VM.Audit and Sys.Audit for your sign-in using Connection help.',
             ),
           ],
         ],
@@ -393,7 +393,7 @@ class LiveNodesPage extends StatelessWidget {
           return const MessagePanel(
             title: 'Node not visible.',
             message:
-                'This node is absent from the selected server’s current inventory. It may be removed or outside this token’s access.',
+                'This node is absent from the selected server’s current inventory. It may be removed or outside this sign-in’s access.',
           );
         }
         final node = matches.first;
@@ -419,7 +419,7 @@ class LiveNodesPage extends StatelessWidget {
                 children: [
                   if (guests.isEmpty)
                     const Text(
-                      'No VMs or LXCs are visible to this token on this host.',
+                      'No VMs or LXCs are visible to this sign-in on this host.',
                     ),
                   for (final guest in guests)
                     _GuestLink(guest: guest, fresh: fresh),
@@ -869,7 +869,7 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
                   ? 'No VMs or LXCs are visible.'
                   : 'No matches yet.',
               message: data.guests.isEmpty
-                  ? 'Check VM.Audit for both the token and its user. VMs and LXCs outside your access are omitted by Proxmox.'
+                  ? 'Check VM.Audit for your sign-in. VMs and LXCs outside your access are omitted by Proxmox.'
                   : 'Try another name, ID, node or filter.',
             ),
           TileGrid(

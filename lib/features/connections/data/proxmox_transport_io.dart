@@ -136,9 +136,35 @@ class NativeProxmoxTransport implements ProxmoxTransport {
   }
 
   @override
+  Future<TicketAuthentication> login(
+    ServerAddress address,
+    PasswordCredential credential,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async {
+    final result = await _read(
+      address,
+      null,
+      certificate,
+      cancellation,
+      ['access/ticket'],
+      method: 'POST',
+      body: {
+        'username': credential.id,
+        'password': credential.secretForStorage,
+      },
+    );
+    return TicketAuthentication.parse(
+      result['access/ticket'],
+      credential.id,
+      DateTime.now(),
+    );
+  }
+
+  @override
   Future<Map<String, dynamic>> read(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async {
@@ -161,7 +187,7 @@ class NativeProxmoxTransport implements ProxmoxTransport {
   @override
   Future<Object?> resources(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async => (await _read(address, token, certificate, cancellation, [
@@ -171,7 +197,7 @@ class NativeProxmoxTransport implements ProxmoxTransport {
   @override
   Future<Object?> backups(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation, {
     required String node,
@@ -194,7 +220,7 @@ class NativeProxmoxTransport implements ProxmoxTransport {
   @override
   Future<Object?> backupTasks(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async => (await _read(address, token, certificate, cancellation, [
@@ -213,7 +239,7 @@ class NativeProxmoxTransport implements ProxmoxTransport {
   @override
   Future<Object?> guestPreflight(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
     GuestTarget target,
@@ -232,7 +258,7 @@ class NativeProxmoxTransport implements ProxmoxTransport {
   @override
   Future<Object?> guestAction(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
     GuestTarget target,
@@ -257,7 +283,7 @@ class NativeProxmoxTransport implements ProxmoxTransport {
   @override
   Future<Object?> taskStatus(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
     GuestOperation operation,
@@ -277,7 +303,7 @@ class NativeProxmoxTransport implements ProxmoxTransport {
 
   Future<Map<String, Object?>> _read(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication? token,
     CertificateDetails certificate,
     CancelToken cancellation,
     List<String> paths, {
@@ -290,6 +316,12 @@ class NativeProxmoxTransport implements ProxmoxTransport {
         'Real connections require HTTPS.',
       );
     }
+    if (token != null && !token.usableAt(DateTime.now())) {
+      throw const ConnectionFailure(
+        ConnectionProblem.authentication,
+        'Your sign-in session expired. Reconnect before continuing.',
+      );
+    }
     final host = _host(address);
     final dio = Dio(
       BaseOptions(
@@ -299,10 +331,7 @@ class NativeProxmoxTransport implements ProxmoxTransport {
         sendTimeout: timeout,
         followRedirects: false,
         maxRedirects: 0,
-        headers: {
-          'Authorization': token.authorization,
-          'Accept': 'application/json',
-        },
+        headers: {...?token?.headersFor(method), 'Accept': 'application/json'},
         validateStatus: (status) => status != null,
       ),
     );
@@ -334,13 +363,13 @@ class NativeProxmoxTransport implements ProxmoxTransport {
       if (response.statusCode == 401) {
         throw const ConnectionFailure(
           ConnectionProblem.authentication,
-          'The token was rejected or expired. Check its ID, secret and user status.',
+          'Sign-in was rejected or expired. Check your credentials, realm and enabled user status.',
         );
       }
       if (response.statusCode == 403) {
         throw const ConnectionFailure(
           ConnectionProblem.permission,
-          'The server denied this request. Review the token’s and user’s permissions.',
+          'The server denied this request. Review the permissions assigned to this sign-in.',
         );
       }
       if (response.statusCode! >= 300 && response.statusCode! < 400) {

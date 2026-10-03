@@ -70,6 +70,40 @@ void main() {
         }
       });
   check(
+    'password sign-in shares power preflight, confirmation and one-POST task tracking',
+    (tester) async {
+      await container
+          .read(liveConnectionProvider.notifier)
+          .connectAndSave(
+            name: 'Test',
+            primary: fixtureConnection().primary,
+            kind: fixtureConnection().kind,
+            credential: fixturePassword(),
+          );
+      await tester.pump();
+      transport.power = false;
+      await expectLater(
+        getController().prepare(target(), GuestAction.shutdown),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(transport.posts, isEmpty);
+      transport.power = true;
+      final confirmation = await getController().prepare(
+        target(),
+        GuestAction.shutdown,
+      );
+      expect(transport.posts, isEmpty);
+      await getController().submit(confirmation);
+      expect(transport.posts, hasLength(1));
+      expect(entry().phase, OperationPhase.accepted);
+      await tester.pump(const Duration(milliseconds: 1));
+      transport.taskPhase = OperationPhase.succeeded;
+      await getController().check(entry().id);
+      expect(entry().phase, OperationPhase.succeeded);
+      expect(transport.logins, 1);
+    },
+  );
+  check(
     'authentication failure during preflight invalidates connected status without a POST',
     (tester) async {
       transport.pendingPreflight = Completer<Object?>();
@@ -104,7 +138,7 @@ void main() {
             name: 'Replacement',
             primary: ServerAddress.parse('https://replacement.example:8006'),
             kind: AddressKind.other,
-            token: fixtureToken(),
+            credential: fixtureToken(),
             approvedFingerprint: fixturePin,
           );
       await tester.pump(const Duration(seconds: 2));

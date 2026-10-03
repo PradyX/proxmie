@@ -43,7 +43,7 @@ class ConnectionsPage extends ConsumerWidget {
           const MessagePanel(
             title: 'A home for your first server',
             message:
-                'Add your Proxmox server address and API token to get started.',
+                'Add your Proxmox server address and sign-in details to get started.',
             icon: Icons.hub_outlined,
           )
         else ...[

@@ -268,7 +268,7 @@ class OperationController extends Notifier<OperationsState> {
   ) async {
     final token = await ref
         .read(liveConnectionProvider.notifier)
-        .tokenForRequest(verification);
+        .authenticationForRequest(verification);
     if (!_same(verification, target)) {
       throw const ConnectionFailure(
         ConnectionProblem.cancelled,
@@ -408,7 +408,7 @@ class OperationController extends Notifier<OperationsState> {
       }
       final token = await ref
           .read(liveConnectionProvider.notifier)
-          .tokenForRequest(ticket.verification);
+          .authenticationForRequest(ticket.verification);
       _eligible(
         ticket.target,
         ticket.action,
@@ -461,7 +461,7 @@ class OperationController extends Notifier<OperationsState> {
           message: !posted
               ? 'The request was not submitted. Review the connection and try again.'
               : denied
-              ? 'The server rejected this request. Review your token and permissions.'
+              ? 'The server rejected this request. Review your sign-in and permissions.'
               : 'The request may have reached the server. Proxmie will not resend it. Check the VM or LXC and its task in Proxmox.',
         ),
       );
@@ -520,7 +520,7 @@ class OperationController extends Notifier<OperationsState> {
     try {
       final token = await ref
           .read(liveConnectionProvider.notifier)
-          .tokenForRequest(verification);
+          .authenticationForRequest(verification);
       if (!_same(verification, entry.target)) return;
       _taskCancel = CancelToken();
       final data = await ref

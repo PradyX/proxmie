@@ -8,9 +8,19 @@ ProxmoxTransport createProxmoxTransport() => _UnsupportedTransport();
 
 class _UnsupportedTransport implements ProxmoxTransport {
   @override
+  Future<TicketAuthentication> login(
+    ServerAddress address,
+    PasswordCredential credential,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async => throw const ConnectionFailure(
+    ConnectionProblem.unsupported,
+    'Real connections are currently available in the macOS app.',
+  );
+  @override
   Future<Object?> guestPreflight(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
     GuestTarget target,
@@ -18,7 +28,7 @@ class _UnsupportedTransport implements ProxmoxTransport {
   @override
   Future<Object?> guestAction(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
     GuestTarget target,
@@ -27,7 +37,7 @@ class _UnsupportedTransport implements ProxmoxTransport {
   @override
   Future<Object?> taskStatus(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
     GuestOperation operation,
@@ -35,7 +45,7 @@ class _UnsupportedTransport implements ProxmoxTransport {
   @override
   Future<Object?> backupTasks(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async => _unsupported();
@@ -52,21 +62,21 @@ class _UnsupportedTransport implements ProxmoxTransport {
   @override
   Future<Map<String, dynamic>> read(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async => _unsupported();
   @override
   Future<Object?> resources(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async => _unsupported();
   @override
   Future<Object?> backups(
     ServerAddress address,
-    ApiToken token,
+    RequestAuthentication token,
     CertificateDetails certificate,
     CancelToken cancellation, {
     required String node,

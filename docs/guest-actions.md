@@ -3,6 +3,8 @@
 Open a VM or LXC under **VMs & LXCs** for **Start**, **Graceful shutdown** and **Activity**.
 The activity route is `/guests/activity`; it shows operations requested from
 Proxmie for the selected connection, separate from server-wide backup activity.
+Both [authentication methods](authentication.md) use these same screens,
+per-target permission checks, confirmations and task tracking.
 
 VM/LXC inventory cards also expose outlined icon-only Start and Graceful shutdown
 controls at their top right. They use the same preflight, confirmation, journal

@@ -91,7 +91,8 @@ class BackupController extends StateNotifier<BackupState> {
             saved.localBackup?.url,
             saved.primaryFingerprint,
             saved.backupFingerprint,
-            saved.tokenId,
+            saved.authenticationMethod,
+            saved.credentialId,
           )
         : null;
     String? reason;
@@ -170,7 +171,7 @@ class BackupController extends StateNotifier<BackupState> {
     try {
       final token = await ref
           .read(liveConnectionProvider.notifier)
-          .tokenForRead(verification);
+          .authenticationForRead(verification);
       if (!_current(generation, verification)) return;
       final transport = ref.read(proxmoxClientProvider).transport;
       final data = activity

@@ -47,7 +47,7 @@ class OperationParser {
         ![0, 1, false, true].contains(granted['VM.PowerMgmt'])) {
       throw const ConnectionFailure(
         ConnectionProblem.permission,
-        'This token cannot change this VM or LXC’s power state. Read-only access still works. VM.PowerMgmt must be granted to both the user and a separated token on this VM or LXC’s path.',
+        'This sign-in cannot change this VM or LXC’s power state. Read-only access still works. VM.PowerMgmt must be granted to the user, and its token if using one on this VM or LXC’s path.',
       );
     }
     final current = value['current'] as Map;

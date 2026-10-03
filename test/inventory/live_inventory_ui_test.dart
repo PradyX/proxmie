@@ -274,7 +274,7 @@ void main() {
           .read(liveInventoryProvider.notifier)
           .refresh(reconnect: true);
       await tester.pumpAndSettle();
-      expect(find.text('Your token’s access is limited.'), findsOneWidget);
+      expect(find.text('Your account’s access is limited.'), findsOneWidget);
       await tap(tester, find.byKey(const Key('connection-status')));
       expect(
         tester
@@ -294,7 +294,7 @@ void main() {
       transport.data = resourceFixture();
       await tap(tester, find.byKey(const Key('resource-refresh')));
       expect(transport.reads.length, verifications + 1);
-      expect(find.text('Your token’s access is limited.'), findsNothing);
+      expect(find.text('Your account’s access is limited.'), findsNothing);
       expect(find.text('1 running'), findsOneWidget);
     },
   );

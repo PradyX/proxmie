@@ -34,7 +34,7 @@ class _BackupActivityListState extends State<BackupActivityList> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'Server-wide · recent tasks visible to your token, across storage. This is a limited recent list, not a complete history or a list of restorable files.',
+            'Server-wide · recent tasks visible to your sign-in, across storage. This is a limited recent list, not a complete history or a list of restorable files.',
           ),
           const SizedBox(height: 12),
           if (snapshot != null)
