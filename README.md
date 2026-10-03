@@ -6,6 +6,8 @@ A Flutter companion app for Proxmox with a modern, adaptive interface. The revie
 
 Product and UI references: [ProxUI demo](https://demo.proxui.app/) and [ProxUI repository](https://github.com/greenlogles/ProxUI). Project knowledge lives in `/Users/prady/Vault/Projects/proxmie/`; start with its `Project Map.md`.
 
+The [next roadmap](docs/roadmap-next.md) plans richer notifications, backup lifecycle alerts, real Android connections, opt-in background monitoring, widgets and journal/kernel diagnostics. These phases are pending; release packages are built only on explicit request.
+
 On macOS, start with your server's HTTPS address, then choose a dedicated API token (recommended) or username/password on the same setup screen, with an optional local backup. Saved connections restore from secure storage. Password accounts with configured 2FA receive an in-app prompt for available authenticator codes, recovery keys or Yubico OTP. WebAuthn/U2F remains unsupported. Both methods share the same app screens and server-permission checks; see [Authentication](docs/authentication.md).
 
 Demo/sample mode has been removed from the product. Synthetic data remains only in tests and developer preview tools. Real connections are currently supported on macOS; other platforms show availability guidance. The older authentication screens and DummyJSON API remain unused scaffolding.
