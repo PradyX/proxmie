@@ -15,10 +15,7 @@ class ProxmieApp extends ConsumerWidget {
       _,
       id,
     ) {
-      if (id != null &&
-          router.routeInformationProvider.value.uri.path == '/' &&
-          router.routeInformationProvider.value.uri.queryParameters['demo'] !=
-              '1') {
+      if (id != null && router.routeInformationProvider.value.uri.path == '/') {
         router.go('/home');
       }
     });

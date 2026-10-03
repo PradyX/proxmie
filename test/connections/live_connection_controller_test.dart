@@ -37,8 +37,10 @@ void main() {
       store.token = fixtureToken();
       await boot();
       expect(container.read(liveConnectionProvider).connected, isTrue);
-      expect(container.read(inventoryProvider), isNull);
-      expect(container.read(companionProvider).activeProfile!.isDemo, isFalse);
+      expect(
+        container.read(companionProvider).activeProfile!.id,
+        store.saved!.id,
+      );
       final controller = container.read(liveConnectionProvider.notifier);
       await controller.disconnect();
       expect(store.saved!.autoConnect, isFalse);
@@ -86,24 +88,22 @@ void main() {
     await container.read(liveConnectionProvider.notifier).restore();
     expect(container.read(liveConnectionProvider).connected, isFalse);
   });
-  test(
-    'an obsolete read cannot reconnect after disconnect or enter demo inventory',
-    () async {
-      store.saved = fixtureConnection(autoConnect: false);
-      await boot();
-      transport.pending = Completer();
-      final running = container
-          .read(liveConnectionProvider.notifier)
-          .reconnect();
-      await Future<void>.delayed(Duration.zero);
-      container.read(companionProvider.notifier).openSample();
-      transport.pending!.complete(fixtureResponse());
-      await running;
-      expect(container.read(liveConnectionProvider).connected, isFalse);
-      expect(container.read(companionProvider).activeProfile!.isDemo, isTrue);
-      expect(container.read(inventoryProvider)!.guests, isNotEmpty);
-    },
-  );
+  test('an obsolete read cannot reconnect after disconnect', () async {
+    store.saved = fixtureConnection(autoConnect: false);
+    await boot();
+    transport.pending = Completer();
+    final running = container.read(liveConnectionProvider.notifier).reconnect();
+    await Future<void>.delayed(Duration.zero);
+    await container.read(liveConnectionProvider.notifier).disconnect();
+    transport.pending!.complete(fixtureResponse());
+    await running;
+    expect(container.read(liveConnectionProvider).connected, isFalse);
+    expect(
+      container.read(companionProvider).activeProfile!.id,
+      store.saved!.id,
+    );
+    expect(store.saved!.autoConnect, isFalse);
+  });
   test('an obsolete check cannot release a newer secure write lock', () async {
     store.saved = fixtureConnection(autoConnect: false);
     await boot();

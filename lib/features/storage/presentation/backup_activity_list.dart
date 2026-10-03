@@ -9,13 +9,12 @@ class BackupActivityList extends StatefulWidget {
     this.snapshot,
     required this.fresh,
     this.loading = false,
-    this.demo = false,
     this.failure,
     this.blockedReason,
     this.onRefresh,
   });
   final BackupSnapshot? snapshot;
-  final bool fresh, loading, demo;
+  final bool fresh, loading;
   final ConnectionFailure? failure;
   final String? blockedReason;
   final VoidCallback? onRefresh;
@@ -40,18 +39,17 @@ class _BackupActivityListState extends State<BackupActivityList> {
           const SizedBox(height: 12),
           if (snapshot != null)
             Text(
-              '${widget.fresh ? 'Loaded' : 'Last successful read'} ${snapshot.checkedAt.toLocal().toString().split('.').first}${widget.demo ? ' · Demo' : ''}',
+              '${widget.fresh ? 'Loaded' : 'Last successful read'} ${snapshot.checkedAt.toLocal().toString().split('.').first}',
             ),
-          if (!widget.demo)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                key: const Key('backup-activity-refresh'),
-                onPressed: widget.onRefresh,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Refresh activity'),
-              ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('backup-activity-refresh'),
+              onPressed: widget.onRefresh,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Refresh activity'),
             ),
+          ),
           if (widget.loading) const LinearProgressIndicator(),
           if (widget.failure != null)
             Padding(

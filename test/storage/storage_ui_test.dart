@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:proxmie/app.dart';
 import 'package:proxmie/core/navigation/app_router.dart';
-import 'package:proxmie/features/companion/presentation/companion_controller.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
@@ -16,7 +15,6 @@ void main() {
   late StorageFixtureTransport transport;
   Future<void> boot(
     WidgetTester tester, {
-    bool demo = false,
     Size size = const Size(1280, 1100),
     double scale = 1,
   }) async {
@@ -33,7 +31,7 @@ void main() {
       overrides: [
         liveConnectionsSupportedProvider.overrideWithValue(true),
         connectionStoreProvider.overrideWithValue(
-          MemoryConnectionStore()..saved = demo ? null : fixtureConnection(),
+          MemoryConnectionStore()..saved = fixtureConnection(),
         ),
         proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
       ],
@@ -45,7 +43,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    if (demo) container.read(companionProvider.notifier).openSample();
   }
 
   Future<void> go(WidgetTester tester, String path) async {
@@ -138,21 +135,21 @@ void main() {
     },
   );
   check(
-    'small 200% storage/backup layouts work in both themes; demo never sends real reads',
+    'small 200% storage/backup layouts use real screen paths in both themes',
     (tester) async {
-      await boot(tester, demo: true, size: const Size(320, 900), scale: 2);
+      await boot(tester, size: const Size(320, 900), scale: 2);
       for (final brightness in [Brightness.light, Brightness.dark]) {
         tester.platformDispatcher.platformBrightnessTestValue = brightness;
         await go(tester, '/home/storage');
         expect(tester.takeException(), null);
-        await go(tester, '/home/storage/cedar/local');
+        await go(tester, '/home/storage/alpha/local');
         await tester.ensureVisible(find.byKey(const Key('backup-search')));
         await tester.pumpAndSettle();
         expect(tester.takeException(), null);
-        expect(find.text('2 visible backup files · Demo'), findsOneWidget);
+        expect(find.text('2 visible backup files'), findsOneWidget);
       }
-      expect(transport.backupReads, isEmpty);
-      expect(transport.resourceReads, isEmpty);
+      expect(transport.backupReads, isNotEmpty);
+      expect(transport.resourceReads, isNotEmpty);
     },
   );
 }

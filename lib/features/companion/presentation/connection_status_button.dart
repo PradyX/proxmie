@@ -2,11 +2,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:proxmie/core/theme/theme.dart';
-import '../domain/companion_models.dart';
 import 'companion_controller.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 
-/// Compact active route context; demo and verified connections stay distinct.
+/// Compact active route context for the securely saved server.
 class ConnectionStatusButton extends ConsumerWidget {
   const ConnectionStatusButton({super.key});
 
@@ -14,34 +13,14 @@ class ConnectionStatusButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(companionProvider);
     final profile = session.activeProfile;
-    final scenario = session.scenario;
     final live = ref.watch(liveConnectionProvider);
-    final real = profile?.isDemo == false;
     final colors = Theme.of(context).colorScheme;
-    final connected = real
-        ? live.connected
-        : profile != null && scenario.isCurrent;
-    final local = real
-        ? live.verification?.activeUrl == profile?.localBackup?.url
-        : scenario == DemoScenario.localConnected;
-    final busy = real
-        ? live.busy
-        : scenario == DemoScenario.loading ||
-              scenario == DemoScenario.tryingLocal;
-    final label = profile == null
-        ? 'Not connected'
-        : real
-        ? live.label
-        : connected
-        ? 'Connected'
-        : busy
-        ? 'Connecting'
-        : switch (scenario) {
-            DemoScenario.authenticationFailed => 'Sign-in needed',
-            DemoScenario.permissionDenied => 'Access limited',
-            DemoScenario.trustFailed => 'Review address',
-            _ => 'Disconnected',
-          };
+    final connected = live.connected;
+    final local =
+        live.connected &&
+        live.verification?.activeUrl == profile?.localBackup?.url;
+    final busy = live.busy;
+    final label = profile == null ? 'Not connected' : live.label;
     final url = profile == null
         ? null
         : local
@@ -82,11 +61,11 @@ class ConnectionStatusButton extends ConsumerWidget {
                 const SizedBox(height: 12),
               ],
               Text(
-                real
-                    ? (live.connected
-                          ? 'Verified Proxmox VE connection.'
-                          : 'Saved connection · currently ${live.label.toLowerCase()}.')
-                    : 'Demo connection · no server requests.',
+                profile == null
+                    ? 'Add your Proxmox server to get started.'
+                    : live.connected
+                    ? 'Verified Proxmox VE connection.'
+                    : 'Saved connection · currently ${live.label.toLowerCase()}.',
                 style: Theme.of(
                   context,
                 ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
@@ -96,7 +75,7 @@ class ConnectionStatusButton extends ConsumerWidget {
         ),
       ],
       builder: (context, controller, child) => Tooltip(
-        message: '$label · ${real ? 'server' : 'demo'} connection details',
+        message: '$label · server connection details',
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: math.min(230, MediaQuery.sizeOf(context).width * .55),

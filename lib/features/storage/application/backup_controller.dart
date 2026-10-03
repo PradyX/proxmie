@@ -80,8 +80,8 @@ class BackupController extends StateNotifier<BackupState> {
     final inventory = ref.read(liveInventoryProvider);
     final saved = live.saved;
     final owns =
-        profile?.isDemo == false &&
-        profile?.id == target.connectionId &&
+        profile != null &&
+        profile.id == target.connectionId &&
         saved?.id == target.connectionId &&
         target.valid;
     final key = owns

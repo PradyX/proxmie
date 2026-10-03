@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:proxmie/features/companion/presentation/companion_controller.dart';
-import 'package:proxmie/features/companion/presentation/inventory_gate.dart';
 import 'package:proxmie/features/connections/presentation/api_connection_help_dialog.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/inventory/domain/live_inventory.dart';
@@ -10,7 +8,6 @@ import 'package:proxmie/features/inventory/presentation/live_resource_pages.dart
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../application/backup_controller.dart';
 import 'backup_activity_list.dart';
-import '../data/demo_storage.dart';
 import '../domain/storage.dart';
 
 class StoragePage extends ConsumerWidget {
@@ -18,46 +15,14 @@ class StoragePage extends ConsumerWidget {
   final String? node, storage;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final profile = ref.watch(companionProvider).activeProfile;
-    if (profile?.isDemo == false) {
-      return LiveInventoryFrame(
-        title: storage == null ? 'Room for your lab.' : storage!,
-        subtitle: storage == null
-            ? 'Storage capacity and a closer look at your backups.'
-            : 'Storage on $node · read-only',
-        back: storage == null ? '/home' : '/home/storage',
-        builder: (data, fresh) =>
-            _contents(context, data.storages, data.nodes, fresh, false),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () =>
-                context.go(storage == null ? '/home' : '/home/storage'),
-            icon: const Icon(Icons.arrow_back),
-            label: Text(storage == null ? 'Home' : 'All storage'),
-          ),
-        ),
-        PageHeading(
-          title: storage ?? 'Room for your lab.',
-          subtitle: 'Demo storage and backups · sample values only.',
-        ),
-        InventoryGate(
-          child: profile == null
-              ? const SizedBox.shrink()
-              : _contents(
-                  context,
-                  DemoStorage.mounts(profile.id),
-                  const [],
-                  ref.watch(companionProvider).scenario.isCurrent,
-                  true,
-                ),
-        ),
-      ],
+    return LiveInventoryFrame(
+      title: storage == null ? 'Room for your lab.' : storage!,
+      subtitle: storage == null
+          ? 'Storage capacity and a closer look at your backups.'
+          : 'Storage on $node · read-only',
+      back: storage == null ? '/home' : '/home/storage',
+      builder: (data, fresh) =>
+          _contents(context, data.storages, data.nodes, fresh),
     );
   }
 
@@ -66,7 +31,6 @@ class StoragePage extends ConsumerWidget {
     List<StorageMount> mounts,
     List<LiveNode> nodes,
     bool fresh,
-    bool demo,
   ) {
     if (storage != null) {
       final matches = mounts.where(
@@ -80,9 +44,9 @@ class StoragePage extends ConsumerWidget {
         );
       }
       final mount = matches.first;
-      final nodeOnline =
-          demo ||
-          nodes.any((n) => n.name == node && n.status == NodeStatus.online);
+      final nodeOnline = nodes.any(
+        (n) => n.name == node && n.status == NodeStatus.online,
+      );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -94,23 +58,6 @@ class StoragePage extends ConsumerWidget {
               message:
                   'Backup content is not enabled on this mount. Choose a storage with the backup category to browse backup files.',
               icon: Icons.info_outline,
-            )
-          else if (demo)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                BackupActivityList(
-                  snapshot: DemoStorage.activity(mount.target),
-                  fresh: fresh,
-                  demo: true,
-                ),
-                const SizedBox(height: 24),
-                _BackupList(
-                  snapshot: DemoStorage.backups(mount.target),
-                  fresh: fresh,
-                  demo: true,
-                ),
-              ],
             )
           else
             _LiveBackups(target: mount.target),
@@ -145,12 +92,11 @@ class StoragePage extends ConsumerWidget {
             mount: mount,
             fresh:
                 fresh &&
-                (demo ||
-                    nodes.any(
-                      (n) =>
-                          n.name == mount.target.node &&
-                          n.status == NodeStatus.online,
-                    )),
+                nodes.any(
+                  (n) =>
+                      n.name == mount.target.node &&
+                      n.status == NodeStatus.online,
+                ),
             open: true,
           ),
           const SizedBox(height: 16),
@@ -275,13 +221,12 @@ class _BackupList extends StatefulWidget {
     this.snapshot,
     required this.fresh,
     this.loading = false,
-    this.demo = false,
     this.failure,
     this.blockedReason,
     this.onRefresh,
   });
   final BackupSnapshot? snapshot;
-  final bool fresh, loading, demo;
+  final bool fresh, loading;
   final ConnectionFailure? failure;
   final String? blockedReason;
   final VoidCallback? onRefresh;
@@ -320,22 +265,18 @@ class _BackupListState extends State<_BackupList> {
               ),
               const SizedBox(height: 12),
               if (snapshot != null) ...[
-                Text(
-                  '${snapshot.files.length} visible backup files${widget.demo ? ' · Demo' : ''}',
-                ),
+                Text('${snapshot.files.length} visible backup files'),
                 Text(
                   '${widget.fresh ? 'Loaded' : 'Last successful read'} ${snapshot.checkedAt.toLocal().toString().split('.').first}',
                 ),
               ],
-              if (!widget.demo) ...[
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  key: const Key('backup-refresh'),
-                  onPressed: widget.onRefresh,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Refresh backups'),
-                ),
-              ],
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                key: const Key('backup-refresh'),
+                onPressed: widget.onRefresh,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Refresh backups'),
+              ),
               if (widget.loading) ...[
                 const SizedBox(height: 12),
                 const LinearProgressIndicator(),

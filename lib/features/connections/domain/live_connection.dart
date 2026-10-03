@@ -92,7 +92,6 @@ class SavedConnection {
     primary: primary,
     kind: kind,
     localBackup: localBackup,
-    isDemo: false,
   );
   SavedConnection copyWith({String? backupFingerprint, bool? autoConnect}) =>
       SavedConnection(

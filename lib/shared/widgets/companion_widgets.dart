@@ -1,12 +1,5 @@
 import 'package:flutter/material.dart';
 
-class DemoBadge extends StatelessWidget {
-  const DemoBadge({super.key});
-  @override
-  Widget build(BuildContext context) =>
-      const StatusTag(label: 'Demo', icon: Icons.science_outlined);
-}
-
 class StatusTag extends StatelessWidget {
   const StatusTag({
     super.key,

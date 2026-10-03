@@ -11,14 +11,10 @@ class ActivityPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(companionProvider).activeProfile;
-    final state = profile?.isDemo == false
-        ? ref.watch(operationsProvider)
-        : null;
-    final entries =
-        state?.entries
-            .where((e) => e.target.connectionId == profile?.id)
-            .toList() ??
-        [];
+    final state = ref.watch(operationsProvider);
+    final entries = state.entries
+        .where((e) => e.target.connectionId == profile?.id)
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -42,18 +38,16 @@ class ActivityPage extends ConsumerWidget {
               const Text(
                 'Request acceptance and task completion are separate. Leaving a page or closing the app does not cancel a server task. The latest 50 local records are stored in Keychain; this is not the server’s complete task history.',
               ),
-              if (profile?.isDemo != false)
-                const Text(
-                  'Open a sample VM or LXC to preview success, rejection, delayed, failed and uncertain outcomes. Demo results stay on that details screen and are not saved.',
-                ),
-              if (state?.failure != null) Text(state!.failure!.message),
-              if (state?.ready == false)
+              if (profile == null)
+                const Text('Connect your server to follow its power actions.'),
+              if (state.failure != null) Text(state.failure!.message),
+              if (!state.ready)
                 TextButton(
                   onPressed: () =>
                       ref.read(operationsProvider.notifier).restore(),
                   child: const Text('Reload operation journal'),
                 ),
-              if (entries.isEmpty && profile?.isDemo == false)
+              if (entries.isEmpty && profile != null)
                 const Padding(
                   padding: EdgeInsets.only(top: 16),
                   child: Text(

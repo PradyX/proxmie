@@ -12,15 +12,9 @@ import '../domain/live_connection.dart';
 import 'api_connection_help_dialog.dart';
 
 class ServerSetupPage extends ConsumerStatefulWidget {
-  const ServerSetupPage({
-    super.key,
-    this.profileId,
-    this.firstRun = false,
-    this.demoMode = false,
-  });
+  const ServerSetupPage({super.key, this.profileId, this.firstRun = false});
   final String? profileId;
   final bool firstRun;
-  final bool demoMode;
   @override
   ConsumerState<ServerSetupPage> createState() => _ServerSetupPageState();
 }
@@ -34,9 +28,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
   final _secret = TextEditingController();
   String? _approvedFingerprint;
   String? _approvedOrigin;
-  bool get _demo =>
-      widget.demoMode || widget.profileId?.startsWith('demo-') == true;
-  int get _finalStep => _demo ? 2 : 3;
+  static const _finalStep = 3;
   int _step = 0;
   ServerAddress? _parsed;
   AddressKind _kind = AddressKind.other;
@@ -62,9 +54,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
         _addBackup = profile.localBackup != null;
         _kind = profile.kind;
         _changedKind = true;
-        if (!profile.isDemo) {
-          _tokenId.text = ref.read(liveConnectionProvider).saved?.tokenId ?? '';
-        }
+        _tokenId.text = ref.read(liveConnectionProvider).saved?.tokenId ?? '';
       }
     }
   }
@@ -82,7 +72,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
   String? _validateAddress(String? input) {
     try {
       final address = ServerAddress.parse(input ?? '');
-      if (!_demo && address.uri.scheme != 'https') {
+      if (address.uri.scheme != 'https') {
         return 'Use HTTPS for real credentials.';
       }
       return null;
@@ -120,113 +110,98 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
   }
 
   Future<void> _save() async {
-    if (!_demo) {
-      if (!_form.currentState!.validate()) return;
-      final controller = ref.read(liveConnectionProvider.notifier);
-      try {
-        final old = ref.read(liveConnectionProvider).saved;
-        final token =
-            _secret.text.trim().isEmpty && old?.tokenId == _tokenId.text.trim()
-            ? await ref.read(connectionStoreProvider).tokenFor(old!)
-            : ApiToken(_tokenId.text, _secret.text);
-        if (!mounted) return;
-        final connected = await controller.connectAndSave(
-          name: _name.text.trim(),
-          primary: _parsed!,
-          kind: _kind,
-          localBackup: _addBackup ? ServerAddress.parse(_backup.text) : null,
-          token: token,
-          approvedFingerprint: _approvedFingerprint,
-        );
-        if (!mounted) return;
-        if (connected) {
-          _secret.clear();
-          final id = ref.read(liveConnectionProvider).saved!.id;
-          ref.read(companionProvider.notifier).select(id);
-          context.go('/home');
-        } else {
-          final failure = ref.read(liveConnectionProvider).failure;
-          if ((failure?.problem == ConnectionProblem.certificate ||
-                  failure?.problem == ConnectionProblem.certificateChanged) &&
-              failure?.certificate?.isCurrent == true) {
-            final approved = await showDialog<bool>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('Check your server certificate'),
-                content: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SelectableText(_parsed!.url),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Compare this SHA-256 fingerprint with the certificate on your Proxmox server. Trust applies only to this address and certificate.',
-                      ),
-                      const SizedBox(height: 12),
-                      SelectableText(failure!.certificate!.fingerprint),
-                      const SizedBox(height: 12),
-                      Text('Issuer: ${failure.certificate!.issuer}'),
-                      Text(
-                        'Valid until ${failure.certificate!.validUntil.toLocal()}',
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'No credentials were sent to this unverified certificate.',
-                      ),
-                    ],
-                  ),
+    if (!_form.currentState!.validate()) return;
+    final controller = ref.read(liveConnectionProvider.notifier);
+    try {
+      final old = ref.read(liveConnectionProvider).saved;
+      final token =
+          _secret.text.trim().isEmpty && old?.tokenId == _tokenId.text.trim()
+          ? await ref.read(connectionStoreProvider).tokenFor(old!)
+          : ApiToken(_tokenId.text, _secret.text);
+      if (!mounted) return;
+      final connected = await controller.connectAndSave(
+        name: _name.text.trim(),
+        primary: _parsed!,
+        kind: _kind,
+        localBackup: _addBackup ? ServerAddress.parse(_backup.text) : null,
+        token: token,
+        approvedFingerprint: _approvedFingerprint,
+      );
+      if (!mounted) return;
+      if (connected) {
+        _secret.clear();
+        context.go('/home');
+      } else {
+        final failure = ref.read(liveConnectionProvider).failure;
+        if ((failure?.problem == ConnectionProblem.certificate ||
+                failure?.problem == ConnectionProblem.certificateChanged) &&
+            failure?.certificate?.isCurrent == true) {
+          final approved = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Check your server certificate'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SelectableText(_parsed!.url),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Compare this SHA-256 fingerprint with the certificate on your Proxmox server. Trust applies only to this address and certificate.',
+                    ),
+                    const SizedBox(height: 12),
+                    SelectableText(failure!.certificate!.fingerprint),
+                    const SizedBox(height: 12),
+                    Text('Issuer: ${failure.certificate!.issuer}'),
+                    Text(
+                      'Valid until ${failure.certificate!.validUntil.toLocal()}',
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'No credentials were sent to this unverified certificate.',
+                    ),
+                  ],
                 ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context, false),
-                    child: const Text('Cancel'),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(context, true),
-                    child: const Text('Trust this certificate'),
-                  ),
-                ],
               ),
-            );
-            if (approved == true && mounted) {
-              setState(() {
-                _approvedOrigin = _parsed!.url;
-                _approvedFingerprint = failure!.certificate!.fingerprint;
-              });
-              await _save();
-            }
-          }
-        }
-      } on ConnectionFailure catch (failure) {
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(failure.message)));
-        }
-      } catch (_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Secure storage could not be accessed. Check Keychain access and retry.',
-              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Trust this certificate'),
+                ),
+              ],
             ),
           );
+          if (approved == true && mounted) {
+            setState(() {
+              _approvedOrigin = _parsed!.url;
+              _approvedFingerprint = failure!.certificate!.fingerprint;
+            });
+            await _save();
+          }
         }
       }
-      return;
-    }
-    ref
-        .read(companionProvider.notifier)
-        .save(
-          id: widget.profileId,
-          name: _name.text.trim(),
-          primary: _parsed!,
-          kind: _kind,
-          localBackup: _addBackup ? ServerAddress.parse(_backup.text) : null,
+    } on ConnectionFailure catch (failure) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(failure.message)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Secure storage could not be accessed. Check Keychain access and retry.',
+            ),
+          ),
         );
-    context.go('/home');
+      }
+    }
   }
 
   @override
@@ -236,7 +211,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
     final editing = widget.profileId != null;
     final live = ref.watch(liveConnectionProvider);
     final supported = ref.watch(liveConnectionsSupportedProvider);
-    final busy = !_demo && live.busy;
+    final busy = live.busy;
     final form = SafeArea(
       child: Center(
         child: SingleChildScrollView(
@@ -245,7 +220,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
             constraints: const BoxConstraints(maxWidth: 480),
             child: _missingProfile
                 ? MessagePanel(
-                    title: 'This demo profile is no longer here',
+                    title: 'This server profile is no longer here',
                     message: 'Choose a saved server or add a new one.',
                     action: FilledButton(
                       onPressed: () => context.go('/connections'),
@@ -286,7 +261,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
                                 ? 'Hey, I’m Proxmie.'
                                 : 'Let’s add your server.',
                           1 => 'A second way home?',
-                          2 when !_demo => 'Your own key home.',
+                          2 => 'Your own key home.',
                           _ => 'Looking good. Take a look.',
                         },
                         style: Theme.of(context).textTheme.headlineLarge
@@ -302,12 +277,10 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
                             'I’ll help you stay close to your home lab. Where can I find your Proxmox server?',
                           1 =>
                             'Let’s choose how you reach this server. You can change my address hint.',
+                          2 =>
+                            'Use a dedicated Proxmox API token. Your main account password stays with you.',
                           _ =>
-                            _demo
-                                ? 'Here’s your demo setup. We’ll use sample resources so you can explore your companion.'
-                                : _step == 2
-                                ? 'Use a dedicated Proxmox API token. Your main account password stays with you.'
-                                : 'I’ll verify your server, read its version and check your token’s permissions.',
+                            'I’ll verify your server, read its version and check your token’s permissions.',
                         },
                         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                           color: colors.onSurfaceVariant,
@@ -319,13 +292,13 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
                         child: switch (_step) {
                           0 => _addressStep(),
                           1 => _backupStep(),
-                          2 when !_demo => _authenticationStep(),
+                          2 => _authenticationStep(),
                           _ => _reviewStep(),
                         },
                       ),
                       const SizedBox(height: 28),
                       FilledButton.icon(
-                        onPressed: busy || (!_demo && !supported)
+                        onPressed: busy || !supported
                             ? null
                             : _step == _finalStep
                             ? _save
@@ -339,11 +312,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
                           busy
                               ? 'Checking your server…'
                               : _step == _finalStep
-                              ? !_demo
-                                    ? 'Connect and save'
-                                    : editing
-                                    ? 'Save demo changes'
-                                    : 'Open my demo companion'
+                              ? 'Connect and save'
                               : 'Continue',
                         ),
                       ),
@@ -355,42 +324,28 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
                               : () => setState(() => _step--),
                           child: const Text('Back'),
                         )
-                      else if (widget.firstRun)
-                        TextButton(
-                          onPressed: () {
-                            ref.read(companionProvider.notifier).openSample();
-                            context.go('/home');
-                          },
-                          child: const Text('Explore with a sample server'),
-                        )
-                      else
+                      else if (!widget.firstRun)
                         TextButton(
                           onPressed: () => context.go('/connections'),
                           child: const Text('Cancel'),
                         ),
                       const SizedBox(height: 18),
-                      if (!_demo && live.failure != null) ...[
+                      if (live.failure != null) ...[
                         MessagePanel(
                           title: 'Let’s check this connection',
                           message: live.failure!.message,
                         ),
                         const SizedBox(height: 14),
                       ],
-                      if (!_demo && !supported) ...[
+                      if (!supported) ...[
                         const MessagePanel(
                           title: 'Connect from the macOS app',
                           message:
-                              'Real server connections are available on macOS first. You can explore sample mode here.',
-                        ),
-                        TextButton(
-                          onPressed: () => context.go('/?demo=1'),
-                          child: const Text('Use demo setup'),
+                              'Server connections are currently available on macOS. Open Proxmie on your Mac to connect your lab.',
                         ),
                       ],
                       Text(
-                        _demo
-                            ? 'Demo mode · No server requests or credentials.\nYour setup stays in this app session.'
-                            : 'Your token stays in this device’s secure storage.\nNo hosted account is needed.',
+                        'Your token stays in this device’s secure storage.\nNo hosted account is needed.',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
@@ -602,18 +557,14 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
         ),
         const Divider(),
         const SizedBox(height: 8),
-        Text(
-          _demo
-              ? 'One server, with its primary and optional backup address. No connection has been tested.'
-              : 'One server, with its primary and optional backup address. The backup will only be enabled when its certificate matches the primary.',
+        const Text(
+          'One server, with its primary and optional backup address. The backup will only be enabled when its certificate matches the primary.',
         ),
-        if (!_demo) ...[
-          const SizedBox(height: 10),
-          DetailLine('API token ID', _tokenId.text.trim()),
-        ],
+        const SizedBox(height: 10),
+        DetailLine('API token ID', _tokenId.text.trim()),
         const SizedBox(height: 12),
         TextButton.icon(
-          onPressed: !_demo && ref.read(liveConnectionProvider).busy
+          onPressed: ref.read(liveConnectionProvider).busy
               ? null
               : () => setState(() => _step = 0),
           icon: const Icon(Icons.edit_outlined),

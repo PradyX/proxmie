@@ -9,8 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:proxmie/app.dart';
 import 'package:proxmie/core/navigation/app_router.dart';
-import 'package:proxmie/features/companion/domain/companion_models.dart';
-import 'package:proxmie/features/companion/presentation/companion_controller.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import '../test/connections/helpers.dart';
@@ -72,22 +70,18 @@ void main() {
         ? InventoryFixtureTransport()
         : FixtureTransport();
     final container = ProviderContainer(
-      overrides: phaseTwo || phaseThree || storagePreview || phaseFive
-          ? [
-              liveConnectionsSupportedProvider.overrideWithValue(true),
-              connectionStoreProvider.overrideWithValue(
-                MemoryConnectionStore()
-                  ..saved = phaseThree || storagePreview || phaseFive
-                      ? fixtureConnection()
-                      : null,
-              ),
-              proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
-              if (phaseFive)
-                operationStoreProvider.overrideWithValue(
-                  MemoryOperationStore(),
-                ),
-            ]
-          : [],
+      overrides: [
+        liveConnectionsSupportedProvider.overrideWithValue(true),
+        connectionStoreProvider.overrideWithValue(
+          MemoryConnectionStore()
+            ..saved = phaseThree || storagePreview || phaseFive
+                ? fixtureConnection()
+                : null,
+        ),
+        proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
+        if (phaseFive)
+          operationStoreProvider.overrideWithValue(MemoryOperationStore()),
+      ],
     );
     final boundaryKey = GlobalKey();
     await tester.pumpWidget(
@@ -244,21 +238,15 @@ void main() {
       await capture('phase-two-connected', '/home', const Size(1440, 1000));
       await capture('phase-two-phone', '/home', const Size(390, 844));
     } else {
-      await capture('phase-one-welcome', '/?demo=1', const Size(1440, 1000));
-      container.read(companionProvider.notifier).openSample();
-      await capture('phase-one-home', '/home', const Size(1440, 1200));
-      await capture('phase-one-phone', '/home', const Size(390, 844));
+      await capture('onboarding-welcome', '/', const Size(1440, 1000));
+      await capture('onboarding-phone', '/', const Size(390, 1000));
       await capture(
-        'phase-one-dark',
-        '/home',
-        const Size(1440, 1200),
+        'onboarding-dark',
+        '/',
+        const Size(1440, 1000),
         brightness: Brightness.dark,
       );
-      await capture('phase-one-guests', '/guests', const Size(1440, 1200));
-      container
-          .read(companionProvider.notifier)
-          .preview(DemoScenario.localConnected);
-      await capture('phase-one-fallback', '/home', const Size(390, 844));
+      await capture('onboarding-settings', '/settings', const Size(1440, 1000));
     }
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

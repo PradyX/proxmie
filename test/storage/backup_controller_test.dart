@@ -140,13 +140,13 @@ void main() {
     },
   );
   check(
-    'switching to demo clears real backup state and rejects late responses',
+    'removing the saved server clears backup state and rejects late responses',
     (tester) async {
       await boot(tester);
       transport.pendingBackups = Completer<Object?>();
       open();
       await tester.pump();
-      container.read(companionProvider.notifier).openSample();
+      await container.read(liveConnectionProvider.notifier).remove();
       expect(transport.backupCancellations.single.isCancelled, true);
       transport.pendingBackups!.complete(backupFixture());
       await tester.pump();

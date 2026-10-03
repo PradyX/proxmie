@@ -200,19 +200,19 @@ void main() {
     },
   );
   inventoryTest(
-    'switching to demo clears real cache and rejects a late response',
+    'removing the saved server clears real cache and rejects a late response',
     (tester) async {
       await boot(tester);
       transport.pendingResources = Completer<Object?>();
       final pending = controller.refresh();
       await tester.pump();
-      container.read(companionProvider.notifier).openSample();
+      await container.read(liveConnectionProvider.notifier).remove();
       expect(transport.cancellations.last.isCancelled, isTrue);
       expect(container.read(liveInventoryProvider).snapshot, isNull);
       transport.pendingResources!.complete(resourceFixture());
       await pending;
       expect(container.read(liveInventoryProvider).snapshot, isNull);
-      expect(container.read(inventoryProvider), isNotNull);
+      expect(container.read(companionProvider).activeProfile, isNull);
     },
   );
   inventoryTest(

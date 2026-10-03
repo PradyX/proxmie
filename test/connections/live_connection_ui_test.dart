@@ -156,7 +156,10 @@ void main() {
         '9.1.2',
       );
       expect(find.text('Immich'), findsNothing);
-      expect(container.read(inventoryProvider), isNull);
+      expect(
+        container.read(companionProvider).activeProfile!.id,
+        store.saved!.id,
+      );
       await tester.tap(find.byKey(const Key('connection-status')));
       await tester.pumpAndSettle();
       expect(find.text('Verified Proxmox VE connection.'), findsOneWidget);

@@ -37,10 +37,7 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.welcome,
         pageBuilder: (context, state) => NoTransitionPage<void>(
           key: state.pageKey,
-          child: ServerSetupPage(
-            firstRun: true,
-            demoMode: state.uri.queryParameters['demo'] == '1',
-          ),
+          child: const ServerSetupPage(firstRun: true),
         ),
       ),
       for (final path in [
@@ -54,9 +51,7 @@ GoRouter appRouter(Ref ref) {
         path: '/connections/new',
         pageBuilder: (context, state) => NoTransitionPage<void>(
           key: state.pageKey,
-          child: ServerSetupPage(
-            demoMode: state.uri.queryParameters['demo'] == '1',
-          ),
+          child: const ServerSetupPage(),
         ),
       ),
       GoRoute(

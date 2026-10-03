@@ -112,8 +112,9 @@ Synthetic tests cover exact targets, effective permissions, templates/locks/HA,
 stale inventory, expiring confirmations, journal reservation/readback, interrupted
 requests, rejected/malformed replies, task completion/failure, bounded tracking,
 route replacement and removal with a late response. Actual Flutter confirmation,
-activity and 200% phone layouts are exercised with fixtures. Demo actions are
-session-only simulations and make no server requests.
+activity and 200% phone layouts are exercised with fixtures. Demo action
+simulations were removed from the product on 2026-10-03; fixture transports
+exercise the real operation flow without touching live infrastructure.
 
 Final validation: **114 tests passed**, clean Flutter analysis, release macOS and
 JavaScript web builds passed. The native secure-storage plugin passed an isolated

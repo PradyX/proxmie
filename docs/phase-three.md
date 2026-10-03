@@ -1,8 +1,9 @@
 # Live read-only resources
 
 Phase 3 connects **Home, VMs & LXCs and Nodes** to the saved macOS connection.
-Sample mode still uses its own synthetic inventory. See [Connection setup](phase-two.md)
-for the API token and certificate-trust flow. The inventory tab is named
+Demo/sample mode was removed on 2026-10-03. Synthetic inventory is now restricted
+to tests and developer previews. See [Connection setup](phase-two.md) for the API
+token and certificate-trust flow. The inventory tab is named
 **VMs & LXCs** and comes before **Nodes**, with VMs/LXCs filters and type-specific
 detail links. Internal guest models, `/guests` routes and connection-owned cache
 identities are unchanged.
@@ -122,7 +123,7 @@ An inactive but visible desktop window still refreshes. Cancellation and request
 generations reject obsolete connection/route responses. Returning to a resource
 screen immediately refreshes an authenticated connection. Snapshots stay in
 memory. The application reuses the verified token only for its owning session,
-clears it on disconnect/demo/removal/auth or certificate failure, and rejects
+clears it on disconnect/removal/auth or certificate failure, and rejects
 stale verifications. Polling does not repeatedly read Keychain. No persisted
 schema or credentials store changes were needed.
 

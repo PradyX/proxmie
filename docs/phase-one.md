@@ -1,11 +1,17 @@
-# Phase 1 companion prototype
+# Archived Phase 1 companion prototype
 
-The core UI is implemented with synthetic data. The user reviewed it positively;
+Demo/sample product mode was removed on 2026-10-03. The instructions, code
+landmarks and previews below describe the original prototype and are historical;
+these entry points are no longer available. Current setup is documented in
+[Connection setup](phase-two.md). Synthetic fixtures remain in tests/developer
+preview tools.
+
+The original core UI was implemented with synthetic data. The user reviewed it positively;
 requested toolbar, navigation and transition changes were applied on 2026-10-02,
 then the user asked to proceed. Phase 2 connection setup is documented in
 [Connection setup](phase-two.md). The sections below describe sample mode.
 
-## Try it
+## Original review flow
 
 Run `flutter run` from this repository. Firebase remains disabled by default.
 Start with **Explore with a sample server**. To try custom sample addresses, use

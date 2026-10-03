@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
-import 'package:proxmie/features/companion/presentation/companion_controller.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/inventory/domain/live_inventory.dart';
@@ -15,11 +14,10 @@ class GuestActionsPanel extends ConsumerStatefulWidget {
     super.key,
     required this.guest,
     required this.fresh,
-    this.demo = false,
     this.compact = false,
   });
   final LiveGuest guest;
-  final bool fresh, demo, compact;
+  final bool fresh, compact;
   @override
   ConsumerState<GuestActionsPanel> createState() => _GuestActionsPanelState();
 }
@@ -28,42 +26,33 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
   bool busy = false;
   bool checking = false;
   String? message;
-  OperationPhase? demoPhase;
-  String demoOutcome = 'Success';
   @override
   Widget build(BuildContext context) {
     final guest = widget.guest, target = GuestTarget.fromGuest(guest);
-    final history = widget.demo ? null : ref.watch(operationsProvider);
-    final live = widget.demo ? null : ref.watch(liveConnectionProvider);
-    final permissions = live?.verification?.permissions;
+    final history = ref.watch(operationsProvider);
+    final live = ref.watch(liveConnectionProvider);
+    final permissions = live.verification?.permissions;
     // Cached grants are a UI hint. prepare/submit still recheck the exact
     // target on the server; a grant on another VM/LXC cannot enable this one.
     final grants =
         permissions?['/vms/${guest.id}'] ??
         permissions?['/vms'] ??
         permissions?['/'];
-    final hasPower = widget.demo || grants?.contains('VM.PowerMgmt') == true;
+    final hasPower = grants?.contains('VM.PowerMgmt') == true;
     final available =
         widget.fresh &&
         !guest.template &&
         guest.lock == null &&
         guest.status != GuestStatus.unknown &&
         !busy &&
-        (widget.demo
-            ? demoPhase == null ||
-                  !{
-                    OperationPhase.accepted,
-                    OperationPhase.running,
-                    OperationPhase.uncertain,
-                  }.contains(demoPhase)
-            : history?.ready == true &&
-                  history?.busy == false &&
-                  !history!.entries.any(
-                    (e) =>
-                        e.tracking ||
-                        e.phase == OperationPhase.submitting ||
-                        (e.target.key == target.key && e.blocksTarget),
-                  ));
+        history.ready &&
+        !history.busy &&
+        !history.entries.any(
+          (e) =>
+              e.tracking ||
+              e.phase == OperationPhase.submitting ||
+              (e.target.key == target.key && e.blocksTarget),
+        );
     if (widget.compact) {
       String hint(GuestAction action) {
         final reason = !widget.fresh
@@ -118,10 +107,8 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            widget.demo
-                ? 'Demo actions simulate requests and task results. They do not contact a server.'
-                : 'Start or request a clean shutdown. Proxmie checks this exact VM or LXC and waits for the server task result.',
+          const Text(
+            'Start or request a clean shutdown. Proxmie checks this exact VM or LXC and waits for the server task result.',
           ),
           const SizedBox(height: 12),
           if (!widget.fresh)
@@ -139,7 +126,7 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
-                onPressed: live?.busy == true
+                onPressed: live.busy
                     ? null
                     : () =>
                           ref.read(liveConnectionProvider.notifier).reconnect(),
@@ -147,8 +134,8 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
               ),
             ),
           ],
-          if (history?.failure != null) ...[
-            Text(history!.failure!.message),
+          if (history.failure != null) ...[
+            Text(history.failure!.message),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
@@ -158,23 +145,6 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
               ),
             ),
           ],
-          if (widget.demo)
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: demoOutcome,
-              decoration: const InputDecoration(labelText: 'Demo result'),
-              items: [
-                for (final value in [
-                  'Success',
-                  'Rejected',
-                  'Delayed',
-                  'Failed task',
-                  'Uncertain',
-                ])
-                  DropdownMenuItem(value: value, child: Text(value)),
-              ],
-              onChanged: (v) => setState(() => demoOutcome = v!),
-            ),
           const SizedBox(height: 14),
           Wrap(
             spacing: 10,
@@ -214,34 +184,11 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
               padding: const EdgeInsets.only(top: 12),
               child: Text(message!),
             ),
-          if (widget.demo && demoPhase != null) ...[
-            const SizedBox(height: 12),
-            Text('Demo · ${phaseLabel(demoPhase!)}'),
-            if (demoPhase == OperationPhase.accepted ||
-                demoPhase == OperationPhase.running)
-              TextButton(
-                onPressed: () => setState(
-                  () => demoPhase = demoOutcome == 'Delayed'
-                      ? OperationPhase.running
-                      : demoOutcome == 'Failed task'
-                      ? OperationPhase.failed
-                      : OperationPhase.succeeded,
-                ),
-                child: const Text('Check demo task'),
-              ),
-            if (demoPhase == OperationPhase.uncertain)
-              TextButton(
-                onPressed: () =>
-                    setState(() => demoPhase = OperationPhase.resolved),
-                child: const Text('Simulate reviewing the outcome'),
-              ),
-          ],
-          if (!widget.demo)
-            for (final entry
-                in history!.entries
-                    .where((e) => e.target.key == target.key)
-                    .take(3))
-              OperationCard(entry: entry),
+          for (final entry
+              in history.entries
+                  .where((e) => e.target.key == target.key)
+                  .take(3))
+            OperationCard(entry: entry),
         ],
       ),
     );
@@ -255,15 +202,12 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
     });
     try {
       final target = GuestTarget.fromGuest(widget.guest);
-      final ticket = widget.demo
-          ? null
-          : await ref.read(operationsProvider.notifier).prepare(target, action);
+      final ticket = await ref
+          .read(operationsProvider.notifier)
+          .prepare(target, action);
       if (!mounted) return;
       setState(() => checking = false);
-      final server =
-          ticket?.serverName ??
-          ref.read(companionProvider).activeProfile?.name ??
-          'Demo server';
+      final server = ticket.serverName;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -275,12 +219,9 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
             children: [
               Text('$server · ${target.kind.label} ${target.id}'),
               Text('Node · ${target.node}'),
-              if (ticket != null)
-                Text('Active address · ${ticket.verification.activeUrl}'),
+              Text('Active address · ${ticket.verification.activeUrl}'),
               const SizedBox(height: 14),
               Text(action.consequence),
-              if (widget.demo)
-                const Text('Demo only. No server request will be sent.'),
             ],
           ),
           actions: [
@@ -291,34 +232,20 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
             FilledButton(
               key: const Key('confirm-guest-action'),
               onPressed: () => Navigator.pop(context, true),
-              child: Text(
-                widget.demo
-                    ? 'Simulate ${action.label.toLowerCase()}'
-                    : action.label,
-              ),
+              child: Text(action.label),
             ),
           ],
         ),
       );
       if (confirmed != true || !mounted) return;
       setState(() => checking = true);
-      if (widget.demo) {
-        setState(
-          () => demoPhase = demoOutcome == 'Rejected'
-              ? OperationPhase.rejected
-              : demoOutcome == 'Uncertain'
-              ? OperationPhase.uncertain
-              : OperationPhase.accepted,
+      await ref.read(operationsProvider.notifier).submit(ticket);
+      if (mounted && widget.compact) {
+        _notice(
+          ref.read(operationsProvider).failure?.message ??
+              'Follow this request in Activity. Completion is checked separately.',
+          activity: true,
         );
-      } else {
-        await ref.read(operationsProvider.notifier).submit(ticket!);
-        if (mounted && widget.compact) {
-          _notice(
-            ref.read(operationsProvider).failure?.message ??
-                'Follow this request in Activity. Completion is checked separately.',
-            activity: true,
-          );
-        }
       }
     } on ConnectionFailure catch (error) {
       if (mounted) {

@@ -2,8 +2,32 @@
 
 Phase 2 adds one saved, read-only connection to the **macOS app**. It verifies
 your API token and reads Proxmox VE permissions and version. [Phase 3 resource
-screens](phase-three.md) now use real inventory; a real profile never displays sample inventory.
-The browser and other platforms retain sample mode for now.
+screens](phase-three.md) use real inventory. Demo/sample mode was removed on
+2026-10-03; browser and other unsupported platforms show macOS availability
+guidance without a simulated connection option.
+
+## Demo retirement — 2026-10-03
+
+At the user's request, product demo/sample mode is removed across welcome/setup,
+Servers, Settings, inventory, storage/backups and action outcomes. Old `?demo=1`
+links use the regular token setup; an obsolete sample profile ID shows the missing
+server message. UI server context is projected only from secure saved metadata,
+with synchronous notifications so removal/replacement cancels pending reads.
+No persistence schema, credential namespace, trust flow or server permission is
+changed. Synthetic transports/data remain confined to tests/developer previews.
+
+Clean Flutter analysis and all **117 tests** pass, including real setup/edit/
+removal paths, correctable hints and optional fallback, restoration, connection
+isolation, canceled late reads, exact-target operations and scaled phone layouts.
+Current welcome/token and settings fixture renders were visually reviewed.
+
+The same macOS process (PID 82738) was hot restarted; its secure saved connection
+restored and its real inventory still contains 17 VMs/LXCs. Native widget
+inspection found Appearance/About without sample controls, and the real operation
+journal restored both completed records with no pending operation. The OS window
+was hidden, so polling remained paused and inventory visibly last-known. Debug
+warm-up frames were used only for widget inspection; mouse-driven review remains
+separate. The app was left on VMs & LXCs. No live power request was executed.
 
 ## Start in VS Code
 
@@ -102,8 +126,8 @@ intended Proxmox server. Pairing endpoints with different certificates is deferr
   Automatic reconnection is disabled before deletion, so an interrupted deletion
   remains disconnected and can be retried. If Keychain cannot save that change,
   the error explains that automatic reconnection may still be enabled.
-- **Explore sample server** keeps demo workflows available. Sample profiles are
-  session-only and contain no credentials.
+- Setup, Servers and Settings have no sample-profile or connection-preview controls.
+  Only the securely saved real server supplies product data.
 
 Metadata has schema version 1. The token secret has its own secure-storage key;
 neither is written to a plaintext file. macOS connections use the login Keychain
@@ -141,7 +165,7 @@ were changed during this investigation.
 - `application/`: cancellation/generation ownership, save/restore, reconnect,
   disconnect/remove and bounded verified fallback.
 - `presentation/`: guided token/certificate flow, last verification, active route
-  and recovery actions. Demo/live inventory remain separate.
+  and recovery actions. Synthetic fixtures remain restricted to tests and developer previews.
 
 The only authenticated API operations are `GET /api2/json/access/permissions` and
 `GET /api2/json/version`. Permission values describe propagation, including zero

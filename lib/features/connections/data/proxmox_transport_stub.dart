@@ -41,7 +41,7 @@ class _UnsupportedTransport implements ProxmoxTransport {
   ) async => _unsupported();
   Never _unsupported() => throw const ConnectionFailure(
     ConnectionProblem.unsupported,
-    'Real connections are currently available in the macOS app. You can explore sample mode here.',
+    'Server connections are currently available in the macOS app.',
   );
   @override
   Future<CertificateDetails> inspect(

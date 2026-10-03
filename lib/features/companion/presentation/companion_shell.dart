@@ -62,14 +62,14 @@ class CompanionShell extends ConsumerWidget {
     // ShellRoute's child is a Navigator and must have bounded height. Each
     // route scrolls its own page rather than putting the Navigator in a scroll.
     final content = ResourceMonitor(
-      enabled: session.activeProfile?.isDemo == false && index <= 2,
+      enabled: session.activeProfile != null && index <= 2,
       child: SafeArea(child: child),
     );
     return Scaffold(
       appBar: AppBar(
         title: const ProxmieLogo(width: 120),
         actions: [
-          if (session.activeProfile?.isDemo == false && index <= 2)
+          if (session.activeProfile != null && index <= 2)
             const ResourceRefreshButton(),
           const Padding(
             padding: EdgeInsets.only(right: 12),
@@ -127,13 +127,12 @@ class CompanionShell extends ConsumerWidget {
                             );
                           }),
                           const SizedBox(height: 56),
-                          if (session.activeProfile?.isDemo != false)
-                            const DemoBadge()
-                          else
-                            const StatusTag(
-                              label: 'Saved server',
-                              icon: Icons.verified_user_outlined,
-                            ),
+                          StatusTag(
+                            label: session.activeProfile == null
+                                ? 'Add your server'
+                                : 'Saved server',
+                            icon: Icons.verified_user_outlined,
+                          ),
                           const SizedBox(height: 12),
                           Text(
                             session.activeProfile?.name ??
@@ -142,8 +141,8 @@ class CompanionShell extends ConsumerWidget {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            session.activeProfile?.isDemo != false
-                                ? 'Sample data. No server requests.'
+                            session.activeProfile == null
+                                ? 'Connect your own infrastructure.'
                                 : 'Your own infrastructure.',
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: colors.onSurfaceVariant),
@@ -155,13 +154,13 @@ class CompanionShell extends ConsumerWidget {
                   ),
                 ),
                 Expanded(
-                  child: session.activeProfile?.isDemo == false
+                  child: session.activeProfile != null
                       ? OperationMonitor(child: content)
                       : content,
                 ),
               ],
             )
-          : session.activeProfile?.isDemo == false
+          : session.activeProfile != null
           ? OperationMonitor(child: content)
           : content,
       bottomNavigationBar: desktop

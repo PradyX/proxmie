@@ -6,11 +6,11 @@ A Flutter companion app for Proxmox with a modern, adaptive interface. The revie
 
 Product and UI references: [ProxUI demo](https://demo.proxui.app/) and [ProxUI repository](https://github.com/greenlogles/ProxUI). Project knowledge lives in `/Users/prady/Vault/Projects/proxmie/`; start with its `Project Map.md`.
 
-Start with **Explore with a sample server** to review the companion UI and connection-failure previews. On macOS, enter your server's HTTPS address to set up a real API-token connection with an optional local backup.
+On macOS, start with your server's HTTPS address, then add a dedicated API token and an optional local backup. Saved connections restore from secure storage.
 
-Demo profiles reset on restart and make no server requests. Real connections perform authenticated reads and persist securely. The older authentication screens and DummyJSON API remain unused scaffolding.
+Demo/sample mode has been removed from the product. Synthetic data remains only in tests and developer preview tools. Real connections are currently supported on macOS; other platforms show availability guidance. The older authentication screens and DummyJSON API remain unused scaffolding.
 
-See [Connection setup](docs/phase-two.md) to connect your server, and [Phase 1 review guide](docs/phase-one.md) for the sample UI. One real server, authenticated version/permission reads, secure storage and certificate-scoped local fallback are validated on the user's macOS app with Proxmox VE 9.2.3. Restart restoration is user-confirmed; disconnect/removal and controlled recovery checks passed in the existing app using isolated saved-state copies. Physical VPN/LAN outages and broader compatibility remain unverified. Real profiles do not display sample nodes or guests. [Live-resource implementation and validation](docs/phase-three.md) covers Phase 3; the audited token now returns 1 node, 1 VM and 16 containers with metrics. [Storage and backup visibility](docs/storage-and-backups.md) adds capacity and recent task results; PVEAuditor may hide individual backup files.
+See [Connection setup](docs/phase-two.md) to connect your server, and the [archived Phase 1 review guide](docs/phase-one.md) for the original prototype. One real server, authenticated version/permission reads, secure storage and certificate-scoped local fallback are validated on the user's macOS app with Proxmox VE 9.2.3. Restart restoration is user-confirmed; disconnect/removal and controlled recovery checks passed in the existing app using isolated saved-state copies. Physical VPN/LAN outages and broader compatibility remain unverified. [Live-resource implementation and validation](docs/phase-three.md) covers Phase 3; the audited token now returns 1 node, 1 VM and 16 containers with metrics. [Storage and backup visibility](docs/storage-and-backups.md) adds capacity and recent task results; PVEAuditor may hide individual backup files.
 
 ---
 
@@ -56,7 +56,7 @@ lib/
 │       ├── app_utils.dart             # Extensions & utilities
 │       └── logger.dart                # AppLogger (Talker + Crashlytics)
 ├── features/
-│   ├── companion/                     # Core demo UI and state
+│   ├── companion/                     # Companion UI and saved-server context
 │   │   ├── data/                      # Deterministic resource repository
 │   │   ├── domain/                    # Address/profile/resource models
 │   │   └── presentation/              # Shell, home, guests, nodes, settings
@@ -326,9 +326,9 @@ dart run build_runner watch --delete-conflicting-outputs
 | `/home/storage`, `/home/storage/:node/:storage` | Storage capacity, recent backup activity and visible backup files |
 | `/nodes`, `/nodes/:id` | Node inventory and details |
 | `/guests`, `/guests/:id` | VMs & LXCs: search/filter inventory and VM/LXC details |
-| `/connections` | Session-only demo server profiles |
+| `/connections` | Securely saved server, connection checks and removal |
 | `/connections/new`, `/connections/edit/:id` | Add/edit primary and optional local addresses |
-| `/settings` | Appearance and demo situations |
+| `/settings` | Appearance and about Proxmie |
 
 Legacy `/login`, `/login-otp`, `/forgot-password`, and `/signup` links redirect to welcome. A hosted app account is not required.
 

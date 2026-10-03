@@ -69,7 +69,7 @@ class LiveInventoryController extends Notifier<LiveInventoryState> {
   Object? _key() {
     final profile = ref.read(companionProvider).activeProfile;
     final saved = ref.read(liveConnectionProvider).saved;
-    if (profile == null || profile.isDemo || saved?.id != profile.id) {
+    if (profile == null || saved?.id != profile.id) {
       return null;
     }
     return (

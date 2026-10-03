@@ -122,13 +122,23 @@ class LiveInventoryFrame extends ConsumerWidget {
         ],
         if (data == null)
           MessagePanel(
-            title: resource.loading || live.busy
+            title: live.saved == null && !live.busy
+                ? 'Let’s find your way home.'
+                : resource.loading || live.busy
                 ? 'Getting to know your lab…'
                 : 'Ready when you are.',
-            message: resource.loading || live.busy
+            message: live.saved == null && !live.busy
+                ? 'Connect your Proxmox server to see your nodes, VMs, LXCs and storage.'
+                : resource.loading || live.busy
                 ? 'Reading the nodes, VMs and LXCs visible to your token.'
                 : 'Reconnect to read your server’s inventory. Your saved connection stays on this device.',
             busy: resource.loading || live.busy,
+            action: live.saved == null && !live.busy
+                ? FilledButton(
+                    onPressed: () => context.go('/'),
+                    child: const Text('Connect your server'),
+                  )
+                : null,
           )
         else ...[
           if (!fresh) ...[

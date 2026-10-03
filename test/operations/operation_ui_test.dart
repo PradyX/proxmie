@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:proxmie/app.dart';
 import 'package:proxmie/core/navigation/app_router.dart';
-import 'package:proxmie/features/companion/presentation/companion_controller.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import 'package:proxmie/features/operations/application/operation_controller.dart';
@@ -18,7 +17,6 @@ void main() {
   late OperationFixtureTransport transport;
   Future<void> boot(
     WidgetTester tester, {
-    bool demo = false,
     Size size = const Size(1280, 1100),
     double scale = 1,
   }) async {
@@ -35,7 +33,7 @@ void main() {
       overrides: [
         liveConnectionsSupportedProvider.overrideWithValue(true),
         connectionStoreProvider.overrideWithValue(
-          MemoryConnectionStore()..saved = demo ? null : fixtureConnection(),
+          MemoryConnectionStore()..saved = fixtureConnection(),
         ),
         proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
         operationStoreProvider.overrideWithValue(MemoryOperationStore()),
@@ -48,7 +46,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    if (demo) container.read(companionProvider.notifier).openSample();
     container.read(appRouterProvider).go('/guests/vm-100');
     await tester.pumpAndSettle();
   }
@@ -213,23 +210,6 @@ void main() {
       );
       expect(find.text('Recheck permissions'), findsOneWidget);
       expect(transport.posts, isEmpty);
-    },
-  );
-  check(
-    'demo operations simulate task states without transport writes or persistent entries',
-    (tester) async {
-      await boot(tester, demo: true);
-      await tap(tester, find.byKey(const Key('guest-shutdown')));
-      await tap(tester, find.byKey(const Key('confirm-guest-action')));
-      expect(
-        find.text('Demo · Accepted · awaiting task result'),
-        findsOneWidget,
-      );
-      await tap(tester, find.text('Check demo task'));
-      expect(find.text('Demo · Server task completed'), findsOneWidget);
-      expect(transport.posts, isEmpty);
-      expect(transport.preflights, isEmpty);
-      expect(container.exists(operationsProvider), false);
     },
   );
 }

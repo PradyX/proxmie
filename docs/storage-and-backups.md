@@ -1,7 +1,7 @@
 # Read-only storage and backups
 
 Open **Home → Storage and backups**, then **View backups** on a backup-capable
-mount. Navigation order stays Home, Nodes, Guests, Servers, Settings.
+mount. Navigation order is Home, VMs & LXCs, Nodes, Servers, Settings.
 
 ## What is available
 

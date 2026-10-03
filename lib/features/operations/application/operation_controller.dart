@@ -173,8 +173,8 @@ class OperationController extends Notifier<OperationsState> {
         profile = ref.read(companionProvider).activeProfile;
     if (_removedConnections.contains(target.connectionId) ||
         !_visible ||
-        profile?.isDemo != false ||
-        profile?.id != target.connectionId ||
+        profile == null ||
+        profile.id != target.connectionId ||
         live.saved?.id != target.connectionId ||
         !live.connected ||
         !target.valid) {

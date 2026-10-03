@@ -57,9 +57,32 @@ flutter build apk --release
 The APK is `build/app/outputs/flutter-apk/app-release.apk`. The current build is
 also copied to `build/releases/Proxmie-0.1.0-android.apk`. It uses the existing
 debug signing key for local installation; store release signing is unconfigured.
-Real connection support is currently enabled only on macOS. The Android APK
-provides the sample companion UI, not a validated live Proxmox client. Android
-device installation, secure-storage migration and runtime behavior remain untested.
+Real connection support is currently enabled only on macOS. Demo/sample mode
+was removed from the source on 2026-10-03; unsupported platforms show macOS
+availability guidance. Android device installation, secure-storage migration
+and live runtime behavior remain untested.
+
+## Sample-free release refresh — 2026-10-03
+
+Product demo/sample mode was removed at the user's request. Clean Flutter
+analysis and all **117 tests** pass. Current source passes release macOS, APK
+and JavaScript web builds. Local artifacts were refreshed at the paths above:
+the 20,502,074-byte macOS ZIP passes extracted deep/strict signature verification;
+the 56,068,012-byte APK passes signature verification with its existing local
+debug key. Signing settings and dependency versions are unchanged.
+
+The first APK build with `--no-pub` encountered stale development plugin
+registration. A standard `flutter build apk --release` regenerated release
+plugin metadata and passed without source/SDK/dependency changes. Use the normal
+release command when switching from development tooling so Flutter can exclude
+development-only native plugins correctly.
+
+The already-running macOS debug process was updated without launching the release
+app. Its saved real connection and two completed operation records restored.
+Native widget inspection confirmed the cleaned Settings and 17 real VM/LXC
+cards; the hidden app kept polling paused and values last-known. No live power
+operation or release installation was performed. Android/web still display
+availability guidance because real connection support remains macOS-only.
 
 ## Local validation — 2026-10-02
 

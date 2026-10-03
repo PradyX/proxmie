@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:proxmie/app.dart';
 import 'package:proxmie/core/navigation/app_router.dart';
 import 'package:proxmie/core/theme/theme.dart';
-import 'package:proxmie/features/companion/presentation/companion_controller.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
@@ -344,7 +343,7 @@ void main() {
           expect(find.textContaining('Healthy'), findsNothing);
         }
       }
-      container.read(companionProvider.notifier).openSample();
+      await container.read(liveConnectionProvider.notifier).remove();
       await go(tester, '/home');
       expect(container.read(liveInventoryProvider).snapshot, isNull);
       expect(find.text('Some information couldn’t be read.'), findsNothing);
