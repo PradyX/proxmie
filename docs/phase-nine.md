@@ -86,3 +86,20 @@ reads and real-profile restart/recovery remain pending user setup. No emulator,
 release build, dependency change, server ACL change or live power request.
 The debug build emits existing Kotlin plugin future-compatibility warnings;
 no toolchain migration was attempted in this phase.
+
+
+## Password setup follow-up — 2026-10-04
+
+The user requested website-style Username/Realm fields after bare `root` was
+blocked by full-identity validation. The form now offers Linux PAM (initial
+choice), Proxmox VE and an explicit custom password realm. Saved/pasted identities
+remain compatible; changing the realm changes credential identity and requires
+a new secret when the saved password field is blank. Password validation is
+independent. Neutral example users/tokens replace project-named placeholders/help.
+
+The same wireless Android process retains the entered fields after hot reload.
+Native Continue advances from bare username + PAM to the composed-identity review;
+the app is left at Connect and save for user-directed sign-in/trust. Analysis
+and 230 tests pass, including scaled phone layouts, realm selection, validation,
+paste compatibility, credential retention and generic token placeholders.
+No sign-in result, live mutation or Phase 9 completion is claimed by this fix.

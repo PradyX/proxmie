@@ -27,10 +27,38 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
   final _tokenId = TextEditingController();
   final _secret = TextEditingController();
   final _username = TextEditingController();
+  final _customRealm = TextEditingController();
+  String _realmChoice = 'pam';
+  String get _realm =>
+      _realmChoice == 'custom' ? _customRealm.text.trim() : _realmChoice;
+  void _setUsername(String value, {bool split = true}) {
+    final full = value.trim();
+    if (!PasswordCredential.validUsername(full)) return;
+    final separator = full.lastIndexOf('@');
+    final realm = full.substring(separator + 1);
+    _realmChoice = {'pam', 'pve'}.contains(realm) ? realm : 'custom';
+    _customRealm.text = _realmChoice == 'custom' ? realm : '';
+    if (!split) return;
+    _stripUsernameRealm();
+  }
+
+  void _stripUsernameRealm() {
+    final full = _username.text.trim();
+    if (!PasswordCredential.validUsername(full)) return;
+    final username = full.substring(0, full.lastIndexOf('@'));
+    _username.value = TextEditingValue(
+      text: username,
+      selection: TextSelection.collapsed(offset: username.length),
+    );
+  }
+
   AuthenticationMethod _method = AuthenticationMethod.apiToken;
   bool get _passwordMode => _method == AuthenticationMethod.password;
-  String get _credentialId =>
-      (_passwordMode ? _username.text : _tokenId.text).trim();
+  String get _credentialId => _passwordMode
+      ? (_username.text.contains('@')
+            ? _username.text.trim()
+            : '${_username.text.trim()}@$_realm')
+      : _tokenId.text.trim();
   bool get _canRetainCredential {
     final saved = ref.read(liveConnectionProvider).saved;
     return widget.profileId == saved?.id &&
@@ -70,6 +98,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
         final saved = ref.read(liveConnectionProvider).saved;
         _tokenId.text = saved?.tokenId ?? '';
         _username.text = saved?.username ?? '';
+        _setUsername(_username.text);
         _method = saved?.authenticationMethod ?? AuthenticationMethod.apiToken;
       }
     }
@@ -83,6 +112,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
     _tokenId.dispose();
     _secret.dispose();
     _username.dispose();
+    _customRealm.dispose();
     super.dispose();
   }
 
@@ -100,6 +130,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
 
   void _continue() {
     if (!_form.currentState!.validate()) return;
+    if (_step == 2 && _passwordMode) _setUsername(_username.text);
     FocusScope.of(context).unfocus();
     if (_step == 0) {
       final parsed = ServerAddress.parse(_address.text);
@@ -137,7 +168,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
       final credential = blank && _canRetainCredential
           ? await ref.read(connectionStoreProvider).credentialFor(old!)
           : _passwordMode
-          ? PasswordCredential(_username.text, _secret.text)
+          ? PasswordCredential(_credentialId, _secret.text)
           : ApiToken(_tokenId.text, _secret.text);
       if (!mounted) return;
       final connected = await controller.connectAndSave(
@@ -664,29 +695,79 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
         enableSuggestions: false,
         decoration: InputDecoration(
           labelText: _passwordMode ? 'Username' : 'API token ID',
-          hintText: _passwordMode ? 'proxmie@pve' : 'proxmie@pve!proxmie',
+          hintText: _passwordMode ? 'example' : 'example@pam!token-name',
           helperText: _passwordMode
-              ? 'Use your Proxmox realm, such as @pve or @pam.'
+              ? 'Enter your username; choose its authentication realm below.'
               : 'Include the user, realm and token name.',
           helperMaxLines: 3,
         ),
-        onChanged: (_) => setState(() {}),
+        onChanged: (value) => setState(() {
+          if (_passwordMode) _setUsername(value, split: false);
+        }),
         textInputAction: TextInputAction.next,
         validator: (value) {
           try {
             if (_passwordMode) {
-              PasswordCredential(value ?? '', 'validation-only');
+              PasswordCredential(
+                (value?.contains('@') ?? false)
+                    ? value!.trim()
+                    : '${value?.trim() ?? ''}@pam',
+                'validation-only',
+              );
             } else {
               ApiToken(value ?? '', 'validation-only');
             }
             return null;
           } on ConnectionFailure {
             return _passwordMode
-                ? 'Use user@realm, such as proxmie@pve.'
+                ? 'Enter a valid Proxmox username.'
                 : 'Use user@realm!token-name.';
           }
         },
       ),
+      if (_passwordMode) ...[
+        const SizedBox(height: 20),
+        DropdownButtonFormField<String>(
+          key: ValueKey('proxmox-realm-$_realmChoice'),
+          initialValue: _realmChoice,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Realm'),
+          items: const [
+            DropdownMenuItem(value: 'pam', child: Text('Linux PAM')),
+            DropdownMenuItem(value: 'pve', child: Text('Proxmox VE')),
+            DropdownMenuItem(value: 'custom', child: Text('Custom realm')),
+          ],
+          onChanged: (value) {
+            if (value != null) {
+              setState(() {
+                _stripUsernameRealm();
+                _realmChoice = value;
+              });
+            }
+          },
+        ),
+        if (_realmChoice == 'custom') ...[
+          const SizedBox(height: 20),
+          TextFormField(
+            key: const Key('proxmox-custom-realm'),
+            controller: _customRealm,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: const InputDecoration(
+              labelText: 'Realm ID',
+              hintText: 'example',
+              helperText:
+                  'Use a password realm configured on your server. Browser SSO is not supported.',
+              helperMaxLines: 3,
+            ),
+            onChanged: (_) => setState(_stripUsernameRealm),
+            validator: (value) =>
+                RegExp(r'^[A-Za-z0-9_.-]+$').hasMatch(value?.trim() ?? '')
+                ? null
+                : 'Enter the realm ID configured on your server.',
+          ),
+        ],
+      ],
       const SizedBox(height: 20),
       TextFormField(
         controller: _secret,
@@ -712,7 +793,8 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
           if (blank && _canRetainCredential) return null;
           try {
             if (_passwordMode) {
-              PasswordCredential(_username.text, value ?? '');
+              // Validate this field independently; the username has its own error.
+              PasswordCredential('validation@pve', value ?? '');
             } else {
               ApiToken(_tokenId.text, value ?? '');
             }

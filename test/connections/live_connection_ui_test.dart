@@ -90,6 +90,128 @@ void main() {
     await tap(tester, 'Continue');
   }
 
+  check('bare root uses selected PAM realm and preserves password', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.enterText(
+      find.byKey(const Key('server-address')),
+      'https://primary.example:8006',
+    );
+    await tap(tester, 'Continue');
+    await tap(tester, 'Skip for now');
+    await tap(tester, 'Username & password');
+    await tester.enterText(find.byKey(const Key('proxmox-username')), 'root');
+    await tester.enterText(
+      find.byKey(const Key('proxmox-password')),
+      ' synthetic password ',
+    );
+    await tap(tester, 'Continue');
+    expect(find.text('root@pam'), findsOneWidget);
+    await tap(tester, 'Back');
+    expect(find.text('Enter the password for this user.'), findsNothing);
+    expect(store.saved, isNull);
+    await tester.enterText(
+      find.byKey(const Key('proxmox-username')),
+      'root@pam',
+    );
+    await tap(tester, 'Continue');
+    expect(find.text('root@pam'), findsOneWidget);
+    expect(find.text('Connect and save'), findsOneWidget);
+    await tap(tester, 'Back');
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('proxmox-password')))
+          .controller!
+          .text,
+      ' synthetic password ',
+    );
+    await tester.enterText(find.byKey(const Key('proxmox-password')), '');
+    await tap(tester, 'Continue');
+    expect(find.text('Enter the password for this user.'), findsOneWidget);
+  });
+
+  check(
+    'realm selection, pasted identities and generic token hint keep identity explicit',
+    (tester) async {
+      await pump(tester);
+      await tester.enterText(
+        find.byKey(const Key('server-address')),
+        'https://primary.example:8006',
+      );
+      await tap(tester, 'Continue');
+      await tap(tester, 'Skip for now');
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.byKey(const Key('api-token-id')),
+                matching: find.byType(TextField),
+              ),
+            )
+            .decoration!
+            .hintText,
+        'example@pam!token-name',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('api-token-id')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+      await tap(tester, 'Username & password');
+      await tester.enterText(
+        find.byKey(const Key('proxmox-username')),
+        'example',
+      );
+      await tester.enterText(
+        find.byKey(const Key('proxmox-password')),
+        'synthetic-only',
+      );
+      await tester.ensureVisible(find.byKey(const Key('proxmox-realm-pam')));
+      await tester.tap(find.byKey(const Key('proxmox-realm-pam')));
+      await tester.pumpAndSettle();
+      await tap(tester, 'Proxmox VE');
+      await tap(tester, 'Continue');
+      expect(find.text('example@pve'), findsOneWidget);
+      await tap(tester, 'Back');
+      await tester.ensureVisible(find.byKey(const Key('proxmox-realm-pve')));
+      await tester.tap(find.byKey(const Key('proxmox-realm-pve')));
+      await tester.pumpAndSettle();
+      await tap(tester, 'Custom realm');
+      await tap(tester, 'Continue');
+      expect(
+        find.text('Enter the realm ID configured on your server.'),
+        findsOneWidget,
+      );
+      expect(find.text('Enter the password for this user.'), findsNothing);
+      await tester.enterText(
+        find.byKey(const Key('proxmox-custom-realm')),
+        'team',
+      );
+      await tap(tester, 'Continue');
+      expect(find.text('example@team'), findsOneWidget);
+      await tap(tester, 'Back');
+      await tester.enterText(
+        find.byKey(const Key('proxmox-username')),
+        'example@pve',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('proxmox-realm-pve')), findsOneWidget);
+      await tap(tester, 'Continue');
+      expect(find.text('example@pve'), findsOneWidget);
+      await tap(tester, 'Back');
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('proxmox-username')))
+            .controller!
+            .text,
+        'example',
+      );
+    },
+  );
+
   check(
     'server-required 2FA stays in shared setup, retries explicitly and clears code',
     (tester) async {
@@ -295,7 +417,7 @@ void main() {
       await tap(tester, 'Connection help');
       expect(find.text('Password connection help'), findsOneWidget);
       expect(find.text('3. Create the API token'), findsNothing);
-      expect(find.textContaining('Username: proxmie@pve'), findsOneWidget);
+      expect(find.textContaining('Username: example'), findsOneWidget);
       await tap(tester, 'Got it');
       expect(transport.logins, 0);
       await tap(tester, 'Continue');
@@ -382,13 +504,13 @@ void main() {
       expect(find.text('API connection help'), findsOneWidget);
       expect(
         find.text(
-          'Path: /\nUser: proxmie@pve\nRole: PVEAuditor\nPropagate: checked',
+          'Path: /\nUser: example@pve\nRole: PVEAuditor\nPropagate: checked',
         ),
         findsOneWidget,
       );
       expect(
         find.text(
-          'Path: /\nAPI Token: proxmie@pve!proxmie\nRole: PVEAuditor\nPropagate: checked',
+          'Path: /\nAPI Token: example@pve!token-name\nRole: PVEAuditor\nPropagate: checked',
         ),
         findsOneWidget,
       );

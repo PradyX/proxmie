@@ -8,10 +8,19 @@ preflight and confirmation; password sign-in does not itself unlock any action.
 
 ## Username and password
 
-Enter a full Proxmox username including its realm, such as `proxmie@pve` or
-`proxmie@pam`, and that user's password **in the app**. Password whitespace is
-preserved. For `@pam`, the Linux user must exist on the host and have a password;
-adding a user record in Proxmox alone does not create a Linux account.
+Enter the username and select its **Realm**, just as in the Proxmox website.
+**Linux PAM** is the initial password choice: enter `root` for the built-in root
+account. Select **Proxmox VE** for a user created in the pve realm. **Custom realm**
+accepts an explicitly configured password realm ID; browser SSO is unsupported.
+The app composes the API identity internally. An existing `user@realm`
+identity also works: its realm updates the selector, and Continue splits the
+username into its separate field. Saved identities also
+restore into those fields, preserving the existing schema and secure secret keys.
+
+Enter the password **in the app**. Password whitespace is preserved. For PAM,
+the Linux user must exist on the host and have a password; adding a user record
+in Proxmox alone does not create a Linux account. Changing username or realm
+requires a new password when editing an existing connection.
 
 **Connection help** adapts to the selected method. For read-only monitoring, grant
 the user **PVEAuditor** at `/` with **Propagate**. API-token sign-in also needs the
@@ -181,3 +190,21 @@ Preview: [password setup](previews/auth-password.png), [token setup](previews/au
 
 Two-factor previews: [desktop](previews/auth-2fa.png), [phone](previews/auth-2fa-phone.png),
 [dark](previews/auth-2fa-dark.png), [large text](previews/auth-2fa-scaled.png).
+
+
+## Realm selection and validation — 2026-10-04
+
+The user requested a website-style realm selector after bare `root` was rejected
+by the old full-identity form. Password setup now separates Username and Realm
+(Linux PAM, Proxmox VE, Custom realm), with an explicit PAM default. The password
+field validates its own value independently, avoiding false password errors when
+the identity is invalid. Full pasted/saved identities remain compatible; review
+shows the composed API identity. Credential examples are neutral: `example` for
+username and `example@pam!token-name` for a complete API-token ID. Help uses
+synthetic example users/tokens, never a saved secret.
+
+Coverage checks bare root/PAM advancement, password preservation and empty-value
+rejection, PVE/custom realm selection/validation, pasted identities, edit retention
+and neutral placeholders. Physical Android hot reload retains entered fields,
+and Continue now reaches review with the correct composed identity. Live sign-in,
+2FA and network recovery remain separate Phase 9 acceptance checks.

@@ -38,12 +38,12 @@ class ApiConnectionHelpDialog extends ConsumerWidget {
               path: 'Datacenter / Permissions / Users / Add',
               children: [
                 _Settings(
-                  'User name: proxmie\nRealm: Proxmox VE authentication server (pve)\nPassword: set and confirm in Proxmox\nEnabled: checked',
+                  'User name: example\nRealm: Proxmox VE authentication server (pve)\nPassword: set and confirm in Proxmox\nEnabled: checked',
                 ),
                 Text(
                   password
-                      ? 'This creates proxmie@pve. Use this username and its password in Proxmie. For @pam, the Linux user must already exist on the host and have a password; adding a Proxmox user alone does not create a Linux account.'
-                      : 'This creates proxmie@pve. Proxmie uses the token secret, so keep this password in Proxmox. If you already have a dedicated user, use its exact name and realm instead. For proxmie@pam, replace @pve with @pam throughout this guide.',
+                      ? 'This creates example@pve. Enter example as the username, select Proxmox VE as the realm, and enter its password in Proxmie. For @pam, the Linux user must already exist on the host and have a password; adding a Proxmox user alone does not create a Linux account.'
+                      : 'This creates example@pve. Proxmie uses the token secret, so keep this password in Proxmox. If you already have a dedicated user, use its exact name and realm instead. For example@pam, replace @pve with @pam throughout this guide.',
                 ),
               ],
             ),
@@ -53,7 +53,7 @@ class ApiConnectionHelpDialog extends ConsumerWidget {
               path: 'Datacenter / Permissions / Add / User Permission',
               children: [
                 _Settings(
-                  'Path: /\nUser: proxmie@pve\nRole: PVEAuditor\nPropagate: checked',
+                  'Path: /\nUser: example@pve\nRole: PVEAuditor\nPropagate: checked',
                 ),
                 Text(
                   'Choose PVEAuditor from the Role dropdown here. It is a built-in read-only role; you do not need to create a custom role in Roles.',
@@ -66,7 +66,7 @@ class ApiConnectionHelpDialog extends ConsumerWidget {
                 title: 'Sign in on the same setup screen',
                 children: [
                   _Settings(
-                    'Authentication: Username & password\nUsername: proxmie@pve\nPassword: the password for this user',
+                    'Authentication: Username & password\nUsername: example\nRealm: Proxmox VE (pve)\nPassword: the password for this user',
                   ),
                   Text(
                     'Use the correct realm. Proxmie securely saves the password on this device. If this account requires 2FA, a prompt offers only its available authenticator codes, recovery keys or Yubico OTP. Codes are never saved. WebAuthn/U2F security-key login is not supported yet; use an API token for those accounts. Keep 2FA enabled in Proxmox.',
@@ -80,10 +80,10 @@ class ApiConnectionHelpDialog extends ConsumerWidget {
                 path: 'Datacenter / Permissions / API Tokens / Add',
                 children: [
                   _Settings(
-                    'User: proxmie@pve\nToken ID: proxmie\nPrivilege Separation: checked',
+                    'User: example@pve\nToken ID: token-name\nPrivilege Separation: checked',
                   ),
                   Text(
-                    'Token ID in this Proxmox form is just the short name: proxmie. Choose an expiry date that suits you, then add the token. Copy its secret when it appears; Proxmox shows it only once.',
+                    'Token ID in this Proxmox form is just the short name: token-name. Choose an expiry date that suits you, then add the token. Copy its secret when it appears; Proxmox shows it only once.',
                   ),
                 ],
               ),
@@ -93,7 +93,7 @@ class ApiConnectionHelpDialog extends ConsumerWidget {
                 path: 'Datacenter / Permissions / Add / API Token Permission',
                 children: [
                   _Settings(
-                    'Path: /\nAPI Token: proxmie@pve!proxmie\nRole: PVEAuditor\nPropagate: checked',
+                    'Path: /\nAPI Token: example@pve!token-name\nRole: PVEAuditor\nPropagate: checked',
                   ),
                   Text(
                     'Keep Privilege Separation enabled. The token can use only permissions granted to both the user and the token, so both permission entries are needed.',
@@ -109,10 +109,10 @@ class ApiConnectionHelpDialog extends ConsumerWidget {
                 title: 'Enter the token in Proxmie',
                 children: [
                   _Settings(
-                    'API token ID: proxmie@pve!proxmie\nToken secret: the secret shown when you created the token',
+                    'API token ID: example@pve!token-name\nToken secret: the secret shown when you created the token',
                   ),
                   Text(
-                    'Use your actual user, realm and token name. For the same example in the PAM realm, the full ID is proxmie@pam!proxmie. Paste the secret into the Token secret field, then continue to Connect and save.',
+                    'Use your actual user, realm and token name. For the same example in the PAM realm, the full ID is example@pam!token-name. Paste the secret into the Token secret field, then continue to Connect and save.',
                   ),
                 ],
               ),
