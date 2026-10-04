@@ -14,6 +14,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var widgetChannel: MethodChannel? = null
     private var channel: MethodChannel? = null
     private var enabled = false
     private var generation = -1
@@ -25,6 +26,14 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "proxmie/system_alerts")
+        widgetChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "proxmie/lab_widget")
+        widgetChannel!!.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "launch" -> result.success(takeWidgetLink(intent))
+                "publish" -> if (LabWidgetStore.publish(this, call.arguments as? String ?: "")) result.success(null) else result.error("widget_storage", "Widget display storage is unavailable; saved records are preserved.", null)
+                else -> result.notImplemented()
+            }
+        }
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
             categories.forEach { (id, name) ->
@@ -78,9 +87,18 @@ class MainActivity : FlutterActivity() {
         intent?.removeExtra("proxmie.event")
         return if (validLink(connection, event)) mapOf("connectionId" to connection!!, "eventId" to event!!) else null
     }
+    private fun takeWidgetLink(intent: Intent?): Map<String, Any>? {
+        val id = intent?.getIntExtra("proxmie.widgetId", -1) ?: -1
+        val refresh = intent?.getBooleanExtra("proxmie.widgetRefresh", false) ?: false
+        intent?.removeExtra("proxmie.widgetId")
+        intent?.removeExtra("proxmie.widgetRefresh")
+        val connection = LabWidgetStore.prefs(this).getString("connection.$id", null) ?: return null
+        return mapOf("connectionId" to connection, "refresh" to refresh)
+    }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        takeWidgetLink(intent)?.let { widgetChannel?.invokeMethod("open", it) }
         takeLink(intent)?.let { channel?.invokeMethod("open", it) }
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

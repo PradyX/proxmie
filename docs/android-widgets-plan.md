@@ -1,7 +1,10 @@
 # Android widgets — proposed first set
 
-**Status:** planning, 2026-10-03. Depends on real Android connections (Phase 9);
-periodic reads share Phase 10's collector. See [next roadmap](roadmap-next.md).
+**Status:** Phase 11 selected and in progress, 2026-10-04. Native Lab status is
+implemented first; favorites, backup status, periodic network refresh and full
+launcher acceptance remain pending. Real Android connections are available;
+Phase 9 retains open field checks and Phase 10's background collector is unfinished.
+The following widget set preserves the original plan.
 
 ## First useful widgets
 
@@ -64,3 +67,18 @@ screen lock, data expiry, revoked access, absent VPN, disabled refresh, removal,
 deep-link isolation and no direct power submission. Review on a physical phone
 as well as emulator fixtures. Debug runs are allowed; release APKs are built only
 when the user asks.
+
+
+## First increment — 2026-10-04
+
+Native RemoteViews, sanitized version-1 private display snapshots, per-instance
+counts-only privacy, last-known counts/check time and safe Home/refresh links are
+implemented without a new dependency. Refresh opens the foreground app; native
+periodic updates redraw cached data only. No power action or background network
+collector is added. Full Phase 11 acceptance remains pending.
+
+Implementation and validation: [Phase 11](phase-eleven.md).
+
+Validation: clean analysis, 256 passing tests, Android debug builds and isolated
+native storage checks; inspected physical-device RemoteViews fixtures in light,
+dark and 200% text (expanded/compact). Actual launcher acceptance remains open.

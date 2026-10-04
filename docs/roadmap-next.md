@@ -1,6 +1,6 @@
 # Next roadmap — Alerts, Android and a more useful companion
 
-**Created:** 2026-10-03. **Status:** Phases 7–8 complete on 2026-10-03; Phases 9–10 in progress from 2026-10-04; Phases 11–14 pending.
+**Created:** 2026-10-03. **Status:** Phases 7–8 complete on 2026-10-03; Phases 9–11 in progress from 2026-10-04; Phases 12–14 pending.
 Work by deliverables and acceptance criteria, without calendar deadlines or
 assumed weekly availability. This roadmap defines future work, not authorization
 to execute live server operations or change permissions.
@@ -38,14 +38,14 @@ roadmaps used Phases 1–6, so new work starts at **Phase 7**.
 | 8 | Backup lifecycle and useful health alerts | 7 | Complete |
 | 9 | Real Android server connections | Existing connection layer; 7 for shared history | In progress |
 | 10 | Opt-in background checks and OS notifications | 7–9 for Android; 7–8 for macOS | In progress |
-| 11 | Android home-screen widgets | 9; reuse 10's scheduler for periodic refresh | Pending |
+| 11 | Android home-screen widgets | 9; reuse 10's scheduler for periodic refresh | In progress — Lab status first increment |
 | 12 | Journal/kernel diagnostics and selected error alerts | 7 plus verified log capability/permission; 10 for background delivery | Pending |
 | 13 | Daily lab brief and everyday shortcuts | 7–8; platform support from 9 | Pending |
 | 14 | Optional self-hosted monitoring and push delivery | 7–10; explicit delivery/setup decision | Pending |
 
 Each phase starts with fixture-based UI and user review, then contract checks,
 integration and complete-workflow validation. Fixtures stay in tests/developer
-tools; production sample mode stays removed. Phases 7–8 are complete. Phases 9–10 are selected and in progress; Phase 9 field acceptance and Phase 10 background scheduling remain required. Phase 12
+tools; production sample mode stays removed. Phases 7–8 are complete. Phases 9–11 are selected and in progress; Phase 9 field acceptance and Phase 10 background scheduling remain required. Phase 12
 need not delay useful Android widgets; Phase 14 is an optional branch.
 
 ## Phase 7 — An event history users can trust
@@ -173,6 +173,8 @@ cover permission denial, Doze, no network, revoked credentials, reboot, process
 death, force-stop and OS/service limits. See [background plan](background-monitoring-plan.md).
 
 ## Phase 11 — Android home-screen widgets
+
+**Status:** selected 2026-10-04; Lab status first increment implemented. Favorites, backup status, periodic network refresh and full launcher acceptance remain pending. Original completion criteria are preserved.
 
 **Goal:** understand the lab without opening the whole app.
 

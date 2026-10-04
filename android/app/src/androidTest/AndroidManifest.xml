@@ -1,0 +1,3 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <instrumentation android:name="com.prady.proxmie.LabWidgetChecks" android:targetPackage="com.prady.proxmie" />
+</manifest>

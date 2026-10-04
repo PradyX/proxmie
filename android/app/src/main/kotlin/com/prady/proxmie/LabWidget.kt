@@ -1,0 +1,156 @@
+package com.prady.proxmie
+
+import android.app.Activity
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.widget.*
+import android.view.View
+import org.json.JSONObject
+import java.text.DateFormat
+import java.util.Date
+
+/** App-private display projection only. No credentials, transport or power API. */
+object LabWidgetStore {
+    fun prefs(context: Context) = context.getSharedPreferences("proxmie.lab_widget.v1", Context.MODE_PRIVATE)
+    fun snapshot(context: Context): JSONObject? = try {
+        JSONObject(prefs(context).getString("snapshot", "")!!).takeIf { valid(it) }
+    } catch (_: Exception) { null }
+    private fun valid(raw: JSONObject): Boolean {
+        if (raw.optInt("schema") != 1 || !raw.optString("connectionId").matches(Regex("server-[a-f0-9]{32}")) ||
+            raw.optString("status") !in listOf("observed", "lastKnown", "unavailable")) return false
+        if (!raw.isNull("checkedAt")) {
+            if (raw.optLong("checkedAt", -1) <= 0) return false
+            for (key in listOf("running", "stopped", "unknown")) if (raw.isNull(key) || raw.optLong(key, -1) < 0) return false
+        }
+        return true
+    }
+    fun publish(context: Context, encoded: String, redraw: Boolean = true): Boolean {
+        val prefs = prefs(context)
+        if (encoded == "null") {
+            val removed = prefs.edit().remove("snapshot").commit()
+            if (removed && redraw) LabWidget.updateAll(context)
+            return removed
+        }
+        val existing = prefs.getString("snapshot", null)
+        // Preserve unsupported/corrupt records rather than silently replacing them.
+        if (existing != null) {
+            val record = try { JSONObject(existing) } catch (_: Exception) { null }
+            if (record == null || !valid(record)) return false
+        }
+        run {
+            val raw = try { JSONObject(encoded) } catch (_: Exception) { return false }
+            if (!valid(raw)) return false
+            val safe = JSONObject().put("schema", 1).put("connectionId", raw.getString("connectionId"))
+                .put("name", raw.optString("name").take(80))
+                .put("status", raw.optString("status").takeIf { it in listOf("observed", "lastKnown", "unavailable") } ?: "unavailable")
+                .put("partial", raw.optBoolean("partial"))
+            for (key in listOf("checkedAt", "running", "stopped", "unknown", "attention")) {
+                val value = raw.optLong(key, -1)
+                safe.put(key, if (value >= 0) value else JSONObject.NULL)
+            }
+            if (!prefs.edit().putString("snapshot", safe.toString()).commit()) return false
+        }
+        if (redraw) LabWidget.updateAll(context)
+        return true
+    }
+}
+
+class LabWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = ids.forEach { update(context, it) }
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = update(context, id)
+    override fun onDeleted(context: Context, ids: IntArray) {
+        val edit = LabWidgetStore.prefs(context).edit()
+        ids.forEach { edit.remove("connection.$it").remove("private.$it") }
+        edit.commit()
+    }
+    companion object {
+        fun updateAll(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            manager.getAppWidgetIds(ComponentName(context, LabWidget::class.java)).forEach { update(context, it) }
+        }
+        fun update(context: Context, id: Int) {
+            AppWidgetManager.getInstance(context).updateAppWidget(id, render(context, id))
+        }
+        fun render(context: Context, id: Int, heightDp: Int = AppWidgetManager.getInstance(context).getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 240)): RemoteViews {
+            val prefs = LabWidgetStore.prefs(context)
+            val connection = prefs.getString("connection.$id", null)
+            val snapshot = LabWidgetStore.snapshot(context)?.takeIf { it.optString("connectionId") == connection }
+            val minimal = prefs.getBoolean("private.$id", true)
+            val views = RemoteViews(context.packageName, R.layout.lab_widget)
+            views.setTextViewText(R.id.lab_title, if (minimal) "Proxmie · Lab" else snapshot?.optString("name") ?: "Proxmie · Lab")
+            val checked = snapshot?.optLong("checkedAt", -1) ?: -1
+            val age = System.currentTimeMillis() - checked
+            val current = snapshot?.optString("status") == "observed" && checked > 0 && age in 0 until 180000
+            val available = snapshot != null && snapshot.optString("status") != "unavailable" && checked > 0
+            views.setTextViewText(R.id.lab_status, if (!available) "Unavailable · open Proxmie" else if (current) "Last-known · connected at check" else "Last-known · open to check")
+            views.setTextViewText(R.id.lab_counts, if (available) {
+                "${snapshot!!.optInt("running")} running · ${snapshot.optInt("stopped")} stopped\n${snapshot.optInt("unknown")} unknown" + if (snapshot.optBoolean("partial")) " · partial read" else ""
+            } else "VM/LXC counts unavailable")
+            views.setTextViewText(R.id.lab_attention, if (current && !snapshot!!.isNull("attention")) "At check: ${snapshot.optInt("attention")} attention items" else "Attention unknown")
+            views.setTextViewText(R.id.lab_time, if (checked > 0) "Checked ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(checked))}\nForeground reads · refresh opens app" else "No usable check · refresh opens app")
+            val compact = context.resources.configuration.fontScale > 1.3f &&
+                heightDp < (270 * context.resources.configuration.fontScale)
+            if (compact) {
+                // A small launcher allocation at large text must not cut off the action.
+                views.setViewVisibility(R.id.lab_title, View.GONE)
+                views.setTextViewText(R.id.lab_status, if (available) "Last-known" else "Unavailable")
+                views.setTextViewText(R.id.lab_counts, "Resize for details")
+                views.setViewVisibility(R.id.lab_attention, View.GONE)
+                views.setTextViewText(R.id.lab_time, if (checked > 0) "Checked ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(checked))}" else "No usable check")
+                views.setTextViewText(R.id.lab_refresh, "Open")
+            }
+            fun open(refresh: Boolean): PendingIntent {
+                val target = Intent(context, MainActivity::class.java).apply {
+                    action = "com.prady.proxmie.WIDGET.$id.$refresh"
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra("proxmie.widgetId", id)
+                    putExtra("proxmie.widgetRefresh", refresh)
+                }
+                return PendingIntent.getActivity(context, id * 2 + if (refresh) 1 else 0, target, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            }
+            views.setOnClickPendingIntent(R.id.lab_root, open(false))
+            views.setOnClickPendingIntent(R.id.lab_refresh, open(true))
+            return views
+        }
+    }
+}
+
+class LabWidgetConfiguration : Activity() {
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        setResult(RESULT_CANCELED)
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
+        val snapshot = LabWidgetStore.snapshot(this)
+        val prefs = LabWidgetStore.prefs(this)
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 32, 32, 32) }
+        layout.addView(TextView(this).apply { text = "Proxmie Lab status"; textSize = 24f })
+        layout.addView(TextView(this).apply { text = "Uses the last foreground check. Refresh opens Proxmie; no background network checks. Launcher content is visible to others." })
+        if (snapshot == null) {
+            layout.addView(TextView(this).apply { text = "Open Proxmie and connect a server before adding this widget." })
+        } else {
+            layout.addView(TextView(this).apply { text = "Server: ${snapshot.optString("name")}" })
+            val privacy = CheckBox(this).apply { text = "Hide server name (counts only)"; isChecked = prefs.getBoolean("private.$id", true) }
+            layout.addView(privacy)
+            layout.addView(Button(this).apply {
+                text = "Save widget"
+                setOnClickListener {
+                    // Re-check scope: removal or identity changes while configuring cannot revive data.
+                    val current = LabWidgetStore.snapshot(this@LabWidgetConfiguration)
+                    if (current?.optString("connectionId") != snapshot.optString("connectionId")) { finish(); return@setOnClickListener }
+                    if (prefs.edit().putString("connection.$id", snapshot.getString("connectionId")).putBoolean("private.$id", privacy.isChecked).commit()) {
+                        LabWidget.update(this@LabWidgetConfiguration, id)
+                        setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+                    }
+                    finish()
+                }
+            })
+        }
+        setContentView(layout)
+    }
+}

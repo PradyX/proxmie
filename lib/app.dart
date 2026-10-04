@@ -1,3 +1,4 @@
+import 'package:proxmie/features/widgets/presentation/lab_widget_bridge.dart';
 import 'package:flutter/material.dart';
 import 'package:proxmie/core/navigation/app_router.dart';
 import 'package:proxmie/core/theme/theme.dart';
@@ -49,9 +50,11 @@ class ProxmieApp extends ConsumerWidget {
       themeMode: themeMode,
       routerConfig: router,
       builder: (context, child) => NotificationHistoryMonitor(
-        child: SecondFactorMonitor(
-          navigatorKey: ref.watch(appNavigatorKeyProvider),
-          child: child!,
+        child: LabWidgetBridge(
+          child: SecondFactorMonitor(
+            navigatorKey: ref.watch(appNavigatorKeyProvider),
+            child: child!,
+          ),
         ),
       ),
     );
