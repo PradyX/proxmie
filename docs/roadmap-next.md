@@ -10,6 +10,10 @@ physical-outage, live password/2FA and broader compatibility checks retain their
 existing status; creating this roadmap does not mark them complete. Previous
 roadmaps used Phases 1–6, so new work starts at **Phase 7**.
 
+## Creation and console extension — 2026-10-04
+
+[VM/LXC creation and console roadmap](creation-and-console-roadmap.md) adds proposed Phases 15–19 after documentation/code research. It covers contract/security foundations, LXC terminal and creation, VM console and ISO-based creation, with separate acceptance criteria. Those units can be selected independently of background/widget work; Phases 7–14 retain their current scope and status. No new implementation or live operation is authorized by this planning record.
+
 ## Current baseline
 
 - macOS has real connections, conditional password/2FA, live resources,
