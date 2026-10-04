@@ -48,12 +48,17 @@ into this probe or save them in a command, fixture, export or project note.
 
 ## Acceptance still to verify
 
-- Designated PVE connection from the phone, primary/local fallback and DNS.
-- Real inventory, storage and backup/history screens; denied permissions UI.
-- Saved real profile restart/reconnect/removal and connection isolation.
-- Wi-Fi/mobile/Tailscale availability changes and read-only recovery.
-- Phone navigation, keyboard, scaling, themes, lifecycle/process recreation.
+- Controlled primary-unavailable fallback and Wi-Fi/mobile/Tailscale changes.
+- Permission-denied physical account and additional native connection-isolation
+  checks (shared deterministic suites already cover these boundaries).
+- Real connection disconnect/removal using isolated saved copies.
+- Narrow/portrait native navigation, keyboard, text scaling and light theme.
 - Actual pre-v10 Android cipher migration and physical backup/transfer behavior.
+- Live conditional 2FA and long-lived ticket renewal.
+
+Designated MagicDNS login, inventory/storage/backup files, a naturally occurring
+read-failure recovery, real saved-password full restart and brief foreground/
+background return now have the native evidence recorded below.
 
 Release signing/distribution and Android widgets/background checks remain separate.
 
@@ -103,3 +108,39 @@ the app is left at Connect and save for user-directed sign-in/trust. Analysis
 and 230 tests pass, including scaled phone layouts, realm selection, validation,
 paste compatibility, credential retention and generic token placeholders.
 No sign-in result, live mutation or Phase 9 completion is claimed by this fix.
+
+
+## Installed phone and designated read-only checks — 2026-10-04
+
+Wireless pairing/reconnection and an in-place installation of the final debug
+APK succeeded. The installed package is debuggable, with Internet permission
+and without ALLOW_BACKUP. It restores the saved PAM password connection to
+Proxmox VE 9.2.3 without another password entry. Native screens confirm the
+configured MagicDNS primary is reachable from the phone and the configured local
+fallback has a matching verified leaf certificate. No secret, private endpoint
+or certificate is recorded in committed artifacts or project notes. Screenshots
+remain temporary local QA files.
+
+The native app displays 1 online node and 17 VM/LXCs (14 running, 3 stopped),
+storage capacity, recent reported-OK backup task results and 71 visible backup
+files on the selected backup mount. Populated file cards show size/date/identity
+and unknown protection honestly. This account has broad permissions; it does
+not establish permission-denied physical-device behavior or expand token access.
+
+One naturally occurring read failure during backup navigation switched the
+connection to Disconnected and marked retained storage values as last-known.
+The standard Reconnect and refresh action recovered on the primary route and
+loaded backup task/file lists. Its cause remains undiagnosed; this is evidence
+of observed read-only recovery, not a controlled network-outage test. Nine
+history events were visible before the planned full process-restart check.
+
+No emulator, release APK, ACL change, backup initiation or guest power operation
+is run. Wi-Fi/mobile transitions, denied-account phone checks, actual old-cipher
+migration, narrow native layouts and a controlled primary-unavailable fallback
+remain unverified. Phase 9 remains in progress.
+
+Full force-stop/relaunch again restores the real saved password connection and
+fresh 17-entry inventory without a new password prompt. The inbox count remains
+9 history events before/after restart; exact event identities were not exported
+or inspected. Brief Android Home/background and foreground return are also
+checked without changing OS networking. The final app is left connected on Home.
