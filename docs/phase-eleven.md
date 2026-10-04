@@ -82,3 +82,10 @@ Android registers the Lab status provider with resizing and native configuration
 A widget was not placed on the launcher in this increment: actual multi-instance
 placement, tap/refresh, resizing/reconfiguration and restart/removal field checks
 remain unverified. Phase 11 is **in progress**, not complete.
+
+After the final installed app restarted on Home, its real foreground read
+published the designated connection's sanitized snapshot: **14 running,
+3 stopped, 0 unknown VM/LXCs, 0 attention items**, with a check timestamp.
+Only whitelisted display fields were inspected; credential storage was not read.
+This verifies real projection persistence, not a placed launcher widget.
+Feature commit: `ef2a69a` (`feat: start Android Lab status widgets`), local only.
