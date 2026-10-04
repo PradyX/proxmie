@@ -91,14 +91,16 @@ class FavoritesWidget : AppWidgetProvider() {
             // Show only the rows the current launcher allocation can hold honestly
             // and let the visible ones spread into the available height.
             val scale = context.resources.configuration.fontScale.coerceIn(1f, 2f)
-            val chromeDp = (74 * scale + 20).toInt()
-            val minRowDp = (34 * scale).toInt()
-            val maxRowDp = (56 * scale).toInt()
+            val chromeDp = (62 * scale + 16).toInt()
+            val minRowDp = (30 * scale).toInt()
+            val maxRowDp = (48 * scale).toInt()
             val rowsFit = if (expanded) MAX_FAVORITES else (((heightDp - chromeDp) / minRowDp).toInt()).coerceIn(1, MAX_FAVORITES)
             val visible = minOf(selection.size, rowsFit)
+            // Leave a little slack so the measured widget stays inside its allocation.
             val rowHeightPx = if (visible == 0) 0 else
-                (minOf(maxRowDp, maxOf(minRowDp, (heightDp - chromeDp) / visible)) * context.resources.displayMetrics.density).toInt()
-            views.setViewVisibility(R.id.favorites_footer, View.VISIBLE)
+                (minOf(maxRowDp, maxOf(minRowDp, (heightDp - chromeDp - 6) / visible)) * context.resources.displayMetrics.density).toInt()
+            // A one-row allocation keeps the status label instead of the footer note.
+            views.setViewVisibility(R.id.favorites_footer, if (!expanded && rowsFit <= 1) View.GONE else View.VISIBLE)
             for (index in 0 until MAX_FAVORITES) {
                 if (index >= visible) {
                     views.setViewVisibility(rows[index], View.GONE)

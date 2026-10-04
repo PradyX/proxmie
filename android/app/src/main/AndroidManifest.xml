@@ -45,6 +45,13 @@
         <activity android:name=".FavoritesWidgetConfiguration" android:exported="true" android:label="Configure favorites">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
         </activity>
+        <receiver android:name=".BackupWidget" android:exported="false" android:label="Proxmie backup status">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/backup_widget_info" />
+        </receiver>
+        <activity android:name=".BackupWidgetConfiguration" android:exported="true" android:label="Configure backup status">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -1,19 +1,23 @@
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 import 'package:proxmie/features/inventory/domain/live_inventory.dart';
+import 'package:proxmie/features/storage/application/backup_observer.dart';
+import 'package:proxmie/features/storage/domain/observed_backup.dart';
 
-/// Schema 2 adds the bounded guest projection used by the favorites widget.
-/// Everything here is display-only: names are capped, control characters are
-/// stripped and connection metadata or raw failures are never serialized.
-const int labSnapshotSchema = 2;
+/// Schema 3 adds the bounded guest projection used by the favorites widget and
+/// the observed backup result used by the backup widget. Everything here is
+/// display-only: names are capped, control characters are stripped and
+/// connection metadata or raw failures are never serialized.
+const int labSnapshotSchema = 3;
 const int labSnapshotGuestLimit = 150;
 
 /// Display-only projection. Never serialize connection metadata or raw failures.
 Map<String, Object?>? labSnapshot(
   LiveConnectionState live,
   LiveInventoryState inventory,
-  int attention,
-) {
+  int attention, {
+  BackupObserverState backup = const BackupObserverState(),
+}) {
   final saved = live.saved;
   if (saved == null) return null;
   final snapshot = inventory.snapshot;
@@ -50,6 +54,80 @@ Map<String, Object?>? labSnapshot(
     'attention': verified ? attention : null,
     'guests': matching ? _projection(selectable) : null,
     'guestsTruncated': matching && selectable.length > labSnapshotGuestLimit,
+    'backup': matching ? _backupProjection(snapshot!, backup) : null,
+  };
+}
+
+/// Most recent observed backup evidence for the active connection only. The
+/// widget never claims a stored archive or a completed restore.
+Map<String, Object?> _backupProjection(
+  LiveInventory snapshot,
+  BackupObserverState backup,
+) {
+  // Evidence from another saved connection or another active route is dropped.
+  final owned =
+      backup.connectionId == snapshot.connectionId &&
+      (backup.sourceUrl == null || backup.sourceUrl == snapshot.sourceUrl);
+  final active = owned ? backup : const BackupObserverState();
+  ObservedBackup? current;
+  ObservedBackup? latest;
+  for (final task in active.tasks) {
+    if (task.result == ObservedBackupResult.running) {
+      if (current == null || task.startedAt.isAfter(current.startedAt)) {
+        current = task;
+      }
+    } else if (latest == null) {
+      latest = task;
+    } else {
+      final at = task.endedAt ?? task.startedAt;
+      final best = latest.endedAt ?? latest.startedAt;
+      if (at.isAfter(best)) latest = task;
+    }
+  }
+  final chosen = current ?? latest;
+  final failure = active.failure;
+  final reason = switch (failure?.problem) {
+    null => null,
+    ConnectionProblem.permission => 'permission',
+    ConnectionProblem.unreachable ||
+    ConnectionProblem.authentication ||
+    ConnectionProblem.certificate ||
+    ConnectionProblem.certificateChanged => 'unreachable',
+    _ => 'unknown',
+  };
+  final coverage = active.coverage.isEmpty
+      ? 'unknown'
+      : active.coverage.every((c) => c.complete)
+      ? 'complete'
+      : 'partial';
+  LiveGuest? guest;
+  if (chosen?.guestId != null) {
+    for (final candidate in snapshot.guests) {
+      if (candidate.id == chosen!.guestId) {
+        guest = candidate;
+        break;
+      }
+    }
+  }
+  return {
+    'status': chosen == null
+        ? (failure == null ? 'unknown' : 'unavailable')
+        : switch (chosen.result) {
+            ObservedBackupResult.running => 'running',
+            ObservedBackupResult.succeeded => 'succeeded',
+            ObservedBackupResult.warning => 'warning',
+            ObservedBackupResult.failed => 'failed',
+            ObservedBackupResult.unknown => 'unknown',
+          },
+    'reason': reason,
+    'coverage': coverage,
+    'checkedAt': active.checkedAt?.millisecondsSinceEpoch,
+    'guestId': guest?.routeId,
+    'guestName': guest == null ? null : _displayName(guest.name),
+    'node': chosen == null ? null : _displayName(chosen.node),
+    'startedAt': chosen?.startedAt.millisecondsSinceEpoch,
+    'endedAt': chosen?.endedAt?.millisecondsSinceEpoch,
+    'durationSeconds': chosen?.durationSeconds,
   };
 }
 

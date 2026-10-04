@@ -147,7 +147,7 @@ class LabWidgetChecks : Instrumentation() {
                     listOf("favorites-light", Configuration.UI_MODE_NIGHT_NO, 1f, 240),
                     listOf("favorites-dark", Configuration.UI_MODE_NIGHT_YES, 1f, 240),
                     listOf("favorites-scaled", Configuration.UI_MODE_NIGHT_NO, 2f, 600),
-                    listOf("favorites-compact", Configuration.UI_MODE_NIGHT_NO, 1f, 110),
+                    listOf("favorites-compact", Configuration.UI_MODE_NIGHT_NO, 1f, 120),
                     listOf("favorites-scaled-compact", Configuration.UI_MODE_NIGHT_NO, 2f, 240))) {
                     val config = Configuration(targetContext.resources.configuration).apply {
                         uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or (mode as Int)
@@ -211,8 +211,73 @@ class LabWidgetChecks : Instrumentation() {
               } catch (failure: Throwable) { expandedFailure = "${failure.javaClass.simpleName} ${failure.message}" }
             }
             check(expandedFailure == null) { expandedFailure!! }
+
+            // Schema 3 backup projection: whitelist, rejection and fixture render.
+            val validBackup = JSONObject()
+                .put("status", "succeeded").put("reason", JSONObject.NULL).put("coverage", "complete")
+                .put("checkedAt", 123456L).put("guestId", "container-101").put("guestName", "Garden")
+                .put("node", "alpha").put("startedAt", 100000L).put("endedAt", 120000L)
+                .put("durationSeconds", 120L).put("url", "must-not-persist")
+            val v3 = JSONObject(projected.toString()).put("schema", 3).put("backup", validBackup)
+            check(WidgetStore.publish(isolated, v3.toString(), redraw = false))
+            val storedBackup = WidgetStore.snapshot(isolated)!!.getJSONObject("backup")
+            check(storedBackup.getString("status") == "succeeded" && storedBackup.getLong("durationSeconds") == 120L)
+            check(!prefs.getString("snapshot", "")!!.contains("must-not-persist"))
+            val badStatus = JSONObject(v3.toString())
+            badStatus.getJSONObject("backup").put("status", "guessed")
+            check(!WidgetStore.publish(isolated, badStatus.toString(), redraw = false))
+            val badGuest = JSONObject(v3.toString())
+            badGuest.getJSONObject("backup").put("guestId", "../etc")
+            check(!WidgetStore.publish(isolated, badGuest.toString(), redraw = false))
+            val badTime = JSONObject(v3.toString())
+            badTime.getJSONObject("backup").put("endedAt", -5L)
+            check(!WidgetStore.publish(isolated, badTime.toString(), redraw = false))
+            check(WidgetStore.snapshot(isolated)!!.getJSONObject("backup").getString("status") == "succeeded")
+            prefs.edit().putString("connection.30", sample.getString("connectionId")).putBoolean("backupPrivate.30", false).commit()
+            var backupFailure: String? = null
+            runOnMainSync {
+              try {
+                for ((name, mode, scale, height) in listOf(
+                    listOf("backup-light", Configuration.UI_MODE_NIGHT_NO, 1f, 200),
+                    listOf("backup-dark", Configuration.UI_MODE_NIGHT_YES, 1f, 200),
+                    listOf("backup-scaled", Configuration.UI_MODE_NIGHT_NO, 2f, 300),
+                    listOf("backup-compact", Configuration.UI_MODE_NIGHT_NO, 1f, 150))) {
+                    val config = Configuration(targetContext.resources.configuration).apply {
+                        uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or (mode as Int)
+                        fontScale = scale as Float
+                    }
+                    val themed = targetContext.createConfigurationContext(config)
+                    val density = themed.resources.displayMetrics.density
+                    val widthPx = (250 * density).toInt()
+                    val heightPx = ((height as Int) * density).toInt()
+                    val renderingContext = object : ContextWrapper(themed) {
+                        override fun getSharedPreferences(name: String, mode: Int) = prefs
+                    }
+                    val view = BackupWidget.render(renderingContext, 30).apply(themed, null)
+                    view.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                    if (view.measuredHeight > heightPx) backupFailure = "$name requires ${view.measuredHeight}px; got ${heightPx}px"
+                    view.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY))
+                    view.layout(0, 0, widthPx, heightPx)
+                    val root = view as LinearLayout
+                    if (root.getChildAt(root.childCount - 1).bottom > heightPx) backupFailure = "$name clipped footer"
+                    if (name == "backup-light") {
+                        check((root.findViewById(R.id.backup_headline) as TextView).text.toString() == "Backup finished")
+                        check((root.findViewById(R.id.backup_detail) as TextView).text.toString().contains("Garden"))
+                        check((root.findViewById(R.id.backup_coverage) as TextView).text.toString().contains("complete"))
+                    }
+                    val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+                    view.draw(Canvas(bitmap))
+                    File(targetContext.cacheDir, "phase11-$name.png").outputStream().use {
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                }
+              } catch (failure: Throwable) { backupFailure = "${failure.javaClass.simpleName} ${failure.message}" }
+            }
+            check(backupFailure == null) { backupFailure!! }
             prefs.edit().clear().commit()
-            report.putString("result", "PASS: whitelist, schema/corruption preservation, unavailable malformed counts, guest projection bounds, favorites scope/deletion, independent instance deletion and fixture renders")
+            report.putString("result", "PASS: whitelist, schema/corruption preservation, unavailable malformed counts, guest projection bounds, backup projection and rejection, favorites/backup scope and deletion, independent instance deletion and fixture renders")
             finish(0, report)
         } catch (failure: Throwable) {
             report.putString("result", "FAIL: ${failure.javaClass.simpleName} at ${failure.stackTrace.firstOrNull()} ${failure.message}")

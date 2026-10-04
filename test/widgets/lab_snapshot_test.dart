@@ -69,8 +69,9 @@ void main() {
         'attention',
         'guests',
         'guestsTruncated',
+        'backup',
       });
-      expect(result['schema'], 2);
+      expect(result['schema'], 3);
       final encoded = jsonEncode(result);
       // Schema 2 carries the favorites projection; only guest identity,
       // status and current usage are included, never secrets or pools/tags.

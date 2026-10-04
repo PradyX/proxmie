@@ -6,6 +6,7 @@ import 'package:proxmie/core/navigation/app_router.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 import 'package:proxmie/features/notifications/application/notification_feed.dart';
+import 'package:proxmie/features/storage/application/backup_observer.dart';
 import '../domain/lab_snapshot.dart';
 import '../data/lab_widgets.dart';
 
@@ -51,11 +52,12 @@ class _LabWidgetBridgeState extends ConsumerState<LabWidgetBridge> {
     final live = ref.watch(liveConnectionProvider);
     final inventory = ref.watch(liveInventoryProvider);
     final feed = ref.watch(notificationFeedProvider);
+    final backup = ref.watch(backupObserverProvider);
     // Do not erase a persisted snapshot during secure-store restoration.
     if (live.busy || live.saved != null) _restorationStarted = true;
     if (!live.busy && _restorationStarted) {
       final encoded = jsonEncode(
-        labSnapshot(live, inventory, feed.attention.length),
+        labSnapshot(live, inventory, feed.attention.length, backup: backup),
       );
       if (encoded != _published) {
         _published = encoded;

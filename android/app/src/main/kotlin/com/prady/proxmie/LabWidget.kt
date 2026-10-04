@@ -29,7 +29,7 @@ object WidgetStore {
     private val guestKey = Regex("^(vm|container)-\\d+$")
     private fun valid(raw: JSONObject): Boolean {
         val schema = raw.optInt("schema")
-        if (schema != 1 && schema != 2) return false
+        if (schema !in listOf(1, 2, 3)) return false
         if (!raw.optString("connectionId").matches(Regex("server-[a-f0-9]{32}")) ||
             raw.optString("status") !in listOf("observed", "lastKnown", "unavailable")) return false
         if (!raw.isNull("checkedAt")) {
@@ -38,14 +38,32 @@ object WidgetStore {
         }
         if (schema == 1) return true
         if (!raw.has("guests") || !raw.has("guestsTruncated")) return false
-        if (raw.isNull("guests")) return true
-        val guests = raw.optJSONArray("guests") ?: return false
-        if (guests.length() > 400) return false
-        for (index in 0 until guests.length()) {
-            val guest = guests.optJSONObject(index) ?: return false
-            if (!validGuest(guest)) return false
+        if (!raw.isNull("guests")) {
+            val guests = raw.optJSONArray("guests") ?: return false
+            if (guests.length() > 400) return false
+            for (index in 0 until guests.length()) {
+                val guest = guests.optJSONObject(index) ?: return false
+                if (!validGuest(guest)) return false
+            }
         }
-        return true
+        if (schema == 2) return true
+        if (!raw.has("backup")) return false
+        if (raw.isNull("backup")) return true
+        return validBackup(raw.optJSONObject("backup") ?: return false)
+    }
+    private fun validBackup(raw: JSONObject): Boolean {
+        if (raw.optString("status") !in listOf("running", "succeeded", "warning", "failed", "unknown", "unavailable")) return false
+        if (!raw.isNull("reason") && raw.optString("reason") !in listOf("permission", "unreachable", "unknown")) return false
+        if (raw.optString("coverage") !in listOf("complete", "partial", "unknown")) return false
+        if (!raw.isNull("guestId") && !raw.optString("guestId").matches(guestKey)) return false
+        if (!raw.isNull("guestName") && (raw.opt("guestName") !is String || raw.optString("guestName").length > 80)) return false
+        if (!raw.isNull("node") && (raw.opt("node") !is String || raw.optString("node").length > 64)) return false
+        for (key in listOf("startedAt", "endedAt", "checkedAt")) {
+            val value = raw.opt(key)
+            if (!numberOrNull(value) || (value is Number && value.toLong() <= 0)) return false
+        }
+        val duration = raw.opt("durationSeconds")
+        return numberOrNull(duration) && (duration !is Number || duration.toLong() >= 0)
     }
     private fun validGuest(raw: JSONObject): Boolean {
         if (!raw.optString("id").matches(guestKey)) return false
@@ -66,7 +84,7 @@ object WidgetStore {
         val prefs = prefs(context)
         if (encoded == "null") {
             val removed = prefs.edit().remove("snapshot").commit()
-            if (removed && redraw) { LabWidget.updateAll(context); FavoritesWidget.updateAll(context) }
+            if (removed && redraw) { LabWidget.updateAll(context); FavoritesWidget.updateAll(context); BackupWidget.updateAll(context) }
             return removed
         }
         val existing = prefs.getString("snapshot", null)
@@ -87,6 +105,19 @@ object WidgetStore {
                 val value = raw.optLong(key, -1)
                 safe.put(key, if (value >= 0) value else JSONObject.NULL)
             }
+            if (raw.isNull("backup")) safe.put("backup", JSONObject.NULL) else {
+                val backup = raw.getJSONObject("backup")
+                val out = JSONObject().put("status", backup.getString("status")).put("coverage", backup.getString("coverage"))
+                    .put("reason", if (backup.isNull("reason")) JSONObject.NULL else backup.getString("reason"))
+                    .put("guestId", if (backup.isNull("guestId")) JSONObject.NULL else backup.getString("guestId"))
+                    .put("guestName", if (backup.isNull("guestName")) JSONObject.NULL else backup.getString("guestName").take(80))
+                    .put("node", if (backup.isNull("node")) JSONObject.NULL else backup.getString("node").take(64))
+                    .put("durationSeconds", if (backup.isNull("durationSeconds")) JSONObject.NULL else backup.getLong("durationSeconds"))
+                for (key in listOf("startedAt", "endedAt", "checkedAt")) {
+                    out.put(key, if (backup.isNull(key)) JSONObject.NULL else backup.getLong(key))
+                }
+                safe.put("backup", out)
+            }
             if (raw.isNull("guests")) safe.put("guests", JSONObject.NULL) else {
                 val source = raw.getJSONArray("guests")
                 val guests = JSONArray()
@@ -104,7 +135,7 @@ object WidgetStore {
             }
             if (!prefs.edit().putString("snapshot", safe.toString()).commit()) return false
         }
-        if (redraw) { LabWidget.updateAll(context); FavoritesWidget.updateAll(context) }
+        if (redraw) { LabWidget.updateAll(context); FavoritesWidget.updateAll(context); BackupWidget.updateAll(context) }
         return true
     }
 }
