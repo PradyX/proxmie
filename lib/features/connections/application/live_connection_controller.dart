@@ -11,7 +11,12 @@ import '../domain/live_connection.dart';
 import '../domain/second_factor.dart';
 
 final liveConnectionsSupportedProvider = Provider<bool>(
-  (ref) => !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS,
+  (ref) =>
+      !kIsWeb &&
+      {
+        TargetPlatform.macOS,
+        TargetPlatform.android,
+      }.contains(defaultTargetPlatform),
 );
 final connectionClockProvider = Provider<DateTime Function()>(
   (ref) => DateTime.now,
@@ -413,7 +418,7 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
         phase: LivePhase.failed,
         failure: const ConnectionFailure(
           ConnectionProblem.unsupported,
-          'Real connections are currently available in the macOS app.',
+          'Real connections are available in the Android and macOS apps.',
         ),
       );
       return false;

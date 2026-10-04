@@ -36,7 +36,7 @@ class ActivityPage extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Request acceptance and task completion are separate. Leaving a page or closing the app does not cancel a server task. The latest 50 local records are stored in Keychain; this is not the server’s complete task history.',
+                'Request acceptance and task completion are separate. Leaving a page or closing the app does not cancel a server task. The latest 50 local records are stored in device secure storage; this is not the server’s complete task history.',
               ),
               if (profile == null)
                 const Text('Connect your server to follow its power actions.'),

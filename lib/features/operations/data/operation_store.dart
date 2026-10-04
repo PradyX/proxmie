@@ -29,7 +29,7 @@ class SecureOperationStore implements OperationStore {
   static const key = 'proxmie.operation.journal.v1';
   static const failure = ConnectionFailure(
     ConnectionProblem.storage,
-    'The operation journal could not be verified in Keychain. Existing records were preserved. Power actions are disabled until it can be read and saved.',
+    'The operation journal could not be verified in secure storage. Existing records were preserved. Power actions are disabled until it can be read and saved.',
   );
   Future<void> _tail = Future.value();
   Future<T> _serial<T>(Future<T> Function() work) {

@@ -32,7 +32,7 @@ class _UnsupportedTransport implements ProxmoxTransport {
     CancelToken cancellation,
   ) async => throw const ConnectionFailure(
     ConnectionProblem.unsupported,
-    'Real connections are currently available in the macOS app.',
+    'Real connections are available in the Android and macOS apps.',
   );
   @override
   Future<Object?> guestPreflight(
@@ -98,7 +98,7 @@ class _UnsupportedTransport implements ProxmoxTransport {
   ) async => _unsupported();
   Never _unsupported() => throw const ConnectionFailure(
     ConnectionProblem.unsupported,
-    'Server connections are currently available in the macOS app.',
+    'Server connections are available in the Android and macOS apps.',
   );
   @override
   Future<CertificateDetails> inspect(

@@ -217,7 +217,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Secure storage could not be accessed. Check Keychain access and retry.',
+              'Secure storage could not be accessed. Check device secure-storage access and retry.',
             ),
           ),
         );
@@ -362,9 +362,9 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
                       ],
                       if (!supported) ...[
                         const MessagePanel(
-                          title: 'Connect from the macOS app',
+                          title: 'Connect from Android or macOS',
                           message:
-                              'Server connections are currently available on macOS. Open Proxmie on your Mac to connect your lab.',
+                              'Open Proxmie on Android or macOS to connect your lab. This platform does not yet support secure server connections.',
                         ),
                       ],
                       Text(

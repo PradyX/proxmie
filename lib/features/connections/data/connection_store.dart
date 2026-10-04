@@ -73,7 +73,7 @@ class SecureConnectionStore implements ConnectionStore {
       jsonEncode({'schemaVersion': 2, 'profile': profile.toJson()});
   static const _storageFailure = ConnectionFailure(
     ConnectionProblem.storage,
-    'I couldn’t access secure storage. The connection has not been confirmed as saved. Check Keychain access and retry.',
+    'I couldn’t access secure storage. The connection has not been confirmed as saved. Check device secure-storage access and retry.',
   );
 
   @override
@@ -223,7 +223,7 @@ class SecureConnectionStore implements ConnectionStore {
         ConnectionProblem.storage,
         reconnectDisabled
             ? 'Removal could not be completed. The connection will stay disconnected; retry removing its saved data.'
-            : 'I couldn’t save the removal change. This session is disconnected, but automatic reconnection may still be enabled. Check Keychain access and retry.',
+            : 'I couldn’t save the removal change. This session is disconnected, but automatic reconnection may still be enabled. Check device secure-storage access and retry.',
       );
     }
   });

@@ -18,7 +18,7 @@ class NotificationStorageFailure implements Exception {
   ]);
   final NotificationStorageProblem problem;
   static const message =
-      'Notification history couldn’t be verified in secure storage. Existing records are preserved. Current attention still works; retry after checking Keychain access.';
+      'Notification history couldn’t be verified in secure storage. Existing records are preserved. Current attention still works; retry after checking device secure-storage access.';
   String get explanation => switch (problem) {
     NotificationStorageProblem.access => message,
     NotificationStorageProblem.corrupt =>

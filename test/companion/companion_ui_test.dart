@@ -349,7 +349,7 @@ void main() {
     (tester) async {
       await start(tester, saved: false, supported: false);
       await go(tester, '/?demo=1');
-      expect(find.text('Connect from the macOS app'), findsOneWidget);
+      expect(find.text('Connect from Android or macOS'), findsOneWidget);
       expect(
         tester
             .widget<FilledButton>(find.widgetWithText(FilledButton, 'Continue'))

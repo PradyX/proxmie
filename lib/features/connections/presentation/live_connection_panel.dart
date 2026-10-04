@@ -154,7 +154,7 @@ class LiveConnectionPanel extends ConsumerWidget {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
                                     content: Text(
-                                      'Notification history could not be removed. Check Keychain access, then retry removing the connection.',
+                                      'Notification history could not be removed. Check device secure-storage access, then retry removing the connection.',
                                     ),
                                   ),
                                 );
@@ -170,7 +170,7 @@ class LiveConnectionPanel extends ConsumerWidget {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text(
-                                    'The operation journal could not be removed. Check Keychain access, then retry removing the connection.',
+                                    'The operation journal could not be removed. Check device secure-storage access, then retry removing the connection.',
                                   ),
                                 ),
                               );

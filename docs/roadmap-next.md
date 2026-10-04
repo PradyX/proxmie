@@ -1,6 +1,6 @@
 # Next roadmap — Alerts, Android and a more useful companion
 
-**Created:** 2026-10-03. **Status:** Phases 7–8 complete on 2026-10-03; Phases 9–14 pending.
+**Created:** 2026-10-03. **Status:** Phases 7–8 complete on 2026-10-03; Phase 9 in progress from 2026-10-04; Phases 10–14 pending.
 Work by deliverables and acceptance criteria, without calendar deadlines or
 assumed weekly availability. This roadmap defines future work, not authorization
 to execute live server operations or change permissions.
@@ -20,10 +20,10 @@ roadmaps used Phases 1–6, so new work starts at **Phase 7**.
 - The storage activity view reads the recent cluster task cache lazily. Phase 8
   also observes bounded active/archived node tasks on visible inventory ticks. It is
   not continuous backup observation or a complete archive.
-- Android has Flutter/platform scaffolding and secure-storage dependencies, but
-  real connections are explicitly disabled. Its main manifest has no Internet
-  permission, notification permission, worker or widget declarations. A compiled
-  APK is not evidence that Android integration works.
+- Phase 9 now enables Android shared native connections and main-manifest
+  Internet/HTTPS settings with backup/transfer exclusions. Wireless physical-device
+  validation is in progress; no emulator is run at the user's request. Notification
+  permission, workers and widgets remain outside this phase.
 - Latest completed change: Phase 8, with clean analysis and 226 passing tests,
   inspected Flutter renders, isolated Keychain validation and designated VE 9.2.3
   read-only task contracts. Restart retains 15 history events and both completed
@@ -334,3 +334,11 @@ pass. The designated VE 9.2.3 read-only check verifies 10 historical tasks
 power records. Restart retains 15 history events without replay. See [Phase 8](phase-eight.md).
 Phases 9–14 remain pending. No live mutation, ACL change, release package or
 background/OS delivery was added. Original phase criteria are preserved.
+
+
+## Phase 9 selected — 2026-10-04
+
+The user selected Android connections and explicitly requested wireless ADB
+pairing with a physical phone, excluding emulator runs. Phase 9 is in progress;
+Phases 10–14 remain pending. The original acceptance criteria above are preserved,
+with emulator validation excluded by this user instruction. See [Android connections](phase-nine.md).

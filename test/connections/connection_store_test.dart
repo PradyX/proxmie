@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:proxmie/features/connections/data/connection_store.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
@@ -12,8 +13,10 @@ void main() {
   String? failDelete;
   bool failOnce = false;
   bool rejectAbsentDelete = false;
+  final options = <Map<String, dynamic>>[];
   setUp(() {
     values.clear();
+    options.clear();
     failWrite = null;
     failDelete = null;
     failOnce = false;
@@ -23,6 +26,7 @@ void main() {
           const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
           (call) async {
             final args = Map<String, dynamic>.from(call.arguments as Map);
+            options.add(Map<String, dynamic>.from(args['options'] as Map));
             final key = args['key'] as String;
             switch (call.method) {
               case 'read':
@@ -58,6 +62,27 @@ void main() {
           const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
           null,
         ),
+  );
+
+  test(
+    'Android storage preserves migration data and disables automatic reset',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final store = SecureConnectionStore();
+      await store.save(fixtureConnection(), fixtureToken());
+      expect((await store.load())!.id, fixtureConnection().id);
+      expect(
+        (await store.credentialFor(fixtureConnection())).secretForStorage,
+        fixtureToken().secretForStorage,
+      );
+      expect(options, isNotEmpty);
+      for (final value in options) {
+        expect(value['resetOnError'], 'false');
+        expect(value['migrateWithBackup'], 'true');
+        expect(value['migrateOnAlgorithmChange'], 'true');
+      }
+    },
   );
 
   test(
