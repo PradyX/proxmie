@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
+import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../application/local_delivery_controller.dart';
 
@@ -9,7 +10,8 @@ class LocalDeliveryPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final delivery = ref.watch(localDeliveryProvider);
-    final saved = ref.watch(liveConnectionProvider).saved;
+    final liveState = ref.watch(liveConnectionProvider);
+    final saved = liveState.saved;
     final controller = ref.read(localDeliveryProvider.notifier);
     return CompanionPanel(
       title: 'System notifications',
@@ -135,11 +137,21 @@ class LocalDeliveryPanel extends ConsumerWidget {
             ),
           ],
           const SizedBox(height: 8),
+          Text(_getBackgroundStatus(delivery, liveState)),
+          const SizedBox(height: 8),
           const Text(
             'Scheduled background checks use WorkManager on Android. Actual check times vary by battery limits. Unattended authentication will pause if a 2FA prompt is required.',
           ),
         ],
       ),
     );
+  }
+
+  String _getBackgroundStatus(LocalDeliveryState delivery, LiveConnectionState liveState) {
+    if (!delivery.supported) return 'Status: Unavailable';
+    if (!delivery.preferences.backgroundEnabled) return 'Status: Off';
+    if (liveState.saved == null || !liveState.saved!.autoConnect) return 'Status: Sign-in needed';
+    if (liveState.failure?.problem == ConnectionProblem.authentication) return 'Status: Sign-in needed';
+    return 'Status: Scheduled';
   }
 }

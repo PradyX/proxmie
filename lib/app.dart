@@ -8,6 +8,7 @@ import 'package:proxmie/features/connections/application/live_connection_control
 import 'package:proxmie/features/connections/presentation/second_factor_monitor.dart';
 import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
 import 'package:proxmie/features/notifications/application/local_delivery_controller.dart';
+import 'package:proxmie/features/notifications/application/mac_background_monitor.dart';
 import 'package:proxmie/features/notifications/presentation/notification_history_monitor.dart';
 
 class ProxmieApp extends ConsumerWidget {
@@ -15,6 +16,7 @@ class ProxmieApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(macBackgroundMonitorProvider);
     ref.watch(notificationHistoryProvider);
     final router = ref.watch(appRouterProvider);
     final delivery = ref.watch(localDeliveryProvider);

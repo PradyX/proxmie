@@ -47,17 +47,13 @@ no notification executes a mutation or accepts a caller-supplied route.
 - Added `workmanager` for background periodic scheduling (15/30/60 minute intervals).
 - Implemented `CrossProcessLock` using a file-based lock in the system temporary directory (`proxmie_history.lock`) to safely coordinate reads/writes between the Flutter UI, WorkManager isolates, and widget instances.
 - UI settings updated to allow enabling background monitoring and setting the interval. Disabling it explicitly cancels registered `workmanager` tasks.
+- Background worker uses a headless Riverpod container, `headlessModeProvider` bypasses UI 2FA challenges, letting it safely fail on expired password sessions or 2FA prompts instead of deadlocking.
+- macOS opt-in background checking is now handled by `MacBackgroundMonitor`, which runs a Dart `Timer.periodic` whenever background checks are enabled and the main app is running.
 
 ## Still required for Phase 10
 
-- Implementing the headless Riverpod data-fetch logic inside the WorkManager callback (unattended auth, session pause on 2FA/expiry, fetching inventory/backups, and posting OS alerts).
-- macOS opt-in checks while running but hidden, pause/status and optional tray.
-  Quitting ends checks; login launch remains separate.
-- Native event-tap/process-death checks and resource-specific navigation where
-  supported; foreground event posting has deterministic coverage so far.
-- Designated physical tests for denied/revoked permission, no network, Doze,
-  revoked credentials, reboot, process death, force-stop and OS timing limits.
-  Emulator testing remains excluded by the user's instruction.
+- Native event-tap/process-death checks and resource-specific navigation where supported; foreground event posting has deterministic coverage so far.
+- Designated physical tests for denied/revoked permission, no network, Doze, revoked credentials, reboot, process death, force-stop and OS timing limits. Emulator testing remains excluded by the user's instruction.
 
 The full acceptance criteria remain in [Roadmap](roadmap-next.md), with the
 original background design in [Background monitoring plan](background-monitoring-plan.md).

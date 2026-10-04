@@ -9,6 +9,7 @@ import '../data/proxmox_client.dart';
 import '../data/proxmox_transport.dart';
 import '../domain/live_connection.dart';
 import '../domain/second_factor.dart';
+import 'headless_mode.dart';
 
 final liveConnectionsSupportedProvider = Provider<bool>(
   (ref) =>
@@ -58,6 +59,12 @@ class LiveConnectionController extends Notifier<LiveConnectionState> {
     SecondFactorChallenge challenge,
     CertificateDetails certificate,
   ) {
+    if (ref.read(headlessModeProvider)) {
+      throw const ConnectionFailure(
+        ConnectionProblem.authentication,
+        'Background sign-in requires a second factor. Open the app to complete sign-in, or use an API token for unattended reads.',
+      );
+    }
     if (!_current(generation) || _cancellation!.isCancelled) throw _cancelled;
     if (!challenge.usableAt(ref.read(connectionClockProvider)())) {
       throw const ConnectionFailure(

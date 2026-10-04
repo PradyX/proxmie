@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:proxmie/features/connections/application/headless_mode.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import '../data/local_delivery_store.dart';
 import '../data/system_alerts.dart';
@@ -280,10 +281,10 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
   Future<void> _deliver(List<NoticeEvent> events, int generation) async {
     bool current() =>
         _alive &&
-        _visible &&
         generation == _generation &&
         state.ready &&
-        state.preferences.enabled;
+        ((!ref.read(headlessModeProvider) && _visible && state.preferences.enabled) ||
+         (ref.read(headlessModeProvider) && state.preferences.backgroundEnabled));
     if (!current()) return;
     try {
       final permission = await _native.permission();
