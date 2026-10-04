@@ -147,7 +147,12 @@ void main() {
       ),
     );
     final router = container.read(appRouterProvider);
-    Directory('docs/previews').createSync(recursive: true);
+    const previewOutput = String.fromEnvironment('PROXMIE_PREVIEW_DIRECTORY');
+    final previewDirectory = Directory(
+      previewOutput.isEmpty
+          ? '${Directory.systemTemp.path}/proxmie-previews'
+          : previewOutput,
+    )..createSync(recursive: true);
     Future<void> capture(
       String name,
       String route,
@@ -176,7 +181,7 @@ void main() {
         final output = await boundary.toImage(pixelRatio: 1.5);
         final bytes = await output.toByteData(format: ui.ImageByteFormat.png);
         File(
-          'docs/previews/$name.png',
+          '${previewDirectory.path}/$name.png',
         ).writeAsBytesSync(bytes!.buffer.asUint8List());
         output.dispose();
       });
