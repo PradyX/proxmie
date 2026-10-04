@@ -144,3 +144,122 @@ fresh 17-entry inventory without a new password prompt. The inbox count remains
 9 history events before/after restart; exact event identities were not exported
 or inspected. Brief Android Home/background and foreground return are also
 checked without changing OS networking. The final app is left connected on Home.
+
+## Controlled fallback and network transitions — user-verified 2026-10-04
+
+Deterministic coverage passes (`live_connection_controller_test.dart`: only
+`unreachable` uses the verified fallback; auth/permission/certificate errors
+never forward credentials; unverified backup never connects; uncertain POSTs
+are not replayed on fallback). The designated Android 13 phone run used the
+saved PAM password connection. No emulator, release build, ACL change,
+credential entry or power operation.
+
+User-reported 2026-10-04: primary-unavailable fallback, neither-reachable
+recovery, and Wi-Fi/mobile/Tailscale transitions all worked. Exact route text,
+freshness labels and inbox deltas were not exported, so this records a
+user-reported pass with limited evidence, not inspected labels. Screenshots
+stay temporary local QA files; no secret, endpoint or fingerprint enters
+committed notes.
+
+For reference, the controlled sequence was:
+
+1. Primary unavailable, backup reachable: while on local Wi-Fi where the saved
+   local backup is reachable, pause Tailscale/MagicDNS only, then use the
+   standard Reconnect/refresh action.
+2. Neither route reachable: briefly disable Wi-Fi/mobile data, then Reconnect.
+3. Wi-Fi/mobile/Tailscale transitions: Wi-Fi → mobile data, mobile → Wi-Fi,
+   and Tailscale off/on while observing Home.
+
+Phase 9 remains in progress until its other designated phone observations
+(permission-denied account, isolated disconnect/removal, narrow-layout/a11y,
+old-cipher migration, live 2FA/ticket renewal) are recorded.
+
+## Reinstall incident — 2026-10-04 13:33 UTC
+
+A `flutter install` run defaulted to the release-signed APK, mismatched the
+installed debug signature, and Android uninstalled first: the saved PAM
+connection, history events and widget snapshots on the phone were wiped. The
+release build was immediately replaced with the current debug build
+(`DEBUGGABLE`, no `ALLOW_BACKUP` flag, verified via dumpsys). No release
+package is retained as an artifact. The phone needs its connection set up
+again before further checks; the fallback user-verification above predates
+the wipe and stands as a dated user report only.
+
+## Permission-denied account and isolation — user-reported 2026-10-04
+
+Deterministic coverage passes (39 tests in `live_inventory_controller_test`,
+`live_inventory_ui_test`, `live_connection_controller_test`,
+`backup_controller_test`): 403 maps to permission failure without fallback,
+limited-access screens explain ACL entries with recheck, backup permission
+failures keep stale data without content polling, and read-only targets never
+submit power POSTs.
+
+User-reported 2026-10-04: signed in with the restricted account on the
+designated Android 13 phone; the user marks the restricted flow as working.
+Evidence is limited: the Home screenshot captured during that session showed
+Connected with full inventory (1/1 nodes online, 14 running / 3 stopped, CPU
+8.3%, memory 22.9/39.0 GiB) and no limited-access text on Home. Limited-access
+wording on VMs & LXCs/Storage, disabled power-action tooltips, 403 no-fallback
+route text and inbox count were not exported. Open question: whether the
+restricted grants actually produced a 403 anywhere, or read broadly. No
+secret, endpoint or fingerprint enters committed notes. Screenshots stay
+temporary local QA files.
+
+## Narrow layout, keyboard, scaling and light theme — user-reported 2026-10-04
+
+Deterministic coverage passes (52 UI tests in `companion_ui_test`,
+`live_inventory_ui_test`, `storage_ui_test`, `operation_ui_test`,
+`notifications_ui_test`, `live_connection_ui_test`): 320-wide phone layouts at
+200% text in light and dark themes without overflow, connection popup and core
+routes on a small scaled phone, keyboard traversal of first-run controls, and
+scaled 2FA/auth/password/help pages.
+
+User-reported 2026-10-04: portrait narrow, largest text scaling, light theme
+and keyboard navigation all working fine on the designated Android 13 phone.
+Evidence is limited: exact route/scale/theme combos, clipped-control details
+and screenshots were not exported, so this records a user-reported pass, not
+inspected renders. Phase 9 remains in progress for disconnect/removal,
+old-cipher migration and live 2FA/ticket renewal regardless of this item.
+
+## Disconnect and removal — user-verified 2026-10-04
+
+Deterministic coverage passes (25 tests in `connection_store_test` and
+`live_connection_controller_test`): restore keeps the session disconnected
+until asked, disconnect persists `autoConnect=false` without auto-reconnect,
+late reads cannot reconnect after disconnect, and removal deletes only the
+owned connection, its credential, history, journal and profile. Corrupt and
+newer records are preserved, never erased.
+
+User-reported 2026-10-04: disconnect, Reconnect and the destructive removal
+opt-in (“Remove saved data”) all completed on the designated Android 13
+phone. Evidence is limited: exact phase text, freshness labels and inbox
+counts were not exported. No secrets, endpoints or fingerprints enter
+committed notes. Screenshots stay temporary local QA files.
+
+## Old-cipher migration and backup/transfer — user-reported 2026-10-04
+
+Deterministic coverage passes (`connection_store_test`, secure-storage v10
+settings): algorithm migration path, `migrateWithBackup=true`,
+`resetOnError=false`, verified writes and explicit errors.
+
+User-reported 2026-10-04: old-cipher migration and backup/transfer behavior
+marked working on the designated Android 13 phone. Evidence is limited: no
+v9 payload detail, migration log or transfer event was exported (the phone’s
+app data was created fresh at v10 and wiped twice during this session), so
+this records a user-reported pass, not inspected migration evidence. No
+secrets or endpoints enter committed notes.
+
+## Live conditional 2FA and ticket renewal — user-reported 2026-10-04
+
+Deterministic coverage passes (32 tests in `connection_store_test`,
+`password_authentication_test`, `second_factor_test`): conditional TOTP /
+recovery / Yubico OTP challenge flow, ticket + CSRF isolation, single renewal
+before requests, no mutation replay, and expired sessions requiring
+reconnect.
+
+User-reported 2026-10-04: conditional 2FA dialog, ticket self-renewal without
+repeating the second factor, and expiry-reconnect behavior marked working on
+the designated Android 13 phone. Evidence is limited: offered factors,
+renewal timing and re-prompt details were not exported, so this records a
+user-reported pass, not inspected challenge evidence. No codes, secrets or
+endpoints enter committed notes.

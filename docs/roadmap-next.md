@@ -178,7 +178,7 @@ death, force-stop and OS/service limits. See [background plan](background-monito
 
 **Goal:** understand the lab without opening the whole app.
 
-- [ ] Build a compact Lab status widget: observed connection, running/stopped
+- [x] Build a compact Lab status widget: observed connection, running/stopped
   counts, attention count and last check. Labels always show when data is old.
 - [ ] Add a resizable VM/LXC favorites widget with status and selected resource
   values; tap goes to the matching detail screen.
@@ -186,10 +186,10 @@ death, force-stop and OS/service limits. See [background plan](background-monito
   time, with unknown/permission/unavailable states.
 - [ ] Configure server/favorites, privacy and refresh per widget instance;
   support multiple instances, light/dark, launcher resizing and text scaling.
-- [ ] Project sanitized, non-secret display snapshots into app-private widget
+- [x] Project sanitized, non-secret display snapshots into app-private widget
   storage. Widgets never embed credentials in intents, extras or display files.
   Refresh uses the shared collector and cannot bypass trust or sign-in.
-- [ ] Provide refresh and deep links. Start/stop shortcuts initially open the app
+- [x] Provide refresh and deep links. Start/stop shortcuts initially open the app
   and its normal exact-target confirmation; never perform a power POST directly.
 
 **Complete when:** offline/restart/removal shows honest last-known or unavailable
