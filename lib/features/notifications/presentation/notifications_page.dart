@@ -50,13 +50,27 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Notifications',
-                style:
-                    MediaQuery.sizeOf(context).width < 400 &&
-                        MediaQuery.textScalerOf(context).scale(16) > 24
-                    ? Theme.of(context).textTheme.titleLarge
-                    : Theme.of(context).textTheme.headlineMedium,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Notifications',
+                      style:
+                          MediaQuery.sizeOf(context).width < 400 &&
+                              MediaQuery.textScalerOf(context).scale(16) > 24
+                          ? Theme.of(context).textTheme.titleMedium
+                          : Theme.of(context).textTheme.headlineMedium,
+                    ),
+                  ),
+                  if (saved != null) ...[
+                    const SizedBox(width: 12),
+                    IconButton(
+                      tooltip: 'Alert preferences',
+                      onPressed: () => context.go('/settings/notifications'),
+                      icon: const Icon(Icons.tune),
+                    ),
+                  ],
+                ],
               ),
               const SizedBox(height: 8),
               Text(
@@ -85,11 +99,6 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
                 tooltip: '$unread unread history events',
                 selected: history,
                 onSelected: (_) => setState(() => history = true),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => context.go('/settings/notifications'),
-                icon: const Icon(Icons.tune),
-                label: const Text('Alert preferences'),
               ),
             ],
           ),
