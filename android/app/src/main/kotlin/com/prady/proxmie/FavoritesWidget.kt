@@ -55,10 +55,12 @@ class FavoritesWidget : AppWidgetProvider() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return render(context, id, height)
             // Size-mapped variants let the launcher re-pick the right layout for the
             // actual size, including after a resize, instead of trusting a stale height.
-            return RemoteViews(mapOf(
-                SizeF(width.toFloat(), height.toFloat()) to render(context, id, height),
-                SizeF(maxOf(width, 250).toFloat(), 320f) to render(context, id, 320, expanded = true),
-            ))
+            // The weighted variant goes in first so an identical reported size cannot
+            // collapse the map and drop it; the compact slice is skipped only then.
+            val mapped = LinkedHashMap<SizeF, RemoteViews>()
+            mapped[SizeF(maxOf(width, 250).toFloat(), 320f)] = render(context, id, 320, expanded = true)
+            if (width < 250 || height < 320) mapped[SizeF(width.toFloat(), height.toFloat())] = render(context, id, height)
+            return RemoteViews(mapped)
         }
         fun selected(context: Context, id: Int): List<String> {
             val raw = WidgetStore.prefs(context).getString("favorite.$id", null) ?: return emptyList()

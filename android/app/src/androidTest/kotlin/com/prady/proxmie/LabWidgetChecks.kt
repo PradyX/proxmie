@@ -112,6 +112,7 @@ class LabWidgetChecks : Instrumentation() {
             val projected = JSONObject(sample.toString()).put("schema", 2).put("guests", guests).put("guestsTruncated", false)
             check(WidgetStore.publish(isolated, projected.toString(), redraw = false))
             val stored = WidgetStore.snapshot(isolated)!!
+            check(stored.getInt("schema") == 2)
             check(stored.getJSONArray("guests").length() == 2)
             check(stored.getJSONArray("guests").getJSONObject(0).getDouble("cpu") == 0.12)
             check(!prefs.getString("snapshot", "")!!.contains("must-not-persist"))
@@ -220,6 +221,7 @@ class LabWidgetChecks : Instrumentation() {
                 .put("durationSeconds", 120L).put("url", "must-not-persist")
             val v3 = JSONObject(projected.toString()).put("schema", 3).put("backup", validBackup)
             check(WidgetStore.publish(isolated, v3.toString(), redraw = false))
+            check(WidgetStore.snapshot(isolated)!!.getInt("schema") == 3)
             val storedBackup = WidgetStore.snapshot(isolated)!!.getJSONObject("backup")
             check(storedBackup.getString("status") == "succeeded" && storedBackup.getLong("durationSeconds") == 120L)
             check(!prefs.getString("snapshot", "")!!.contains("must-not-persist"))

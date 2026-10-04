@@ -18,8 +18,9 @@ import java.util.Date
 /**
  * App-private widget display store shared by widget instances. The preference
  * file name is retained from the Lab status increment; schema 2 adds the
- * bounded guest projection used by the favorites widget. No credentials,
- * transport or power API lives here.
+ * bounded guest projection used by the favorites widget and schema 3 adds the
+ * observed backup result used by the backup widget. No credentials, transport
+ * or power API lives here.
  */
 object WidgetStore {
     fun prefs(context: Context) = context.getSharedPreferences("proxmie.lab_widget.v1", Context.MODE_PRIVATE)
@@ -96,7 +97,8 @@ object WidgetStore {
         run {
             val raw = try { JSONObject(encoded) } catch (_: Exception) { return false }
             if (!valid(raw)) return false
-            val safe = JSONObject().put("schema", 2).put("connectionId", raw.getString("connectionId"))
+            val schema = if (raw.optInt("schema", 1) >= 3) 3 else 2
+            val safe = JSONObject().put("schema", schema).put("connectionId", raw.getString("connectionId"))
                 .put("name", raw.optString("name").take(80))
                 .put("status", raw.optString("status").takeIf { it in listOf("observed", "lastKnown", "unavailable") } ?: "unavailable")
                 .put("partial", raw.optBoolean("partial"))
