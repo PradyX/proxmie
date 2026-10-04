@@ -149,7 +149,10 @@ class FavoritesWidgetConfiguration : Activity() {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 32, 32, 32) }
         layout.addView(TextView(this).apply { text = "Proxmie favorites"; textSize = 24f })
         layout.addView(TextView(this).apply { text = "Pick up to ${FavoritesWidget.MAX_FAVORITES} VMs/LXCs. Names appear on your home screen unless you hide them. Rows open the matching detail screen; nothing is changed on the server." })
-        val body = ScrollView(this)
+        // Weighted so a long guest list scrolls instead of pushing Save off-screen.
+        val body = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(list)
         val guests = snapshot?.optJSONArray("guests")
