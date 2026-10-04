@@ -1,0 +1,64 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/favorites_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="10dp" android:background="@color/lab_background">
+    <LinearLayout android:id="@+id/favorites_header" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/favorites_title" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:maxLines="1" android:ellipsize="end" android:text="Proxmie · Favorites"
+            android:textSize="14sp" android:textStyle="bold" android:textColor="@color/lab_text" />
+        <Button android:id="@+id/favorites_refresh" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:minWidth="0dp" android:minHeight="32dp" android:text="Open" android:textSize="11sp" />
+    </LinearLayout>
+    <TextView android:id="@+id/favorites_status" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:textSize="11sp" android:textColor="@color/lab_text" />
+    <LinearLayout android:id="@+id/favorites_row_1" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:paddingTop="4dp">
+        <TextView android:id="@+id/favorites_dot_1" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="●" android:textSize="12sp" android:textColor="@color/widget_unknown" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:layout_marginStart="6dp">
+            <TextView android:id="@+id/favorites_name_1" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="1" android:ellipsize="end" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/lab_text" />
+            <TextView android:id="@+id/favorites_detail_1" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="1" android:ellipsize="end" android:textSize="11sp" android:textColor="@color/lab_text" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/favorites_row_2" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:paddingTop="4dp">
+        <TextView android:id="@+id/favorites_dot_2" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="●" android:textSize="12sp" android:textColor="@color/widget_unknown" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:layout_marginStart="6dp">
+            <TextView android:id="@+id/favorites_name_2" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="1" android:ellipsize="end" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/lab_text" />
+            <TextView android:id="@+id/favorites_detail_2" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="1" android:ellipsize="end" android:textSize="11sp" android:textColor="@color/lab_text" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/favorites_row_3" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:paddingTop="4dp">
+        <TextView android:id="@+id/favorites_dot_3" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="●" android:textSize="12sp" android:textColor="@color/widget_unknown" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:layout_marginStart="6dp">
+            <TextView android:id="@+id/favorites_name_3" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="1" android:ellipsize="end" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/lab_text" />
+            <TextView android:id="@+id/favorites_detail_3" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="1" android:ellipsize="end" android:textSize="11sp" android:textColor="@color/lab_text" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/favorites_row_4" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:paddingTop="4dp">
+        <TextView android:id="@+id/favorites_dot_4" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="●" android:textSize="12sp" android:textColor="@color/widget_unknown" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:layout_marginStart="6dp">
+            <TextView android:id="@+id/favorites_name_4" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="1" android:ellipsize="end" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/lab_text" />
+            <TextView android:id="@+id/favorites_detail_4" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="1" android:ellipsize="end" android:textSize="11sp" android:textColor="@color/lab_text" />
+        </LinearLayout>
+    </LinearLayout>
+    <TextView android:id="@+id/favorites_footer" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="@color/lab_text" />
+</LinearLayout>

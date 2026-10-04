@@ -30,7 +30,7 @@ class MainActivity : FlutterActivity() {
         widgetChannel!!.setMethodCallHandler { call, result ->
             when (call.method) {
                 "launch" -> result.success(takeWidgetLink(intent))
-                "publish" -> if (LabWidgetStore.publish(this, call.arguments as? String ?: "")) result.success(null) else result.error("widget_storage", "Widget display storage is unavailable; saved records are preserved.", null)
+                "publish" -> if (WidgetStore.publish(this, call.arguments as? String ?: "")) result.success(null) else result.error("widget_storage", "Widget display storage is unavailable; saved records are preserved.", null)
                 else -> result.notImplemented()
             }
         }
@@ -90,10 +90,14 @@ class MainActivity : FlutterActivity() {
     private fun takeWidgetLink(intent: Intent?): Map<String, Any>? {
         val id = intent?.getIntExtra("proxmie.widgetId", -1) ?: -1
         val refresh = intent?.getBooleanExtra("proxmie.widgetRefresh", false) ?: false
+        val guest = intent?.getStringExtra("proxmie.widgetGuest")
         intent?.removeExtra("proxmie.widgetId")
         intent?.removeExtra("proxmie.widgetRefresh")
-        val connection = LabWidgetStore.prefs(this).getString("connection.$id", null) ?: return null
-        return mapOf("connectionId" to connection, "refresh" to refresh)
+        intent?.removeExtra("proxmie.widgetGuest")
+        val connection = WidgetStore.prefs(this).getString("connection.$id", null) ?: return null
+        val link = mutableMapOf<String, Any>("connectionId" to connection, "refresh" to refresh)
+        if (guest != null) link["guest"] = guest
+        return link
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

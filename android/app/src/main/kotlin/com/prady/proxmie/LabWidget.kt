@@ -10,25 +10,58 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.*
 import android.view.View
+import org.json.JSONArray
 import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Date
 
-/** App-private display projection only. No credentials, transport or power API. */
-object LabWidgetStore {
+/**
+ * App-private widget display store shared by widget instances. The preference
+ * file name is retained from the Lab status increment; schema 2 adds the
+ * bounded guest projection used by the favorites widget. No credentials,
+ * transport or power API lives here.
+ */
+object WidgetStore {
     fun prefs(context: Context) = context.getSharedPreferences("proxmie.lab_widget.v1", Context.MODE_PRIVATE)
     fun snapshot(context: Context): JSONObject? = try {
         JSONObject(prefs(context).getString("snapshot", "")!!).takeIf { valid(it) }
     } catch (_: Exception) { null }
+    private val guestKey = Regex("^(vm|container)-\\d+$")
     private fun valid(raw: JSONObject): Boolean {
-        if (raw.optInt("schema") != 1 || !raw.optString("connectionId").matches(Regex("server-[a-f0-9]{32}")) ||
+        val schema = raw.optInt("schema")
+        if (schema != 1 && schema != 2) return false
+        if (!raw.optString("connectionId").matches(Regex("server-[a-f0-9]{32}")) ||
             raw.optString("status") !in listOf("observed", "lastKnown", "unavailable")) return false
         if (!raw.isNull("checkedAt")) {
             if (raw.optLong("checkedAt", -1) <= 0) return false
             for (key in listOf("running", "stopped", "unknown")) if (raw.isNull(key) || raw.optLong(key, -1) < 0) return false
         }
+        if (schema == 1) return true
+        if (!raw.has("guests") || !raw.has("guestsTruncated")) return false
+        if (raw.isNull("guests")) return true
+        val guests = raw.optJSONArray("guests") ?: return false
+        if (guests.length() > 400) return false
+        for (index in 0 until guests.length()) {
+            val guest = guests.optJSONObject(index) ?: return false
+            if (!validGuest(guest)) return false
+        }
         return true
     }
+    private fun validGuest(raw: JSONObject): Boolean {
+        if (!raw.optString("id").matches(guestKey)) return false
+        if (raw.optString("kind") !in listOf("vm", "container")) return false
+        if (raw.optString("status") !in listOf("running", "stopped", "unknown")) return false
+        if (raw.opt("name") !is String || raw.optString("name").length > 80) return false
+        if (!numberOrNull(raw.opt("cpu")) || !numberOrNull(raw.opt("memory")) || !numberOrNull(raw.opt("maxMemory"))) return false
+        val cpu = raw.opt("cpu")
+        if (cpu is Number && (cpu.toDouble() < 0 || cpu.toDouble() > 1)) return false
+        for (key in listOf("memory", "maxMemory")) {
+            val value = raw.opt(key)
+            if (value is Number && value.toLong() < 0) return false
+        }
+        return true
+    }
+    private fun numberOrNull(value: Any?): Boolean = value == null || value == JSONObject.NULL || value is Number
     fun publish(context: Context, encoded: String, redraw: Boolean = true): Boolean {
         val prefs = prefs(context)
         if (encoded == "null") {
@@ -45,13 +78,29 @@ object LabWidgetStore {
         run {
             val raw = try { JSONObject(encoded) } catch (_: Exception) { return false }
             if (!valid(raw)) return false
-            val safe = JSONObject().put("schema", 1).put("connectionId", raw.getString("connectionId"))
+            val safe = JSONObject().put("schema", 2).put("connectionId", raw.getString("connectionId"))
                 .put("name", raw.optString("name").take(80))
                 .put("status", raw.optString("status").takeIf { it in listOf("observed", "lastKnown", "unavailable") } ?: "unavailable")
                 .put("partial", raw.optBoolean("partial"))
+                .put("guestsTruncated", raw.optBoolean("guestsTruncated"))
             for (key in listOf("checkedAt", "running", "stopped", "unknown", "attention")) {
                 val value = raw.optLong(key, -1)
                 safe.put(key, if (value >= 0) value else JSONObject.NULL)
+            }
+            if (raw.isNull("guests")) safe.put("guests", JSONObject.NULL) else {
+                val source = raw.getJSONArray("guests")
+                val guests = JSONArray()
+                for (index in 0 until source.length()) {
+                    val guest = source.getJSONObject(index)
+                    guests.put(
+                        JSONObject().put("id", guest.getString("id")).put("kind", guest.getString("kind"))
+                            .put("name", guest.getString("name").take(80)).put("status", guest.getString("status"))
+                            .put("cpu", if (guest.isNull("cpu")) JSONObject.NULL else guest.getDouble("cpu"))
+                            .put("memory", if (guest.isNull("memory")) JSONObject.NULL else guest.getLong("memory"))
+                            .put("maxMemory", if (guest.isNull("maxMemory")) JSONObject.NULL else guest.getLong("maxMemory"))
+                    )
+                }
+                safe.put("guests", guests)
             }
             if (!prefs.edit().putString("snapshot", safe.toString()).commit()) return false
         }
@@ -64,7 +113,7 @@ class LabWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = ids.forEach { update(context, it) }
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = update(context, id)
     override fun onDeleted(context: Context, ids: IntArray) {
-        val edit = LabWidgetStore.prefs(context).edit()
+        val edit = WidgetStore.prefs(context).edit()
         ids.forEach { edit.remove("connection.$it").remove("private.$it") }
         edit.commit()
     }
@@ -77,9 +126,9 @@ class LabWidget : AppWidgetProvider() {
             AppWidgetManager.getInstance(context).updateAppWidget(id, render(context, id))
         }
         fun render(context: Context, id: Int, heightDp: Int = AppWidgetManager.getInstance(context).getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 240)): RemoteViews {
-            val prefs = LabWidgetStore.prefs(context)
+            val prefs = WidgetStore.prefs(context)
             val connection = prefs.getString("connection.$id", null)
-            val snapshot = LabWidgetStore.snapshot(context)?.takeIf { it.optString("connectionId") == connection }
+            val snapshot = WidgetStore.snapshot(context)?.takeIf { it.optString("connectionId") == connection }
             val minimal = prefs.getBoolean("private.$id", true)
             val views = RemoteViews(context.packageName, R.layout.lab_widget)
             views.setTextViewText(R.id.lab_title, if (minimal) "Proxmie · Lab" else snapshot?.optString("name") ?: "Proxmie · Lab")
@@ -126,8 +175,8 @@ class LabWidgetConfiguration : Activity() {
         setResult(RESULT_CANCELED)
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
-        val snapshot = LabWidgetStore.snapshot(this)
-        val prefs = LabWidgetStore.prefs(this)
+        val snapshot = WidgetStore.snapshot(this)
+        val prefs = WidgetStore.prefs(this)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 32, 32, 32) }
         layout.addView(TextView(this).apply { text = "Proxmie Lab status"; textSize = 24f })
         layout.addView(TextView(this).apply { text = "Uses the last foreground check. Refresh opens Proxmie; no background network checks. Launcher content is visible to others." })
@@ -141,7 +190,7 @@ class LabWidgetConfiguration : Activity() {
                 text = "Save widget"
                 setOnClickListener {
                     // Re-check scope: removal or identity changes while configuring cannot revive data.
-                    val current = LabWidgetStore.snapshot(this@LabWidgetConfiguration)
+                    val current = WidgetStore.snapshot(this@LabWidgetConfiguration)
                     if (current?.optString("connectionId") != snapshot.optString("connectionId")) { finish(); return@setOnClickListener }
                     if (prefs.edit().putString("connection.$id", snapshot.getString("connectionId")).putBoolean("private.$id", privacy.isChecked).commit()) {
                         LabWidget.update(this@LabWidgetConfiguration, id)

@@ -1,4 +1,7 @@
 <resources>
 <color name="lab_background">#291B21</color>
 <color name="lab_text">#FFF5F7</color>
+<color name="widget_running">#81C784</color>
+<color name="widget_stopped">#EF9A9A</color>
+<color name="widget_unknown">#C9B3BE</color>
 </resources>

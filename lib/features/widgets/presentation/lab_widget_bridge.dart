@@ -71,7 +71,9 @@ class _LabWidgetBridgeState extends ConsumerState<LabWidgetBridge> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           final current = ref.read(liveConnectionProvider);
-          final route = labWidgetRoute(link, current.saved?.id);
+          final route = link is Map && link['guest'] != null
+              ? favoriteWidgetRoute(link, current.saved?.id)
+              : labWidgetRoute(link, current.saved?.id);
           ref.read(appRouterProvider).go(route);
           // Home owns lifecycle/monitoring. Its next frame resumes the one collector.
           if (route == '/home' && link is Map && link['refresh'] == true) {

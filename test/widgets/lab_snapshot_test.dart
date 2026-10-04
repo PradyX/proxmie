@@ -67,18 +67,23 @@ void main() {
         'unknown',
         'partial',
         'attention',
+        'guests',
+        'guestsTruncated',
       });
+      expect(result['schema'], 2);
       final encoded = jsonEncode(result);
+      // Schema 2 carries the favorites projection; only guest identity,
+      // status and current usage are included, never secrets or pools/tags.
       for (final value in [
         'private.example',
         'private@pve',
         'private subject',
-        'Atlas',
-        'Garden',
         'Services',
       ]) {
         expect(encoded, isNot(contains(value)));
       }
+      expect(encoded, contains('Atlas'));
+      expect(encoded, contains('Garden'));
     },
   );
   test('stale/offline does not project current attention', () {
@@ -133,6 +138,8 @@ void main() {
         expect(result['status'], 'unavailable');
         expect(result['running'], isNull);
         expect(result['checkedAt'], isNull);
+        expect(result['guests'], isNull);
+        expect(result['guestsTruncated'], false);
         expect(jsonEncode(result), isNot(contains('PRIVATE')));
       }
       expect(

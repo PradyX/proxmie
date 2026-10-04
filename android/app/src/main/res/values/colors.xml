@@ -3,4 +3,7 @@
     <color name="ic_launcher_background">#CC768F</color>
 <color name="lab_background">#FFF5F7</color>
 <color name="lab_text">#291B21</color>
+<color name="widget_running">#2E7D32</color>
+<color name="widget_stopped">#C62828</color>
+<color name="widget_unknown">#6D5A62</color>
 </resources>
