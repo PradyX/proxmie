@@ -42,17 +42,15 @@ matching tap opens its inbox, which provides existing resource links. Removed or
 other-server links are ignored. Expired/removed events lead to the owned inbox;
 no notification executes a mutation or accepts a caller-supplied route.
 
+## Delivered second increment (in progress)
+
+- Added `workmanager` for background periodic scheduling (15/30/60 minute intervals).
+- Implemented `CrossProcessLock` using a file-based lock in the system temporary directory (`proxmie_history.lock`) to safely coordinate reads/writes between the Flutter UI, WorkManager isolates, and widget instances.
+- UI settings updated to allow enabling background monitoring and setting the interval. Disabling it explicitly cancels registered `workmanager` tasks.
+
 ## Still required for Phase 10
 
-- Android WorkManager scheduling, selected categories, 15/30/60-minute choices,
-  30-minute default, actual check/status reporting and bounded collector budgets.
-- Cross-process coordination for foreground/worker/widget reads **and** ledger
-  mutations. The current history writer serializes within one Flutter process;
-  starting another writer now could lose checkpoints/preferences or replay events.
-- Durable scheduling generations, running-work cancellation and restart/reboot
-  reconciliation. Widget refresh will remain a separate opt-in in Phase 11.
-- Trusted unattended reads; password/ticket renewal must pause if user input is
-  required. No background TLS/password/2FA dialog or automatic trust bypass.
+- Implementing the headless Riverpod data-fetch logic inside the WorkManager callback (unattended auth, session pause on 2FA/expiry, fetching inventory/backups, and posting OS alerts).
 - macOS opt-in checks while running but hidden, pause/status and optional tray.
   Quitting ends checks; login launch remains separate.
 - Native event-tap/process-death checks and resource-specific navigation where

@@ -98,10 +98,45 @@ class LocalDeliveryPanel extends ConsumerWidget {
             'The preview asks for notification permission when needed. It sends a local test only and does not contact Proxmox or turn monitoring on.',
           ),
           const SizedBox(height: 24),
-          const Text('Background monitoring: Unavailable'),
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Background monitoring (Android / iOS)'),
+              ),
+              Switch(
+                key: const Key('background-monitoring-switch'),
+                value: delivery.preferences.backgroundEnabled,
+                onChanged:
+                    delivery.ready && delivery.supported && !delivery.busy
+                        ? controller.setBackgroundEnabled
+                        : null,
+              ),
+            ],
+          ),
+          if (delivery.preferences.backgroundEnabled) ...[
+            const SizedBox(height: 12),
+            const Text('Check interval:'),
+            Wrap(
+              spacing: 8,
+              children: [15, 30, 60].map((minutes) {
+                final selected =
+                    delivery.preferences.backgroundIntervalMinutes == minutes;
+                return ChoiceChip(
+                  label: Text('$minutes min'),
+                  selected: selected,
+                  onSelected:
+                      delivery.busy
+                          ? null
+                          : (s) {
+                            if (s) controller.setBackgroundInterval(minutes);
+                          },
+                );
+              }).toList(),
+            ),
+          ],
           const SizedBox(height: 8),
           const Text(
-            'Scheduled background checks are not available yet. Collection pauses when Proxmie is hidden and ends when you quit.',
+            'Scheduled background checks use WorkManager on Android. Actual check times vary by battery limits. Unattended authentication will pause if a 2FA prompt is required.',
           ),
         ],
       ),

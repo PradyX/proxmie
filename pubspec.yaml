@@ -27,6 +27,8 @@ dependencies:
   talker_flutter: ^5.1.15
   firebase_crashlytics: ^4.3.10
   flutter_svg: ^2.3.0
+  workmanager: ^0.10.10
+  path: ^1.9.1
 
 dev_dependencies:
   flutter_test:

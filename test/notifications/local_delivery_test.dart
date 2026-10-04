@@ -166,7 +166,7 @@ void main() {
     for (final raw in [
       '{}',
       '{',
-      jsonEncode({'schemaVersion': 2, 'enabled': false}),
+      jsonEncode({'schemaVersion': 3, 'enabled': false}),
       jsonEncode({'schemaVersion': 1, 'enabled': true, 'connectionId': null}),
       jsonEncode({
         'schemaVersion': 1,

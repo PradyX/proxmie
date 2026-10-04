@@ -8,6 +8,7 @@ import '../domain/notification_history.dart';
 import 'notification_commits.dart';
 import 'notification_history_controller.dart';
 import 'notification_observations.dart';
+import 'background_worker.dart';
 
 final localDeliveryStoreProvider = Provider<LocalDeliveryStore>(
   (ref) => SecureLocalDeliveryStore(),
@@ -150,6 +151,9 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
     final preferences = LocalDeliveryPreferences(
       connectionId: saved?.id ?? state.preferences.connectionId,
       enabled: enabled,
+      backgroundEnabled: state.preferences.backgroundEnabled,
+      backgroundIntervalMinutes: state.preferences.backgroundIntervalMinutes,
+      backgroundGeneration: state.preferences.backgroundGeneration,
     );
     // In-memory and native opt-out happen before queued persistence/permission work.
     _update(preferences: preferences, busy: true);
@@ -176,6 +180,57 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
               'The setting could not be verified. Delivery is off in this session; retry saving Off before quitting.',
         );
       }
+    }
+  }
+
+  Future<void> setBackgroundEnabled(bool enabled) async {
+    if (!_alive || !state.ready || !_native.supported) return;
+    final saved = ref.read(liveConnectionProvider).saved;
+    if (enabled && (saved == null || !saved.autoConnect)) return;
+    final bgGeneration = state.preferences.backgroundGeneration + 1;
+    final preferences = LocalDeliveryPreferences(
+      connectionId: saved?.id ?? state.preferences.connectionId,
+      enabled: state.preferences.enabled,
+      backgroundEnabled: enabled,
+      backgroundIntervalMinutes: state.preferences.backgroundIntervalMinutes,
+      backgroundGeneration: bgGeneration,
+    );
+    _update(preferences: preferences, busy: true);
+    try {
+      await _serial(() async {
+        await ref.read(localDeliveryStoreProvider).save(preferences);
+        if (!_alive) return;
+        _update(busy: false);
+      });
+      if (enabled) {
+        await BackgroundWorker.schedulePeriodic(preferences.backgroundIntervalMinutes);
+      } else {
+        await BackgroundWorker.cancel();
+      }
+    } catch (_) {
+      _update(busy: false, problem: 'Failed to save background monitoring preference.');
+    }
+  }
+
+  Future<void> setBackgroundInterval(int minutes) async {
+    if (!_alive || !state.ready || !_native.supported || !state.preferences.backgroundEnabled) return;
+    final preferences = LocalDeliveryPreferences(
+      connectionId: state.preferences.connectionId,
+      enabled: state.preferences.enabled,
+      backgroundEnabled: state.preferences.backgroundEnabled,
+      backgroundIntervalMinutes: minutes,
+      backgroundGeneration: state.preferences.backgroundGeneration + 1,
+    );
+    _update(preferences: preferences, busy: true);
+    try {
+      await _serial(() async {
+        await ref.read(localDeliveryStoreProvider).save(preferences);
+        if (!_alive) return;
+        _update(busy: false);
+      });
+      await BackgroundWorker.schedulePeriodic(minutes);
+    } catch (_) {
+      _update(busy: false, problem: 'Failed to save interval preference.');
     }
   }
 

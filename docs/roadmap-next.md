@@ -1,6 +1,6 @@
 # Next roadmap — Alerts, Android and a more useful companion
 
-**Created:** 2026-10-03. **Status:** Phases 7–8 complete on 2026-10-03; Phases 9–11 in progress from 2026-10-04; Phases 12–14 pending.
+**Created:** 2026-10-03. **Status:** Phases 7–9 complete; Phases 10–11 in progress from 2026-10-04; Phases 12–14 pending.
 Work by deliverables and acceptance criteria, without calendar deadlines or
 assumed weekly availability. This roadmap defines future work, not authorization
 to execute live server operations or change permissions.
@@ -20,9 +20,13 @@ roadmaps used Phases 1–6, so new work starts at **Phase 7**.
 - The storage activity view reads the recent cluster task cache lazily. Phase 8
   also observes bounded active/archived node tasks on visible inventory ticks. It is
   not continuous backup observation or a complete archive.
-- Phase 9 now enables Android shared native connections and main-manifest
-  Internet/HTTPS settings with backup/transfer exclusions. Wireless physical-device
-  validation is in progress; no emulator is run at the user's request. Notification
+- Phase 9 delivers Android shared native connections and main-manifest
+  Internet/HTTPS settings with backup/transfer exclusions. Complete on
+  2026-10-04 by user acceptance: wireless physical-device PAM restore,
+  live reads and restart are natively evidenced; controlled fallback,
+  network transitions, restricted account, narrow/a11y, disconnect/removal,
+  old-cipher migration and live 2FA/ticket renewal are user-reported passes
+  with limited exported evidence. No emulator is run at the user's request. Notification
   permission, workers and widgets remain outside this phase.
 - Latest completed change: Phase 8, with clean analysis and 226 passing tests,
   inspected Flutter renders, isolated Keychain validation and designated VE 9.2.3
@@ -36,7 +40,7 @@ roadmaps used Phases 1–6, so new work starts at **Phase 7**.
 | --- | --- | --- | --- |
 | 7 | Durable event history and notification controls | Current app | Complete |
 | 8 | Backup lifecycle and useful health alerts | 7 | Complete |
-| 9 | Real Android server connections | Existing connection layer; 7 for shared history | In progress |
+| 9 | Real Android server connections | Existing connection layer; 7 for shared history | Complete 2026-10-04 |
 | 10 | Opt-in background checks and OS notifications | 7–9 for Android; 7–8 for macOS | In progress |
 | 11 | Android home-screen widgets | 9; reuse 10's scheduler for periodic refresh | In progress — Lab status first increment |
 | 12 | Journal/kernel diagnostics and selected error alerts | 7 plus verified log capability/permission; 10 for background delivery | Pending |
@@ -45,7 +49,7 @@ roadmaps used Phases 1–6, so new work starts at **Phase 7**.
 
 Each phase starts with fixture-based UI and user review, then contract checks,
 integration and complete-workflow validation. Fixtures stay in tests/developer
-tools; production sample mode stays removed. Phases 7–8 are complete. Phases 9–11 are selected and in progress; Phase 9 field acceptance and Phase 10 background scheduling remain required. Phase 12
+tools; production sample mode stays removed. Phases 7–9 are complete. Phases 10–11 are selected and in progress; Phase 10 background scheduling remains required. Phase 12
 need not delay useful Android widgets; Phase 14 is an optional branch.
 
 ## Phase 7 — An event history users can trust

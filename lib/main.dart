@@ -6,6 +6,7 @@ import 'package:proxmie/i18n/strings.g.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'firebase_initializer.dart';
+import 'package:proxmie/features/notifications/application/background_worker.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +31,8 @@ Future<void> main() async {
 
   // Initialize i18n
   LocaleSettings.useDeviceLocale();
+
+  await BackgroundWorker.initialize();
 
   AppLogger.info('App started successfully');
   runApp(TranslationProvider(child: const ProviderScope(child: ProxmieApp())));

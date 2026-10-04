@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 import '../domain/notification_history.dart';
+import 'cross_process_lock.dart';
 
 abstract interface class NotificationStore {
   Future<NotificationLedger> load();
@@ -46,7 +47,15 @@ class SecureNotificationStore implements NotificationStore {
   static const key = 'proxmie.notification.history.v1';
   Future<void> _tail = Future.value();
   Future<T> _serial<T>(Future<T> Function() work) {
-    final result = _tail.then((_) => work());
+    final result = _tail.then((_) async {
+      final lock = CrossProcessLock();
+      await lock.acquire();
+      try {
+        return await work();
+      } finally {
+        await lock.release();
+      }
+    });
     _tail = result.then<void>((_) {}, onError: (Object _) {});
     return result;
   }

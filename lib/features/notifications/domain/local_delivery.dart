@@ -2,18 +2,32 @@ import 'dart:convert';
 
 /// Separate from collection preferences: enabling delivery never starts reads.
 class LocalDeliveryPreferences {
-  const LocalDeliveryPreferences({this.connectionId, this.enabled = false});
+  const LocalDeliveryPreferences({
+    this.connectionId,
+    this.enabled = false,
+    this.backgroundEnabled = false,
+    this.backgroundIntervalMinutes = 30,
+    this.backgroundGeneration = 0,
+  });
   final String? connectionId;
   final bool enabled;
+  final bool backgroundEnabled;
+  final int backgroundIntervalMinutes;
+  final int backgroundGeneration;
+
   String encode() => jsonEncode({
-    'schemaVersion': 1,
+    'schemaVersion': 2,
     'connectionId': connectionId,
     'enabled': enabled,
+    'backgroundEnabled': backgroundEnabled,
+    'backgroundIntervalMinutes': backgroundIntervalMinutes,
+    'backgroundGeneration': backgroundGeneration,
   });
+
   static LocalDeliveryPreferences decode(String raw) {
     final value = jsonDecode(raw);
     if (value is! Map ||
-        value['schemaVersion'] != 1 ||
+        (value['schemaVersion'] != 1 && value['schemaVersion'] != 2) ||
         value['enabled'] is! bool ||
         (value['connectionId'] != null &&
             (value['connectionId'] is! String ||
@@ -23,9 +37,17 @@ class LocalDeliveryPreferences {
         (value['enabled'] == true && value['connectionId'] == null)) {
       throw const FormatException('Unsupported system alert preferences');
     }
+    
+    final bgEnabled = value['backgroundEnabled'] as bool? ?? false;
+    final bgInterval = value['backgroundIntervalMinutes'] as int? ?? 30;
+    final bgGeneration = value['backgroundGeneration'] as int? ?? 0;
+
     return LocalDeliveryPreferences(
       connectionId: value['connectionId'] as String?,
       enabled: value['enabled'] as bool,
+      backgroundEnabled: bgEnabled,
+      backgroundIntervalMinutes: bgInterval,
+      backgroundGeneration: bgGeneration,
     );
   }
 }

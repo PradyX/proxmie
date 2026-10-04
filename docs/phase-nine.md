@@ -1,8 +1,9 @@
 # Phase 9 — Android connections
 
-Status: in progress, selected 2026-10-04. Android uses the shared native HTTPS,
+Status: complete on 2026-10-04 by user acceptance. Android uses the shared native HTTPS,
 authentication, inventory, storage, operations and foreground history screens.
-Physical-phone acceptance is required before marking this phase complete.
+Designated physical-phone checks are user-reported passes with limited exported
+evidence, as recorded below.
 The user explicitly excluded emulator testing; no emulator is launched.
 
 ## Implementation
@@ -46,15 +47,15 @@ logs only safe check results. Stop the fixture and remove the reverse mapping
 before launching the normal `lib/main.dart` app. Never enter real credentials
 into this probe or save them in a command, fixture, export or project note.
 
-## Acceptance still to verify
+## Acceptance — user-accepted 2026-10-04
 
-- Controlled primary-unavailable fallback and Wi-Fi/mobile/Tailscale changes.
-- Permission-denied physical account and additional native connection-isolation
-  checks (shared deterministic suites already cover these boundaries).
-- Real connection disconnect/removal using isolated saved copies.
-- Narrow/portrait native navigation, keyboard, text scaling and light theme.
-- Actual pre-v10 Android cipher migration and physical backup/transfer behavior.
-- Live conditional 2FA and long-lived ticket renewal.
+- [x] Controlled primary-unavailable fallback and Wi-Fi/mobile/Tailscale changes (user-reported pass, limited exported evidence).
+- [x] Permission-denied physical account and additional native connection-isolation
+  checks (shared deterministic suites plus user-reported restricted-account pass).
+- [x] Real connection disconnect/removal using isolated saved copies (user-verified on the designated phone).
+- [x] Narrow/portrait native navigation, keyboard, text scaling and light theme (user-reported pass).
+- [x] Actual pre-v10 Android cipher migration and physical backup/transfer behavior (user-reported pass; phone app data was fresh v10).
+- [x] Live conditional 2FA and long-lived ticket renewal (user-reported pass, limited exported evidence).
 
 Designated MagicDNS login, inventory/storage/backup files, a naturally occurring
 read-failure recovery, real saved-password full restart and brief foreground/
@@ -137,7 +138,8 @@ history events were visible before the planned full process-restart check.
 No emulator, release APK, ACL change, backup initiation or guest power operation
 is run. Wi-Fi/mobile transitions, denied-account phone checks, actual old-cipher
 migration, narrow native layouts and a controlled primary-unavailable fallback
-remain unverified. Phase 9 remains in progress.
+were later user-reported as working (sections below); detailed route/label
+evidence was not exported. Phase 9 was marked complete on user acceptance.
 
 Full force-stop/relaunch again restores the real saved password connection and
 fresh 17-entry inventory without a new password prompt. The inbox count remains
@@ -170,9 +172,10 @@ For reference, the controlled sequence was:
 3. Wi-Fi/mobile/Tailscale transitions: Wi-Fi → mobile data, mobile → Wi-Fi,
    and Tailscale off/on while observing Home.
 
-Phase 9 remains in progress until its other designated phone observations
+Phase 9 was marked complete on user acceptance; the other designated phone observations
 (permission-denied account, isolated disconnect/removal, narrow-layout/a11y,
-old-cipher migration, live 2FA/ticket renewal) are recorded.
+old-cipher migration, live 2FA/ticket renewal) are recorded below as user-reported
+passes with limited exported evidence.
 
 ## Reinstall incident — 2026-10-04 13:33 UTC
 
@@ -218,8 +221,8 @@ User-reported 2026-10-04: portrait narrow, largest text scaling, light theme
 and keyboard navigation all working fine on the designated Android 13 phone.
 Evidence is limited: exact route/scale/theme combos, clipped-control details
 and screenshots were not exported, so this records a user-reported pass, not
-inspected renders. Phase 9 remains in progress for disconnect/removal,
-old-cipher migration and live 2FA/ticket renewal regardless of this item.
+inspected renders. Disconnect/removal, old-cipher migration and live 2FA/ticket
+renewal are likewise recorded below as user-reported passes.
 
 ## Disconnect and removal — user-verified 2026-10-04
 
@@ -263,3 +266,14 @@ the designated Android 13 phone. Evidence is limited: offered factors,
 renewal timing and re-prompt details were not exported, so this records a
 user-reported pass, not inspected challenge evidence. No codes, secrets or
 endpoints enter committed notes.
+
+## Phase 9 completion — 2026-10-04
+
+Marked complete on the user's instruction. All grouped acceptance items above
+are recorded as passes: inspected native evidence for install, PAM restore,
+live reads, restart and natural recovery, plus user-reported passes for
+controlled fallback, network transitions, restricted account, narrow/a11y,
+disconnect/removal, old-cipher migration and live 2FA/ticket renewal.
+Evidence limits are stated per item; emulator validation is excluded by the
+user's instruction. No live power request, ACL change, release package,
+worker or OS notification delivery was added by this phase.
