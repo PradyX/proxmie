@@ -37,6 +37,7 @@ class FavoritesWidget : AppWidgetProvider() {
         private val dots = intArrayOf(R.id.favorites_dot_1, R.id.favorites_dot_2, R.id.favorites_dot_3, R.id.favorites_dot_4)
         private val names = intArrayOf(R.id.favorites_name_1, R.id.favorites_name_2, R.id.favorites_name_3, R.id.favorites_name_4)
         private val details = intArrayOf(R.id.favorites_detail_1, R.id.favorites_detail_2, R.id.favorites_detail_3, R.id.favorites_detail_4)
+        private val badges = intArrayOf(R.id.favorites_badge_1, R.id.favorites_badge_2, R.id.favorites_badge_3, R.id.favorites_badge_4)
 
         fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -73,28 +74,41 @@ class FavoritesWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.favorites_status, if (!available) "Unavailable · open Proxmie"
                 else if (current) "Last-known · checked ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(checked))}"
                 else "Last-known · open to check")
-            // Show only the rows the current launcher allocation can hold honestly.
+            // Show only the rows the current launcher allocation can hold honestly
+            // and let the visible ones spread into the available height.
             val scale = context.resources.configuration.fontScale.coerceIn(1f, 2f)
-            val chromeDp = (66 * scale + 10).toInt()
-            val rowDp = (32 * scale + 6).toInt()
-            val rowsFit = (((heightDp - chromeDp) / rowDp).toInt()).coerceIn(1, MAX_FAVORITES)
+            val chromeDp = (74 * scale + 20).toInt()
+            val minRowDp = (34 * scale).toInt()
+            val maxRowDp = (56 * scale).toInt()
+            val rowsFit = (((heightDp - chromeDp) / minRowDp).toInt()).coerceIn(1, MAX_FAVORITES)
+            val visible = minOf(selection.size, rowsFit)
+            val rowHeightPx = if (visible == 0) 0 else
+                (minOf(maxRowDp, maxOf(minRowDp, (heightDp - chromeDp) / visible)) * context.resources.displayMetrics.density).toInt()
             views.setViewVisibility(R.id.favorites_footer, View.VISIBLE)
             for (index in 0 until MAX_FAVORITES) {
-                if (index >= selection.size || index >= rowsFit) {
+                if (index >= visible) {
                     views.setViewVisibility(rows[index], View.GONE)
                     continue
                 }
                 views.setViewVisibility(rows[index], View.VISIBLE)
+                views.setInt(rows[index], "setMinimumHeight", rowHeightPx)
                 val guestId = selection[index]
                 val guest = observed[guestId]
-                views.setTextColor(dots[index], ContextCompat.getColor(context, when {
-                    guest == null -> R.color.widget_unknown
-                    guest.optString("status") == "running" -> R.color.widget_running
-                    guest.optString("status") == "stopped" -> R.color.widget_stopped
+                val status = guest?.optString("status") ?: ""
+                views.setInt(dots[index], "setBackgroundResource", when {
+                    guest == null -> R.drawable.widget_dot_unknown
+                    status == "running" -> R.drawable.widget_dot_running
+                    status == "stopped" -> R.drawable.widget_dot_stopped
+                    else -> R.drawable.widget_dot_unknown
+                })
+                views.setTextViewText(names[index], if (guest == null || minimal) label(guestId) else guest.optString("name"))
+                views.setTextViewText(details[index], if (guest == null) "Unavailable at last check" else detail(guest, minimal))
+                views.setTextViewText(badges[index], if (guest == null) "" else status.uppercase())
+                views.setTextColor(badges[index], ContextCompat.getColor(context, when (status) {
+                    "running" -> R.color.widget_running
+                    "stopped" -> R.color.widget_stopped
                     else -> R.color.widget_unknown
                 }))
-                views.setTextViewText(names[index], if (guest == null || minimal) label(guestId) else guest.optString("name"))
-                views.setTextViewText(details[index], if (guest == null) "Unavailable at last check" else detail(guest))
                 views.setOnClickPendingIntent(rows[index], open(context, id, guestId, false, index))
             }
             val hidden = (selection.size - rowsFit).coerceAtLeast(0)
@@ -112,15 +126,19 @@ class FavoritesWidget : AppWidgetProvider() {
             val kind = if (parts.firstOrNull() == "vm") "VM" else "LXC"
             return "$kind ${parts.getOrNull(1) ?: ""}".trim()
         }
-        private fun detail(guest: JSONObject): String {
+        private fun detail(guest: JSONObject, minimal: Boolean): String {
             val kind = if (guest.optString("kind") == "vm") "VM" else "LXC"
             val status = guest.optString("status")
-            val parts = mutableListOf("$kind · $status")
+            val parts = mutableListOf<String>()
+            if (!minimal) parts += kind
             if (status == "running") {
                 if (!guest.isNull("cpu")) parts += "CPU ${(guest.optDouble("cpu", 0.0) * 100).roundToInt()}%"
                 if (!guest.isNull("memory") && !guest.isNull("maxMemory") && guest.optLong("maxMemory") > 0) {
                     parts += "${gigabytes(guest.optLong("memory"))}/${gigabytes(guest.optLong("maxMemory"))} GB"
                 }
+                if (parts.isEmpty()) parts += "running"
+            } else {
+                parts += "no current usage"
             }
             return parts.joinToString(" · ")
         }

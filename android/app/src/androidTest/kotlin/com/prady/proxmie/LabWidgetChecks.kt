@@ -173,6 +173,7 @@ class LabWidgetChecks : Instrumentation() {
                         // Instance 21 selects vm-100 only and hides names.
                         check((root.findViewById(R.id.favorites_name_1) as TextView).text.toString() == "VM 100")
                         check((root.findViewById(R.id.favorites_detail_1) as TextView).text.toString().contains("CPU 12%"))
+                        check((root.findViewById(R.id.favorites_badge_1) as TextView).text.toString() == "RUNNING")
                         check((root.findViewById(R.id.favorites_row_2) as View).visibility == View.GONE)
                     }
                     if (name == "favorites-compact") {

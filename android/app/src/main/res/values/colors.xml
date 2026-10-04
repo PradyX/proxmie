@@ -6,4 +6,11 @@
 <color name="widget_running">#2E7D32</color>
 <color name="widget_stopped">#C62828</color>
 <color name="widget_unknown">#6D5A62</color>
+<color name="widget_card_start">#FFFFFFFF</color>
+<color name="widget_card_end">#FFF4F7</color>
+<color name="widget_muted">#7C626C</color>
+<color name="widget_divider">#F0DCE3</color>
+<color name="widget_pill">#BB3A29</color>
+<color name="widget_pill_text">#FFFFFF</color>
+<color name="widget_mark_tint">#BB3A29</color>
 </resources>
