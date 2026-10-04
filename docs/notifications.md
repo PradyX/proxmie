@@ -40,7 +40,7 @@ Hidden apps remain paused. The five main navigation destinations stay unchanged.
 Details, schema, acceptance evidence and actual Flutter previews:
 [Phase 7](phase-seven.md). These additions supersede the earlier foreground
 inbox's lack of general history. Backup lifecycle/health collection is Phase 8;
-Android connections are implemented with remaining Phase 9 field checks. Phase 10 foreground OS delivery is implemented; scheduled background reads remain pending. See [Phase 10](phase-ten.md).
+Android connections are complete (Phase 9, user acceptance with stated evidence limits). Phase 10 foreground OS delivery is implemented; scheduled background reads remain pending. See [Phase 10](phase-ten.md).
 
 Actual Flutter preview command:
 

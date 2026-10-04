@@ -120,16 +120,18 @@ backups can validate observation without triggering one.
 
 ## Phase 9 — Android becomes a real companion
 
+**Status:** complete on 2026-10-04 by user acceptance. Evidence and limits: [Android connections](phase-nine.md). Emulator validation is excluded by the user's instruction.
+
 **Goal:** use the same app screens on a phone against the user's infrastructure.
 
-- [ ] Validate Android Internet access, direct HTTPS, certificate inspection,
+- [x] Validate Android Internet access, direct HTTPS, certificate inspection,
   explicit scoped pinning and verified primary/local fallback. Check DNS,
   Wi-Fi/mobile transitions and Tailscale availability without assuming VPN access.
-- [ ] Enable Android only after secure token/password restore, migration/error
+- [x] Enable Android only after secure token/password restore, migration/error
   handling, shared auth/conditional 2FA, permissions and connection isolation pass.
-- [ ] Validate live inventory, storage/history and safe read-only recovery on an
-  emulator and a designated physical phone. Keep unsupported capabilities honest.
-- [ ] Review phone navigation, touch targets, keyboard, scaling, foreground/
+- [x] Validate live inventory, storage/history and safe read-only recovery on a
+  designated physical phone (emulator excluded). Keep unsupported capabilities honest.
+- [x] Review phone navigation, touch targets, keyboard, scaling, foreground/
   background transitions and process recreation. Widget/background work remains
   off until its separate phase.
 
@@ -346,6 +348,7 @@ background/OS delivery was added. Original phase criteria are preserved.
 ## Phase 9 selected — 2026-10-04
 
 The user selected Android connections and explicitly requested wireless ADB
-pairing with a physical phone, excluding emulator runs. Phase 9 is in progress;
-Phases 10–14 remain pending. The original acceptance criteria above are preserved,
+pairing with a physical phone, excluding emulator runs. Phase 9 is complete
+as of 2026-10-04 on user acceptance, with per-item evidence limits recorded in
+[Android connections](phase-nine.md); Phases 10–14 remain pending. The original acceptance criteria above are preserved,
 with emulator validation excluded by this user instruction. See [Android connections](phase-nine.md).

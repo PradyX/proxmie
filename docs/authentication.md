@@ -207,4 +207,4 @@ Coverage checks bare root/PAM advancement, password preservation and empty-value
 rejection, PVE/custom realm selection/validation, pasted identities, edit retention
 and neutral placeholders. Physical Android hot reload retains entered fields,
 and Continue now reaches review with the correct composed identity. Live sign-in,
-2FA and network recovery remain separate Phase 9 acceptance checks.
+2FA and network recovery were covered by the completed Phase 9 acceptance (user-reported passes with stated evidence limits).

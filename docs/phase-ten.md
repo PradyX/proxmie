@@ -2,7 +2,7 @@
 
 Status: **in progress**, selected 2026-10-04. The first increment adds opt-in
 foreground system delivery on Android/macOS. Background collection remains
-unavailable; Phase 9's remaining phone acceptance checks are not marked complete.
+unavailable; Phase 9 is complete and its per-item evidence limits are recorded in its note.
 
 ## Delivered first increment
 

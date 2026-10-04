@@ -2,8 +2,8 @@
 
 **Status:** Phase 11 selected and in progress, 2026-10-04. Native Lab status is
 implemented first; favorites, backup status, periodic network refresh and full
-launcher acceptance remain pending. Real Android connections are available;
-Phase 9 retains open field checks and Phase 10's background collector is unfinished.
+launcher acceptance remain pending. Real Android connections are complete (Phase 9);
+Phase 10's background collector is unfinished.
 The following widget set preserves the original plan.
 
 ## First useful widgets
