@@ -17,31 +17,41 @@ void callbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
     try {
       AppLogger.info('Background WorkManager executed task: $task');
-      await dotenv.load(fileName: ".env");
+      try {
+        // .env is optional; background isolates may lack the asset bundle.
+        await dotenv.load(fileName: ".env");
+      } catch (_) {
+        // Continue without .env; secure storage holds the credentials.
+      }
 
       final container = ProviderContainer(
-        overrides: [
-          headlessModeProvider.overrideWithValue(true),
-        ],
+        overrides: [headlessModeProvider.overrideWithValue(true)],
       );
 
-      // Give connection controller a moment to initialize and restore
-      final liveConnection = container.read(liveConnectionProvider.notifier);
+      // Give connection controller a moment to initialize and restore.
+      // The read initialises the provider; no handle is needed.
+      container.read(liveConnectionProvider.notifier);
       // Wait for it to settle if it's restoring
-      await Future.delayed(const Duration(seconds: 1)); 
+      await Future.delayed(const Duration(seconds: 1));
 
       var state = container.read(liveConnectionProvider);
-      if (state.phase == LivePhase.restoring || state.phase == LivePhase.connecting) {
+      if (state.phase == LivePhase.restoring ||
+          state.phase == LivePhase.connecting) {
         // Wait up to 10 seconds for connection to finish restoring/connecting
         for (int i = 0; i < 20; i++) {
           await Future.delayed(const Duration(milliseconds: 500));
           state = container.read(liveConnectionProvider);
-          if (state.phase != LivePhase.restoring && state.phase != LivePhase.connecting) break;
+          if (state.phase != LivePhase.restoring &&
+              state.phase != LivePhase.connecting) {
+            break;
+          }
         }
       }
 
       if (!state.connected || state.saved == null) {
-        AppLogger.info('Background worker: No active connection found, exiting');
+        AppLogger.info(
+          'Background worker: No active connection found, exiting',
+        );
         container.dispose();
         return true;
       }
@@ -61,11 +71,13 @@ void callbackDispatcher() {
       }
 
       AppLogger.info('Background worker: Fetching live inventory');
-      
+
       // Request inventory snapshot
-      final inventoryController = container.read(liveInventoryProvider.notifier);
+      final inventoryController = container.read(
+        liveInventoryProvider.notifier,
+      );
       inventoryController.setMonitoring('background_worker', true);
-      
+
       // Request backup tasks
       final backupController = container.read(backupObserverProvider.notifier);
       backupController.setVisible(true);
@@ -76,14 +88,16 @@ void callbackDispatcher() {
         final invState = container.read(liveInventoryProvider);
         final bakState = container.read(backupObserverProvider);
         if (invState.snapshot != null && bakState.fresh) {
-           break;
+          break;
         }
         await Future.delayed(const Duration(milliseconds: 500));
       }
 
       // Allow observations to be generated
       final observations = container.read(notificationObservationsProvider);
-      AppLogger.info('Background worker: Found ${observations?.observations.length ?? 0} observations');
+      AppLogger.info(
+        'Background worker: Found ${observations?.observations.length ?? 0} observations',
+      );
 
       // The background observation logic needs to commit these to history.
       // But wait! `LocalDeliveryController` in the main app listens to commits and posts them.
@@ -120,14 +134,20 @@ class BackgroundWorker {
         defaultTargetPlatform != TargetPlatform.iOS) {
       return;
     }
+    // WorkManager enforces a 15-minute minimum; snap to a supported choice.
+    final minutes = intervalMinutes <= 15
+        ? 15
+        : intervalMinutes <= 30
+        ? 30
+        : 60;
     await Workmanager().registerPeriodicTask(
       periodicTaskName,
       periodicTaskName,
-      frequency: Duration(minutes: intervalMinutes),
+      frequency: Duration(minutes: minutes),
       constraints: Constraints(networkType: NetworkType.connected),
     );
     AppLogger.info(
-      'Scheduled periodic background monitoring every $intervalMinutes minutes',
+      'Scheduled periodic background monitoring every $minutes minutes',
     );
   }
 

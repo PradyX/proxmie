@@ -204,17 +204,27 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
         _update(busy: false);
       });
       if (enabled) {
-        await BackgroundWorker.schedulePeriodic(preferences.backgroundIntervalMinutes);
+        await BackgroundWorker.schedulePeriodic(
+          preferences.backgroundIntervalMinutes,
+        );
       } else {
         await BackgroundWorker.cancel();
       }
     } catch (_) {
-      _update(busy: false, problem: 'Failed to save background monitoring preference.');
+      _update(
+        busy: false,
+        problem: 'Failed to save background monitoring preference.',
+      );
     }
   }
 
   Future<void> setBackgroundInterval(int minutes) async {
-    if (!_alive || !state.ready || !_native.supported || !state.preferences.backgroundEnabled) return;
+    if (!_alive ||
+        !state.ready ||
+        !_native.supported ||
+        !state.preferences.backgroundEnabled) {
+      return;
+    }
     final preferences = LocalDeliveryPreferences(
       connectionId: state.preferences.connectionId,
       enabled: state.preferences.enabled,
@@ -283,8 +293,11 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
         _alive &&
         generation == _generation &&
         state.ready &&
-        ((!ref.read(headlessModeProvider) && _visible && state.preferences.enabled) ||
-         (ref.read(headlessModeProvider) && state.preferences.backgroundEnabled));
+        ((!ref.read(headlessModeProvider) &&
+                _visible &&
+                state.preferences.enabled) ||
+            (ref.read(headlessModeProvider) &&
+                state.preferences.backgroundEnabled));
     if (!current()) return;
     try {
       final permission = await _native.permission();
