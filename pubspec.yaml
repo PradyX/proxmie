@@ -65,7 +65,7 @@ flutter_launcher_icons:
     icon_size: 256
   macos:
     generate: true
-    image_path: "assets/branding/app-icon.png"
+    image_path: "assets/branding/app-icon-macos.png"
 
 flutter_native_splash:
   color: "#CC768F"

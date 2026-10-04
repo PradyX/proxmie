@@ -244,3 +244,18 @@ closing without losing the token fields, no transport/storage activity from help
 and successful normal submission afterwards. Clean analysis and **43 Flutter
 tests** passed. The existing VS Code macOS process was hot-reloaded; no native
 plugin/build change or live permission modification was needed.
+
+
+## Keychain prompt rechecked — 2026-10-04
+
+The user again reports the `proxmie.connections.v1` login-Keychain dialog during
+icon verification. The newly built Debug app is still ad-hoc signed with no Team
+ID; rebuild identity changes remain the likely explanation. Its saved-item ACLs
+were not inspected. The icon task did not alter signing, secure-storage options,
+Keychain ACLs or credentials. Allow is a single access; Always Allow remembers
+that app identity, which an ad-hoc rebuild may change. Stable certificate-based
+development signing remains the durable follow-up; an existing item can require
+one approval for that new identity. The dialog takes the local login-Keychain
+password, never a code/chat input. No attempt to answer the dialog was made.
+[Apple signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements),
+[Apple Keychain choices](https://support.apple.com/guide/keychain-access/kyca1243/mac).

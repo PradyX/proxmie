@@ -11,6 +11,8 @@ class MainFlutterWindow: NSWindow, UNUserNotificationCenterDelegate {
                             "connection": "Security and connection", "diagnostics": "Diagnostics"]
 
   override func awakeFromNib() {
+    // Update the Dock before engine/plugin startup can wait for Keychain access.
+    AppDelegate.refreshApplicationIcon()
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
