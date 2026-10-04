@@ -1,5 +1,6 @@
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 import 'health_preferences_panel.dart';
+import 'local_delivery_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -68,6 +69,8 @@ class NotificationPreferencesPage extends ConsumerWidget {
             ],
           ),
         ),
+        const LocalDeliveryPanel(),
+        const SizedBox(height: 24),
         if (saved == null)
           const MessagePanel(
             title: 'Connect your server first.',
@@ -94,7 +97,7 @@ class NotificationPreferencesPage extends ConsumerWidget {
           const MessagePanel(
             title: 'History while the app is open.',
             message:
-                'Proxmie currently records events while open. System notifications and background monitoring are not enabled yet. These rules record which events qualify for future alerts; current issues stay visible in the bell.',
+                'Proxmie records events while visible. Opt-in system alerts use these rules; background collection is not available yet. Current issues stay visible in the bell regardless of delivery settings.',
             icon: Icons.notifications_outlined,
           ),
           const SizedBox(height: 24),

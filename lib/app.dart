@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/presentation/second_factor_monitor.dart';
 import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
+import 'package:proxmie/features/notifications/application/local_delivery_controller.dart';
 import 'package:proxmie/features/notifications/presentation/notification_history_monitor.dart';
 
 class ProxmieApp extends ConsumerWidget {
@@ -15,6 +16,15 @@ class ProxmieApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(notificationHistoryProvider);
     final router = ref.watch(appRouterProvider);
+    final delivery = ref.watch(localDeliveryProvider);
+    final connection = ref.watch(liveConnectionProvider);
+    final history = ref.watch(notificationHistoryProvider);
+    if (delivery.link != null && !connection.busy && history.ready) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final route = ref.read(localDeliveryProvider.notifier).takeRoute();
+        if (route != null) router.go(route);
+      });
+    }
     ref.listen(
       liveConnectionProvider.select((live) => (live.saved?.id, live.busy)),
       (_, connection) {

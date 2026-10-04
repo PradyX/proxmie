@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/notification_history_controller.dart';
+import '../application/local_delivery_controller.dart';
 
 /// Collection uses existing reads only, and stops when the app is hidden.
 class NotificationHistoryMonitor extends ConsumerStatefulWidget {
@@ -18,11 +19,13 @@ class _NotificationHistoryMonitorState
     with WidgetsBindingObserver {
   late NotificationHistoryController _controller;
   late BackupObserver _observer;
+  late LocalDeliveryController _delivery;
   @override
   void initState() {
     super.initState();
     _controller = ref.read(notificationHistoryProvider.notifier);
     _observer = ref.read(backupObserverProvider.notifier);
+    _delivery = ref.read(localDeliveryProvider.notifier);
     WidgetsBinding.instance.addObserver(this);
     _update(WidgetsBinding.instance.lifecycleState);
   }
@@ -33,6 +36,7 @@ class _NotificationHistoryMonitorState
           state == null ||
           state == AppLifecycleState.resumed ||
           state == AppLifecycleState.inactive;
+      _delivery.setVisible(visible);
       _controller.setVisible(visible);
       _observer.setVisible(visible);
     }
@@ -44,6 +48,7 @@ class _NotificationHistoryMonitorState
     WidgetsBinding.instance.removeObserver(this);
 
     scheduleMicrotask(() {
+      _delivery.setVisible(false);
       _controller.setVisible(false);
       _observer.setVisible(false);
     });

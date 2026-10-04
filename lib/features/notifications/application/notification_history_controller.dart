@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/notification_store.dart';
 import '../domain/notification_history.dart';
 import 'notification_observations.dart';
+import 'notification_commits.dart';
 
 final notificationStoreProvider = Provider<NotificationStore>(
   (ref) => SecureNotificationStore(),
@@ -188,6 +189,7 @@ class NotificationHistoryController extends Notifier<NotificationHistoryState> {
   final Set<String> _removed = {};
   final Set<String> _firstSeen = {};
   Future<void> _writes = Future.value();
+  NotificationLedger _persisted = const NotificationLedger();
   @override
   NotificationHistoryState build() {
     ref.listen(notificationObservationsProvider, (_, _) => _schedule());
@@ -231,6 +233,7 @@ class NotificationHistoryController extends Notifier<NotificationHistoryState> {
         await ref.read(notificationStoreProvider).save(retained);
         if (!_alive) return;
       }
+      _persisted = retained;
       state = NotificationHistoryState(ledger: retained, ready: true);
     } catch (error) {
       if (_alive) {
@@ -295,6 +298,17 @@ class NotificationHistoryController extends Notifier<NotificationHistoryState> {
           if (!_alive) throw const NotificationStorageFailure();
           if (state.failure) throw NotificationStorageFailure(state.problem);
           await store.save(ledger);
+          final previousIds = _persisted.events.map((e) => e.id).toSet();
+          _persisted = ledger;
+          if (_alive) {
+            final events = [
+              for (final e in ledger.events)
+                if (!previousIds.contains(e.id)) e,
+            ];
+            if (events.isNotEmpty) {
+              ref.read(notificationCommitsProvider).add(events);
+            }
+          }
         })
         .then(
           (_) => true,

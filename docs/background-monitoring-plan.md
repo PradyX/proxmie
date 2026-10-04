@@ -1,3 +1,12 @@
+# Current implementation — 2026-10-04
+
+Phase 10 is selected and in progress. Off-by-default foreground system alerts,
+contextual permission, Android channels, a local preview, verified-commit delivery
+and safe inbox links are implemented. See [Phase 10](phase-ten.md).
+Scheduled workers, shared cross-process ownership and hidden macOS reads remain
+pending. The design below retains its original proposals and acceptance criteria.
+Emulators remain excluded by the user's instruction.
+
 # Background monitoring — proposed behavior
 
 **Status:** planning, 2026-10-03. Current production monitoring remains visible-

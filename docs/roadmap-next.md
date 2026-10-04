@@ -1,6 +1,6 @@
 # Next roadmap — Alerts, Android and a more useful companion
 
-**Created:** 2026-10-03. **Status:** Phases 7–8 complete on 2026-10-03; Phase 9 in progress from 2026-10-04; Phases 10–14 pending.
+**Created:** 2026-10-03. **Status:** Phases 7–8 complete on 2026-10-03; Phases 9–10 in progress from 2026-10-04; Phases 11–14 pending.
 Work by deliverables and acceptance criteria, without calendar deadlines or
 assumed weekly availability. This roadmap defines future work, not authorization
 to execute live server operations or change permissions.
@@ -16,7 +16,7 @@ roadmaps used Phases 1–6, so new work starts at **Phase 7**.
   read-only storage/recent backup activity and confirmed Start/Graceful shutdown.
 - Notifications derives current warnings and saved Proxmie power history,
   with bounded secure event history, source checkpoints and notification controls.
-  Collection remains foreground-only; OS delivery and background monitoring are pending.
+  Collection remains foreground-only; Phase 10 adds opt-in local OS delivery, with background monitoring pending.
 - The storage activity view reads the recent cluster task cache lazily. Phase 8
   also observes bounded active/archived node tasks on visible inventory ticks. It is
   not continuous backup observation or a complete archive.
@@ -36,8 +36,8 @@ roadmaps used Phases 1–6, so new work starts at **Phase 7**.
 | --- | --- | --- | --- |
 | 7 | Durable event history and notification controls | Current app | Complete |
 | 8 | Backup lifecycle and useful health alerts | 7 | Complete |
-| 9 | Real Android server connections | Existing connection layer; 7 for shared history | Pending |
-| 10 | Opt-in background checks and OS notifications | 7–9 for Android; 7–8 for macOS | Pending |
+| 9 | Real Android server connections | Existing connection layer; 7 for shared history | In progress |
+| 10 | Opt-in background checks and OS notifications | 7–9 for Android; 7–8 for macOS | In progress |
 | 11 | Android home-screen widgets | 9; reuse 10's scheduler for periodic refresh | Pending |
 | 12 | Journal/kernel diagnostics and selected error alerts | 7 plus verified log capability/permission; 10 for background delivery | Pending |
 | 13 | Daily lab brief and everyday shortcuts | 7–8; platform support from 9 | Pending |
@@ -45,8 +45,7 @@ roadmaps used Phases 1–6, so new work starts at **Phase 7**.
 
 Each phase starts with fixture-based UI and user review, then contract checks,
 integration and complete-workflow validation. Fixtures stay in tests/developer
-tools; production sample mode stays removed. Phases 7–8 are complete. Phase 9
-(Android connections) is the next recommended unit and requires selection. Phase 12
+tools; production sample mode stays removed. Phases 7–8 are complete. Phases 9–10 are selected and in progress; Phase 9 field acceptance and Phase 10 background scheduling remain required. Phase 12
 need not delay useful Android widgets; Phase 14 is an optional branch.
 
 ## Phase 7 — An event history users can trust
@@ -136,6 +135,8 @@ the supported screens correctly. Release signing/distribution is separate; run
 debug apps as needed and build release packages only when explicitly requested.
 
 ## Phase 10 — Optional background monitoring and OS delivery
+
+**Status:** in progress, selected 2026-10-04. Foreground local-delivery foundation is implemented; scheduled/background collection and full native acceptance remain pending. Original completion criteria below are preserved.
 
 **Goal:** a clear on/off switch, predictable noise and honest delivery limits.
 

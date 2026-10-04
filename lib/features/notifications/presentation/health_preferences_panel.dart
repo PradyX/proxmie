@@ -53,7 +53,7 @@ class HealthPreferencesPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'Backup tasks and storage availability are observed with visible resource refreshes. Starts and normal successes stay in history by default. No background or system notification delivery is enabled.',
+            'Backup tasks and storage availability are observed with visible resource refreshes. Starts and normal successes stay in history by default. Background collection is not available yet. System alerts follow your delivery choice and category/severity rules.',
           ),
           const SizedBox(height: 16),
           _Toggle(

@@ -26,7 +26,7 @@ before existing journal/profile removal. Disconnect retains local history.
 Settings → Notifications exposes category mute, minimum severity, snooze,
 maintenance, configurable quiet hours, a separate opt-in critical bypass and
 7/30/90-day retention (30 days and up to 200 events by default). These preferences
-classify history events; OS notifications/background delivery are not enabled.
+classify history events. Phase 10 adds optional foreground OS alerts; background collection remains unavailable.
 Suppressed events remain inspectable. No new network collector or polling loop
 is added; collection stops while hidden/paused. Corrupt/newer history stays
 preserved with recovery guidance, while current attention remains available.
@@ -40,7 +40,7 @@ Hidden apps remain paused. The five main navigation destinations stay unchanged.
 Details, schema, acceptance evidence and actual Flutter previews:
 [Phase 7](phase-seven.md). These additions supersede the earlier foreground
 inbox's lack of general history. Backup lifecycle/health collection is Phase 8;
-Android support and OS/background delivery remain later selected work.
+Android connections are implemented with remaining Phase 9 field checks. Phase 10 foreground OS delivery is implemented; scheduled background reads remain pending. See [Phase 10](phase-ten.md).
 
 Actual Flutter preview command:
 

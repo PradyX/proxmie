@@ -63,6 +63,14 @@ void main() {
           const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
           (_) async => null,
         );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('proxmie/system_alerts'),
+          (call) async =>
+              call.method == 'permission' || call.method == 'requestPermission'
+              ? true
+              : null,
+        );
     tester.view.devicePixelRatio = 1;
     const authPreview = bool.fromEnvironment('AUTH_PREVIEW');
     const factorPreview = bool.fromEnvironment('SECOND_FACTOR_PREVIEW');
@@ -70,9 +78,10 @@ void main() {
     const phaseThree = bool.fromEnvironment('PHASE_THREE_PREVIEW');
     const storagePreview = bool.fromEnvironment('STORAGE_PREVIEW');
     const phaseFive = bool.fromEnvironment('PHASE_FIVE_PREVIEW');
+    const phaseTen = bool.fromEnvironment('PHASE_TEN_PREVIEW');
     const phaseEight = bool.fromEnvironment('PHASE_EIGHT_PREVIEW');
     const phaseSeven =
-        bool.fromEnvironment('PHASE_SEVEN_PREVIEW') || phaseEight;
+        bool.fromEnvironment('PHASE_SEVEN_PREVIEW') || phaseEight || phaseTen;
     const notificationsPreview =
         bool.fromEnvironment('NOTIFICATIONS_PREVIEW') || phaseSeven;
     final notificationStore = MemoryNotificationStore();
@@ -173,7 +182,30 @@ void main() {
       });
     }
 
-    if (factorPreview) {
+    if (phaseTen) {
+      for (final dark in [false, true]) {
+        await capture(
+          'phase-ten-${dark ? 'dark' : 'light'}',
+          '/settings/notifications',
+          const Size(1440, 1100),
+          brightness: dark ? Brightness.dark : Brightness.light,
+        );
+        await capture(
+          'phase-ten-phone-${dark ? 'dark' : 'light'}',
+          '/settings/notifications',
+          const Size(390, 1400),
+          brightness: dark ? Brightness.dark : Brightness.light,
+        );
+      }
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await capture(
+        'phase-ten-scaled',
+        '/settings/notifications',
+        const Size(320, 1600),
+        reveal: find.text('Send local preview'),
+      );
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    } else if (factorPreview) {
       await capture('auth-2fa', '/', const Size(1440, 1000), navigate: false);
       await capture(
         'auth-2fa-dark',
