@@ -48,19 +48,19 @@ requirements. Project signing and the original build are unchanged. It requires
 Building and packaging do not establish fresh installation, Gatekeeper acceptance
 or restoration under a different signing identity.
 
-## Android UI build
+## Android release build
 
 ```sh
 flutter build apk --release
 ```
 
-The APK is `build/app/outputs/flutter-apk/app-release.apk`. The current build is
-also copied to `build/releases/Proxmie-0.1.0-android.apk`. It uses the existing
-debug signing key for local installation; store release signing is unconfigured.
-Real connection support is currently enabled only on macOS. Demo/sample mode
-was removed from the source on 2026-10-03; unsupported platforms show macOS
-availability guidance. Android device installation, secure-storage migration
-and live runtime behavior remain untested.
+The APK is `build/app/outputs/flutter-apk/app-release.apk`. The earlier local
+artifact at `build/releases/Proxmie-0.1.0-android.apk` used debug signing.
+Release signing was configured on 2026-10-04 with a dedicated private key and
+GitHub Actions secrets; see [Android signing](android-signing.md). No new
+release artifact was built for that setup. Android now supports real saved
+connections; designated phone validation and remaining acceptance are tracked
+in [Android connections](phase-nine.md).
 
 ## Sample-free release refresh — 2026-10-03
 
