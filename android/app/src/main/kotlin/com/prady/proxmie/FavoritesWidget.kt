@@ -7,7 +7,9 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.util.SizeF
 import android.view.View
 import android.widget.*
 import androidx.core.content.ContextCompat
@@ -44,7 +46,19 @@ class FavoritesWidget : AppWidgetProvider() {
             manager.getAppWidgetIds(ComponentName(context, FavoritesWidget::class.java)).forEach { update(context, it) }
         }
         fun update(context: Context, id: Int) {
-            AppWidgetManager.getInstance(context).updateAppWidget(id, render(context, id))
+            val manager = AppWidgetManager.getInstance(context)
+            manager.updateAppWidget(id, views(context, id, manager.getAppWidgetOptions(id)))
+        }
+        private fun views(context: Context, id: Int, options: Bundle): RemoteViews {
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return render(context, id, height)
+            // Size-mapped variants let the launcher re-pick the right layout for the
+            // actual size, including after a resize, instead of trusting a stale height.
+            return RemoteViews(mapOf(
+                SizeF(width.toFloat(), height.toFloat()) to render(context, id, height),
+                SizeF(maxOf(width, 250).toFloat(), 320f) to render(context, id, 320, expanded = true),
+            ))
         }
         fun selected(context: Context, id: Int): List<String> {
             val raw = WidgetStore.prefs(context).getString("favorite.$id", null) ?: return emptyList()
@@ -55,7 +69,7 @@ class FavoritesWidget : AppWidgetProvider() {
                 }.take(MAX_FAVORITES)
             } catch (_: Exception) { emptyList() }
         }
-        fun render(context: Context, id: Int, heightDp: Int = AppWidgetManager.getInstance(context).getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 240)): RemoteViews {
+        fun render(context: Context, id: Int, heightDp: Int = AppWidgetManager.getInstance(context).getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 240), expanded: Boolean = false): RemoteViews {
             val prefs = WidgetStore.prefs(context)
             val connection = prefs.getString("connection.$id", null)
             val snapshot = WidgetStore.snapshot(context)?.takeIf { it.optString("connectionId") == connection }
@@ -65,7 +79,7 @@ class FavoritesWidget : AppWidgetProvider() {
             snapshot?.optJSONArray("guests")?.let { array ->
                 for (index in 0 until array.length()) array.optJSONObject(index)?.let { observed[it.optString("id")] = it }
             }
-            val views = RemoteViews(context.packageName, R.layout.favorites_widget)
+            val views = RemoteViews(context.packageName, if (expanded) R.layout.favorites_widget_expanded else R.layout.favorites_widget)
             views.setTextViewText(R.id.favorites_title, if (minimal) "Proxmie · Favorites" else snapshot?.optString("name") ?: "Proxmie · Favorites")
             val checked = snapshot?.optLong("checkedAt", -1) ?: -1
             val age = System.currentTimeMillis() - checked
@@ -80,7 +94,7 @@ class FavoritesWidget : AppWidgetProvider() {
             val chromeDp = (74 * scale + 20).toInt()
             val minRowDp = (34 * scale).toInt()
             val maxRowDp = (56 * scale).toInt()
-            val rowsFit = (((heightDp - chromeDp) / minRowDp).toInt()).coerceIn(1, MAX_FAVORITES)
+            val rowsFit = if (expanded) MAX_FAVORITES else (((heightDp - chromeDp) / minRowDp).toInt()).coerceIn(1, MAX_FAVORITES)
             val visible = minOf(selection.size, rowsFit)
             val rowHeightPx = if (visible == 0) 0 else
                 (minOf(maxRowDp, maxOf(minRowDp, (heightDp - chromeDp) / visible)) * context.resources.displayMetrics.density).toInt()
@@ -91,7 +105,7 @@ class FavoritesWidget : AppWidgetProvider() {
                     continue
                 }
                 views.setViewVisibility(rows[index], View.VISIBLE)
-                views.setInt(rows[index], "setMinimumHeight", rowHeightPx)
+                if (!expanded) views.setInt(rows[index], "setMinimumHeight", rowHeightPx)
                 val guestId = selection[index]
                 val guest = observed[guestId]
                 val status = guest?.optString("status") ?: ""

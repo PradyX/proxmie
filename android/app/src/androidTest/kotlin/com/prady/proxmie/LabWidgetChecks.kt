@@ -188,6 +188,29 @@ class LabWidgetChecks : Instrumentation() {
               } catch (failure: Throwable) { favoritesFailure = "${failure.javaClass.simpleName} ${failure.message}" }
             }
             check(favoritesFailure == null) { favoritesFailure!! }
+            // Expanded size variant fills the card without dead bands.
+            var expandedFailure: String? = null
+            runOnMainSync {
+              try {
+                val themed = targetContext.createConfigurationContext(targetContext.resources.configuration)
+                val density = themed.resources.displayMetrics.density
+                val widthPx = (250 * density).toInt()
+                val heightPx = (400 * density).toInt()
+                val renderingContext = object : ContextWrapper(themed) {
+                    override fun getSharedPreferences(name: String, mode: Int) = prefs
+                }
+                val view = FavoritesWidget.render(renderingContext, 21, 320, expanded = true).apply(themed, null)
+                view.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, widthPx, heightPx)
+                val root = view as LinearLayout
+                if (root.getChildAt(root.childCount - 1).bottom > heightPx) expandedFailure = "expanded clipped footer"
+                val rowsArea = (root.findViewById(R.id.favorites_rows) as LinearLayout).height
+                val firstRow = (root.findViewById(R.id.favorites_row_1) as View).height
+                if (rowsArea <= 0 || firstRow < rowsArea * 0.9) expandedFailure = "expanded row did not fill"
+              } catch (failure: Throwable) { expandedFailure = "${failure.javaClass.simpleName} ${failure.message}" }
+            }
+            check(expandedFailure == null) { expandedFailure!! }
             prefs.edit().clear().commit()
             report.putString("result", "PASS: whitelist, schema/corruption preservation, unavailable malformed counts, guest projection bounds, favorites scope/deletion, independent instance deletion and fixture renders")
             finish(0, report)

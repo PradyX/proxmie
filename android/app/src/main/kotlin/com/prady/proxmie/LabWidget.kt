@@ -66,7 +66,7 @@ object WidgetStore {
         val prefs = prefs(context)
         if (encoded == "null") {
             val removed = prefs.edit().remove("snapshot").commit()
-            if (removed && redraw) LabWidget.updateAll(context)
+            if (removed && redraw) { LabWidget.updateAll(context); FavoritesWidget.updateAll(context) }
             return removed
         }
         val existing = prefs.getString("snapshot", null)
@@ -104,7 +104,7 @@ object WidgetStore {
             }
             if (!prefs.edit().putString("snapshot", safe.toString()).commit()) return false
         }
-        if (redraw) LabWidget.updateAll(context)
+        if (redraw) { LabWidget.updateAll(context); FavoritesWidget.updateAll(context) }
         return true
     }
 }
