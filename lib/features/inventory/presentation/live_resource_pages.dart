@@ -7,9 +7,15 @@ import 'package:proxmie/features/connections/application/live_connection_control
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/connections/presentation/api_connection_help_dialog.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
+import '../application/guest_filters.dart';
 import '../application/live_inventory_controller.dart';
 import '../domain/live_inventory.dart';
+import '../domain/saved_guest_filter.dart';
 import 'package:proxmie/features/operations/presentation/guest_actions_panel.dart';
+import 'package:proxmie/features/brief/application/guest_pins.dart';
+import 'package:proxmie/features/brief/presentation/lab_brief_panel.dart';
+import 'package:proxmie/features/journal/application/node_journal_controller.dart';
+import 'package:proxmie/features/maintenance/presentation/maintenance_panel.dart';
 
 String percent(double? value) =>
     value == null ? 'Unavailable' : '${(value * 100).toStringAsFixed(1)}%';
@@ -232,6 +238,10 @@ class LiveHomePage extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 24),
+          const LabBriefPanel(),
+          const SizedBox(height: 20),
+          const MaintenancePanel(),
+          const SizedBox(height: 24),
           CompanionPanel(
             title: fresh
                 ? 'A hand with what comes next.'
@@ -411,6 +421,8 @@ class LiveNodesPage extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             ResourceMetricTiles(metrics: node.metrics, node: true),
+            const SizedBox(height: 16),
+            JournalStatusTile(node: node.name),
             const SizedBox(height: 20),
             CompanionPanel(
               title: '${guests.length} visible VMs & LXCs on this node',
@@ -483,6 +495,106 @@ class LiveNodesPage extends StatelessWidget {
       );
     },
   );
+}
+
+/// Node journal card in the metric-tile style. It shows only the account —
+/// how many reviewed findings the bounded read grouped, never their text.
+/// The details live in the journal viewer; here nothing is claimed when no
+/// read has happened, permission is missing, or the read failed.
+class JournalStatusTile extends ConsumerStatefulWidget {
+  const JournalStatusTile({super.key, required this.node});
+  final String node;
+
+  @override
+  ConsumerState<JournalStatusTile> createState() => _JournalStatusTileState();
+}
+
+class _JournalStatusTileState extends ConsumerState<JournalStatusTile> {
+  String? _loadedNode;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(nodeJournalProvider);
+    final live = ref.watch(liveConnectionProvider);
+    // Load once per node visit, matching the viewer page's behavior; every
+    // later read stays explicit.
+    if (_loadedNode != widget.node &&
+        !state.loading &&
+        live.connected &&
+        live.saved != null) {
+      _loadedNode = widget.node;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(nodeJournalProvider.notifier).load(widget.node);
+      });
+    }
+    final theme = Theme.of(context);
+    final iconColor = theme.colorScheme.primary;
+    final (value, detail) = switch (state) {
+      JournalState(loading: true) => (
+        'Checking…',
+        'Reading the bounded window',
+      ),
+      JournalState(monitored: false, permissionChecked: true) => (
+        'Not monitored',
+        'This sign-in cannot read the journal — not zero errors',
+      ),
+      JournalState(failure: != null) => (
+        'Unavailable',
+        'The last read failed; coverage stays unknown',
+      ),
+      JournalState(monitored: true, findings: []) => (
+        '0 issues',
+        'Nothing matched reviewed rules in this window',
+      ),
+      JournalState(monitored: true, findings: var findings) => (
+        '${findings.fold<int>(0, (sum, f) => sum + f.count)} messages',
+        '${findings.length} grouped ${findings.length == 1 ? 'issue' : 'issues'} '
+            '· open the journal for details',
+      ),
+      _ => ('Unknown', 'The journal has not been read yet'),
+    };
+    final attention = state.monitored && state.findings.isNotEmpty;
+    return TileGrid(
+      maxColumns: 4,
+      children: [
+        CompanionPanel(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => context.push(
+              '/nodes/${Uri.encodeComponent(widget.node)}/journal',
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      attention
+                          ? Icons.report_outlined
+                          : Icons.receipt_long_outlined,
+                      color: attention ? theme.colorScheme.error : iconColor,
+                      size: 22,
+                    ),
+                    const Spacer(),
+                    Icon(Icons.chevron_right, size: 18, color: theme.hintColor),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text('Journal', style: theme.textTheme.labelLarge),
+                const SizedBox(height: 6),
+                Text(value, style: theme.textTheme.headlineSmall),
+                const SizedBox(height: 8),
+                Text(
+                  detail,
+                  style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _GuestLink extends StatelessWidget {
@@ -662,19 +774,17 @@ class _GuestStat extends StatelessWidget {
   );
 }
 
-enum _Filter { all, running, stopped, templates, unknown }
-
-class LiveGuestsPage extends StatefulWidget {
+class LiveGuestsPage extends ConsumerStatefulWidget {
   const LiveGuestsPage({super.key, this.guestId});
   final String? guestId;
   @override
-  State<LiveGuestsPage> createState() => _LiveGuestsPageState();
+  ConsumerState<LiveGuestsPage> createState() => _LiveGuestsPageState();
 }
 
-class _LiveGuestsPageState extends State<LiveGuestsPage> {
+class _LiveGuestsPageState extends ConsumerState<LiveGuestsPage> {
   final _search = TextEditingController();
   GuestKind? _kind;
-  _Filter _filter = _Filter.all;
+  GuestStateFilter _filter = GuestStateFilter.all;
   @override
   void dispose() {
     _search.dispose();
@@ -714,6 +824,11 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
                         !guest.template && guest.status == GuestStatus.unknown,
                   ),
                   const SizedBox(height: 16),
+                  _PinToggle(
+                    connectionId: guest.connectionId,
+                    routeId: guest.routeId,
+                  ),
+                  const SizedBox(height: 8),
                   DetailLine('Type and ID', '${guest.kind.label} ${guest.id}'),
                   DetailLine('Node', guest.node),
                   if (guest.pool != null) DetailLine('Pool', guest.pool!),
@@ -786,13 +901,13 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
                     (g.pool?.toLowerCase().contains(query) ?? false) ||
                     g.tags.any((tag) => tag.toLowerCase().contains(query))) &&
                 switch (_filter) {
-                  _Filter.all => true,
-                  _Filter.templates => g.template,
-                  _Filter.running =>
+                  GuestStateFilter.all => true,
+                  GuestStateFilter.templates => g.template,
+                  GuestStateFilter.running =>
                     !g.template && g.status == GuestStatus.running,
-                  _Filter.stopped =>
+                  GuestStateFilter.stopped =>
                     !g.template && g.status == GuestStatus.stopped,
-                  _Filter.unknown =>
+                  GuestStateFilter.unknown =>
                     !g.template && g.status == GuestStatus.unknown,
                 },
           )
@@ -848,14 +963,44 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final filter in _Filter.values)
+              for (final filter in GuestStateFilter.values)
                 ChoiceChip(
-                  label: Text(
-                    '${filter.name[0].toUpperCase()}${filter.name.substring(1)}',
-                  ),
+                  label: Text(filter.label),
                   selected: _filter == filter,
                   onSelected: (_) => setState(() => _filter = filter),
                 ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final saved in ref.watch(guestFiltersProvider))
+                InputChip(
+                  key: ValueKey('saved-filter/${saved.id}'),
+                  avatar: const Icon(Icons.bookmark_outline, size: 18),
+                  label: Text(saved.name),
+                  selected: _kind == saved.kind && _filter == saved.state,
+                  onSelected: (_) => setState(() {
+                    _kind = saved.kind;
+                    _filter = saved.state;
+                  }),
+                  onDeleted: () =>
+                      ref.read(guestFiltersProvider.notifier).remove(saved.id),
+                  deleteButtonTooltipMessage: 'Delete ${saved.name}',
+                ),
+              ActionChip(
+                key: const Key('save-current-filter'),
+                avatar: const Icon(Icons.bookmark_add_outlined, size: 18),
+                label: const Text('Save current filter'),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) =>
+                      _SaveFilterDialog(kind: _kind, filter: _filter),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 18),
@@ -887,4 +1032,116 @@ class _LiveGuestsPageState extends State<LiveGuestsPage> {
       );
     },
   );
+}
+
+/// Pins this guest to the daily lab brief for the active connection. The pin
+/// lives only under this connection's key: it never appears while another
+/// server is selected or after the connection is removed.
+class _PinToggle extends ConsumerWidget {
+  const _PinToggle({required this.connectionId, required this.routeId});
+
+  final String connectionId;
+  final String routeId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pinned = ref
+        .watch(guestPinsProvider)
+        .contains(pinKey(connectionId, routeId));
+    return ActionChip(
+      key: ValueKey('pin/$connectionId/$routeId'),
+      avatar: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 18),
+      label: Text(
+        pinned ? 'Pinned to your Home brief' : 'Pin to your Home brief',
+      ),
+      onPressed: () =>
+          ref.read(guestPinsProvider.notifier).toggle(connectionId, routeId),
+    );
+  }
+}
+
+/// Names the current type + status filter as a reusable preset. It saves the
+/// filters only — never the search text, which is transient.
+class _SaveFilterDialog extends ConsumerStatefulWidget {
+  const _SaveFilterDialog({required this.kind, required this.filter});
+
+  final GuestKind? kind;
+  final GuestStateFilter filter;
+
+  @override
+  ConsumerState<_SaveFilterDialog> createState() => _SaveFilterDialogState();
+}
+
+class _SaveFilterDialogState extends ConsumerState<_SaveFilterDialog> {
+  final _name = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _name.text;
+    if (SavedGuestFilter.parse(name: name) == null) {
+      setState(
+        () => _error = 'Give the filter a name of 40 characters or less.',
+      );
+      return;
+    }
+    Navigator.of(context).pop();
+    ref
+        .read(guestFiltersProvider.notifier)
+        .add(name: name, kind: widget.kind, state: widget.filter);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Save this filter'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            key: const Key('saved-filter-name'),
+            controller: _name,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'Name',
+              hintText: 'Running databases',
+            ),
+            onSubmitted: (_) => _submit(),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Saves: ${widget.kind?.pluralLabel ?? 'All types'} · '
+              '${widget.filter.label}. Search text is never saved.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                _error!,
+                key: const Key('saved-filter-error'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Save')),
+      ],
+    );
+  }
 }

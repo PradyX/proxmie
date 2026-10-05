@@ -91,6 +91,17 @@ abstract interface class ProxmoxTransport {
     required String taskId,
   });
 
+  /// Read-only node journal read. Bounded by JournalQuery; missing permission
+  /// is surfaced as an honest "not monitored" state, never zero errors.
+  Future<Object?> nodeJournal(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String query,
+  });
+
   Future<Object?> guestPreflight(
     ServerAddress address,
     RequestAuthentication token,

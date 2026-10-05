@@ -11,6 +11,22 @@ import 'package:proxmie/features/storage/domain/observed_backup.dart';
 const int labSnapshotSchema = 3;
 const int labSnapshotGuestLimit = 150;
 
+/// True when this projection carries connection identity but no observation
+/// data because this session has not read the server yet (read pending or
+/// failed while the connection is not blocked). Publishing it would overwrite
+/// the persisted last-known record — real observed data from an earlier
+/// session — with nulls, so the bridge skips it instead. Blocked connections
+/// ('unavailable') and connection switches still publish and downgrade honestly.
+bool labSnapshotIsPlaceholder(
+  Map<String, Object?>? snapshot,
+  LiveInventoryState inventory,
+) {
+  return snapshot != null &&
+      snapshot['status'] == 'lastKnown' &&
+      snapshot['checkedAt'] == null &&
+      inventory.snapshot == null;
+}
+
 /// Display-only projection. Never serialize connection metadata or raw failures.
 Map<String, Object?>? labSnapshot(
   LiveConnectionState live,

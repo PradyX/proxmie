@@ -7,7 +7,9 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.util.SizeF
 import android.view.View
 import android.widget.*
 import androidx.core.content.ContextCompat
@@ -34,15 +36,29 @@ class BackupWidget : AppWidgetProvider() {
             manager.getAppWidgetIds(ComponentName(context, BackupWidget::class.java)).forEach { update(context, it) }
         }
         fun update(context: Context, id: Int) {
-            AppWidgetManager.getInstance(context).updateAppWidget(id, render(context, id))
+            val manager = AppWidgetManager.getInstance(context)
+            manager.updateAppWidget(id, views(context, id, manager.getAppWidgetOptions(id)))
         }
-        fun render(context: Context, id: Int): RemoteViews {
+        private fun views(context: Context, id: Int, options: Bundle): RemoteViews {
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 150)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return render(context, id)
+            // Size-mapped variants let the launcher re-pick the right layout for the
+            // actual size, including after a resize, instead of trusting a stale height.
+            // The expanded variant goes in first so an identical reported size cannot
+            // collapse the map and drop it; the compact entry is skipped only then.
+            val mapped = LinkedHashMap<SizeF, RemoteViews>()
+            mapped[SizeF(maxOf(width, 250).toFloat(), 300f)] = render(context, id, expanded = true)
+            if (width < 250 || height < 300) mapped[SizeF(width.toFloat(), height.toFloat())] = render(context, id)
+            return RemoteViews(mapped)
+        }
+        fun render(context: Context, id: Int, expanded: Boolean = false): RemoteViews {
             val prefs = WidgetStore.prefs(context)
             val connection = prefs.getString("connection.$id", null)
             val snapshot = WidgetStore.snapshot(context)?.takeIf { it.optString("connectionId") == connection }
             val minimal = prefs.getBoolean("backupPrivate.$id", false)
             val backup = snapshot?.optJSONObject("backup")
-            val views = RemoteViews(context.packageName, R.layout.backup_widget)
+            val views = RemoteViews(context.packageName, if (expanded) R.layout.backup_widget_expanded else R.layout.backup_widget)
             views.setTextViewText(R.id.backup_title, if (minimal) "Proxmie · Backups" else snapshot?.optString("name") ?: "Proxmie · Backups")
             val checked = snapshot?.optLong("checkedAt", -1) ?: -1
             val available = snapshot != null && snapshot.optString("status") != "unavailable" && checked > 0
@@ -100,6 +116,16 @@ class BackupWidget : AppWidgetProvider() {
                 "partial" -> "Coverage: partial — some results may be missing"
                 else -> "Coverage unknown — missing history or permission can hide evidence"
             })
+            if (expanded) {
+                // The expanded card carries a dedicated timing line the compact card omits.
+                val timing = when {
+                    !available -> "No recent check · open Proxmie"
+                    status == "running" -> "Started ${time(started)}" + (if (minimal || node == null) "" else " · node $node")
+                    started > 0 && ended > 0 -> "Started ${time(started)} · ended ${time(ended)}" + (if (minimal || node == null) "" else " · node $node")
+                    else -> "Times unknown"
+                }
+                views.setTextViewText(R.id.backup_timing, timing)
+            }
             // Large text keeps the status, detail and coverage lines inside the allocation.
             val tight = context.resources.configuration.fontScale > 1.6f
             views.setViewVisibility(R.id.backup_footer, if (tight) View.GONE else View.VISIBLE)

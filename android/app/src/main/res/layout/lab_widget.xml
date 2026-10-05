@@ -3,9 +3,16 @@
     android:orientation="vertical" android:padding="12dp" android:background="@drawable/widget_card_bg">
     <TextView android:id="@+id/lab_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:text="Proxmie · Lab" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/lab_text" />
     <TextView android:id="@+id/lab_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/widget_muted" />
-    <TextView android:id="@+id/lab_counts" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="@color/lab_text" />
-    <TextView android:id="@+id/lab_attention" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/lab_text" />
-    <TextView android:id="@+id/lab_time" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="@color/widget_muted" />
+    <LinearLayout android:id="@+id/lab_body" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginTop="4dp" android:layout_marginBottom="4dp"
+        android:orientation="vertical" android:divider="@drawable/widget_divider_line" android:showDividers="middle">
+        <TextView android:id="@+id/lab_counts" android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:gravity="center_vertical" android:textSize="14sp" android:textColor="@color/lab_text" />
+        <TextView android:id="@+id/lab_attention" android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:gravity="center_vertical" android:textSize="13sp" android:textColor="@color/lab_text" />
+        <TextView android:id="@+id/lab_time" android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:gravity="center_vertical" android:textSize="11sp" android:textColor="@color/widget_muted" />
+    </LinearLayout>
     <TextView android:id="@+id/lab_refresh" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:background="@drawable/widget_pill" android:paddingStart="14dp" android:paddingEnd="14dp"
         android:paddingTop="6dp" android:paddingBottom="6dp" android:clickable="true"

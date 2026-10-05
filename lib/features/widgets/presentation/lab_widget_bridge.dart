@@ -56,16 +56,24 @@ class _LabWidgetBridgeState extends ConsumerState<LabWidgetBridge> {
     // Do not erase a persisted snapshot during secure-store restoration.
     if (live.busy || live.saved != null) _restorationStarted = true;
     if (!live.busy && _restorationStarted) {
-      final encoded = jsonEncode(
-        labSnapshot(live, inventory, feed.attention.length, backup: backup),
+      final projection = labSnapshot(
+        live,
+        inventory,
+        feed.attention.length,
+        backup: backup,
       );
-      if (encoded != _published) {
-        _published = encoded;
-        _tail = _tail.then((_) => _native.publish(encoded)).catchError((
-          Object _,
-        ) {
-          _published = null;
-        });
+      // A fresh session that has not read the server yet must not overwrite the
+      // persisted last-known record with a data-less placeholder.
+      if (!labSnapshotIsPlaceholder(projection, inventory)) {
+        final encoded = jsonEncode(projection);
+        if (encoded != _published) {
+          _published = encoded;
+          _tail = _tail.then((_) => _native.publish(encoded)).catchError((
+            Object _,
+          ) {
+            _published = null;
+          });
+        }
       }
       if (_link != null) {
         final link = _link;

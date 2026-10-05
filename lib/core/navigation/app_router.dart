@@ -5,9 +5,12 @@ import 'package:proxmie/features/companion/presentation/companion_shell.dart';
 import 'package:proxmie/features/companion/presentation/guests_page.dart';
 import 'package:proxmie/features/companion/presentation/home_page.dart';
 import 'package:proxmie/features/companion/presentation/nodes_page.dart';
+import 'package:proxmie/features/brief/presentation/service_links_page.dart';
 import 'package:proxmie/features/companion/presentation/settings_page.dart';
 import 'package:proxmie/features/connections/presentation/connections_page.dart';
 import 'package:proxmie/features/connections/presentation/server_setup_page.dart';
+import 'package:proxmie/features/journal/presentation/node_journal_page.dart';
+import 'package:proxmie/features/monitoring/presentation/observer_monitoring_page.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:proxmie/features/storage/presentation/storage_page.dart';
 import 'package:proxmie/features/operations/presentation/activity_page.dart';
@@ -24,6 +27,7 @@ abstract class AppRoutes {
   static const welcome = '/';
   static const home = '/home';
   static const notifications = '/home/notifications';
+  static const services = '/home/services';
   static const guests = '/guests';
   static const nodes = '/nodes';
   static const connections = '/connections';
@@ -86,6 +90,11 @@ GoRouter appRouter(Ref ref) {
                     _companionPage(state, const NotificationsPage()),
               ),
               GoRoute(
+                path: 'services',
+                pageBuilder: (context, state) =>
+                    _companionPage(state, const ServiceLinksPage()),
+              ),
+              GoRoute(
                 path: 'storage',
                 pageBuilder: (context, state) =>
                     _companionPage(state, const StoragePage()),
@@ -134,6 +143,15 @@ GoRouter appRouter(Ref ref) {
                   state,
                   NodesPage(nodeId: state.pathParameters['id']),
                 ),
+                routes: [
+                  GoRoute(
+                    path: 'journal',
+                    pageBuilder: (context, state) => _companionPage(
+                      state,
+                      NodeJournalPage(node: state.pathParameters['id'] ?? ''),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -151,6 +169,11 @@ GoRouter appRouter(Ref ref) {
                 path: 'notifications',
                 pageBuilder: (context, state) =>
                     _companionPage(state, const NotificationPreferencesPage()),
+              ),
+              GoRoute(
+                path: 'monitoring',
+                pageBuilder: (context, state) =>
+                    _companionPage(state, const ObserverMonitoringPage()),
               ),
             ],
           ),

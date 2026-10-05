@@ -86,10 +86,16 @@ class CompanionPanel extends StatelessWidget {
     this.title,
     required this.child,
     this.color,
+    this.action,
   });
   final String? title;
   final Widget child;
   final Color? color;
+
+  /// A trailing control on the title's line, e.g. a panel's edit button. It
+  /// needs a title to sit beside; without one it is not rendered.
+  final Widget? action;
+
   @override
   Widget build(BuildContext context) => Card(
     color: color,
@@ -100,7 +106,17 @@ class CompanionPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (title != null) ...[
-            Text(title!, style: Theme.of(context).textTheme.titleLarge),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title!,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                if (action != null) action!,
+              ],
+            ),
             const SizedBox(height: 18),
           ],
           child,
@@ -116,11 +132,17 @@ class TileGrid extends StatelessWidget {
     required this.children,
     this.maxColumns = 4,
     this.minTileWidth,
+    this.columnGap = 16,
   }) : assert(maxColumns > 0),
-       assert(minTileWidth == null || minTileWidth > 0);
+       assert(minTileWidth == null || minTileWidth > 0),
+       assert(columnGap >= 0);
   final List<Widget> children;
   final int maxColumns;
   final double? minTileWidth;
+
+  /// Space to the right of every tile but the last in a row, so a denser grid
+  /// (service tiles) can sit closer together without touching the row gap.
+  final double columnGap;
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
@@ -133,7 +155,8 @@ class TileGrid extends StatelessWidget {
       final columns =
           (minTileWidth == null
                   ? defaultColumns
-                  : ((box.maxWidth + 16) / (minTileWidth! * scaled + 16))
+                  : ((box.maxWidth + columnGap) /
+                            (minTileWidth! * scaled + columnGap))
                         .floor())
               .clamp(1, maxColumns);
       return Column(
@@ -151,7 +174,7 @@ class TileGrid extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (var column = 0; column < columns; column++) ...[
-                      if (column > 0) const SizedBox(width: 16),
+                      if (column > 0) SizedBox(width: columnGap),
                       Expanded(
                         child: start + column < children.length
                             ? children[start + column]

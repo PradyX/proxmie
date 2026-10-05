@@ -29,6 +29,8 @@ dependencies:
   flutter_svg: ^2.3.0
   workmanager: ^0.10.10
   path: ^1.9.1
+  path_provider: ^2.1.6
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -48,6 +50,7 @@ flutter:
     - .env
     - assets/branding/wordmark.svg
     - assets/branding/mark.svg
+    - assets/service_icons.json
 
 flutter_launcher_icons:
   android: true

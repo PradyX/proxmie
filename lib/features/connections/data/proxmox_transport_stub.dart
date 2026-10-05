@@ -129,4 +129,13 @@ class _UnsupportedTransport implements ProxmoxTransport {
     required String node,
     required String storage,
   }) async => _unsupported();
+  @override
+  Future<Object?> nodeJournal(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String query,
+  }) async => _unsupported();
 }

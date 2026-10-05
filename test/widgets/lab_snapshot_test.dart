@@ -170,6 +170,71 @@ void main() {
       isNull,
     );
   });
+  test('data-less fresh-session placeholder is detected for skipping', () {
+    // A fresh session that has observed nothing yet: identity without data.
+    final emptySession = labSnapshot(
+      LiveConnectionState(saved: saved, phase: LivePhase.connecting),
+      const LiveInventoryState(),
+      0,
+    );
+    expect(emptySession!['status'], 'lastKnown');
+    expect(emptySession['checkedAt'], isNull);
+    expect(
+      labSnapshotIsPlaceholder(emptySession, const LiveInventoryState()),
+      isTrue,
+    );
+    // Observed data is never a placeholder.
+    expect(
+      labSnapshotIsPlaceholder(labSnapshot(live, inventory, 0), inventory),
+      isFalse,
+    );
+    // lastKnown with real observation data (disconnected after a read) keeps
+    // publishing so the store keeps its timestamps.
+    final stale = labSnapshot(
+      LiveConnectionState(saved: saved, phase: LivePhase.disconnected),
+      inventory,
+      0,
+    )!;
+    expect(stale['status'], 'lastKnown');
+    expect(stale['checkedAt'], isNotNull);
+    expect(labSnapshotIsPlaceholder(stale, inventory), isFalse);
+    // Blocked connections must still publish their honest unavailable state.
+    final blocked = labSnapshot(
+      LiveConnectionState(
+        saved: saved,
+        failure: ConnectionFailure(
+          ConnectionProblem.authentication,
+          'PRIVATE RAW ERROR',
+        ),
+      ),
+      const LiveInventoryState(),
+      0,
+    )!;
+    expect(blocked['status'], 'unavailable');
+    expect(
+      labSnapshotIsPlaceholder(blocked, const LiveInventoryState()),
+      isFalse,
+    );
+    // A snapshot observed for a different connection is a real switch: publish.
+    final other = ResourceParser().parse(
+      resourceFixture(),
+      connectionId: 'other',
+      sourceUrl: saved.primary.url,
+      checkedAt: now,
+    );
+    final switched = labSnapshot(
+      live,
+      LiveInventoryState(snapshot: other, fresh: true),
+      0,
+    )!;
+    expect(switched['status'], 'lastKnown');
+    expect(
+      labSnapshotIsPlaceholder(switched, LiveInventoryState(snapshot: other)),
+      isFalse,
+    );
+    // No saved connection clears the store and is never a placeholder.
+    expect(labSnapshotIsPlaceholder(null, const LiveInventoryState()), isFalse);
+  });
   test('widget links cannot inject routes or select a different server', () {
     expect(
       labWidgetRoute({

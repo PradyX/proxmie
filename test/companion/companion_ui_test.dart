@@ -275,6 +275,7 @@ void main() {
       final routes = [
         '/',
         '/home',
+        '/home/services',
         '/nodes',
         '/nodes/alpha',
         '/guests',

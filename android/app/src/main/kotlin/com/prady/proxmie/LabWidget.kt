@@ -7,7 +7,9 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.util.SizeF
 import android.widget.*
 import android.view.View
 import org.json.JSONArray
@@ -156,14 +158,28 @@ class LabWidget : AppWidgetProvider() {
             manager.getAppWidgetIds(ComponentName(context, LabWidget::class.java)).forEach { update(context, it) }
         }
         fun update(context: Context, id: Int) {
-            AppWidgetManager.getInstance(context).updateAppWidget(id, render(context, id))
+            val manager = AppWidgetManager.getInstance(context)
+            manager.updateAppWidget(id, views(context, id, manager.getAppWidgetOptions(id)))
         }
-        fun render(context: Context, id: Int, heightDp: Int = AppWidgetManager.getInstance(context).getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 240)): RemoteViews {
+        private fun views(context: Context, id: Int, options: Bundle): RemoteViews {
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 240)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 240)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return render(context, id, height)
+            // Size-mapped variants let the launcher re-pick the right layout for the
+            // actual size, including after a resize, instead of trusting a stale height.
+            // The expanded variant goes in first so an identical reported size cannot
+            // collapse the map and drop it; the compact entry is skipped only then.
+            val mapped = LinkedHashMap<SizeF, RemoteViews>()
+            mapped[SizeF(maxOf(width, 240).toFloat(), 280f)] = render(context, id, 280, expanded = true)
+            if (width < 240 || height < 280) mapped[SizeF(width.toFloat(), height.toFloat())] = render(context, id, height)
+            return RemoteViews(mapped)
+        }
+        fun render(context: Context, id: Int, heightDp: Int = AppWidgetManager.getInstance(context).getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 240), expanded: Boolean = false): RemoteViews {
             val prefs = WidgetStore.prefs(context)
             val connection = prefs.getString("connection.$id", null)
             val snapshot = WidgetStore.snapshot(context)?.takeIf { it.optString("connectionId") == connection }
             val minimal = prefs.getBoolean("private.$id", true)
-            val views = RemoteViews(context.packageName, R.layout.lab_widget)
+            val views = RemoteViews(context.packageName, if (expanded) R.layout.lab_widget_expanded else R.layout.lab_widget)
             views.setTextViewText(R.id.lab_title, if (minimal) "Proxmie · Lab" else snapshot?.optString("name") ?: "Proxmie · Lab")
             val checked = snapshot?.optLong("checkedAt", -1) ?: -1
             val age = System.currentTimeMillis() - checked
@@ -175,7 +191,7 @@ class LabWidget : AppWidgetProvider() {
             } else "VM/LXC counts unavailable")
             views.setTextViewText(R.id.lab_attention, if (current && !snapshot!!.isNull("attention")) "At check: ${snapshot.optInt("attention")} attention items" else "Attention unknown")
             views.setTextViewText(R.id.lab_time, if (checked > 0) "Checked ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(checked))}\nForeground reads · refresh opens app" else "No usable check · refresh opens app")
-            val compact = context.resources.configuration.fontScale > 1.3f &&
+            val compact = !expanded && context.resources.configuration.fontScale > 1.3f &&
                 heightDp < (270 * context.resources.configuration.fontScale)
             if (compact) {
                 // A small launcher allocation at large text must not cut off the action.

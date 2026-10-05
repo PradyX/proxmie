@@ -11,6 +11,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.io.File
+import kotlin.math.abs
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -73,6 +74,30 @@ class LabWidgetChecks : Instrumentation() {
               } catch (failure: Throwable) { renderFailure = failure.javaClass.simpleName }
             }
             check(renderFailure == null) { renderFailure!! }
+            // Expanded size variant fills the card without dead bands.
+            var labExpandedFailure: String? = null
+            runOnMainSync {
+              try {
+                val themed = targetContext.createConfigurationContext(targetContext.resources.configuration)
+                val density = themed.resources.displayMetrics.density
+                val widthPx = (240 * density).toInt()
+                val heightPx = (400 * density).toInt()
+                val renderingContext = object : ContextWrapper(themed) {
+                    override fun getSharedPreferences(name: String, mode: Int) = prefs
+                }
+                val view = LabWidget.render(renderingContext, 10, 280, expanded = true).apply(themed, null)
+                view.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, widthPx, heightPx)
+                val root = view as LinearLayout
+                if (root.getChildAt(root.childCount - 1).bottom > heightPx) labExpandedFailure = "lab expanded clipped action"
+                val body = root.findViewById(R.id.lab_body) as LinearLayout
+                val expectedSlot = body.height / 3
+                val even = body.height > 0 && (0 until body.childCount).all { abs(body.getChildAt(it).height - expectedSlot) <= 2 }
+                if (!even) labExpandedFailure = "lab expanded slots did not fill"
+              } catch (failure: Throwable) { labExpandedFailure = "${failure.javaClass.simpleName} ${failure.message}" }
+            }
+            check(labExpandedFailure == null) { labExpandedFailure!! }
             check(!WidgetStore.publish(isolated, sample.put("connectionId", "other").toString(), redraw = false))
             sample.put("connectionId", "server-" + "a".repeat(32))
             check(!WidgetStore.publish(isolated, sample.put("running", JSONObject.NULL).toString(), redraw = false))
@@ -278,6 +303,31 @@ class LabWidgetChecks : Instrumentation() {
               } catch (failure: Throwable) { backupFailure = "${failure.javaClass.simpleName} ${failure.message}" }
             }
             check(backupFailure == null) { backupFailure!! }
+            // Expanded backup variant fills the card and carries the timing line.
+            var backupExpandedFailure: String? = null
+            runOnMainSync {
+              try {
+                val themed = targetContext.createConfigurationContext(targetContext.resources.configuration)
+                val density = themed.resources.displayMetrics.density
+                val widthPx = (250 * density).toInt()
+                val heightPx = (400 * density).toInt()
+                val renderingContext = object : ContextWrapper(themed) {
+                    override fun getSharedPreferences(name: String, mode: Int) = prefs
+                }
+                val view = BackupWidget.render(renderingContext, 30, expanded = true).apply(themed, null)
+                view.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, widthPx, heightPx)
+                val root = view as LinearLayout
+                if (root.getChildAt(root.childCount - 1).bottom > heightPx) backupExpandedFailure = "backup expanded clipped footer"
+                val body = root.findViewById(R.id.backup_body) as LinearLayout
+                val expectedSlot = body.height / 4
+                val even = body.height > 0 && (0 until body.childCount).all { abs(body.getChildAt(it).height - expectedSlot) <= 2 }
+                if (!even) backupExpandedFailure = "backup expanded slots did not fill"
+                check((root.findViewById(R.id.backup_timing) as TextView).text.toString().contains("Started"))
+              } catch (failure: Throwable) { backupExpandedFailure = "${failure.javaClass.simpleName} ${failure.message}" }
+            }
+            check(backupExpandedFailure == null) { backupExpandedFailure!! }
             prefs.edit().clear().commit()
             report.putString("result", "PASS: whitelist, schema/corruption preservation, unavailable malformed counts, guest projection bounds, backup projection and rejection, favorites/backup scope and deletion, independent instance deletion and fixture renders")
             finish(0, report)

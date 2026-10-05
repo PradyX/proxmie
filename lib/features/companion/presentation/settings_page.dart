@@ -83,6 +83,26 @@ class CompanionSettingsPage extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 24),
+        CompanionPanel(
+          title: 'Continuous monitoring',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Run your own observer to watch backups while this app is '
+                'closed. Events go to your own ntfy or Gotify — nothing '
+                'through a Proxmie service.',
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: () => context.go('/settings/monitoring'),
+                icon: const Icon(Icons.monitor_heart_outlined),
+                label: const Text('Observer setup & status'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
         const CompanionPanel(
           title: 'About Proxmie',
           child: Column(

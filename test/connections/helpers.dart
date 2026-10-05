@@ -216,6 +216,15 @@ class FixtureTransport implements ProxmoxTransport {
     required String taskId,
   }) async => throw UnimplementedError();
   @override
+  Future<Object?> nodeJournal(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String query,
+  }) async => <Object>[];
+  @override
   Future<Object?> backupTasks(
     ServerAddress address,
     RequestAuthentication token,

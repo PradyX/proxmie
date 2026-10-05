@@ -19,8 +19,9 @@
         android:layout_marginTop="3dp" android:maxLines="1" android:ellipsize="end"
         android:textSize="11sp" android:textColor="@color/widget_muted" />
     <LinearLayout android:id="@+id/backup_body" android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_weight="1" android:layout_marginTop="4dp" android:layout_marginBottom="2dp"
+        android:orientation="vertical" android:divider="@drawable/widget_divider_line" android:showDividers="middle">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
             android:orientation="horizontal" android:gravity="center_vertical">
             <View android:id="@+id/backup_dot" android:layout_width="9dp" android:layout_height="9dp"
                 android:background="@drawable/widget_dot_unknown" />
@@ -28,11 +29,11 @@
                 android:layout_weight="1" android:layout_marginStart="10dp" android:maxLines="1" android:ellipsize="end"
                 android:textSize="15sp" android:textStyle="bold" android:textColor="@color/lab_text" />
         </LinearLayout>
-        <TextView android:id="@+id/backup_detail" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="3dp" android:maxLines="2" android:ellipsize="end"
+        <TextView android:id="@+id/backup_detail" android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:gravity="center_vertical" android:maxLines="2" android:ellipsize="end"
             android:textSize="12sp" android:textColor="@color/lab_text" />
-        <TextView android:id="@+id/backup_coverage" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="2dp" android:maxLines="2" android:ellipsize="end"
+        <TextView android:id="@+id/backup_coverage" android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:gravity="center_vertical" android:maxLines="2" android:ellipsize="end"
             android:textSize="11sp" android:textColor="@color/widget_muted" />
     </LinearLayout>
     <TextView android:id="@+id/backup_footer" android:layout_width="match_parent" android:layout_height="wrap_content"

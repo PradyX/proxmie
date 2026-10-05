@@ -349,6 +349,28 @@ class NativeProxmoxTransport implements ProxmoxTransport {
     ]))[path];
   }
 
+  @override
+  Future<Object?> nodeJournal(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String query,
+  }) async {
+    // Same node-segment whitelist as every other node-scoped read.
+    if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,63}$').hasMatch(node)) {
+      throw BackupTaskParser.invalid;
+    }
+    if (query.isEmpty || query.length > 512 || query.contains('\n')) {
+      throw BackupTaskParser.invalid;
+    }
+    final path = 'nodes/${Uri.encodeComponent(node)}/journal?$query';
+    return (await _read(address, token, certificate, cancellation, [
+      path,
+    ]))[path];
+  }
+
   void _target(GuestTarget target) {
     if (!target.valid) {
       throw const ConnectionFailure(
