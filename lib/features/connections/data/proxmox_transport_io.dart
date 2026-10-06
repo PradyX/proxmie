@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
+import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import '../domain/live_connection.dart';
 import '../domain/second_factor.dart';
@@ -443,6 +444,228 @@ class NativeProxmoxTransport implements ProxmoxTransport {
     return (await _read(address, token, certificate, cancellation, [
       path,
     ]))[path];
+  }
+
+  static final _nodeSegment = RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,63}$');
+  static final _jobId = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$');
+  static const _invalidSelection = ConnectionFailure(
+    ConnectionProblem.response,
+    'A required server value is missing or malformed. Re-read the server details and try again.',
+  );
+
+  void _node(String node) {
+    if (!_nodeSegment.hasMatch(node)) throw _invalidSelection;
+  }
+
+  int get _maxGuestId => 999999999;
+  bool _validGuestId(int id) => id >= 100 && id <= _maxGuestId;
+
+  @override
+  Future<Object?> nextId(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    int? assertId,
+  }) async {
+    if (assertId != null && !_validGuestId(assertId)) throw _invalidSelection;
+    final path = assertId == null
+        ? 'cluster/nextid'
+        : 'cluster/nextid?vmid=$assertId';
+    return (await _read(address, token, certificate, cancellation, [
+      path,
+    ]))[path];
+  }
+
+  @override
+  Future<Object?> storageContent(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String storage,
+    required String content,
+  }) async {
+    _node(node);
+    if (!StorageTarget.validSegment(storage) ||
+        !{'vztmpl', 'iso'}.contains(content)) {
+      throw _invalidSelection;
+    }
+    final path =
+        'nodes/${Uri.encodeComponent(node)}/storage/${Uri.encodeComponent(storage)}/content?content=$content';
+    return (await _read(address, token, certificate, cancellation, [
+      path,
+    ]))[path];
+  }
+
+  @override
+  Future<Object?> nodeNetworks(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+  }) async {
+    _node(node);
+    final path = 'nodes/${Uri.encodeComponent(node)}/network';
+    return (await _read(address, token, certificate, cancellation, [
+      path,
+    ]))[path];
+  }
+
+  @override
+  Future<Object?> clusterBackupJobs(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async => (await _read(address, token, certificate, cancellation, [
+    'cluster/backup',
+  ]))['cluster/backup'];
+
+  @override
+  Future<Object?> clusterBackupJob(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String id,
+  }) async {
+    if (!_jobId.hasMatch(id)) throw _invalidSelection;
+    final path = 'cluster/backup/${Uri.encodeComponent(id)}';
+    return (await _read(address, token, certificate, cancellation, [
+      path,
+    ]))[path];
+  }
+
+  @override
+  Future<Object?> clusterBackupIncludedVolumes(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String id,
+  }) async {
+    if (!_jobId.hasMatch(id)) throw _invalidSelection;
+    final path =
+        'cluster/backup/${Uri.encodeComponent(id)}/included_volumes';
+    return (await _read(address, token, certificate, cancellation, [
+      path,
+    ]))[path];
+  }
+
+  @override
+  Future<Object?> updateClusterBackupJob(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String id,
+    required Map<String, Object?> body,
+  }) async {
+    if (!_jobId.hasMatch(id) || body.isEmpty || body.length > 64) {
+      throw _invalidSelection;
+    }
+    final path = 'cluster/backup/${Uri.encodeComponent(id)}';
+    return (await _read(
+      address,
+      token,
+      certificate,
+      cancellation,
+      [path],
+      method: 'PUT',
+      body: body,
+    ))[path];
+  }
+
+  @override
+  Future<Object?> createGuest(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required GuestKind kind,
+    required String node,
+    required Map<String, Object?> body,
+  }) async {
+    _node(node);
+    final id = body['vmid'];
+    if (id is! int ||
+        !_validGuestId(id) ||
+        body.isEmpty ||
+        body.length > 64) {
+      throw _invalidSelection;
+    }
+    final path =
+        'nodes/${Uri.encodeComponent(node)}/${kind == GuestKind.vm ? 'qemu' : 'lxc'}';
+    // One POST, no redirects, retries, skipped locks, or route fallback.
+    return (await _read(
+      address,
+      token,
+      certificate,
+      cancellation,
+      [path],
+      method: 'POST',
+      body: body,
+    ))[path];
+  }
+
+  @override
+  Future<Object?> nodeTaskStatus(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String taskId,
+  }) async {
+    _node(node);
+    if (taskId.length > 1024 ||
+        RegExp(r'[\x00-\x20\x7f/]').hasMatch(taskId)) {
+      throw _invalidSelection;
+    }
+    final parts = taskId.split(':');
+    if (parts.length != 9 || parts[0] != 'UPID' || parts[1] != node) {
+      throw _invalidSelection;
+    }
+    final path =
+        'nodes/${Uri.encodeComponent(node)}/tasks/${Uri.encodeComponent(taskId)}/status';
+    return (await _read(address, token, certificate, cancellation, [
+      path,
+    ]))[path];
+  }
+
+  @override
+  Future<Object?> consoleProxy(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required GuestKind kind,
+    required String node,
+    required int guestId,
+    required ConsoleProxyMode mode,
+  }) async {
+    _node(node);
+    if (!_validGuestId(guestId) ||
+        (mode == ConsoleProxyMode.graphical && kind != GuestKind.vm)) {
+      throw _invalidSelection;
+    }
+    final apiKind = kind == GuestKind.vm ? 'qemu' : 'lxc';
+    final path =
+        'nodes/${Uri.encodeComponent(node)}/$apiKind/$guestId/${mode == ConsoleProxyMode.terminal ? 'termproxy' : 'vncproxy'}';
+    return (await _read(
+      address,
+      token,
+      certificate,
+      cancellation,
+      [path],
+      method: 'POST',
+      body: mode == ConsoleProxyMode.graphical
+          ? {'websocket': 1}
+          : <String, Object?>{},
+    ))[path];
   }
 
   Future<Map<String, Object?>> _read(

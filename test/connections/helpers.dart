@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import 'package:proxmie/features/connections/data/connection_store.dart';
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
@@ -247,6 +248,130 @@ class FixtureTransport implements ProxmoxTransport {
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async => <Object>[];
+  /// Phase 15-21 fixtures. Tests set only what they exercise.
+  Object? nextIdValue = '100';
+  Object? networksValue = const <Object>[];
+  Object? storageContentValue = const <Object>[];
+  Object? backupJobsValue = const <Object>[];
+  Object? backupJobValue = const <String, Object?>{};
+  Object? includedVolumesValue = const <String, Object?>{};
+  Object? createValue = 'UPID:node1:0000A1B2:0000C3D4:65F00000:vzcreate:100:fixture@pve:';
+  Object? consoleProxyValue = const <String, Object?>{
+    'ticket': 'PVEVNC:fixture-ticket',
+    'port': 5900,
+    'user': 'fixture@pve',
+  };
+  Map<String, Object?>? lastCreateBody;
+  Map<String, Object?>? lastJobUpdateBody;
+  int createCalls = 0;
+  int jobUpdateCalls = 0;
+  ConnectionFailure? createFailure;
+  @override
+  Future<Object?> nextId(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    int? assertId,
+  }) async => nextIdValue;
+  @override
+  Future<Object?> storageContent(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String storage,
+    required String content,
+  }) async => storageContentValue;
+  @override
+  Future<Object?> nodeNetworks(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+  }) async => networksValue;
+  @override
+  Future<Object?> clusterBackupJobs(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async => backupJobsValue;
+  @override
+  Future<Object?> clusterBackupJob(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String id,
+  }) async => backupJobValue;
+  @override
+  Future<Object?> clusterBackupIncludedVolumes(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String id,
+  }) async => includedVolumesValue;
+  @override
+  Future<Object?> updateClusterBackupJob(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String id,
+    required Map<String, Object?> body,
+  }) async {
+    jobUpdateCalls++;
+    lastJobUpdateBody = body;
+    if (createFailure != null) throw createFailure!;
+    return const <String, Object?>{};
+  }
+  @override
+  Future<Object?> createGuest(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required GuestKind kind,
+    required String node,
+    required Map<String, Object?> body,
+  }) async {
+    createCalls++;
+    lastCreateBody = body;
+    if (createFailure != null) throw createFailure!;
+    return createValue;
+  }
+  Object? taskStatusValue = const <String, Object?>{
+    'upid': 'UPID:node1:0000A1B2:0000C3D4:65F00000:vzcreate:100:fixture@pve:',
+    'node': 'node1',
+    'id': '100',
+    'type': 'vzcreate',
+    'status': 'stopped',
+    'exitstatus': 'OK',
+  };
+  @override
+  Future<Object?> nodeTaskStatus(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String taskId,
+  }) async => taskStatusValue;
+  @override
+  Future<Object?> consoleProxy(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required GuestKind kind,
+    required String node,
+    required int guestId,
+    required ConsoleProxyMode mode,
+  }) async => consoleProxyValue;
   final reads = <String>[];
   final inspections = <String>[];
   ConnectionProblem? primaryFailure;

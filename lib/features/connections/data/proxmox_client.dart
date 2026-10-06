@@ -1,8 +1,14 @@
 import 'package:dio/dio.dart';
+import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import '../domain/live_connection.dart';
 import '../domain/second_factor.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
+
+/// A short-lived console proxy request. `terminal` is `termproxy`
+/// (LXC terminal or configured VM serial console); `graphical` is
+/// `vncproxy` (VM display). Both cost server work and are never cached.
+enum ConsoleProxyMode { terminal, graphical }
 
 abstract interface class ProxmoxTransport {
   Future<CertificateDetails> inspect(
@@ -124,6 +130,103 @@ abstract interface class ProxmoxTransport {
     CancelToken cancellation,
     GuestOperation operation,
   );
+
+  /// Cluster-wide suggested VMID. This is not an atomic reservation: VM and
+  /// LXC IDs share one namespace and can race with another client.
+  Future<Object?> nextId(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    int? assertId,
+  });
+
+  /// Storage content filtered to one category (`vztmpl`, `iso`). Read-only.
+  Future<Object?> storageContent(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String storage,
+    required String content,
+  });
+
+  /// Node network configuration, used to list real bridges/vnets.
+  Future<Object?> nodeNetworks(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+  });
+
+  /// Cluster backup job list/detail and resolved included volumes.
+  Future<Object?> clusterBackupJobs(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  );
+  Future<Object?> clusterBackupJob(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String id,
+  });
+  Future<Object?> clusterBackupIncludedVolumes(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String id,
+  });
+
+  /// Bounded changed-fields-only update of one existing backup job.
+  Future<Object?> updateClusterBackupJob(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String id,
+    required Map<String, Object?> body,
+  });
+
+  /// One guest creation POST. The caller serializes attempts per VMID and
+  /// reserves durably before calling; this method never retries.
+  Future<Object?> createGuest(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required GuestKind kind,
+    required String node,
+    required Map<String, Object?> body,
+  });
+
+  /// Status of any node task this connection started, including creation
+  /// tasks. The task type vocabulary is validated by the caller's parser.
+  Future<Object?> nodeTaskStatus(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String taskId,
+  });
+
+  /// One short-lived console proxy request. Not a WebSocket session.
+  Future<Object?> consoleProxy(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required GuestKind kind,
+    required String node,
+    required int guestId,
+    required ConsoleProxyMode mode,
+  });
 }
 
 class ProxmoxClient {

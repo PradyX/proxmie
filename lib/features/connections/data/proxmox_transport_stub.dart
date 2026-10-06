@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import '../domain/live_connection.dart';
 import '../domain/second_factor.dart';
@@ -137,5 +138,93 @@ class _UnsupportedTransport implements ProxmoxTransport {
     CancelToken cancellation, {
     required String node,
     required String query,
+  }) async => _unsupported();
+  @override
+  Future<Object?> nextId(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    int? assertId,
+  }) async => _unsupported();
+  @override
+  Future<Object?> storageContent(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String storage,
+    required String content,
+  }) async => _unsupported();
+  @override
+  Future<Object?> nodeNetworks(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+  }) async => _unsupported();
+  @override
+  Future<Object?> clusterBackupJobs(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+  ) async => _unsupported();
+  @override
+  Future<Object?> clusterBackupJob(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String id,
+  }) async => _unsupported();
+  @override
+  Future<Object?> clusterBackupIncludedVolumes(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String id,
+  }) async => _unsupported();
+  @override
+  Future<Object?> updateClusterBackupJob(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String id,
+    required Map<String, Object?> body,
+  }) async => _unsupported();
+  @override
+  Future<Object?> createGuest(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required GuestKind kind,
+    required String node,
+    required Map<String, Object?> body,
+  }) async => _unsupported();
+  @override
+  Future<Object?> nodeTaskStatus(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String taskId,
+  }) async => _unsupported();
+  @override
+  Future<Object?> consoleProxy(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required GuestKind kind,
+    required String node,
+    required int guestId,
+    required ConsoleProxyMode mode,
   }) async => _unsupported();
 }
