@@ -941,6 +941,16 @@ class _LiveGuestsPageState extends ConsumerState<LiveGuestsPage> {
           ),
           Align(
             alignment: Alignment.centerLeft,
+            child: FilledButton.icon(
+              key: const Key('create-guest'),
+              onPressed: () => context.push('/guests/create'),
+              icon: const Icon(Icons.add),
+              label: const Text('Create a VM or LXC'),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
             child: TextButton.icon(
               onPressed: () => context.push('/guests/activity'),
               icon: const Icon(Icons.history),

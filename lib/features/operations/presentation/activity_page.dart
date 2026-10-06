@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:proxmie/features/companion/presentation/companion_controller.dart';
+import 'package:proxmie/features/provisioning/application/provisioning_controller.dart';
+import 'package:proxmie/features/provisioning/presentation/create_guest_page.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../application/operation_controller.dart';
 import 'guest_actions_panel.dart';
@@ -14,6 +16,11 @@ class ActivityPage extends ConsumerWidget {
     final state = ref.watch(operationsProvider);
     final entries = state.entries
         .where((e) => e.target.connectionId == profile?.id)
+        .toList();
+    final creations = ref
+        .watch(provisioningProvider)
+        .records
+        .where((r) => r.connectionId == profile?.id)
         .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -55,6 +62,18 @@ class ActivityPage extends ConsumerWidget {
                   ),
                 ),
               for (final entry in entries) OperationCard(entry: entry),
+              if (creations.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                Text(
+                  'Guest creations',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const Text(
+                  'A creation task is separate from the guest existing: a completed task still needs a read of the new VM or LXC.',
+                ),
+                for (final record in creations)
+                  ProvisionRecordCard(record: record),
+              ],
             ],
           ),
         ),

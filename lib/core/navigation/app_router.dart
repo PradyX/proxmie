@@ -9,6 +9,7 @@ import 'package:proxmie/features/brief/presentation/service_links_page.dart';
 import 'package:proxmie/features/companion/presentation/settings_page.dart';
 import 'package:proxmie/features/console/domain/console_session.dart';
 import 'package:proxmie/features/console/presentation/console_page.dart';
+import 'package:proxmie/features/provisioning/presentation/create_guest_page.dart';
 import 'package:proxmie/features/connections/presentation/connections_page.dart';
 import 'package:proxmie/features/connections/presentation/server_setup_page.dart';
 import 'package:proxmie/features/journal/presentation/node_journal_page.dart';
@@ -124,6 +125,11 @@ GoRouter appRouter(Ref ref) {
                 path: 'activity',
                 pageBuilder: (context, state) =>
                     _companionPage(state, const ActivityPage()),
+              ),
+              GoRoute(
+                path: 'create',
+                pageBuilder: (context, state) =>
+                    _companionPage(state, const CreateGuestPage()),
               ),
               GoRoute(
                 path: ':id',

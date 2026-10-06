@@ -6,6 +6,7 @@ import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../application/live_connection_controller.dart';
 import '../domain/live_connection.dart';
 import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
+import 'package:proxmie/features/provisioning/application/provisioning_controller.dart';
 
 class LiveConnectionPanel extends ConsumerWidget {
   const LiveConnectionPanel({super.key});
@@ -164,13 +165,30 @@ class LiveConnectionPanel extends ConsumerWidget {
                             final forgotten = await ref
                                 .read(operationsProvider.notifier)
                                 .forgetConnection(saved.id);
-                            if (forgotten) {
+                            if (!forgotten) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'The operation journal could not be removed. Check device secure-storage access, then retry removing the connection.',
+                                    ),
+                                  ),
+                                );
+                              }
+                              return;
+                            }
+                            // The provisioning journal is a separate store and is
+                            // verified before the profile itself is deleted.
+                            final provisioningForgotten = await ref
+                                .read(provisioningProvider.notifier)
+                                .forgetConnection(saved.id);
+                            if (provisioningForgotten) {
                               await controller.remove();
                             } else if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text(
-                                    'The operation journal could not be removed. Check device secure-storage access, then retry removing the connection.',
+                                    'The creation journal could not be removed. Check device secure-storage access, then retry removing the connection.',
                                   ),
                                 ),
                               );
