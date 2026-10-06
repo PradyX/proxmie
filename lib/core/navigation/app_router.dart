@@ -15,6 +15,7 @@ import 'package:proxmie/features/connections/presentation/server_setup_page.dart
 import 'package:proxmie/features/journal/presentation/node_journal_page.dart';
 import 'package:proxmie/features/monitoring/presentation/observer_monitoring_page.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:proxmie/features/storage/presentation/backup_jobs_page.dart';
 import 'package:proxmie/features/storage/presentation/storage_page.dart';
 import 'package:proxmie/features/operations/presentation/activity_page.dart';
 import 'package:proxmie/features/notifications/presentation/notifications_page.dart';
@@ -96,6 +97,20 @@ GoRouter appRouter(Ref ref) {
                 path: 'services',
                 pageBuilder: (context, state) =>
                     _companionPage(state, const ServiceLinksPage()),
+              ),
+              GoRoute(
+                path: 'backups',
+                pageBuilder: (context, state) =>
+                    _companionPage(state, const BackupJobsPage()),
+                routes: [
+                  GoRoute(
+                    path: ':id',
+                    pageBuilder: (context, state) => _companionPage(
+                      state,
+                      BackupJobPage(id: state.pathParameters['id'] ?? ''),
+                    ),
+                  ),
+                ],
               ),
               GoRoute(
                 path: 'storage',

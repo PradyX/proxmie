@@ -52,6 +52,7 @@ abstract interface class ProxmoxTransport {
   );
 
   /// Backup metadata only; no download, restore, delete or job initiation.
+  /// A [guestId] adds the server-supported `vmid` filter.
   Future<Object?> backups(
     ServerAddress address,
     RequestAuthentication token,
@@ -59,6 +60,7 @@ abstract interface class ProxmoxTransport {
     CancelToken cancellation, {
     required String node,
     required String storage,
+    int? guestId,
   });
   Future<Object?> backupTasks(
     ServerAddress address,

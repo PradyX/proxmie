@@ -46,6 +46,7 @@ class StorageFixtureTransport extends InventoryFixtureTransport {
   ConnectionProblem? backupReadFailure;
   Completer<Object?>? pendingBackups;
   final backupReads = <(String, String, String)>[];
+  final backupGuestFilters = <int?>[];
   final backupCancellations = <CancelToken>[];
   int backupConcurrent = 0, maxBackupConcurrent = 0;
   @override
@@ -56,8 +57,10 @@ class StorageFixtureTransport extends InventoryFixtureTransport {
     CancelToken cancellation, {
     required String node,
     required String storage,
+    int? guestId,
   }) async {
     backupReads.add((address.url, node, storage));
+    backupGuestFilters.add(guestId);
     backupCancellations.add(cancellation);
     backupConcurrent++;
     if (backupConcurrent > maxBackupConcurrent) {

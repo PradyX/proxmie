@@ -9,6 +9,8 @@ import 'package:proxmie/core/navigation/app_router.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import 'package:proxmie/features/companion/presentation/companion_controller.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
+import 'package:proxmie/features/provisioning/application/provisioning_controller.dart';
+import '../provisioning/fixtures.dart';
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
@@ -46,6 +48,9 @@ void main() {
         connectionStoreProvider.overrideWithValue(store),
         proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
         operationStoreProvider.overrideWithValue(MemoryOperationStore()),
+        provisioningStoreProvider.overrideWithValue(
+          MemoryProvisioningStore(),
+        ),
       ],
     );
     await tester.pumpWidget(

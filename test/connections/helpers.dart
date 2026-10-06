@@ -240,6 +240,7 @@ class FixtureTransport implements ProxmoxTransport {
     CancelToken cancellation, {
     required String node,
     required String storage,
+    int? guestId,
   }) async => <Object>[];
   @override
   Future<Object?> resources(

@@ -260,6 +260,7 @@ class NativeProxmoxTransport implements ProxmoxTransport {
     CancelToken cancellation, {
     required String node,
     required String storage,
+    int? guestId,
   }) async {
     if (!StorageTarget.validSegment(node) ||
         !StorageTarget.validSegment(storage)) {
@@ -268,8 +269,10 @@ class NativeProxmoxTransport implements ProxmoxTransport {
         'Select a valid node and storage.',
       );
     }
+    if (guestId != null && !_validGuestId(guestId)) throw _invalidSelection;
     final path =
-        'nodes/${Uri.encodeComponent(node)}/storage/${Uri.encodeComponent(storage)}/content?content=backup';
+        'nodes/${Uri.encodeComponent(node)}/storage/${Uri.encodeComponent(storage)}/content?content=backup'
+        '${guestId == null ? '' : '&vmid=$guestId'}';
     return (await _read(address, token, certificate, cancellation, [
       path,
     ]))[path];

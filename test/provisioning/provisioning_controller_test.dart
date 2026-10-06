@@ -12,28 +12,10 @@ import 'package:proxmie/features/inventory/application/live_inventory_controller
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 import 'package:proxmie/features/provisioning/application/provisioning_controller.dart';
 import 'package:proxmie/features/provisioning/data/provisioning_parser.dart';
-import 'package:proxmie/features/provisioning/data/provisioning_store.dart';
 import 'package:proxmie/features/provisioning/domain/provisioning.dart';
 import '../connections/helpers.dart';
 import '../inventory/fixtures.dart';
-
-class MemoryProvisioningStore implements ProvisioningStore {
-  List<ProvisionRecord> records = [];
-  final events = <String>[];
-  bool failSave = false;
-  @override
-  Future<List<ProvisionRecord>> load() async => SecureProvisioningStore.decode(
-    SecureProvisioningStore.encode(records),
-  );
-  @override
-  Future<void> save(List<ProvisionRecord> values) async {
-    events.add('journal:${values.firstOrNull?.phase.name}');
-    if (failSave) throw SecureProvisioningStore.failure;
-    records = SecureProvisioningStore.decode(
-      SecureProvisioningStore.encode(values),
-    );
-  }
-}
+import 'fixtures.dart';
 
 class ProvisionFixtureTransport extends InventoryFixtureTransport {
   ProvisionFixtureTransport({this.events}) {

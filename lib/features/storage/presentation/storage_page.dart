@@ -81,9 +81,24 @@ class StoragePage extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const CompanionPanel(
-          child: Text(
-            'Choose a storage to see its backup files. Shared storage appears once per node; capacities are shown separately.',
+        CompanionPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Choose a storage to see its backup files. Shared storage appears once per node; capacities are shown separately.',
+              ),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  key: const Key('storage-backup-jobs'),
+                  onPressed: () => context.push('/home/backups'),
+                  icon: const Icon(Icons.schedule_outlined),
+                  label: const Text('Server backup schedules'),
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 16),

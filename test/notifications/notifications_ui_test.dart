@@ -16,6 +16,8 @@ import 'package:proxmie/features/notifications/data/notification_store.dart';
 import 'package:proxmie/features/notifications/presentation/notification_preferences_page.dart';
 import 'package:proxmie/features/operations/application/operation_controller.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
+import 'package:proxmie/features/provisioning/application/provisioning_controller.dart';
+import '../provisioning/fixtures.dart';
 import '../connections/helpers.dart';
 import '../inventory/fixtures.dart';
 import '../operations/fixtures.dart';
@@ -62,6 +64,9 @@ void main() {
         ),
         proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
         operationStoreProvider.overrideWithValue(journal),
+        provisioningStoreProvider.overrideWithValue(
+          MemoryProvisioningStore(),
+        ),
         inventoryClockProvider.overrideWithValue(tester.binding.clock.now),
       ],
     );

@@ -129,6 +129,7 @@ class _UnsupportedTransport implements ProxmoxTransport {
     CancelToken cancellation, {
     required String node,
     required String storage,
+    int? guestId,
   }) async => _unsupported();
   @override
   Future<Object?> nodeJournal(
