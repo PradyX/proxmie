@@ -182,6 +182,9 @@ class BackupJobPage extends ConsumerStatefulWidget {
 
 class _BackupJobPageState extends ConsumerState<BackupJobPage> {
   final _lease = Object();
+  // Captured while the widget is alive: a ConsumerState's ref is unusable
+  // during dispose, and the lease must still be released.
+  late final BackupJobEditor _editor;
   final _schedule = TextEditingController();
   final _node = TextEditingController();
   final _storage = TextEditingController();
@@ -193,17 +196,19 @@ class _BackupJobPageState extends ConsumerState<BackupJobPage> {
   @override
   void initState() {
     super.initState();
-    ref.read(backupJobEditorProvider(widget.id).notifier).setVisible(
-      _lease,
-      true,
-    );
+    _editor = ref.read(backupJobEditorProvider(widget.id).notifier);
+    _editor.setVisible(_lease, true);
   }
 
   @override
   void dispose() {
-    ref
-        .read(backupJobEditorProvider(widget.id).notifier)
-        .setVisible(_lease, false);
+    final editor = _editor;
+    final lease = _lease;
+    // Releasing the lease resets the editor's state; do that after the frame,
+    // since modifying a provider inside dispose() is not allowed.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      editor.setVisible(lease, false);
+    });
     for (final controller in [
       _schedule,
       _node,

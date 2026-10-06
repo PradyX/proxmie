@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
@@ -13,7 +13,9 @@ import 'package:proxmie/features/inventory/domain/live_inventory.dart';
 import '../data/console_framing.dart';
 import '../data/console_proxy_parser.dart';
 import '../data/console_socket.dart';
+import '../data/rfb_client.dart';
 import '../domain/console_session.dart';
+import '../domain/rfb.dart';
 
 final consoleSocketFactoryProvider = Provider<ConsoleSocketFactory>(
   (ref) => createConsoleSocketFactory(),
@@ -50,9 +52,18 @@ class ConsoleController extends StateNotifier<ConsoleState> {
   int _generation = 0;
   int _written = 0;
   ConsoleSocket? _socket;
+  RfbClient? _rfb;
   StreamSubscription<Uint8List>? _subscription;
   Timer? _keepAlive;
   final _output = StreamController<Uint8List>.broadcast();
+
+  /// Increases whenever the VM display changes, including when a session ends
+  /// and the framebuffer is released. A renderer coalesces repaints on this.
+  final ValueNotifier<int> framebufferRevision = ValueNotifier<int>(0);
+
+  /// The live VM display, or null for a terminal session (or before the
+  /// server has described the display).
+  RfbFramebuffer? get framebuffer => _rfb?.framebuffer;
 
   /// UTF-8 output frames. The subscriber must tolerate split sequences.
   Stream<Uint8List> get incoming => _output.stream;
@@ -65,12 +76,17 @@ class ConsoleController extends StateNotifier<ConsoleState> {
     _generation++;
     _teardown();
     _output.close();
+    framebufferRevision.dispose();
     super.dispose();
   }
 
   void _teardown() {
     _keepAlive?.cancel();
     _keepAlive = null;
+    final rfb = _rfb;
+    _rfb = null;
+    rfb?.dispose();
+    if (rfb != null) framebufferRevision.value++;
     final socket = _socket;
     _socket = null;
     if (socket != null) unawaited(socket.close());
@@ -251,9 +267,42 @@ class ConsoleController extends StateNotifier<ConsoleState> {
       }
       _socket = socket;
       final connected = Completer<void>();
+      if (target.mode == ConsoleMode.graphical) {
+        // The VM display speaks RFB over this same byte channel. It never gets
+        // the terminal login handshake, and a refused frame never becomes a
+        // session.
+        _rfb = RfbClient(
+          password: proxy.password,
+          outgoing: (bytes) => _socket?.send(bytes),
+          ready: () {
+            if (_alive && generation == _generation) {
+              framebufferRevision.value++;
+              if (!connected.isCompleted) connected.complete();
+            }
+          },
+          failed: (failure) {
+            if (!_alive || generation != _generation) return;
+            if (!connected.isCompleted) {
+              connected.completeError(failure);
+            } else {
+              _ended(generation, failure.message);
+            }
+          },
+          updated: () {
+            if (_alive && generation == _generation) {
+              framebufferRevision.value++;
+            }
+          },
+        );
+      }
       _subscription = socket.incoming.listen(
         (frame) {
           if (!_current(generation, verification)) return;
+          final rfb = _rfb;
+          if (rfb != null) {
+            rfb.write(frame);
+            return;
+          }
           if (!connected.isCompleted) {
             final handshake = ConsoleFraming.handshake(frame);
             if (!handshake.connected) {
@@ -282,11 +331,18 @@ class ConsoleController extends StateNotifier<ConsoleState> {
         }),
       );
       await connected.future.timeout(const Duration(seconds: 15), onTimeout: () {
-        throw const ConnectionFailure(
+        throw ConnectionFailure(
           ConnectionProblem.response,
-          'The console did not confirm the session. It may be disabled for this guest or blocked by your sign-in.',
+          target.mode == ConsoleMode.graphical
+              ? 'The VM display did not start in time. It may be disabled for this VM or blocked by your sign-in.'
+              : 'The console did not confirm the session. It may be disabled for this guest or blocked by your sign-in.',
         );
       });
+      if (_rfb != null &&
+          _current(generation, verification) &&
+          state.phase == ConsolePhase.connecting) {
+        _set(phase: ConsolePhase.connected, guestName: state.guestName);
+      }
     } on ConnectionFailure catch (error) {
       if (!_current(generation, verification)) return;
       _generation++;
@@ -392,8 +448,42 @@ class ConsoleController extends StateNotifier<ConsoleState> {
 
   /// Explicit user input only. Nothing is ever sent automatically.
   void sendText(String text) {
-    if (!_alive || state.phase != ConsolePhase.connected || text.isEmpty) return;
+    if (!_alive || target.mode != ConsoleMode.terminal) return;
+    if (state.phase != ConsolePhase.connected || text.isEmpty) return;
     _socket?.send(ConsoleFraming.input(text));
+  }
+
+  /// Explicit pointer input for a VM display. It is refused unless that
+  /// display is connected, and Proxmie never moves the remote pointer itself.
+  void sendPointer({required int x, required int y, required int buttons}) {
+    if (!_alive || target.mode != ConsoleMode.graphical) return;
+    if (state.phase != ConsolePhase.connected) return;
+    _rfb?.pointer(x: x, y: y, buttons: buttons);
+  }
+
+  void sendKey({required int keysym, required bool down}) {
+    if (!_alive || target.mode != ConsoleMode.graphical) return;
+    if (state.phase != ConsolePhase.connected) return;
+    _rfb?.key(keysym: keysym, down: down);
+  }
+
+  void sendScroll({required bool up, int notches = 1}) {
+    if (!_alive || target.mode != ConsoleMode.graphical) return;
+    if (state.phase != ConsolePhase.connected) return;
+    _rfb?.scroll(up: up, notches: notches);
+  }
+
+  /// Reviewed text, sent as individual key presses. Characters this build
+  /// cannot map are skipped rather than guessed at.
+  void sendCharacterKeys(String text) {
+    if (!_alive || target.mode != ConsoleMode.graphical) return;
+    if (state.phase != ConsolePhase.connected || text.isEmpty) return;
+    for (final unit in text.codeUnits) {
+      final keysym = RfbKeys.keysymForCharacter(unit);
+      if (keysym == null) continue;
+      _rfb?.key(keysym: keysym, down: true);
+      _rfb?.key(keysym: keysym, down: false);
+    }
   }
 
   void resize(int columns, int rows) {

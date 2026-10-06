@@ -10,6 +10,7 @@ import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import 'package:xterm2/xterm.dart';
 import '../application/console_controller.dart';
 import '../domain/console_session.dart';
+import 'rfb_surface.dart';
 
 /// Console workflows stay inside Proxmie: no external viewer, no browser
 /// handoff, no downloaded connection file. Typing here controls the guest, so
@@ -64,10 +65,14 @@ class _ConsolePageState extends ConsumerState<ConsolePage>
     if (_target == target) return;
     _close();
     _target = target;
-    // A chunked UTF-8 decoder keeps a split multi-byte character whole.
-    _output = const Utf8Decoder(allowMalformed: true)
-        .bind(ref.read(consoleSessionProvider(target).notifier).incoming)
-        .listen((text) => _terminal?.write(text));
+    // A VM display is pixels, not text, so only a terminal subscribes to the
+    // UTF-8 stream. A chunked decoder keeps a split multi-byte character
+    // whole.
+    if (target.mode == ConsoleMode.terminal) {
+      _output = const Utf8Decoder(allowMalformed: true)
+          .bind(ref.read(consoleSessionProvider(target).notifier).incoming)
+          .listen((text) => _terminal?.write(text));
+    }
   }
 
   void _close() {
@@ -83,6 +88,12 @@ class _ConsolePageState extends ConsumerState<ConsolePage>
 
   void _open(ConsoleTarget target) {
     _bind(target);
+    if (target.mode == ConsoleMode.graphical) {
+      // The RFB surface paints the framebuffer the controller exposes; there
+      // is no terminal to create for a display session.
+      ref.read(consoleSessionProvider(target).notifier).open();
+      return;
+    }
     final terminal = Terminal();
     terminal.onOutput = (data) =>
         ref.read(consoleSessionProvider(target).notifier).sendText(data);
@@ -99,44 +110,10 @@ class _ConsolePageState extends ConsumerState<ConsolePage>
   Future<void> _paste(ConsoleTarget target) async {
     if (_pasteOpen) return;
     _pasteOpen = true;
-    final controller = TextEditingController();
     final text = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Paste into this console?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Typing controls the guest. Proxmie sends exactly what you review here, once. Multiline text can run several commands. Nothing is logged or kept.',
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              key: const Key('console-paste-text'),
-              controller: controller,
-              maxLines: 5,
-              minLines: 2,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Text to send'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('console-paste-confirm'),
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Send once'),
-          ),
-        ],
-      ),
+      builder: (context) => const _PasteDialog(),
     );
-    controller.dispose();
     _pasteOpen = false;
     if (text != null && text.isNotEmpty) _send(target, text);
   }
@@ -279,7 +256,22 @@ class _ConsolePageState extends ConsumerState<ConsolePage>
           ),
         ),
         const SizedBox(height: 16),
-        if (terminal != null && state.active) ...[
+        if (state.active && widget.mode == ConsoleMode.graphical) ...[
+          RfbKeyBar(target: target, enabled: state.phase == ConsolePhase.connected),
+          const SizedBox(height: 8),
+          Container(
+            height: height,
+            decoration: BoxDecoration(
+              color: const Color(0xFF120E10),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: RfbSurface(
+              target: target,
+              enabled: state.phase == ConsolePhase.connected,
+            ),
+          ),
+        ] else if (terminal != null && state.active) ...[
           _KeyBar(target: target, enabled: state.phase == ConsolePhase.connected),
           const SizedBox(height: 8),
           Container(
@@ -301,6 +293,60 @@ class _ConsolePageState extends ConsumerState<ConsolePage>
       ],
     );
   }
+}
+
+/// The reviewed paste entry. The dialog owns its controller so the text field
+/// outlives the pop animation instead of using a disposed controller.
+class _PasteDialog extends StatefulWidget {
+  const _PasteDialog();
+
+  @override
+  State<_PasteDialog> createState() => _PasteDialogState();
+}
+
+class _PasteDialogState extends State<_PasteDialog> {
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: const Text('Paste into this console?'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Typing controls the guest. Proxmie sends exactly what you review here, once. Multiline text can run several commands. Nothing is logged or kept.',
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          key: const Key('console-paste-text'),
+          controller: _text,
+          maxLines: 5,
+          minLines: 2,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Text to send'),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const Key('console-paste-confirm'),
+        onPressed: () => Navigator.pop(context, _text.text),
+        child: const Text('Send once'),
+      ),
+    ],
+  );
 }
 
 class _KeyBar extends StatelessWidget {

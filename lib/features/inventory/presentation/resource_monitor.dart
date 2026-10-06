@@ -54,7 +54,14 @@ class _ResourceMonitorState extends ConsumerState<ResourceMonitor>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    scheduleMicrotask(() => _controller.setMonitoring(_owner, false));
+    final controller = _controller;
+    final owner = _owner;
+    // Release the monitoring owner after this frame: modifying a provider
+    // inside dispose() can notify an element that is still unmounting, while
+    // the frame end is safely past the tree teardown.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      controller.setMonitoring(owner, false);
+    });
     super.dispose();
   }
 

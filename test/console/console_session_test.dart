@@ -13,6 +13,7 @@ import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/console/application/console_controller.dart';
 import 'package:proxmie/features/console/data/console_socket.dart';
 import 'package:proxmie/features/console/domain/console_session.dart';
+import 'package:proxmie/features/console/domain/rfb.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 import '../connections/helpers.dart';
 import '../inventory/fixtures.dart';
@@ -82,6 +83,7 @@ class ConsoleFixtureTransport extends InventoryFixtureTransport {
     };
   }
   bool running = true;
+  ConsoleProxyMode? lastMode;
 
   @override
   Future<Object?> resources(
@@ -112,6 +114,7 @@ class ConsoleFixtureTransport extends InventoryFixtureTransport {
     required ConsoleProxyMode mode,
   }) async {
     proxies++;
+    lastMode = mode;
     return const {
       'ticket': 'PVEVNC:fixture-ticket',
       'port': 5900,
@@ -130,15 +133,20 @@ void main() {
       container.read(consoleSessionProvider(target).notifier);
   ConsoleState getState() => container.read(consoleSessionProvider(target));
 
-  Future<void> boot(WidgetTester tester) async {
+  Future<void> boot(
+    WidgetTester tester, {
+    GuestKind kind = GuestKind.container,
+    int id = 101,
+    ConsoleMode mode = ConsoleMode.terminal,
+  }) async {
     transport = ConsoleFixtureTransport();
     sockets = ScriptedSocketFactory();
     target = ConsoleTarget(
       fixtureConnection().id,
       'alpha',
-      GuestKind.container,
-      101,
-      ConsoleMode.terminal,
+      kind,
+      id,
+      mode,
     );
     container = ProviderContainer(
       overrides: [
@@ -172,16 +180,21 @@ void main() {
     expect(container.read(liveConnectionProvider).connected, true);
   }
 
-  void check(String name, Future<void> Function(WidgetTester) body) =>
-      testWidgets(name, (tester) async {
-        try {
-          await boot(tester);
-          await body(tester);
-        } finally {
-          container.dispose();
-          await tester.pump();
-        }
-      });
+  void check(
+    String name,
+    Future<void> Function(WidgetTester) body, {
+    GuestKind kind = GuestKind.container,
+    int id = 101,
+    ConsoleMode mode = ConsoleMode.terminal,
+  }) => testWidgets(name, (tester) async {
+    try {
+      await boot(tester, kind: kind, id: id, mode: mode);
+      await body(tester);
+    } finally {
+      container.dispose();
+      await tester.pump();
+    }
+  });
 
   /// Starts an open and answers the handshake, so a test never awaits a
   /// session that has not been given its first frame yet.
@@ -270,4 +283,94 @@ void main() {
     // One proxy request for one explicit open; an ended session never asks again.
     expect(transport.proxies, 1);
   });
+
+  /// Answers the RFB handshake a running VM's display sends.
+  Future<void> startGraphical(WidgetTester tester) async {
+    final opening = getController().open();
+    await tester.pump();
+    await tester.pump();
+    sockets.socket!.push(utf8.encode('RFB 003.008\n'));
+    sockets.socket!.push([1, 2]);
+    sockets.socket!.push(List.filled(16, 0));
+    sockets.socket!.push([0, 0, 0, 0]);
+    sockets.socket!.push(
+      Uint8List.fromList([
+        0, 2, 0, 2, // A 2x2 display.
+        32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 0, 8, 16, 0, 0, 0,
+        0, 0, 0, 0, // Empty display name.
+      ]),
+    );
+    await tester.pump();
+    await opening;
+    await tester.pump();
+  }
+
+  check(
+    'a VM display negotiates RFB and never sends the terminal login',
+    (tester) async {
+      await startGraphical(tester);
+      expect(getState().phase, ConsolePhase.connected);
+      expect(transport.lastMode, ConsoleProxyMode.graphical);
+      final sent = sockets.socket!.sent;
+      expect(utf8.decode(sent.first), 'RFB 003.008\n');
+      expect(sent[1], [2]);
+      expect(sent[2], hasLength(16));
+      expect(sent[3], [1]); // ClientInit
+      expect(
+        sent.any(
+          (frame) => utf8
+              .decode(frame, allowMalformed: true)
+              .contains('fixture@pve'),
+        ),
+        false,
+      );
+      // The client asked only for Raw/DesktopSize and the whole screen.
+      expect(sent.last, [3, 0, 0, 0, 0, 0, 0, 2, 0, 2]);
+      expect(getController().framebuffer!.width, 2);
+    },
+    kind: GuestKind.vm,
+    id: 100,
+    mode: ConsoleMode.graphical,
+  );
+
+  check(
+    'VM display input is refused before connecting and uses RFB framing after',
+    (tester) async {
+      getController().sendPointer(x: 1, y: 1, buttons: 1);
+      await tester.pump();
+      expect(sockets.socket, isNull);
+      await startGraphical(tester);
+      sockets.socket!.sent.clear();
+      getController().sendPointer(x: 1, y: 0, buttons: 1);
+      getController().sendKey(keysym: RfbKeys.enter, down: true);
+      getController().sendCharacterKeys('Hi!');
+      expect(sockets.socket!.sent[0], [5, 1, 0, 1, 0, 0]);
+      expect(sockets.socket!.sent[1], [4, 1, 0, 0, 0, 0, 0xff, 0x0d]);
+      // 'H', 'i' and '!' become key presses, each with its release.
+      expect(sockets.socket!.sent, hasLength(8));
+    },
+    kind: GuestKind.vm,
+    id: 100,
+    mode: ConsoleMode.graphical,
+  );
+
+  check(
+    'a VM display that refuses RFB security reports honestly',
+    (tester) async {
+      final opening = getController().open();
+      await tester.pump();
+      await tester.pump();
+      sockets.socket!.push(utf8.encode('RFB 003.008\n'));
+      sockets.socket!.push([1, 19]);
+      await tester.pump();
+      await opening;
+      await tester.pump();
+      expect(getState().phase, ConsolePhase.unavailable);
+      expect(getState().failure!.problem, ConnectionProblem.unsupported);
+      expect(sockets.socket!.closed, true);
+    },
+    kind: GuestKind.vm,
+    id: 100,
+    mode: ConsoleMode.graphical,
+  );
 }

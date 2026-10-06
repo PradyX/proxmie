@@ -25,6 +25,9 @@ class CreateGuestPage extends ConsumerStatefulWidget {
 
 class _CreateGuestPageState extends ConsumerState<CreateGuestPage> {
   final _lease = Object();
+  // Captured while the widget is alive: a ConsumerState's ref is unusable
+  // during dispose, and the lease must still be released.
+  late final ProvisioningController _provisioning;
   late ProvisionKind kind = widget.kind;
   final _id = TextEditingController();
   final _name = TextEditingController(text: 'new-guest');
@@ -45,12 +48,13 @@ class _CreateGuestPageState extends ConsumerState<CreateGuestPage> {
   @override
   void initState() {
     super.initState();
-    ref.read(provisioningProvider.notifier).setVisible(_lease, true);
+    _provisioning = ref.read(provisioningProvider.notifier);
+    _provisioning.setVisible(_lease, true);
   }
 
   @override
   void dispose() {
-    ref.read(provisioningProvider.notifier).setVisible(_lease, false);
+    _provisioning.setVisible(_lease, false);
     for (final controller in [
       _id,
       _name,
