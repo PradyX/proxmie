@@ -11,6 +11,7 @@ import '../application/guest_filters.dart';
 import '../application/live_inventory_controller.dart';
 import '../domain/live_inventory.dart';
 import '../domain/saved_guest_filter.dart';
+import 'package:proxmie/features/console/presentation/console_entry_panel.dart';
 import 'package:proxmie/features/operations/presentation/guest_actions_panel.dart';
 import 'package:proxmie/features/brief/application/guest_pins.dart';
 import 'package:proxmie/features/brief/presentation/lab_brief_panel.dart';
@@ -880,6 +881,12 @@ class _LiveGuestsPageState extends ConsumerState<LiveGuestsPage> {
             const SizedBox(height: 20),
             GuestActionsPanel(
               key: ValueKey('actions/${guest.key}'),
+              guest: guest,
+              fresh: fresh,
+            ),
+            const SizedBox(height: 20),
+            ConsoleEntryPanel(
+              key: ValueKey('consoles/${guest.key}'),
               guest: guest,
               fresh: fresh,
             ),

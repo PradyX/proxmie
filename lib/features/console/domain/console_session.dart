@@ -74,8 +74,14 @@ class ConsoleState {
   final String? guestName;
   bool get canOpen =>
       blockedReason == null &&
-      {ConsolePhase.idle, ConsolePhase.ended, ConsolePhase.failed}
-          .contains(phase);
+      {
+        ConsolePhase.idle,
+        ConsolePhase.ended,
+        ConsolePhase.failed,
+        // A refused attempt is retryable: the next Open asks for a fresh
+        // ticket and never reuses anything from the failed one.
+        ConsolePhase.unavailable,
+      }.contains(phase);
   bool get active =>
       phase == ConsolePhase.checking ||
       phase == ConsolePhase.connecting ||

@@ -7,6 +7,8 @@ import 'package:proxmie/features/companion/presentation/home_page.dart';
 import 'package:proxmie/features/companion/presentation/nodes_page.dart';
 import 'package:proxmie/features/brief/presentation/service_links_page.dart';
 import 'package:proxmie/features/companion/presentation/settings_page.dart';
+import 'package:proxmie/features/console/domain/console_session.dart';
+import 'package:proxmie/features/console/presentation/console_page.dart';
 import 'package:proxmie/features/connections/presentation/connections_page.dart';
 import 'package:proxmie/features/connections/presentation/server_setup_page.dart';
 import 'package:proxmie/features/journal/presentation/node_journal_page.dart';
@@ -129,6 +131,21 @@ GoRouter appRouter(Ref ref) {
                   state,
                   GuestsPage(guestId: state.pathParameters['id']),
                 ),
+                routes: [
+                  for (final mode in ConsoleMode.values)
+                    GoRoute(
+                      path: mode == ConsoleMode.graphical
+                          ? 'graphical'
+                          : 'console',
+                      pageBuilder: (context, state) => _companionPage(
+                        state,
+                        ConsolePage(
+                          guestRouteId: state.pathParameters['id'] ?? '',
+                          mode: mode,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ],
           ),
