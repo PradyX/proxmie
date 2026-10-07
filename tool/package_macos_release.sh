@@ -5,6 +5,14 @@ set -euo pipefail
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
 app="$project_dir/build/macos/Build/Products/Release/Proxmie.app"
 release_dir="$project_dir/build/releases"
+version="${1:-}"
+if [[ -z "$version" ]]; then
+  version="$(sed -n 's/^version: *//p' "$project_dir/pubspec.yaml" | tr -d "\r\"\047 ")"
+fi
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?$ ]]; then
+  echo 'Expected a version such as 0.1.1+2.' >&2
+  exit 1
+fi
 
 if [[ ! -d "$app" ]]; then
   echo 'Build the macOS release first: flutter build macos --release' >&2
@@ -28,5 +36,5 @@ if ! codesign --verify --deep --strict "$staged_app" >/dev/null 2>&1; then
   codesign --force --sign - --preserve-metadata=identifier,entitlements,requirements "$staged_app"
 fi
 codesign --verify --deep --strict "$staged_app"
-ditto -c -k --sequesterRsrc --keepParent "$staged_app" "$release_dir/Proxmie-0.1.0-macos.zip"
-echo "$release_dir/Proxmie-0.1.0-macos.zip"
+ditto -c -k --sequesterRsrc --keepParent "$staged_app" "$release_dir/Proxmie-$version-macos.zip"
+echo "$release_dir/Proxmie-$version-macos.zip"
