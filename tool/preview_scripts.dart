@@ -16,6 +16,9 @@ import 'package:proxmie/features/brief/application/guest_pins.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
 import 'package:proxmie/features/scripts/application/catalog_controller.dart';
+import 'package:proxmie/features/scripts/application/catalog_icons.dart';
+import 'package:proxmie/features/scripts/data/catalog_icon_cache.dart';
+import 'package:proxmie/features/scripts/data/catalog_icon_repository.dart';
 import 'package:proxmie/features/scripts/data/catalog_parser.dart';
 import 'package:proxmie/features/scripts/presentation/scripts_page.dart';
 
@@ -28,6 +31,7 @@ void main() {
     const sdk = String.fromEnvironment('FLUTTER_SDK');
     const htmlPath = String.fromEnvironment('CATALOG_HTML');
     const variant = String.fromEnvironment('PREVIEW_VARIANT');
+    const iconDirectory = String.fromEnvironment('ICON_FIXTURE_DIRECTORY');
     if (sdk.isEmpty || htmlPath.isEmpty) {
       throw StateError('Supply FLUTTER_SDK and CATALOG_HTML.');
     }
@@ -110,6 +114,9 @@ void main() {
           catalogRepositoryProvider.overrideWithValue(
             FixtureCatalogRepository(),
           ),
+          catalogIconRepositoryProvider.overrideWithValue(
+            _PreviewIcons(iconDirectory),
+          ),
           catalogStoreProvider.overrideWithValue(
             MemoryCatalogStore()..raw = jsonEncode(catalog.toJson()),
           ),
@@ -127,6 +134,11 @@ void main() {
       );
       container.read(appRouterProvider).go(route);
       await tester.pumpAndSettle();
+      // Raster decoding completes on the engine outside the test's fake clock.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
       expect(tester.takeException(), isNull);
       Future<void> capture(String filename) => tester.runAsync(() async {
         final boundary =
@@ -154,4 +166,18 @@ void main() {
     tester.platformDispatcher.clearPlatformBrightnessTestValue();
     tester.platformDispatcher.clearTextScaleFactorTestValue();
   });
+}
+
+class _PreviewIcons implements CatalogIconRepository {
+  const _PreviewIcons(this.directory);
+  final String directory;
+
+  @override
+  Future<Uint8List?> load(Uri uri) async {
+    if (directory.isEmpty) return null;
+    final file = File('$directory/${CatalogIconCache.key(uri)}.icon');
+    if (!file.existsSync()) return null;
+    final bytes = file.readAsBytesSync();
+    return PublicCatalogIconRepository.validRaster(bytes) ? bytes : null;
+  }
 }

@@ -8,6 +8,7 @@ import 'package:proxmie/features/brief/application/guest_pins.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
 import 'package:proxmie/features/scripts/application/catalog_controller.dart';
+import 'package:proxmie/features/scripts/application/catalog_icons.dart';
 import 'package:proxmie/features/scripts/data/catalog_repository.dart';
 
 import '../connections/helpers.dart';
@@ -41,6 +42,7 @@ void main() {
         catalogRepositoryProvider.overrideWithValue(repository),
         catalogStoreProvider.overrideWithValue(MemoryCatalogStore()),
         catalogClockProvider.overrideWithValue(() => catalogTime),
+        catalogIconRepositoryProvider.overrideWithValue(FixtureCatalogIcons()),
         companionPrefProvider.overrideWithValue(CatalogPrefStore()),
       ],
     );

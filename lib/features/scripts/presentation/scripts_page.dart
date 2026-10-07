@@ -5,9 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../shared/widgets/companion_widgets.dart';
-import '../../brief/presentation/service_icon_badge.dart';
 import '../application/catalog_controller.dart';
 import '../domain/script_catalog.dart';
+import 'script_icon_badge.dart';
 
 class ScriptsPage extends ConsumerStatefulWidget {
   const ScriptsPage({super.key});
@@ -58,7 +58,8 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
       children: [
         PageHeading(
           title: 'Community Scripts',
-          subtitle: 'Discover apps and tools for your homelab.',
+          subtitle:
+              'Browse apps and tools for your homelab. Installation is not available in Proxmie yet.',
           action: Wrap(
             spacing: 12,
             runSpacing: 8,
@@ -348,7 +349,7 @@ class ScriptCatalogCard extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ServiceIconBadge(label: entry.name),
+            ScriptIconBadge(entry: entry),
             const SizedBox(width: 12),
             Expanded(
               child: Padding(

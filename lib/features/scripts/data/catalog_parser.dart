@@ -317,7 +317,7 @@ abstract final class CatalogParser {
     if (uri == null) return null;
     if (uri.host == 'cdn.jsdelivr.net' &&
         RegExp(
-          r'^/gh/selfhst/icons@(main|[a-f0-9]{40})/(webp|png)/[a-zA-Z0-9_.-]+\.(webp|png)$',
+          r'^/gh/selfhst/icons(?:@(main|[a-f0-9]{40}))?/(webp|png)/[a-zA-Z0-9_.-]+\.(webp|png)$',
         ).hasMatch(uri.path)) {
       return uri;
     }

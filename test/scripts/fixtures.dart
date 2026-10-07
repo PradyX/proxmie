@@ -1,14 +1,22 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:proxmie/features/brief/data/companion_pref_store.dart';
 import 'package:proxmie/features/scripts/data/catalog_parser.dart';
+import 'package:proxmie/features/scripts/data/catalog_icon_repository.dart';
 import 'package:proxmie/features/scripts/data/catalog_repository.dart';
 import 'package:proxmie/features/scripts/data/catalog_store.dart';
 import 'package:proxmie/features/scripts/domain/script_catalog.dart';
 
 final catalogTime = DateTime.utc(2026, 10, 7, 12);
+
+class FixtureCatalogIcons implements CatalogIconRepository {
+  Uint8List? bytes;
+  @override
+  Future<Uint8List?> load(Uri uri) async => bytes;
+}
 
 Map<String, dynamic> upstreamFixture() =>
     jsonDecode(File('test/scripts/upstream_fixture.json').readAsStringSync())

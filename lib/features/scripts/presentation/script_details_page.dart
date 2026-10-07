@@ -5,9 +5,9 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../shared/widgets/companion_widgets.dart';
-import '../../brief/presentation/service_icon_badge.dart';
 import '../application/catalog_controller.dart';
 import '../domain/script_catalog.dart';
+import 'script_icon_badge.dart';
 import 'scripts_page.dart';
 
 class ScriptDetailsPage extends ConsumerWidget {
@@ -45,7 +45,7 @@ class ScriptDetailsPage extends ConsumerWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ServiceIconBadge(label: entry.name, size: 56),
+              ScriptIconBadge(entry: entry, size: 56),
               const SizedBox(width: 16),
               Expanded(
                 child: Text(
@@ -216,6 +216,12 @@ class ScriptDetailsPage extends ConsumerWidget {
                   value:
                       'ProxmoxVE script code is MIT licensed (tteck / community-scripts ORG, 2021–2026). Catalog text, logos and installed apps have their own provenance.',
                 ),
+                if (entry.icon != null)
+                  const _Fact(
+                    label: 'App icon',
+                    value:
+                        'From selfh.st/icons, linked by Community Scripts. CC BY 4.0; displayed unchanged. App trademarks belong to their owners.',
+                  ),
                 Wrap(
                   spacing: 12,
                   runSpacing: 8,
@@ -229,6 +235,19 @@ class ScriptDetailsPage extends ConsumerWidget {
                         'https://github.com/community-scripts/ProxmoxVE/blob/main/LICENSE',
                       ),
                     ),
+                    if (entry.icon != null) ...[
+                      _PublicLink(
+                        label: 'Icon collection',
+                        uri: Uri.https('selfh.st', '/icons/'),
+                      ),
+                      _PublicLink(
+                        label: 'Icon license',
+                        uri: Uri.https(
+                          'github.com',
+                          '/selfhst/icons/blob/main/LICENSE',
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ],

@@ -10,6 +10,8 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:proxmie/features/scripts/application/catalog_controller.dart';
+import 'package:proxmie/features/scripts/data/catalog_icon_cache_io.dart';
+import 'package:proxmie/features/scripts/data/catalog_icon_repository.dart';
 import 'package:proxmie/features/scripts/data/catalog_parser.dart';
 import 'package:proxmie/features/scripts/data/catalog_repository.dart';
 import 'package:proxmie/features/scripts/data/catalog_store_io.dart';
@@ -26,6 +28,8 @@ Future<void> main() async {
     ),
   );
   final repository = PublicCatalogRepository();
+  PublicCatalogIconRepository? icons;
+  PublicCatalogIconRepository? offlineIcons;
   const prefKey = 'proxmie.validation.scripts.favorites.v1';
   Directory? directory;
   var passed = false;
@@ -67,6 +71,26 @@ Future<void> main() async {
       /* Expected; verify preserved bytes next. */
     }
     if (await store.read() != raw) throw const FormatException();
+    final iconUri = catalog.entry('adguard')?.icon;
+    if (iconUri == null) throw const FormatException();
+    final iconCache = FileCatalogIconCache(directory: () async => directory!);
+    icons = PublicCatalogIconRepository(cache: iconCache);
+    final artwork = await icons.load(iconUri);
+    if (artwork == null || !PublicCatalogIconRepository.validRaster(artwork)) {
+      throw const FormatException();
+    }
+    // An independently instantiated reader with HTTP disabled proves that
+    // the native artwork cache survives the repository's lifetime.
+    final disabledHttp = Dio()..close(force: true);
+    offlineIcons = PublicCatalogIconRepository(
+      cache: FileCatalogIconCache(directory: () async => directory!),
+      dio: disabledHttp,
+    );
+    final restoredArtwork = await offlineIcons.load(iconUri);
+    if (restoredArtwork == null ||
+        base64Encode(restoredArtwork) != base64Encode(artwork)) {
+      throw const FormatException();
+    }
     final preferences = _ValidationPreferences(prefKey);
     final favorites = ScriptFavoritesController(preferences);
     var savedSlugs = const <String>{};
@@ -89,6 +113,8 @@ Future<void> main() async {
     passed = false;
   } finally {
     repository.close();
+    icons?.close();
+    offlineIcons?.close();
     try {
       await PlatformSecureStorage.connectionRecords.delete(key: prefKey);
       if (directory != null && await directory.exists()) {
@@ -99,7 +125,7 @@ Future<void> main() async {
     }
   }
   debugPrint(
-    'PROXMIE_CATALOG_VALIDATION ${jsonEncode({'platform': Platform.operatingSystem, 'passed': passed, 'entries': entries, 'categories': categories, 'lastGoodPreserved': passed, 'favoritesRestored': passed, 'isolatedRecordsRemoved': passed, 'serverContacted': false})}',
+    'PROXMIE_CATALOG_VALIDATION ${jsonEncode({'platform': Platform.operatingSystem, 'passed': passed, 'entries': entries, 'categories': categories, 'lastGoodPreserved': passed, 'favoritesRestored': passed, 'iconFetchedAndRestoredOffline': passed, 'isolatedRecordsRemoved': passed, 'serverContacted': false})}',
   );
   runApp(
     MaterialApp(
