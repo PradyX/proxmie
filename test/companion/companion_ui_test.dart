@@ -48,9 +48,7 @@ void main() {
         connectionStoreProvider.overrideWithValue(store),
         proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
         operationStoreProvider.overrideWithValue(MemoryOperationStore()),
-        provisioningStoreProvider.overrideWithValue(
-          MemoryProvisioningStore(),
-        ),
+        provisioningStoreProvider.overrideWithValue(MemoryProvisioningStore()),
       ],
     );
     await tester.pumpWidget(
@@ -209,7 +207,7 @@ void main() {
     final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
     expect(
       bar.destinations.cast<NavigationDestination>().map((item) => item.label),
-      ['Home', 'VMs & LXCs', 'Nodes', 'Servers', 'Settings'],
+      ['Home', 'VMs & LXCs', 'Nodes', 'Scripts', 'Servers', 'Settings'],
     );
     bar.onDestinationSelected!(1);
     await tester.pump();

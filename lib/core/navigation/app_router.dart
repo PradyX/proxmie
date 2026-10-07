@@ -10,6 +10,8 @@ import 'package:proxmie/features/companion/presentation/settings_page.dart';
 import 'package:proxmie/features/console/domain/console_session.dart';
 import 'package:proxmie/features/console/presentation/console_page.dart';
 import 'package:proxmie/features/provisioning/presentation/create_guest_page.dart';
+import 'package:proxmie/features/scripts/presentation/scripts_page.dart';
+import 'package:proxmie/features/scripts/presentation/script_details_page.dart';
 import 'package:proxmie/features/connections/presentation/connections_page.dart';
 import 'package:proxmie/features/connections/presentation/server_setup_page.dart';
 import 'package:proxmie/features/journal/presentation/node_journal_page.dart';
@@ -35,6 +37,7 @@ abstract class AppRoutes {
   static const services = '/home/services';
   static const guests = '/guests';
   static const nodes = '/nodes';
+  static const scripts = '/scripts';
   static const connections = '/connections';
   static const settings = '/settings';
   // Legacy starter links lead back to the companion, without hosted login.
@@ -84,6 +87,20 @@ GoRouter appRouter(Ref ref) {
           child: CompanionShell(location: state.uri.path, child: child),
         ),
         routes: [
+          GoRoute(
+            path: AppRoutes.scripts,
+            pageBuilder: (context, state) =>
+                _companionPage(state, const ScriptsPage()),
+            routes: [
+              GoRoute(
+                path: ':slug',
+                pageBuilder: (context, state) => _companionPage(
+                  state,
+                  ScriptDetailsPage(slug: state.pathParameters['slug'] ?? ''),
+                ),
+              ),
+            ],
+          ),
           GoRoute(
             path: AppRoutes.home,
             pageBuilder: (context, state) =>

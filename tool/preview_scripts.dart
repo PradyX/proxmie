@@ -1,0 +1,145 @@
+// flutter test tool/preview_scripts.dart --dart-define=FLUTTER_SDK=/path/to/flutter
+// --dart-define=CATALOG_HTML=/path/to/a/captured/public/category-page.html
+// Export the real Flutter widgets using a captured current public catalog.
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:proxmie/app.dart';
+import 'package:proxmie/core/navigation/app_router.dart';
+import 'package:proxmie/features/brief/application/guest_pins.dart';
+import 'package:proxmie/features/connections/application/live_connection_controller.dart';
+import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
+import 'package:proxmie/features/scripts/application/catalog_controller.dart';
+import 'package:proxmie/features/scripts/data/catalog_parser.dart';
+
+import '../test/connections/helpers.dart';
+import '../test/notifications/fixtures.dart';
+import '../test/scripts/fixtures.dart';
+
+void main() {
+  testWidgets('export current catalog Flutter previews', (tester) async {
+    const sdk = String.fromEnvironment('FLUTTER_SDK');
+    const htmlPath = String.fromEnvironment('CATALOG_HTML');
+    if (sdk.isEmpty || htmlPath.isEmpty) {
+      throw StateError('Supply FLUTTER_SDK and CATALOG_HTML.');
+    }
+    await tester.runAsync(() async {
+      final font = FontLoader('Roboto');
+      for (final weight in ['Regular', 'Medium', 'Bold']) {
+        font.addFont(
+          Future.value(
+            ByteData.sublistView(
+              await File(
+                '$sdk/bin/cache/artifacts/material_fonts/Roboto-$weight.ttf',
+              ).readAsBytes(),
+            ),
+          ),
+        );
+      }
+      await font.load();
+      await (FontLoader('MaterialIcons')..addFont(
+            Future.value(
+              ByteData.sublistView(
+                await File(
+                  '$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+                ).readAsBytes(),
+              ),
+            ),
+          ))
+          .load();
+    });
+    final catalog = CatalogParser.fromPage(
+      File(htmlPath).readAsStringSync(),
+      DateTime.now(),
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+          (_) async => null,
+        );
+    final directory = Directory(
+      '/Users/prady/Vault/Projects/proxmie/Attachments/proxmie-previews/roadmap6',
+    );
+    directory.createSync(recursive: true);
+    final key = GlobalKey();
+    for (final (name, size, brightness, scale, route) in [
+      (
+        'desktop-light',
+        const Size(1440, 1000),
+        Brightness.light,
+        1.0,
+        '/scripts',
+      ),
+      ('phone-dark', const Size(390, 900), Brightness.dark, 1.0, '/scripts'),
+      (
+        'phone-large-text',
+        const Size(390, 1000),
+        Brightness.light,
+        2.0,
+        '/scripts',
+      ),
+      (
+        'details-dark',
+        const Size(390, 1000),
+        Brightness.dark,
+        1.0,
+        '/scripts/adguard',
+      ),
+    ]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      final container = ProviderContainer(
+        overrides: [
+          connectionStoreProvider.overrideWithValue(MemoryConnectionStore()),
+          notificationStoreProvider.overrideWithValue(
+            MemoryNotificationStore(),
+          ),
+          catalogRepositoryProvider.overrideWithValue(
+            FixtureCatalogRepository(),
+          ),
+          catalogStoreProvider.overrideWithValue(
+            MemoryCatalogStore()..raw = jsonEncode(catalog.toJson()),
+          ),
+          companionPrefProvider.overrideWithValue(CatalogPrefStore()),
+        ],
+      );
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: UncontrolledProviderScope(
+            container: container,
+            child: const ProxmieApp(),
+          ),
+        ),
+      );
+      container.read(appRouterProvider).go(route);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.runAsync(() async {
+        final boundary =
+            key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+        final frame = await boundary.toImage(pixelRatio: 1.5);
+        final bytes = await frame.toByteData(format: ui.ImageByteFormat.png);
+        await File(
+          '${directory.path}/$name.png',
+        ).writeAsBytes(bytes!.buffer.asUint8List());
+        frame.dispose();
+      });
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      container.dispose();
+    }
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+    tester.platformDispatcher.clearPlatformBrightnessTestValue();
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+  });
+}

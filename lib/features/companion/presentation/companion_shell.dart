@@ -37,6 +37,12 @@ class CompanionShell extends ConsumerWidget {
       selected: Icons.dns_rounded,
     ),
     (
+      path: '/scripts',
+      label: 'Scripts',
+      icon: Icons.apps_outlined,
+      selected: Icons.apps_rounded,
+    ),
+    (
       path: '/connections',
       label: 'Servers',
       icon: Icons.hub_outlined,
