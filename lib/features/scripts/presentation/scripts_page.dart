@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
@@ -241,20 +242,38 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
                         ),
                       )
                     else
-                      TileGrid(
-                        minTileWidth: 270,
-                        maxColumns: 2,
-                        children: [
-                          for (final entry in entries.take(_limit))
-                            ScriptCatalogCard(
-                              entry: entry,
-                              favorite: favorites.slugs.contains(entry.slug),
-                              canFavorite: favorites.ready && !favorites.saving,
-                              onFavorite: () => ref
-                                  .read(scriptFavoritesProvider.notifier)
-                                  .toggle(entry.slug),
-                            ),
-                        ],
+                      LayoutBuilder(
+                        builder: (context, box) {
+                          final textScale =
+                              MediaQuery.textScalerOf(context).scale(16) / 16;
+                          final columns =
+                              ((box.maxWidth + 16) / (270 * textScale + 16))
+                                  .floor()
+                                  .clamp(1, 2);
+                          return MasonryGridView.count(
+                            crossAxisCount: columns,
+                            mainAxisSpacing: 16,
+                            crossAxisSpacing: 16,
+                            padding: EdgeInsets.zero,
+                            shrinkWrap: true,
+                            primary: false,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: entries.length.clamp(0, _limit),
+                            itemBuilder: (context, index) {
+                              final entry = entries[index];
+                              return ScriptCatalogCard(
+                                key: ValueKey(entry.slug),
+                                entry: entry,
+                                favorite: favorites.slugs.contains(entry.slug),
+                                canFavorite:
+                                    favorites.ready && !favorites.saving,
+                                onFavorite: () => ref
+                                    .read(scriptFavoritesProvider.notifier)
+                                    .toggle(entry.slug),
+                              );
+                            },
+                          );
+                        },
                       ),
                     if (entries.length > _limit) ...[
                       const SizedBox(height: 20),

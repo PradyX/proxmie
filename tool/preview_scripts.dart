@@ -17,6 +17,7 @@ import 'package:proxmie/features/connections/application/live_connection_control
 import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
 import 'package:proxmie/features/scripts/application/catalog_controller.dart';
 import 'package:proxmie/features/scripts/data/catalog_parser.dart';
+import 'package:proxmie/features/scripts/presentation/scripts_page.dart';
 
 import '../test/connections/helpers.dart';
 import '../test/notifications/fixtures.dart';
@@ -26,8 +27,12 @@ void main() {
   testWidgets('export current catalog Flutter previews', (tester) async {
     const sdk = String.fromEnvironment('FLUTTER_SDK');
     const htmlPath = String.fromEnvironment('CATALOG_HTML');
+    const variant = String.fromEnvironment('PREVIEW_VARIANT');
     if (sdk.isEmpty || htmlPath.isEmpty) {
       throw StateError('Supply FLUTTER_SDK and CATALOG_HTML.');
+    }
+    if (!RegExp(r'^[a-z0-9-]{0,40}$').hasMatch(variant)) {
+      throw StateError('PREVIEW_VARIANT must be a short filename suffix.');
     }
     await tester.runAsync(() async {
       final font = FontLoader('Roboto');
@@ -64,7 +69,7 @@ void main() {
           (_) async => null,
         );
     final directory = Directory(
-      '/Users/prady/Vault/Projects/proxmie/Attachments/proxmie-previews/roadmap6',
+      '/Users/prady/Vault/Projects/proxmie/Attachments/proxmie-previews/roadmap6${variant.isEmpty ? '' : '-$variant'}',
     );
     directory.createSync(recursive: true);
     final key = GlobalKey();
@@ -123,16 +128,23 @@ void main() {
       container.read(appRouterProvider).go(route);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.runAsync(() async {
+      Future<void> capture(String filename) => tester.runAsync(() async {
         final boundary =
             key.currentContext!.findRenderObject() as RenderRepaintBoundary;
         final frame = await boundary.toImage(pixelRatio: 1.5);
         final bytes = await frame.toByteData(format: ui.ImageByteFormat.png);
         await File(
-          '${directory.path}/$name.png',
+          '${directory.path}/$filename.png',
         ).writeAsBytes(bytes!.buffer.asUint8List());
         frame.dispose();
       });
+      await capture(name);
+      if (route == '/scripts') {
+        await tester.ensureVisible(find.byType(ScriptCatalogCard).first);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await capture('$name-cards');
+      }
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
       container.dispose();
