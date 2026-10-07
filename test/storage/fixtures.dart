@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
+import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
+import 'package:proxmie/features/storage/data/restore_store.dart';
+import 'package:proxmie/features/storage/domain/restore.dart';
 import '../inventory/fixtures.dart';
 
 List<Map<String, Object?>> backupFixture() => [
@@ -23,6 +26,31 @@ List<Map<String, Object?>> backupFixture() => [
     'protected': 0,
   },
 ];
+
+/// A working restore journal for tests, with the ordering events that prove a
+/// reservation was written before the POST.
+class MemoryRestoreStore implements RestoreStore {
+  List<RestoreRecord> records = [];
+  final events = <String>[];
+  bool failSave = false;
+  @override
+  Future<List<RestoreRecord>> load() async =>
+      SecureRestoreStore.decode(SecureRestoreStore.encode(records));
+  @override
+  Future<void> save(List<RestoreRecord> values) async {
+    events.add('save:${values.isEmpty ? 'empty' : values.first.phase.name}');
+    if (failSave) throw SecureRestoreStore.failure;
+    records = SecureRestoreStore.decode(SecureRestoreStore.encode(values));
+  }
+}
+
+/// One restore UPID, in the shape Proxmox writes for a restore task.
+String restoreUpid({
+  required RestoreKind kind,
+  required int vmid,
+  String node = 'alpha',
+}) =>
+    'UPID:$node:0000A1B2:0000C3D4:65F00000:${kind.taskType}:$vmid:fixture@pve:';
 
 class StorageFixtureTransport extends InventoryFixtureTransport {
   Object? activityData = activityFixture();
@@ -46,6 +74,31 @@ class StorageFixtureTransport extends InventoryFixtureTransport {
   ConnectionProblem? backupReadFailure;
   Completer<Object?>? pendingBackups;
   final backupReads = <(String, String, String)>[];
+
+  /// Shared with a test's store so a POST can be ordered against a save.
+  List<String>? events;
+  @override
+  Future<Object?> createGuest(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required GuestKind kind,
+    required String node,
+    required Map<String, Object?> body,
+  }) async {
+    events?.add('post');
+    return super.createGuest(
+      address,
+      token,
+      certificate,
+      cancellation,
+      kind: kind,
+      node: node,
+      body: body,
+    );
+  }
+
   final backupGuestFilters = <int?>[];
   final backupCancellations = <CancelToken>[];
   int backupConcurrent = 0, maxBackupConcurrent = 0;

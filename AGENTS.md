@@ -5,3 +5,10 @@ Read and follow [Project Instructions](</Users/prady/Vault/Projects/proxmie/Proj
 All project documentation and preview attachments belong only in `/Users/prady/Vault/Projects/proxmie/`. Do not create repository documentation, READMEs or duplicate notes. This file is only the operational pointer to the vault.
 
 If the vault is unavailable, continue independent code work and report documentation as unsaved; do not create a repository fallback.
+
+## Phase completion rule
+
+Completing a phase is not finished until the app version is bumped and the work is pushed. Bump both
+the version name and the build code in `pubspec.yaml` (for example `0.1.0` → `0.2.0+1`), then commit
+all of the phase's changes and push them to the remote. Never leave a completed phase as an
+uncommitted working tree or a local-only commit.

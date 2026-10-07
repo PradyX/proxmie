@@ -278,6 +278,36 @@ class MessagePanel extends StatelessWidget {
   );
 }
 
+/// A field and the one action that goes with it. Side by side when the screen
+/// can hold both; stacked when it cannot, because a button squeezed beside a
+/// field at a large text scale clips its own label.
+class FieldWithAction extends StatelessWidget {
+  const FieldWithAction({
+    super.key,
+    required this.field,
+    required this.action,
+    this.breakpoint = 480,
+  });
+  final Widget field, action;
+  final double breakpoint;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => constraints.maxWidth < breakpoint
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [field, const SizedBox(height: 10), action],
+          )
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(child: field),
+              const SizedBox(width: 12),
+              action,
+            ],
+          ),
+  );
+}
+
 class DetailLine extends StatelessWidget {
   const DetailLine(this.label, this.value, {super.key});
   final String label;

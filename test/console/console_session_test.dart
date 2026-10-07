@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
@@ -14,6 +15,9 @@ import 'package:proxmie/features/console/application/console_controller.dart';
 import 'package:proxmie/features/console/data/console_socket.dart';
 import 'package:proxmie/features/console/domain/console_session.dart';
 import 'package:proxmie/features/console/domain/rfb.dart';
+import 'package:proxmie/features/console/presentation/console_page.dart';
+import 'package:proxmie/features/console/presentation/rfb_surface.dart';
+import 'package:xterm2/xterm.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 import '../connections/helpers.dart';
 import '../inventory/fixtures.dart';
@@ -101,6 +105,7 @@ class ConsoleFixtureTransport extends InventoryFixtureTransport {
         .toList();
     return super.resources(address, token, certificate, cancellation);
   }
+
   int proxies = 0;
   @override
   Future<Object?> consoleProxy(
@@ -124,6 +129,9 @@ class ConsoleFixtureTransport extends InventoryFixtureTransport {
   }
 }
 
+/// The documented termproxy login the fixture ticket is valid for.
+final loginFrame = utf8.encode('fixture@pve!companion:PVEVNC:fixture-ticket\n');
+
 void main() {
   late ProviderContainer container;
   late ConsoleFixtureTransport transport;
@@ -141,13 +149,7 @@ void main() {
   }) async {
     transport = ConsoleFixtureTransport();
     sockets = ScriptedSocketFactory();
-    target = ConsoleTarget(
-      fixtureConnection().id,
-      'alpha',
-      kind,
-      id,
-      mode,
-    );
+    target = ConsoleTarget(fixtureConnection().id, 'alpha', kind, id, mode);
     container = ProviderContainer(
       overrides: [
         liveConnectionsSupportedProvider.overrideWithValue(true),
@@ -230,8 +232,32 @@ void main() {
   ) async {
     await start(tester, first: utf8.encode('DENIED'));
     expect(getState().phase, ConsolePhase.unavailable);
-    expect(sockets.socket!.sent, isEmpty);
+    // Only the login handshake ever left the client: no keystroke, resize or
+    // keepalive is sent for a session the server refused.
+    expect(sockets.socket!.sent, hasLength(1));
+    expect(sockets.socket!.sent.single, loginFrame);
     expect(getState().canOpen, true);
+  });
+
+  /// termproxy reads the login line off the socket *before* it writes its OK
+  /// frame, so a client that waits for OK first deadlocks until the server's
+  /// own login timeout drops the session. The login must be on the wire as
+  /// soon as the channel opens.
+  check('the login is sent when the channel opens, before the server frame', (
+    tester,
+  ) async {
+    final opening = getController().open();
+    await tester.pump();
+    await tester.pump();
+    expect(getState().phase, ConsolePhase.connecting);
+    expect(sockets.socket!.sent, hasLength(1));
+    expect(sockets.socket!.sent.single, loginFrame);
+    expect(getState().phase, ConsolePhase.connecting);
+    sockets.socket!.push(const [0x4f, 0x4b]);
+    await tester.pump();
+    await opening;
+    await tester.pump();
+    expect(getState().phase, ConsolePhase.connected);
   });
 
   check('input, resize and keepalive use the documented wire framing', (
@@ -239,7 +265,7 @@ void main() {
   ) async {
     await start(tester, first: [0x4f, 0x4b, 0x68, 0x69]);
     expect(getState().phase, ConsolePhase.connected);
-    expect(sockets.socket!.sent.single, utf8.encode('fixture@pve!companion:PVEVNC:fixture-ticket\n'));
+    expect(sockets.socket!.sent.single, loginFrame);
 
     getController().sendText('ls\n');
     getController().resize(120, 40);
@@ -256,6 +282,147 @@ void main() {
     expect(sockets.socket!.sent, hasLength(sent));
     expect(sockets.socket!.closed, true);
   });
+
+  /// The user-visible contract: whatever the server sends for this session
+  /// has to end up in the terminal the page is showing.
+  check('the terminal shows what the server sends for this session', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ConsolePage(
+                guestRouteId: 'container-101',
+                mode: ConsoleMode.terminal,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final open = find.byKey(const Key('console-open'));
+    await tester.ensureVisible(open);
+    await tester.pump();
+    await tester.tap(open);
+    await tester.pump();
+    await tester.pump();
+    // While the session is only connecting the console sits below the fold.
+    final surface = tester.getSize(find.byType(Scaffold)).height;
+    expect(
+      tester.getRect(find.byType(TerminalView)).bottom,
+      greaterThan(surface + 0.5),
+    );
+    sockets.socket!.push(utf8.encode('OK'));
+    sockets.socket!.push(utf8.encode('heimdall login: '));
+    await tester.pump();
+    await tester.pump();
+    expect(getState().phase, ConsolePhase.connected);
+    final view = tester.widget<TerminalView>(find.byType(TerminalView));
+    expect(view.terminal.buffer.getText(), contains('heimdall login: '));
+    // Going live brings the console itself on screen: on a phone the guest's
+    // screen sits below the page's own panels otherwise.
+    await tester.pump();
+    final console = tester.getRect(find.byType(TerminalView));
+    expect(console.top, greaterThanOrEqualTo(0.0));
+    expect(console.bottom, lessThanOrEqualTo(surface + 0.5));
+
+    // The soft keyboard takes a large bite of the screen. The guest's screen
+    // gives that space back and is brought into view again, so typing is never
+    // typing blind.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.reset);
+    await tester.pump();
+    await tester.pump();
+    final shrunk = tester.getRect(find.byType(TerminalView));
+    expect(shrunk.height, lessThan(console.height));
+    expect(shrunk.top, greaterThanOrEqualTo(0.0));
+    expect(shrunk.bottom, lessThanOrEqualTo(surface + 0.5));
+  });
+
+  /// The reveal has to work for the graphical branch too, and must not touch
+  /// the RFB session it is showing.
+  check(
+    'the VM display is brought on screen once the RFB session is live',
+    (tester) async {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ConsolePage(
+                  guestRouteId: 'vm-100',
+                  mode: ConsoleMode.graphical,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final open = find.byKey(const Key('console-open'));
+      await tester.ensureVisible(open);
+      await tester.pump();
+      await tester.tap(open);
+      await tester.pump();
+      await tester.pump();
+      // While the handshake is still running the display is below the fold.
+      final surface = tester.getSize(find.byType(Scaffold)).height;
+      expect(
+        tester.getRect(find.byType(RfbSurface)).bottom,
+        greaterThan(surface + 0.5),
+      );
+      sockets.socket!.push(utf8.encode('RFB 003.008\n'));
+      sockets.socket!.push([1, 2]);
+      sockets.socket!.push(List.filled(16, 0));
+      sockets.socket!.push([0, 0, 0, 0]);
+      sockets.socket!.push(
+        Uint8List.fromList([
+          0, 2, 0, 2, // A 2x2 display.
+          32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 0, 8, 16, 0, 0, 0,
+          0, 0, 0, 0, // Empty display name.
+        ]),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(getState().phase, ConsolePhase.connected);
+      await tester.pump();
+      final display = tester.getRect(find.byType(RfbSurface));
+      expect(display.top, greaterThanOrEqualTo(0.0));
+      expect(display.bottom, lessThanOrEqualTo(surface + 0.5));
+      // Revealing the container left the session and its screen untouched.
+      expect(getController().framebuffer!.width, 2);
+
+      // A VM display is pixels, so the page hosts the keyboard's attachment
+      // point and its key row opens it; without that a phone has no way in.
+      final field = find.byKey(const Key('rfb-keyboard-input'));
+      expect(field, findsOneWidget);
+      final keyboard = find.byKey(const Key('console-key-Keyboard'));
+      await tester.ensureVisible(keyboard);
+      await tester.pump();
+      await tester.tap(keyboard);
+      await tester.pump();
+      expect(tester.widget<EditableText>(field).focusNode.hasFocus, true);
+
+      // What the on-screen keyboard captures leaves as real RFB key presses.
+      final before = sockets.socket!.sent.length;
+      await tester.enterText(field, 'hi');
+      await tester.pump();
+      expect(sockets.socket!.sent.sublist(before), [
+        [4, 1, 0, 0, 0, 0, 0, 0x68],
+        [4, 0, 0, 0, 0, 0, 0, 0x68],
+        [4, 1, 0, 0, 0, 0, 0, 0x69],
+        [4, 0, 0, 0, 0, 0, 0, 0x69],
+      ]);
+    },
+    kind: GuestKind.vm,
+    id: 100,
+    mode: ConsoleMode.graphical,
+  );
 
   check('the proxy is bound to this guest, node and pinned certificate', (
     tester,
@@ -318,9 +485,8 @@ void main() {
       expect(sent[3], [1]); // ClientInit
       expect(
         sent.any(
-          (frame) => utf8
-              .decode(frame, allowMalformed: true)
-              .contains('fixture@pve'),
+          (frame) =>
+              utf8.decode(frame, allowMalformed: true).contains('fixture@pve'),
         ),
         false,
       );

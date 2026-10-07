@@ -450,6 +450,9 @@ class NativeProxmoxTransport implements ProxmoxTransport {
   }
 
   static final _nodeSegment = RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,63}$');
+  static final _devicePath = RegExp(
+    r'^/dev/[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$',
+  );
   static final _jobId = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$');
   static const _invalidSelection = ConnectionFailure(
     ConnectionProblem.response,
@@ -497,6 +500,40 @@ class NativeProxmoxTransport implements ProxmoxTransport {
     }
     final path =
         'nodes/${Uri.encodeComponent(node)}/storage/${Uri.encodeComponent(storage)}/content?content=$content';
+    return (await _read(address, token, certificate, cancellation, [
+      path,
+    ]))[path];
+  }
+
+  @override
+  Future<Object?> nodeDisks(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+  }) async {
+    _node(node);
+    final path = 'nodes/${Uri.encodeComponent(node)}/disks/list';
+    return (await _read(address, token, certificate, cancellation, [
+      path,
+    ]))[path];
+  }
+
+  @override
+  Future<Object?> diskSmart(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String disk,
+  }) async {
+    _node(node);
+    // A device path only: never a shell word, option or second argument.
+    if (!_devicePath.hasMatch(disk)) throw _invalidSelection;
+    final path =
+        'nodes/${Uri.encodeComponent(node)}/disks/smart?disk=${Uri.encodeQueryComponent(disk)}';
     return (await _read(address, token, certificate, cancellation, [
       path,
     ]))[path];
@@ -551,8 +588,7 @@ class NativeProxmoxTransport implements ProxmoxTransport {
     required String id,
   }) async {
     if (!_jobId.hasMatch(id)) throw _invalidSelection;
-    final path =
-        'cluster/backup/${Uri.encodeComponent(id)}/included_volumes';
+    final path = 'cluster/backup/${Uri.encodeComponent(id)}/included_volumes';
     return (await _read(address, token, certificate, cancellation, [
       path,
     ]))[path];
@@ -594,10 +630,7 @@ class NativeProxmoxTransport implements ProxmoxTransport {
   }) async {
     _node(node);
     final id = body['vmid'];
-    if (id is! int ||
-        !_validGuestId(id) ||
-        body.isEmpty ||
-        body.length > 64) {
+    if (id is! int || !_validGuestId(id) || body.isEmpty || body.length > 64) {
       throw _invalidSelection;
     }
     final path =
@@ -624,8 +657,7 @@ class NativeProxmoxTransport implements ProxmoxTransport {
     required String taskId,
   }) async {
     _node(node);
-    if (taskId.length > 1024 ||
-        RegExp(r'[\x00-\x20\x7f/]').hasMatch(taskId)) {
+    if (taskId.length > 1024 || RegExp(r'[\x00-\x20\x7f/]').hasMatch(taskId)) {
       throw _invalidSelection;
     }
     final parts = taskId.split(':');

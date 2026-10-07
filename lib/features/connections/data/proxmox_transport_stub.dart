@@ -132,6 +132,23 @@ class _UnsupportedTransport implements ProxmoxTransport {
     int? guestId,
   }) async => _unsupported();
   @override
+  Future<Object?> nodeDisks(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+  }) async => _unsupported();
+  @override
+  Future<Object?> diskSmart(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String disk,
+  }) async => _unsupported();
+  @override
   Future<Object?> nodeJournal(
     ServerAddress address,
     RequestAuthentication token,

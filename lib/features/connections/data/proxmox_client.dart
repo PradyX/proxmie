@@ -154,6 +154,27 @@ abstract interface class ProxmoxTransport {
     required String content,
   });
 
+  /// The physical disks one node reports. Needs an audit permission on the
+  /// node, so a denial is surfaced as such rather than as an empty host.
+  Future<Object?> nodeDisks(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+  });
+
+  /// SMART health and attributes for one device path on one node. Read-only,
+  /// one disk per request; the server runs its own smartctl.
+  Future<Object?> diskSmart(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String disk,
+  });
+
   /// Node network configuration, used to list real bridges/vnets.
   Future<Object?> nodeNetworks(
     ServerAddress address,

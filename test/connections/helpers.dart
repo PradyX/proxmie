@@ -249,6 +249,7 @@ class FixtureTransport implements ProxmoxTransport {
     CertificateDetails certificate,
     CancelToken cancellation,
   ) async => <Object>[];
+
   /// Phase 15-21 fixtures. Tests set only what they exercise.
   Object? nextIdValue = '100';
   Object? networksValue = const <Object>[];
@@ -256,7 +257,8 @@ class FixtureTransport implements ProxmoxTransport {
   Object? backupJobsValue = const <Object>[];
   Object? backupJobValue = const <String, Object?>{};
   Object? includedVolumesValue = const <String, Object?>{};
-  Object? createValue = 'UPID:node1:0000A1B2:0000C3D4:65F00000:vzcreate:100:fixture@pve:';
+  Object? createValue =
+      'UPID:node1:0000A1B2:0000C3D4:65F00000:vzcreate:100:fixture@pve:';
   Object? consoleProxyValue = const <String, Object?>{
     'ticket': 'PVEVNC:fixture-ticket',
     'port': 5900,
@@ -293,6 +295,63 @@ class FixtureTransport implements ProxmoxTransport {
     CancelToken cancellation, {
     required String node,
   }) async => networksValue;
+
+  Object? disksValue = const <Object>[
+    {
+      'devpath': '/dev/sda',
+      'model': 'Synthetic SSD',
+      'vendor': 'Synthetic',
+      'serial': 'SYNTH0001',
+      'size': 512110190592,
+      'type': 'ssd',
+      'used': 'LVM',
+      'health': 'PASSED',
+    },
+  ];
+  Object? smartValue = const <String, Object>{
+    'health': 'PASSED',
+    'type': 'ata',
+    'attributes': [
+      {
+        'id': 5,
+        'name': 'Reallocated_Sector_Ct',
+        'value': 100,
+        'worst': 100,
+        'threshold': 10,
+        'raw': '0',
+      },
+    ],
+  };
+  final diskReads = <String>[];
+  final smartReads = <String>[];
+  ConnectionFailure? diskReadFailure, smartReadFailure;
+  @override
+  Future<Object?> nodeDisks(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+  }) async {
+    diskReads.add(node);
+    if (diskReadFailure != null) throw diskReadFailure!;
+    return disksValue;
+  }
+
+  @override
+  Future<Object?> diskSmart(
+    ServerAddress address,
+    RequestAuthentication token,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+    required String disk,
+  }) async {
+    smartReads.add('$node:$disk');
+    if (smartReadFailure != null) throw smartReadFailure!;
+    return smartValue;
+  }
+
   @override
   Future<Object?> clusterBackupJobs(
     ServerAddress address,
@@ -330,6 +389,7 @@ class FixtureTransport implements ProxmoxTransport {
     if (createFailure != null) throw createFailure!;
     return const <String, Object?>{};
   }
+
   @override
   Future<Object?> createGuest(
     ServerAddress address,
@@ -345,6 +405,7 @@ class FixtureTransport implements ProxmoxTransport {
     if (createFailure != null) throw createFailure!;
     return createValue;
   }
+
   Object? taskStatusValue = const <String, Object?>{
     'upid': 'UPID:node1:0000A1B2:0000C3D4:65F00000:vzcreate:100:fixture@pve:',
     'node': 'node1',

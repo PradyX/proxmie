@@ -9,8 +9,12 @@ import 'package:proxmie/core/navigation/app_router.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
+import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
+import 'package:proxmie/features/storage/application/restore_controller.dart';
+import 'package:proxmie/features/storage/domain/restore.dart';
 import 'fixtures.dart';
 import '../connections/helpers.dart';
+import '../inventory/fixtures.dart';
 
 void main() {
   late ProviderContainer container;
@@ -32,6 +36,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         notificationStoreProvider.overrideWithValue(MemoryNotificationStore()),
+        restoreStoreProvider.overrideWithValue(MemoryRestoreStore()),
         liveConnectionsSupportedProvider.overrideWithValue(true),
         connectionStoreProvider.overrideWithValue(
           MemoryConnectionStore()..saved = fixtureConnection(),
@@ -108,6 +113,174 @@ void main() {
       await tester.pumpAndSettle();
       expect(transport.backupReads, hasLength(2));
       expect(transport.activityReads, 1);
+      expect(tester.takeException(), null);
+    },
+  );
+  check(
+    'one archive is reviewed before it is restored, and the outcome stays on the row',
+    (tester) async {
+      await boot(tester);
+      // This node has no storage that can hold guest disks until one is added.
+      transport.data = [
+        ...resourceFixture(),
+        {
+          'id': 'storage/alpha/tank',
+          'type': 'storage',
+          'node': 'alpha',
+          'storage': 'tank',
+          'status': 'available',
+          'content': 'images,rootdir',
+          'plugintype': 'lvmthin',
+          'shared': 0,
+          'disk': 10 * 1073741824,
+          'maxdisk': 200 * 1073741824,
+        },
+      ];
+      await container.read(liveInventoryProvider.notifier).refresh();
+      await tester.pumpAndSettle();
+      await go(tester, '/home/storage/alpha/local');
+      final restore = find.byKey(
+        const Key('backup-restore/local:backup/synthetic-101.tar.zst'),
+      );
+      await tester.ensureVisible(restore);
+      await tester.tap(restore);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Restore backup/synthetic-101.tar.zst?'),
+        findsOneWidget,
+      );
+      // The archive itself says this is a container restore.
+      expect(
+        find.text(
+          'This archive holds a container, so the server creates an LXC.',
+        ),
+        findsOneWidget,
+      );
+      // Its original ID is already visible in the cluster, so the dialog says
+      // so rather than quietly replacing a running guest.
+      expect(
+        find.textContaining('is already used by LXC 101 Garden'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byKey(const Key('restore-vmid')), '950');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('is already used'), findsNothing);
+      await tester.tap(find.byKey(const Key('restore-send')));
+      await tester.pumpAndSettle();
+      // A review sends nothing to the server yet.
+      expect(transport.createCalls, 0);
+      expect(find.text('Exactly this will be sent'), findsOneWidget);
+      expect(find.textContaining('created as ID 950 on alpha'), findsOneWidget);
+      transport.createValue = restoreUpid(
+        kind: RestoreKind.container,
+        vmid: 950,
+      );
+      transport.taskStatusValue = {
+        'upid': restoreUpid(kind: RestoreKind.container, vmid: 950),
+        'node': 'alpha',
+        'type': 'vzrestore',
+        'status': 'stopped',
+        'exitstatus': 'OK',
+      };
+      await tester.tap(find.byKey(const Key('restore-send')));
+      await tester.pumpAndSettle();
+      expect(transport.createCalls, 1);
+      expect(transport.lastCreateBody, {
+        'vmid': 950,
+        'ostemplate': 'local:backup/synthetic-101.tar.zst',
+        'restore': 1,
+        'storage': 'tank',
+      });
+      expect(find.text('Restoring on the server…'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('Restore task finished'), findsOneWidget);
+      expect(transport.createCalls, 1);
+      expect(tester.takeException(), null);
+    },
+  );
+  check(
+    'a drive opens SMART and choosing a disk reads it, with no manual entry',
+    (tester) async {
+      await boot(tester);
+      await go(tester, '/home/storage/alpha/local');
+      await tester.ensureVisible(find.byKey(const Key('storage-smart')));
+      await tester.tap(find.byKey(const Key('storage-smart')));
+      await tester.pumpAndSettle();
+      expect(find.text('The disks behind local.'), findsOneWidget);
+      expect(transport.diskReads, ['alpha']);
+      // Opening the screen is not a SMART read: nothing touches a drive yet.
+      expect(transport.smartReads, isEmpty);
+      // The disk is chosen from the node's own list; there is no device field
+      // to type into and no separate read button to press.
+      expect(find.byKey(const Key('disk-device')), findsNothing);
+      expect(find.byKey(const Key('disk-smart-read')), findsNothing);
+      await tester.tap(find.byKey(const Key('disk-option//dev/sda')));
+      await tester.pumpAndSettle();
+      expect(transport.smartReads, ['alpha:/dev/sda']);
+      expect(find.text('SMART for /dev/sda'), findsOneWidget);
+      expect(find.text('Health reported as passed'), findsOneWidget);
+      // The attributes are a table: one column per number, each value once.
+      for (final column in ['ID', 'Attribute', 'Value', 'Worst', 'Threshold']) {
+        expect(find.text(column), findsOneWidget);
+      }
+      expect(find.text('Raw'), findsOneWidget);
+      expect(find.text('Reallocated_Sector_Ct'), findsOneWidget);
+      expect(find.text('100'), findsNWidgets(2)); // value and worst
+      expect(find.text('10'), findsOneWidget); // threshold
+      expect(find.text('0'), findsOneWidget); // raw
+      expect(find.textContaining('value 100 · worst 100'), findsNothing);
+      expect(tester.takeException(), null);
+    },
+  );
+  check('each disk chip reads just that disk', (tester) async {
+    await boot(tester);
+    transport.disksValue = const <Object>[
+      {'devpath': '/dev/sda', 'model': 'Synthetic SSD', 'used': 'LVM'},
+      {'devpath': '/dev/sdb', 'model': 'Synthetic HDD', 'used': 'ext4'},
+    ];
+    await go(tester, '/home/storage/alpha/local/smart');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('disk-option//dev/sda')));
+    await tester.pumpAndSettle();
+    expect(transport.smartReads, ['alpha:/dev/sda']);
+    expect(find.text('Reallocated_Sector_Ct'), findsOneWidget);
+    transport.smartValue = const <String, Object>{
+      'health': 'FAILED',
+      'type': 'ata',
+      'attributes': [
+        {
+          'id': 197,
+          'name': 'Current_Pending_Sector',
+          'value': 90,
+          'worst': 90,
+          'threshold': 0,
+          'raw': '3',
+        },
+      ],
+    };
+    await tester.tap(find.byKey(const Key('disk-option//dev/sdb')));
+    await tester.pumpAndSettle();
+    expect(transport.smartReads, ['alpha:/dev/sda', 'alpha:/dev/sdb']);
+    expect(find.text('SMART for /dev/sdb'), findsOneWidget);
+    expect(find.text('Health reported as failed'), findsOneWidget);
+    expect(find.text('Current_Pending_Sector'), findsOneWidget);
+    expect(find.text('Reallocated_Sector_Ct'), findsNothing);
+    expect(tester.takeException(), null);
+  });
+  check(
+    'a denied disk read is reported as denied, never as a node without disks',
+    (tester) async {
+      await boot(tester);
+      transport.diskReadFailure = const ConnectionFailure(
+        ConnectionProblem.permission,
+        'Synthetic disk denial.',
+      );
+      await go(tester, '/home/storage/alpha/local/smart');
+      await tester.pumpAndSettle();
+      expect(transport.diskReads, ['alpha']);
+      expect(find.text('Synthetic disk denial.'), findsOneWidget);
+      expect(find.textContaining('no physical disks'), findsNothing);
       expect(tester.takeException(), null);
     },
   );

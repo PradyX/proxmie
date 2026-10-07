@@ -87,6 +87,7 @@ class LiveInventoryFrame extends ConsumerWidget {
                 '/nodes' => 'All nodes',
                 '/home' => 'Home',
                 '/home/storage' => 'All storage',
+                _ when back!.startsWith('/home/storage/') => 'This storage',
                 _ => 'VMs & LXCs',
               }),
             ),
@@ -946,6 +947,7 @@ class _LiveGuestsPageState extends ConsumerState<LiveGuestsPage> {
                     ),
             ),
           ),
+          const SizedBox(height: 14),
           Align(
             alignment: Alignment.centerLeft,
             child: FilledButton.icon(

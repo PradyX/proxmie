@@ -68,7 +68,8 @@ class ConsoleController extends StateNotifier<ConsoleState> {
   /// UTF-8 output frames. The subscriber must tolerate split sequences.
   Stream<Uint8List> get incoming => _output.stream;
 
-  ConnectionVerification? get verification => ref.read(liveConnectionProvider).verification;
+  ConnectionVerification? get verification =>
+      ref.read(liveConnectionProvider).verification;
 
   @override
   void dispose() {
@@ -154,7 +155,9 @@ class ConsoleController extends StateNotifier<ConsoleState> {
       final matches = inventory.snapshot!.guests
           .where(
             (g) =>
-                g.id == target.id && g.kind == target.kind && g.node == target.node,
+                g.id == target.id &&
+                g.kind == target.kind &&
+                g.node == target.node,
           )
           .toList();
       if (matches.length != 1) {
@@ -266,6 +269,19 @@ class ConsoleController extends StateNotifier<ConsoleState> {
         return;
       }
       _socket = socket;
+      if (target.mode == ConsoleMode.terminal) {
+        // termproxy reads the documented "<identity>:<ticket>\n" login from the
+        // socket *before* it answers with its own OK frame, so the login is the
+        // first thing sent once the channel is open. Waiting for OK first would
+        // trade nothing for a stalled session: the server gives up on the
+        // missing login, closes the channel, and the console stays blank.
+        final user = proxy.user;
+        if (user == null) {
+          await socket.close();
+          throw ConsoleProxyParser.invalid;
+        }
+        socket.send(ConsoleFraming.login(user, proxy.ticket));
+      }
       final connected = Completer<void>();
       if (target.mode == ConsoleMode.graphical) {
         // The VM display speaks RFB over this same byte channel. It never gets
@@ -313,7 +329,7 @@ class ConsoleController extends StateNotifier<ConsoleState> {
             }
             if (!connected.isCompleted) connected.complete();
             if (handshake.rest.isNotEmpty) _emit(handshake.rest, generation);
-            _startSession(generation, proxy);
+            _startSession(generation);
             return;
           }
           _emit(frame, generation);
@@ -330,14 +346,17 @@ class ConsoleController extends StateNotifier<ConsoleState> {
           _ended(generation, failure.message);
         }),
       );
-      await connected.future.timeout(const Duration(seconds: 15), onTimeout: () {
-        throw ConnectionFailure(
-          ConnectionProblem.response,
-          target.mode == ConsoleMode.graphical
-              ? 'The VM display did not start in time. It may be disabled for this VM or blocked by your sign-in.'
-              : 'The console did not confirm the session. It may be disabled for this guest or blocked by your sign-in.',
-        );
-      });
+      await connected.future.timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {
+          throw ConnectionFailure(
+            ConnectionProblem.response,
+            target.mode == ConsoleMode.graphical
+                ? 'The VM display did not start in time. It may be disabled for this VM or blocked by your sign-in.'
+                : 'The console did not confirm the session. It may be disabled for this guest or blocked by your sign-in.',
+          );
+        },
+      );
       if (_rfb != null &&
           _current(generation, verification) &&
           state.phase == ConsolePhase.connecting) {
@@ -378,24 +397,16 @@ class ConsoleController extends StateNotifier<ConsoleState> {
       }
     } finally {
       _opening = false;
-      if (_alive &&
-          state.phase == ConsolePhase.checking &&
-          _socket == null) {
+      if (_alive && state.phase == ConsolePhase.checking && _socket == null) {
         _set(phase: ConsolePhase.idle, guestName: state.guestName);
       }
     }
   }
 
-  void _startSession(int generation, ConsoleProxyTicket proxy) {
-    final socket = _socket;
-    if (socket == null || !_alive) return;
-    if (target.mode == ConsoleMode.terminal) {
-      // The documented termproxy login: "<identity>:<ticket>\n".
-      final user = proxy.user;
-      if (user != null) {
-        socket.send(ConsoleFraming.login(user, proxy.ticket));
-      }
-    }
+  /// The server's OK frame: the login has been accepted and the terminal is
+  /// live. The login itself was already sent when the channel opened.
+  void _startSession(int generation) {
+    if (!_alive || generation != _generation || _socket == null) return;
     _keepAlive?.cancel();
     _keepAlive = Timer.periodic(keepAliveEvery, (_) {
       final current = ref.read(liveConnectionProvider).verification;
@@ -430,7 +441,11 @@ class ConsoleController extends StateNotifier<ConsoleState> {
     if (!_alive || generation != _generation) return;
     _generation++;
     _teardown();
-    _set(phase: ConsolePhase.ended, message: message, guestName: state.guestName);
+    _set(
+      phase: ConsolePhase.ended,
+      message: message,
+      guestName: state.guestName,
+    );
   }
 
   bool _current(int generation, ConnectionVerification verification) =>
@@ -443,7 +458,8 @@ class ConsoleController extends StateNotifier<ConsoleState> {
     final saved = ref.read(liveConnectionProvider).saved;
     if (saved == null) return false;
     final profile = ref.read(companionProvider).activeProfile;
-    return profile?.id == target.connectionId && saved.id == target.connectionId;
+    return profile?.id == target.connectionId &&
+        saved.id == target.connectionId;
   }
 
   /// Explicit user input only. Nothing is ever sent automatically.

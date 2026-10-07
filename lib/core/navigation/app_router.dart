@@ -16,6 +16,7 @@ import 'package:proxmie/features/journal/presentation/node_journal_page.dart';
 import 'package:proxmie/features/monitoring/presentation/observer_monitoring_page.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:proxmie/features/storage/presentation/backup_jobs_page.dart';
+import 'package:proxmie/features/storage/presentation/disk_smart_page.dart';
 import 'package:proxmie/features/storage/presentation/storage_page.dart';
 import 'package:proxmie/features/operations/presentation/activity_page.dart';
 import 'package:proxmie/features/notifications/presentation/notifications_page.dart';
@@ -126,6 +127,18 @@ GoRouter appRouter(Ref ref) {
                         storage: state.pathParameters['storage'],
                       ),
                     ),
+                    routes: [
+                      GoRoute(
+                        path: 'smart',
+                        pageBuilder: (context, state) => _companionPage(
+                          state,
+                          DiskSmartPage(
+                            node: state.pathParameters['node'] ?? '',
+                            storage: state.pathParameters['storage'] ?? '',
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

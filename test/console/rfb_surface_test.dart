@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -64,9 +65,7 @@ void main() {
             body: Column(
               children: [
                 RfbKeyBar(target: target, enabled: true),
-                Expanded(
-                  child: RfbSurface(target: target, enabled: true),
-                ),
+                Expanded(child: RfbSurface(target: target, enabled: true)),
               ],
             ),
           ),
@@ -76,6 +75,126 @@ void main() {
     await tester.pumpAndSettle();
     return controller;
   }
+
+  /// Pinches the surface between two fingers and settles it.
+  Future<void> pinch(
+    WidgetTester tester, {
+    required Offset from,
+    required Offset to,
+  }) async {
+    final focus = tester.getRect(find.byType(RfbSurface)).center;
+    final first = await tester.startGesture(from);
+    final second = await tester.startGesture(to);
+    await tester.pump();
+    // Spread (or close) the fingers about the middle of the surface.
+    await first.moveTo(focus - (focus - from) * 2);
+    await second.moveTo(focus + (focus - from) * 2);
+    await tester.pump();
+    await first.up();
+    await second.up();
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a pinch zooms the view and Fit returns it to the screen', (
+    tester,
+  ) async {
+    final controller = await pumpConsole(
+      tester,
+      framebuffer: RfbFramebuffer(4, 4),
+    );
+    final rect = tester.getRect(find.byType(RfbSurface));
+    final scale = math.min(rect.width / 4, rect.height / 4);
+    final origin = Offset(
+      rect.left + (rect.width - 4 * scale) / 2,
+      rect.top + (rect.height - 4 * scale) / 2,
+    );
+    // The 4x4 display is letterboxed, so this point is outside it.
+    final margin = Offset(rect.left + 60, rect.center.dy);
+    await tester.tapAt(rect.center);
+    await tester.pumpAndSettle();
+    final middle = controller.pointers.first;
+    expect(middle, (2, 2, 1));
+    controller.pointers.clear();
+    await tester.tapAt(margin);
+    await tester.pumpAndSettle();
+    expect(controller.pointers, isEmpty);
+
+    // Zooming in is a view gesture: no zoom chip before it, and no pointer
+    // button held inside the guest while the fingers are down.
+    expect(find.byKey(const Key('rfb-fit')), findsNothing);
+    await pinch(
+      tester,
+      from: rect.center - const Offset(60, 0),
+      to: rect.center + const Offset(60, 0),
+    );
+    // Only the first finger's own press was ever held: the zoom itself never
+    // drags anything inside the guest, and it releases what it found pressed.
+    final held = controller.pointers.where((p) => p.$3 != 0).toList();
+    expect(held, hasLength(1));
+    expect(held.single, controller.pointers.first);
+    expect(controller.pointers.last.$3, 0);
+    expect(find.byKey(const Key('rfb-fit')), findsOneWidget);
+
+    // The guest pixel under the fingers is the same one afterwards: a zoom is
+    // a lens on the screen, not a scroll of it.
+    controller.pointers.clear();
+    await tester.tapAt(rect.center);
+    await tester.pumpAndSettle();
+    expect(controller.pointers.first, middle);
+
+    // And the letterboxed edge is part of the display once zoomed in.
+    controller.pointers.clear();
+    await tester.tapAt(margin);
+    await tester.pumpAndSettle();
+    expect(controller.pointers.first.$1, 0);
+    expect(controller.pointers.first.$3, 1);
+
+    // Fit is one tap away and puts the mapping back exactly where it was.
+    controller.pointers.clear();
+    await tester.tap(find.byKey(const Key('rfb-fit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('rfb-fit')), findsNothing);
+    await tester.tapAt(margin);
+    await tester.pumpAndSettle();
+    expect(controller.pointers, isEmpty);
+    await tester.tapAt(rect.center);
+    await tester.pumpAndSettle();
+    expect(controller.pointers.first, middle);
+    expect(scale, greaterThan(0));
+    expect(origin.dx, isNotNull);
+  });
+
+  testWidgets('pinching out never shrinks the guest below its own screen', (
+    tester,
+  ) async {
+    final controller = await pumpConsole(
+      tester,
+      framebuffer: RfbFramebuffer(4, 4),
+    );
+    final rect = tester.getRect(find.byType(RfbSurface));
+    await pinch(
+      tester,
+      from: rect.center - const Offset(60, 0),
+      to: rect.center + const Offset(60, 0),
+    );
+    expect(find.byKey(const Key('rfb-fit')), findsOneWidget);
+    // Bringing the fingers back together returns to fit rather than past it.
+    final first = await tester.startGesture(rect.center - const Offset(80, 0));
+    final second = await tester.startGesture(rect.center + const Offset(80, 0));
+    await tester.pump();
+    await first.moveTo(rect.center - const Offset(10, 0));
+    await tester.pump();
+    await second.moveTo(rect.center + const Offset(10, 0));
+    await tester.pump();
+    await first.up();
+    await second.up();
+    await tester.pumpAndSettle();
+    // Fit again: the middle of the box is the middle of a 4x4 display.
+    controller.pointers.clear();
+    await tester.tapAt(rect.center);
+    await tester.pumpAndSettle();
+    expect(controller.pointers.first, (2, 2, 1));
+  });
 
   testWidgets('a tap maps the surface position onto the framebuffer', (
     tester,

@@ -8,6 +8,8 @@ import 'package:proxmie/features/inventory/presentation/live_resource_pages.dart
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../application/backup_controller.dart';
 import 'backup_activity_list.dart';
+import 'restore_dialog.dart';
+import 'restore_monitor.dart';
 import '../domain/storage.dart';
 
 class StoragePage extends ConsumerWidget {
@@ -50,7 +52,7 @@ class StoragePage extends ConsumerWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _StorageCard(mount: mount, fresh: fresh && nodeOnline),
+          _StorageCard(mount: mount, fresh: fresh && nodeOnline, smart: true),
           const SizedBox(height: 24),
           if (!mount.supportsBackups)
             const MessagePanel(
@@ -126,58 +128,20 @@ class _StorageCard extends StatelessWidget {
     required this.mount,
     required this.fresh,
     this.open = false,
+    this.smart = false,
   });
   final StorageMount mount;
   final bool fresh, open;
+
+  /// The drive's own screen offers SMART, because that read belongs to a
+  /// device, not to a row in a list of mounts.
+  final bool smart;
   @override
   Widget build(BuildContext context) => CompanionPanel(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              mount.target.storage,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            StatusTag(
-              label: '${fresh ? '' : 'Last reported · '}${mount.status.name}',
-              warning: !fresh || mount.status != StorageStatus.available,
-              icon: Icons.storage_outlined,
-            ),
-            if (mount.supportsBackups)
-              const StatusTag(label: 'Backups', icon: Icons.backup_outlined),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '${mount.target.node} · ${mount.backend ?? 'Backend unavailable'} · ${switch (mount.shared) {
-            true => 'Shared',
-            false => 'Node-local',
-            _ => 'Sharing unknown',
-          }}',
-        ),
-        const SizedBox(height: 12),
-        Text(
-          '${fresh ? 'Used' : 'Last reported use'} ${bytes(mount.used)} / ${bytes(mount.total)}',
-        ),
-        if (mount.fraction != null) ...[
-          const SizedBox(height: 10),
-          LinearProgressIndicator(
-            value: mount.fraction!.clamp(0, 1),
-            semanticsLabel: 'Reported storage use',
-            semanticsValue: percent(mount.fraction),
-          ),
-        ],
-        const SizedBox(height: 8),
-        Text('Free ${bytes(mount.free)} · ${percent(mount.fraction)} used'),
-        const SizedBox(height: 8),
-        Text(
-          'Content · ${mount.content.isEmpty ? 'Unavailable' : (mount.content.toList()..sort()).join(', ')}',
-        ),
+        ..._details(context),
         if (open)
           Align(
             alignment: Alignment.centerLeft,
@@ -189,9 +153,66 @@ class _StorageCard extends StatelessWidget {
               ),
             ),
           ),
+        if (smart)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('storage-smart'),
+              onPressed: () => context.push('${mount.target.route}/smart'),
+              icon: const Icon(Icons.monitor_heart_outlined),
+              label: const Text('SMART data'),
+            ),
+          ),
       ],
     ),
   );
+
+  List<Widget> _details(BuildContext context) => [
+    Wrap(
+      spacing: 12,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          mount.target.storage,
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        StatusTag(
+          label: '${fresh ? '' : 'Last reported · '}${mount.status.name}',
+          warning: !fresh || mount.status != StorageStatus.available,
+          icon: Icons.storage_outlined,
+        ),
+        if (mount.supportsBackups)
+          const StatusTag(label: 'Backups', icon: Icons.backup_outlined),
+      ],
+    ),
+    const SizedBox(height: 8),
+    Text(
+      '${mount.target.node} · ${mount.backend ?? 'Backend unavailable'} · ${switch (mount.shared) {
+        true => 'Shared',
+        false => 'Node-local',
+        _ => 'Sharing unknown',
+      }}',
+    ),
+    const SizedBox(height: 12),
+    Text(
+      '${fresh ? 'Used' : 'Last reported use'} ${bytes(mount.used)} / ${bytes(mount.total)}',
+    ),
+    if (mount.fraction != null) ...[
+      const SizedBox(height: 10),
+      LinearProgressIndicator(
+        value: mount.fraction!.clamp(0, 1),
+        semanticsLabel: 'Reported storage use',
+        semanticsValue: percent(mount.fraction),
+      ),
+    ],
+    const SizedBox(height: 8),
+    Text('Free ${bytes(mount.free)} · ${percent(mount.fraction)} used'),
+    const SizedBox(height: 8),
+    Text(
+      'Content · ${mount.content.isEmpty ? 'Unavailable' : (mount.content.toList()..sort()).join(', ')}',
+    ),
+  ];
 }
 
 class _LiveBackups extends ConsumerWidget {
@@ -201,32 +222,37 @@ class _LiveBackups extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(backupProvider(target));
     final activity = ref.watch(backupActivityProvider(target));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        BackupActivityList(
-          snapshot: activity.snapshot,
-          fresh: activity.fresh,
-          loading: activity.loading,
-          failure: activity.failure,
-          blockedReason: activity.blockedReason,
-          onRefresh: activity.canRead && !activity.loading
-              ? () =>
-                    ref.read(backupActivityProvider(target).notifier).refresh()
-              : null,
-        ),
-        const SizedBox(height: 24),
-        _BackupList(
-          snapshot: state.snapshot,
-          fresh: state.fresh,
-          loading: state.loading,
-          failure: state.failure,
-          blockedReason: state.blockedReason,
-          onRefresh: state.canRead && !state.loading
-              ? () => ref.read(backupProvider(target).notifier).refresh()
-              : null,
-        ),
-      ],
+    // Restore tracking lives and dies with this screen: a restore accepted
+    // here is polled while it is on screen, and never anywhere else.
+    return RestoreMonitor(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BackupActivityList(
+            snapshot: activity.snapshot,
+            fresh: activity.fresh,
+            loading: activity.loading,
+            failure: activity.failure,
+            blockedReason: activity.blockedReason,
+            onRefresh: activity.canRead && !activity.loading
+                ? () => ref
+                      .read(backupActivityProvider(target).notifier)
+                      .refresh()
+                : null,
+          ),
+          const SizedBox(height: 24),
+          _BackupList(
+            snapshot: state.snapshot,
+            fresh: state.fresh,
+            loading: state.loading,
+            failure: state.failure,
+            blockedReason: state.blockedReason,
+            onRefresh: state.canRead && !state.loading
+                ? () => ref.read(backupProvider(target).notifier).refresh()
+                : null,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -263,42 +289,42 @@ class _BackupListState extends State<_BackupList> {
             )
             .toList() ??
         <BackupFile>[];
+    final search = TextField(
+      key: const Key('backup-search'),
+      onChanged: (value) => setState(() => query = value),
+      decoration: const InputDecoration(
+        labelText: 'Find a backup by file or VM/LXC ID',
+        prefixIcon: Icon(Icons.search),
+      ),
+    );
+    final refresh = OutlinedButton.icon(
+      key: const Key('backup-refresh'),
+      onPressed: widget.onRefresh,
+      icon: const Icon(Icons.refresh),
+      label: const Text('Refresh backups'),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        CompanionPanel(
-          title: 'A place to look back.',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Backup files visible to your sign-in on this storage. The list loads when opened; refresh it when you need an update.',
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'A file in this list does not confirm restore readiness. Complete job history, retention and integrity checks are not available here yet.',
-              ),
-              const SizedBox(height: 12),
-              if (snapshot != null) ...[
-                Text('${snapshot.files.length} visible backup files'),
-                Text(
-                  '${widget.fresh ? 'Loaded' : 'Last successful read'} ${snapshot.checkedAt.toLocal().toString().split('.').first}',
-                ),
-              ],
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                key: const Key('backup-refresh'),
-                onPressed: widget.onRefresh,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Refresh backups'),
-              ),
-              if (widget.loading) ...[
-                const SizedBox(height: 12),
-                const LinearProgressIndicator(),
-              ],
-            ],
+        // The list is a working surface: what was read and when, then the one
+        // row that finds a file and refreshes the read that found it.
+        if (snapshot != null) ...[
+          Text('${snapshot.files.length} visible backup files'),
+          Text(
+            '${widget.fresh ? 'Loaded' : 'Last successful read'} ${snapshot.checkedAt.toLocal().toString().split('.').first}',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-        ),
+        ],
+        const SizedBox(height: 12),
+        if (snapshot == null)
+          Align(alignment: Alignment.centerLeft, child: refresh)
+        else
+          FieldWithAction(field: search, action: refresh),
+
+        if (widget.loading) ...[
+          const SizedBox(height: 12),
+          const LinearProgressIndicator(),
+        ],
         if (widget.failure != null) ...[
           const SizedBox(height: 16),
           MessagePanel(
@@ -336,15 +362,6 @@ class _BackupListState extends State<_BackupList> {
           ),
         ],
         if (snapshot != null) ...[
-          const SizedBox(height: 16),
-          TextField(
-            key: const Key('backup-search'),
-            onChanged: (value) => setState(() => query = value),
-            decoration: const InputDecoration(
-              labelText: 'Find a backup by file or VM/LXC ID',
-              prefixIcon: Icon(Icons.search),
-            ),
-          ),
           const SizedBox(height: 16),
           if (files.isEmpty)
             MessagePanel(
@@ -400,6 +417,11 @@ class _BackupListState extends State<_BackupList> {
                         : 'Unavailable',
                   ),
                   DetailLine('Format', backup.format ?? 'Unavailable'),
+                  BackupRestoreAction(
+                    target: snapshot.target,
+                    backup: backup,
+                    fresh: widget.fresh,
+                  ),
                 ],
               ),
             ),
