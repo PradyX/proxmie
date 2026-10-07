@@ -331,6 +331,39 @@ void main() {
     },
   );
   resourceTest(
+    'VM/LXC details facts are a grid on a wide card and one per row on a phone',
+    (tester) async {
+      await boot(tester, size: const Size(1600, 1400));
+      await go(tester, '/guests/container-101');
+      final type = tester.getTopLeft(find.text('Type and ID'));
+      final node = tester.getTopLeft(find.text('Node'));
+      // Side by side: the second fact starts on the same line, to the right of
+      // the first, instead of owning a full-width row of its own under it.
+      expect(node.dy, type.dy);
+      expect(node.dx, greaterThan(type.dx));
+      // Status, the pin and the node link share the line above that grid
+      // rather than each taking a row of the card.
+      expect(
+        (tester.getTopLeft(find.textContaining('Home brief')).dy -
+                tester.getTopLeft(find.text('Explore its node')).dy)
+            .abs(),
+        lessThan(12),
+      );
+      expect(tester.takeException(), isNull);
+
+      // A phone at 200% text has no room for columns, so the same facts go
+      // back to one per row rather than squeezing a value into a sliver.
+      tester.view.physicalSize = const Size(320, 900);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('Node')).dy,
+        greaterThan(tester.getTopLeft(find.text('Type and ID')).dy),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+  resourceTest(
     'partial/missing/offline metrics fit narrow 200 percent layouts in both themes',
     (tester) async {
       await boot(tester, size: const Size(320, 900), scale: 2);

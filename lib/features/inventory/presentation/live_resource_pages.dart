@@ -820,30 +820,56 @@ class _LiveGuestsPageState extends ConsumerState<LiveGuestsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _ResourceStatus(
-                    guest.template ? 'template' : guest.status.name,
-                    fresh,
-                    warning:
-                        !guest.template && guest.status == GuestStatus.unknown,
-                  ),
-                  const SizedBox(height: 16),
-                  _PinToggle(
-                    connectionId: guest.connectionId,
-                    routeId: guest.routeId,
+                  // Status, the pin and the node link are three short
+                  // controls: one line holds all of them on any card that has
+                  // room, and they wrap rather than squeeze on a narrow one.
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _ResourceStatus(
+                        guest.template ? 'template' : guest.status.name,
+                        fresh,
+                        warning:
+                            !guest.template &&
+                            guest.status == GuestStatus.unknown,
+                      ),
+                      _PinToggle(
+                        connectionId: guest.connectionId,
+                        routeId: guest.routeId,
+                      ),
+                      TextButton(
+                        onPressed: () => context.push(
+                          '/nodes/${Uri.encodeComponent(guest.node)}',
+                        ),
+                        child: const Text('Explore its node'),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 8),
-                  DetailLine('Type and ID', '${guest.kind.label} ${guest.id}'),
-                  DetailLine('Node', guest.node),
-                  if (guest.pool != null) DetailLine('Pool', guest.pool!),
-                  if (guest.tags.isNotEmpty)
-                    DetailLine('Tags', guest.tags.join(', ')),
-                  if (guest.lock != null)
-                    DetailLine('Server lock', guest.lock!),
-                  TextButton(
-                    onPressed: () => context.push(
-                      '/nodes/${Uri.encodeComponent(guest.node)}',
-                    ),
-                    child: const Text('Explore its node'),
+                  // The facts are a grid, not one full-width row each: stacked,
+                  // they left most of a wide card empty to the right of every
+                  // value. Same label-above-value shape, several per row, and
+                  // still a single column on a phone at 200% text.
+                  TileGrid(
+                    maxColumns: 4,
+                    // Three per row on a tablet-width card, up to four on a
+                    // desktop, one on a phone: a 180 minimum left the third
+                    // fact alone on a half-empty second row.
+                    minTileWidth: 150,
+                    children: [
+                      DetailLine(
+                        'Type and ID',
+                        '${guest.kind.label} ${guest.id}',
+                      ),
+                      DetailLine('Node', guest.node),
+                      if (guest.pool != null) DetailLine('Pool', guest.pool!),
+                      if (guest.tags.isNotEmpty)
+                        DetailLine('Tags', guest.tags.join(', ')),
+                      if (guest.lock != null)
+                        DetailLine('Server lock', guest.lock!),
+                    ],
                   ),
                 ],
               ),
