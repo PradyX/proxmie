@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:proxmie/core/platform/platform_capabilities.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import 'package:proxmie/features/companion/presentation/companion_controller.dart';
@@ -141,7 +142,9 @@ class ConsoleController extends StateNotifier<ConsoleState> {
         target.valid;
     String? reason;
     String? name;
-    if (!owns) {
+    if (!ref.read(platformCapabilitiesProvider).internalConsoles) {
+      reason = 'Internal consoles are unavailable on this platform.';
+    } else if (!owns) {
       reason = 'Select the server that owns this VM or LXC.';
     } else if (!live.connected || live.verification == null) {
       reason = 'Reconnect this server to open a console.';

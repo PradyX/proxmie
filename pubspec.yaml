@@ -1,7 +1,7 @@
 name: proxmie
 description: "A modern Proxmox companion app."
 publish_to: 'none'
-version: 0.2.1+2
+version: 0.3.0+3
 
 environment:
   sdk: ^3.10.8
@@ -27,7 +27,10 @@ dependencies:
   talker_flutter: ^5.1.15
   firebase_crashlytics: ^4.3.10
   flutter_svg: ^2.3.0
-  workmanager: ^0.10.10
+  # Only Android scheduling is implemented. Avoid linking unsupported Apple
+  # schedulers into foreground-only ports; retain the existing pinned backend.
+  workmanager_android: 0.10.9
+  workmanager_platform_interface: 0.10.5
   path: ^1.9.1
   path_provider: ^2.1.6
   url_launcher: ^6.3.3

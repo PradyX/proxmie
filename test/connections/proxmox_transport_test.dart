@@ -29,7 +29,7 @@ void main() {
   final requestBodies = <String>[];
   setUpAll(() async {
     temporary = await Directory.systemTemp.createTemp('proxmie-test-tls-');
-    final result = await Process.run('/usr/bin/openssl', [
+    final result = await Process.run('openssl', [
       'req',
       '-x509',
       '-newkey',

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
+import 'package:proxmie/core/platform/platform_capabilities.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import '../data/connection_store.dart';
@@ -12,12 +12,7 @@ import '../domain/second_factor.dart';
 import 'headless_mode.dart';
 
 final liveConnectionsSupportedProvider = Provider<bool>(
-  (ref) =>
-      !kIsWeb &&
-      {
-        TargetPlatform.macOS,
-        TargetPlatform.android,
-      }.contains(defaultTargetPlatform),
+  (ref) => ref.watch(platformCapabilitiesProvider).connections,
 );
 final connectionClockProvider = Provider<DateTime Function()>(
   (ref) => DateTime.now,

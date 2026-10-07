@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:proxmie/core/platform/platform_capabilities.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
@@ -10,6 +11,7 @@ class LocalDeliveryPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final delivery = ref.watch(localDeliveryProvider);
+    final capabilities = ref.watch(platformCapabilitiesProvider);
     final liveState = ref.watch(liveConnectionProvider);
     final saved = liveState.saved;
     final controller = ref.read(localDeliveryProvider.notifier);
@@ -102,20 +104,29 @@ class LocalDeliveryPanel extends ConsumerWidget {
           const SizedBox(height: 24),
           Row(
             children: [
-              const Expanded(
-                child: Text('Background monitoring (Android / iOS)'),
+              Expanded(
+                child: Text(
+                  capabilities.whileRunningMonitor
+                      ? 'Monitoring while Proxmie is running'
+                      : 'Background monitoring',
+                ),
               ),
               Switch(
                 key: const Key('background-monitoring-switch'),
                 value: delivery.preferences.backgroundEnabled,
                 onChanged:
-                    delivery.ready && delivery.supported && !delivery.busy
-                        ? controller.setBackgroundEnabled
-                        : null,
+                    delivery.ready &&
+                        capabilities.backgroundReads &&
+                        !delivery.busy &&
+                        (delivery.preferences.backgroundEnabled ||
+                            saved?.autoConnect == true)
+                    ? controller.setBackgroundEnabled
+                    : null,
               ),
             ],
           ),
-          if (delivery.preferences.backgroundEnabled) ...[
+          if (capabilities.backgroundReads &&
+              delivery.preferences.backgroundEnabled) ...[
             const SizedBox(height: 12),
             const Text('Check interval:'),
             Wrap(
@@ -126,32 +137,45 @@ class LocalDeliveryPanel extends ConsumerWidget {
                 return ChoiceChip(
                   label: Text('$minutes min'),
                   selected: selected,
-                  onSelected:
-                      delivery.busy
-                          ? null
-                          : (s) {
-                            if (s) controller.setBackgroundInterval(minutes);
-                          },
+                  onSelected: delivery.busy || !capabilities.backgroundReads
+                      ? null
+                      : (s) {
+                          if (s) controller.setBackgroundInterval(minutes);
+                        },
                 );
               }).toList(),
             ),
           ],
           const SizedBox(height: 8),
-          Text(_getBackgroundStatus(delivery, liveState)),
+          Text(_getBackgroundStatus(delivery, liveState, capabilities)),
           const SizedBox(height: 8),
-          const Text(
-            'Scheduled background checks use WorkManager on Android. Actual check times vary by battery limits. Unattended authentication will pause if a 2FA prompt is required.',
+          Text(
+            !capabilities.backgroundReads
+                ? 'Background monitoring is unavailable on this platform. Foreground monitoring and your inbox remain available.'
+                : capabilities.periodicWorker
+                ? 'Android schedules checks through WorkManager; battery limits affect timing. Open the app if sign-in needs a second factor.'
+                : 'Checks run only while Proxmie is running. Quitting the app stops checks. Open the app if sign-in needs a second factor.',
           ),
         ],
       ),
     );
   }
 
-  String _getBackgroundStatus(LocalDeliveryState delivery, LiveConnectionState liveState) {
-    if (!delivery.supported) return 'Status: Unavailable';
+  String _getBackgroundStatus(
+    LocalDeliveryState delivery,
+    LiveConnectionState liveState,
+    PlatformCapabilities capabilities,
+  ) {
+    if (!capabilities.backgroundReads) return 'Status: Unavailable';
     if (!delivery.preferences.backgroundEnabled) return 'Status: Off';
-    if (liveState.saved == null || !liveState.saved!.autoConnect) return 'Status: Sign-in needed';
-    if (liveState.failure?.problem == ConnectionProblem.authentication) return 'Status: Sign-in needed';
-    return 'Status: Scheduled';
+    if (liveState.saved == null || !liveState.saved!.autoConnect) {
+      return 'Status: Sign-in needed';
+    }
+    if (liveState.failure?.problem == ConnectionProblem.authentication) {
+      return 'Status: Sign-in needed';
+    }
+    return capabilities.periodicWorker
+        ? 'Status: Scheduled by Android'
+        : 'Status: While Proxmie is running';
   }
 }

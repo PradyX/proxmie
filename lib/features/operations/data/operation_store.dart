@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:proxmie/storage/platform_secure_storage.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import '../domain/guest_operation.dart';
@@ -13,18 +14,7 @@ abstract interface class OperationStore {
 
 class SecureOperationStore implements OperationStore {
   SecureOperationStore({FlutterSecureStorage? storage})
-    : _storage =
-          storage ??
-          const FlutterSecureStorage(
-            mOptions: MacOsOptions(
-              accountName: 'proxmie.connections.v1',
-              usesDataProtectionKeychain: false,
-            ),
-            aOptions: AndroidOptions(
-              migrateWithBackup: true,
-              resetOnError: false,
-            ),
-          );
+    : _storage = storage ?? PlatformSecureStorage.connectionRecords;
   final FlutterSecureStorage _storage;
   static const key = 'proxmie.operation.journal.v1';
   static const failure = ConnectionFailure(

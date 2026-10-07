@@ -1,19 +1,12 @@
 import 'dart:convert';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'platform_secure_storage.dart';
 
 class SecureStorage {
   SecureStorage._internal();
 
   static final SecureStorage instance = SecureStorage._internal();
 
-  final FlutterSecureStorage _storage = const FlutterSecureStorage(
-    aOptions: AndroidOptions(
-      // Preserve v9 data during the cipher migration, including interrupted
-      // migrations. Report errors rather than silently clearing stored values.
-      migrateWithBackup: true,
-      resetOnError: false,
-    ),
-  );
+  final _storage = PlatformSecureStorage.appearance;
 
   /// Save any JSON-encodable object
   Future<void> write({

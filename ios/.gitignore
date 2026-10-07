@@ -32,3 +32,6 @@ Runner/GeneratedPluginRegistrant.*
 !default.mode2v3
 !default.pbxuser
 !default.perspectivev3
+
+# Flutter also resolves the same SPM graph through the workspace; keep one lock.
+Runner.xcworkspace/xcshareddata/swiftpm/

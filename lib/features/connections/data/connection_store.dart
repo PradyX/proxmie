@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:proxmie/storage/platform_secure_storage.dart';
 import '../domain/live_connection.dart';
 
 abstract interface class ConnectionStore {
@@ -14,18 +15,7 @@ abstract interface class ConnectionStore {
 /// be used with the project's local signing setup; no plaintext fallback exists.
 class SecureConnectionStore implements ConnectionStore {
   SecureConnectionStore({FlutterSecureStorage? storage})
-    : _storage =
-          storage ??
-          const FlutterSecureStorage(
-            mOptions: MacOsOptions(
-              accountName: 'proxmie.connections.v1',
-              usesDataProtectionKeychain: false,
-            ),
-            aOptions: AndroidOptions(
-              migrateWithBackup: true,
-              resetOnError: false,
-            ),
-          );
+    : _storage = storage ?? PlatformSecureStorage.connectionRecords;
   final FlutterSecureStorage _storage;
   static const catalogKey = 'proxmie.connection.catalog';
   static String tokenKey(String id) => 'proxmie.connection.token.v1.$id';
@@ -71,9 +61,9 @@ class SecureConnectionStore implements ConnectionStore {
 
   String _encode(SavedConnection profile) =>
       jsonEncode({'schemaVersion': 2, 'profile': profile.toJson()});
-  static const _storageFailure = ConnectionFailure(
+  static ConnectionFailure get _storageFailure => ConnectionFailure(
     ConnectionProblem.storage,
-    'I couldn’t access secure storage. The connection has not been confirmed as saved. Check device secure-storage access and retry.',
+    'I couldn’t access secure storage. The connection has not been confirmed as saved. ${PlatformSecureStorage.recoveryHelp}',
   );
 
   @override

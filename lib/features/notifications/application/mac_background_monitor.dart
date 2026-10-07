@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:proxmie/core/platform/platform_capabilities.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 import 'package:proxmie/features/storage/application/backup_observer.dart';
 import 'package:proxmie/features/notifications/application/local_delivery_controller.dart';
@@ -14,7 +14,7 @@ final macBackgroundMonitorProvider = Provider<MacBackgroundMonitor>((ref) {
 
 class MacBackgroundMonitor {
   MacBackgroundMonitor(this.ref) {
-    if (defaultTargetPlatform != TargetPlatform.macOS) return;
+    if (!ref.read(platformCapabilitiesProvider).whileRunningMonitor) return;
     _subscription = ref.listen(localDeliveryProvider, (previous, current) {
       _updateTimer(current);
     });

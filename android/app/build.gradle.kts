@@ -3,7 +3,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     // START: FlutterFire Configuration
-    id("com.google.gms.google-services")
+    id("com.google.gms.google-services") apply false
     id("com.google.firebase.crashlytics") apply false
     // END: FlutterFire Configuration
     id("kotlin-android")
@@ -12,7 +12,10 @@ plugins {
 }
 
 // Firebase setup is deferred. Apply its resource plugin after configuring Proxmie.
-if (file("google-services.json").exists()) {
+if (providers.gradleProperty("proxmieFirebaseEnabled").orNull == "true") {
+    require(file("google-services.json").exists()) {
+        "Firebase requires a separately configured Proxmie Android registration."
+    }
     apply(plugin = "com.google.gms.google-services")
 }
 

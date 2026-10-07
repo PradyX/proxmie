@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:proxmie/core/platform/platform_capabilities.dart';
 import 'package:proxmie/features/connections/application/headless_mode.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import '../data/local_delivery_store.dart';
@@ -185,7 +186,11 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
   }
 
   Future<void> setBackgroundEnabled(bool enabled) async {
-    if (!_alive || !state.ready || !_native.supported) return;
+    if (!_alive ||
+        !state.ready ||
+        !ref.read(platformCapabilitiesProvider).backgroundReads) {
+      return;
+    }
     final saved = ref.read(liveConnectionProvider).saved;
     if (enabled && (saved == null || !saved.autoConnect)) return;
     final bgGeneration = state.preferences.backgroundGeneration + 1;
@@ -221,7 +226,7 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
   Future<void> setBackgroundInterval(int minutes) async {
     if (!_alive ||
         !state.ready ||
-        !_native.supported ||
+        !ref.read(platformCapabilitiesProvider).backgroundReads ||
         !state.preferences.backgroundEnabled) {
       return;
     }

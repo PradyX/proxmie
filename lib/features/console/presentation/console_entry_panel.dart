@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:proxmie/core/platform/platform_capabilities.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/inventory/domain/live_inventory.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
@@ -9,11 +10,21 @@ import '../domain/console_session.dart';
 /// Offering the console from the guest's own screen. The console itself
 /// re-checks the target, status and grant, so this stays a plain link.
 class ConsoleEntryPanel extends ConsumerWidget {
-  const ConsoleEntryPanel({super.key, required this.guest, required this.fresh});
+  const ConsoleEntryPanel({
+    super.key,
+    required this.guest,
+    required this.fresh,
+  });
   final LiveGuest guest;
   final bool fresh;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(platformCapabilitiesProvider).internalConsoles) {
+      return const CompanionPanel(
+        title: 'Consoles',
+        child: Text('Internal consoles are unavailable on this platform.'),
+      );
+    }
     final running = guest.status == GuestStatus.running;
     return CompanionPanel(
       title: 'Consoles',

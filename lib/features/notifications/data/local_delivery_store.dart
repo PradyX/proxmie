@@ -1,4 +1,5 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:proxmie/storage/platform_secure_storage.dart';
 import '../domain/local_delivery.dart';
 
 abstract interface class LocalDeliveryStore {
@@ -8,18 +9,7 @@ abstract interface class LocalDeliveryStore {
 
 class SecureLocalDeliveryStore implements LocalDeliveryStore {
   SecureLocalDeliveryStore({FlutterSecureStorage? storage})
-    : storage =
-          storage ??
-          const FlutterSecureStorage(
-            mOptions: MacOsOptions(
-              accountName: 'proxmie.connections.v1',
-              usesDataProtectionKeychain: false,
-            ),
-            aOptions: AndroidOptions(
-              migrateWithBackup: true,
-              resetOnError: false,
-            ),
-          );
+    : storage = storage ?? PlatformSecureStorage.connectionRecords;
   final FlutterSecureStorage storage;
   static const key = 'proxmie.notification.delivery.v1';
   @override

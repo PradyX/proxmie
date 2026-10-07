@@ -1,6 +1,7 @@
 import 'package:proxmie/features/health/domain/health_policy.dart';
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:proxmie/storage/platform_secure_storage.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 import '../domain/notification_history.dart';
@@ -31,18 +32,7 @@ class NotificationStorageFailure implements Exception {
 
 class SecureNotificationStore implements NotificationStore {
   SecureNotificationStore({FlutterSecureStorage? storage})
-    : _storage =
-          storage ??
-          const FlutterSecureStorage(
-            mOptions: MacOsOptions(
-              accountName: 'proxmie.connections.v1',
-              usesDataProtectionKeychain: false,
-            ),
-            aOptions: AndroidOptions(
-              migrateWithBackup: true,
-              resetOnError: false,
-            ),
-          );
+    : _storage = storage ?? PlatformSecureStorage.connectionRecords;
   final FlutterSecureStorage _storage;
   static const key = 'proxmie.notification.history.v1';
   Future<void> _tail = Future.value();

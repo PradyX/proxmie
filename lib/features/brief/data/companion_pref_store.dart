@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:proxmie/storage/platform_secure_storage.dart';
 
 /// Key-value persistence for user preferences that are not secrets (guest
 /// pins, configured service links). Values are tiny JSON strings; a corrupt
@@ -12,18 +13,7 @@ abstract interface class CompanionPrefStore {
 
 class SecureCompanionPrefStore implements CompanionPrefStore {
   SecureCompanionPrefStore({FlutterSecureStorage? storage})
-    : _storage =
-          storage ??
-          const FlutterSecureStorage(
-            mOptions: MacOsOptions(
-              accountName: 'proxmie.connections.v1',
-              usesDataProtectionKeychain: false,
-            ),
-            aOptions: AndroidOptions(
-              migrateWithBackup: true,
-              resetOnError: false,
-            ),
-          );
+    : _storage = storage ?? PlatformSecureStorage.connectionRecords;
   final FlutterSecureStorage _storage;
 
   @override

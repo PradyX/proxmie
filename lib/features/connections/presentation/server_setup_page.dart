@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:proxmie/core/platform/platform_capabilities.dart';
 import 'package:proxmie/core/theme/theme.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import 'package:proxmie/features/companion/presentation/companion_controller.dart';
@@ -390,6 +391,19 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
                           message: live.failure!.message,
                         ),
                         const SizedBox(height: 14),
+                        if (live.failure!.problem ==
+                                ConnectionProblem.unreachable &&
+                            ref
+                                    .watch(platformCapabilitiesProvider)
+                                    .operatingSystem ==
+                                'ios') ...[
+                          const MessagePanel(
+                            title: 'Check local network access',
+                            message:
+                                'For a server on your LAN, allow Proxmie in iPhone or iPad Settings → Privacy & Security → Local Network. Also check your server address and VPN. A failed connection does not prove that permission was denied.',
+                          ),
+                          const SizedBox(height: 14),
+                        ],
                       ],
                       if (!supported) ...[
                         const MessagePanel(

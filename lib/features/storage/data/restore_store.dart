@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:proxmie/storage/platform_secure_storage.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
@@ -17,18 +18,7 @@ abstract interface class RestoreStore {
 /// then a record to reconcile, never a reason to send the same restore twice.
 class SecureRestoreStore implements RestoreStore {
   SecureRestoreStore({FlutterSecureStorage? storage})
-    : _storage =
-          storage ??
-          const FlutterSecureStorage(
-            mOptions: MacOsOptions(
-              accountName: 'proxmie.connections.v1',
-              usesDataProtectionKeychain: false,
-            ),
-            aOptions: AndroidOptions(
-              migrateWithBackup: true,
-              resetOnError: false,
-            ),
-          );
+    : _storage = storage ?? PlatformSecureStorage.connectionRecords;
   final FlutterSecureStorage _storage;
   static const key = 'proxmie.restore.journal.v1';
   static const failure = ConnectionFailure(

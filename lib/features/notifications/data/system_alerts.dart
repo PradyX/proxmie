@@ -1,5 +1,5 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:proxmie/core/platform/platform_capabilities.dart';
 import '../domain/local_delivery.dart';
 import '../domain/notification_history.dart';
 
@@ -16,16 +16,17 @@ abstract interface class SystemAlerts {
 /// A narrow native bridge: closed categories, generic content and opaque IDs.
 /// There is no network, credential, polling or power-action API in this bridge.
 class NativeSystemAlerts implements SystemAlerts {
+  NativeSystemAlerts({PlatformCapabilities? capabilities})
+    : _capabilities = capabilities ?? PlatformCapabilities.current;
+  final PlatformCapabilities _capabilities;
   static const channel = MethodChannel('proxmie/system_alerts');
   @override
-  bool get supported =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.android ||
-          defaultTargetPlatform == TargetPlatform.macOS);
+  bool get supported => _capabilities.systemAlerts;
   @override
   Future<LocalAlertLink?> initialize(
     void Function(LocalAlertLink) onOpen,
   ) async {
+    if (!supported) return null;
     channel.setMethodCallHandler((call) async {
       if (call.method == 'open') {
         final link = LocalAlertLink.parse(call.arguments);
@@ -36,31 +37,46 @@ class NativeSystemAlerts implements SystemAlerts {
   }
 
   @override
-  Future<bool> permission({bool request = false}) async =>
-      await channel.invokeMethod<bool>(
-        request ? 'requestPermission' : 'permission',
-      ) ??
-      false;
+  Future<bool> permission({bool request = false}) async {
+    if (!supported) return false;
+    return await channel.invokeMethod<bool>(
+          request ? 'requestPermission' : 'permission',
+        ) ??
+        false;
+  }
+
   @override
-  Future<void> enable(bool enabled, int generation) => channel.invokeMethod(
-    'enable',
-    {'enabled': enabled, 'generation': generation},
-  );
+  Future<void> enable(bool enabled, int generation) async {
+    if (!supported) return;
+    await channel.invokeMethod('enable', {
+      'enabled': enabled,
+      'generation': generation,
+    });
+  }
+
   @override
-  Future<void> show(NoticeEvent event, int generation) =>
-      channel.invokeMethod('show', {
-        'connectionId': event.connectionId,
-        'eventId': event.id,
-        'category': switch (event.code.category) {
-          NoticeCategory.backups => 'backups',
-          NoticeCategory.resources => 'health',
-          NoticeCategory.connection => 'connection',
-          NoticeCategory.operations => 'diagnostics',
-        },
-        'generation': generation,
-      });
+  Future<void> show(NoticeEvent event, int generation) async {
+    if (!supported) return;
+    await channel.invokeMethod('show', {
+      'connectionId': event.connectionId,
+      'eventId': event.id,
+      'category': switch (event.code.category) {
+        NoticeCategory.backups => 'backups',
+        NoticeCategory.resources => 'health',
+        NoticeCategory.connection => 'connection',
+        NoticeCategory.operations => 'diagnostics',
+      },
+      'generation': generation,
+    });
+  }
+
   @override
-  Future<void> preview() => channel.invokeMethod('preview');
+  Future<void> preview() async {
+    if (supported) await channel.invokeMethod<void>('preview');
+  }
+
   @override
-  void dispose() => channel.setMethodCallHandler(null);
+  void dispose() {
+    if (supported) channel.setMethodCallHandler(null);
+  }
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:proxmie/core/platform/platform_capabilities.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
@@ -152,6 +153,9 @@ void main() {
     target = ConsoleTarget(fixtureConnection().id, 'alpha', kind, id, mode);
     container = ProviderContainer(
       overrides: [
+        platformCapabilitiesProvider.overrideWithValue(
+          PlatformCapabilities.forOperatingSystem('android'),
+        ),
         liveConnectionsSupportedProvider.overrideWithValue(true),
         connectionStoreProvider.overrideWithValue(
           MemoryConnectionStore()
