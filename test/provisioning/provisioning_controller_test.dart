@@ -16,6 +16,8 @@ import 'package:proxmie/features/provisioning/domain/provisioning.dart';
 import '../connections/helpers.dart';
 import '../inventory/fixtures.dart';
 import 'fixtures.dart';
+import '../scripts/installation_fixtures.dart';
+import 'package:proxmie/features/scripts/data/installation_store.dart';
 
 class ProvisionFixtureTransport extends InventoryFixtureTransport {
   ProvisionFixtureTransport({this.events}) {
@@ -38,8 +40,7 @@ class ProvisionFixtureTransport extends InventoryFixtureTransport {
   Object? media = const [
     {'volid': template, 'content': 'vztmpl'},
   ];
-  ConnectionProblem? createFailureProblem,
-      statusFailureProblem;
+  ConnectionProblem? createFailureProblem, statusFailureProblem;
   Completer<Object?>? pendingCreate;
   OperationPhase taskPhase = OperationPhase.running;
   @override
@@ -110,7 +111,10 @@ class ProvisionFixtureTransport extends InventoryFixtureTransport {
   }) async {
     statusReads.add(taskId);
     if (statusFailureProblem != null) {
-      throw ConnectionFailure(statusFailureProblem!, 'Synthetic status failure.');
+      throw ConnectionFailure(
+        statusFailureProblem!,
+        'Synthetic status failure.',
+      );
     }
     return {
       'upid': taskId,
@@ -132,7 +136,8 @@ void main() {
   final lease = Object();
   ProvisioningController getController() =>
       container.read(provisioningProvider.notifier);
-  ProvisionRecord record() => container.read(provisioningProvider).records.first;
+  ProvisionRecord record() =>
+      container.read(provisioningProvider).records.first;
 
   Future<PreparedProvision> prepare() => getController().prepare(
     kind: ProvisionKind.lxc,
@@ -169,6 +174,7 @@ void main() {
         ),
         proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
         provisioningStoreProvider.overrideWithValue(journal),
+        installationStoreProvider.overrideWithValue(MemoryInstallationStore()),
         inventoryClockProvider.overrideWithValue(tester.binding.clock.now),
         inventoryRefreshPolicyProvider.overrideWithValue(
           const RefreshPolicy(

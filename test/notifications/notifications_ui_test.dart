@@ -2,6 +2,8 @@ import 'package:proxmie/features/notifications/application/notification_history_
 import '../notifications/fixtures.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:proxmie/features/scripts/data/installation_store.dart';
+import '../scripts/installation_fixtures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:proxmie/app.dart';
@@ -47,6 +49,7 @@ void main() {
     if (phase != null) journal.entries = [fixtureOperation(phase: phase)];
     container = ProviderContainer(
       overrides: [
+        installationStoreProvider.overrideWithValue(MemoryInstallationStore()),
         notificationStoreProvider.overrideWithValue(
           MemoryNotificationStore()
             ..ledger = history ?? const NotificationLedger()
@@ -64,9 +67,7 @@ void main() {
         ),
         proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
         operationStoreProvider.overrideWithValue(journal),
-        provisioningStoreProvider.overrideWithValue(
-          MemoryProvisioningStore(),
-        ),
+        provisioningStoreProvider.overrideWithValue(MemoryProvisioningStore()),
         inventoryClockProvider.overrideWithValue(tester.binding.clock.now),
       ],
     );

@@ -109,7 +109,7 @@ class CommunityScript {
       ScriptTarget.guestAddon =>
         'Changing an existing guest needs a verified addon adapter and exact guest review.',
       _ =>
-        'This version of Proxmie supports catalog browsing. Installing this app from Proxmie is not available yet. See the upstream page for its installation instructions.',
+        'This entry has no reviewed Proxmie installation adapter. Browse its source and upstream requirements; catalog updates do not approve executable code.',
     };
   }
 

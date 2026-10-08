@@ -7,6 +7,7 @@ import '../application/live_connection_controller.dart';
 import '../domain/live_connection.dart';
 import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
 import 'package:proxmie/features/provisioning/application/provisioning_controller.dart';
+import 'package:proxmie/features/scripts/application/installation_controller.dart';
 
 class LiveConnectionPanel extends ConsumerWidget {
   const LiveConnectionPanel({super.key});
@@ -183,7 +184,20 @@ class LiveConnectionPanel extends ConsumerWidget {
                                 .read(provisioningProvider.notifier)
                                 .forgetConnection(saved.id);
                             if (provisioningForgotten) {
-                              await controller.remove();
+                              final installationsForgotten = await ref
+                                  .read(installationsProvider.notifier)
+                                  .forgetConnection(saved.id);
+                              if (installationsForgotten) {
+                                await controller.remove();
+                              } else if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Installation records could not be removed. Wait for the current check or restore secure-storage access, then retry.',
+                                    ),
+                                  ),
+                                );
+                              }
                             } else if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(

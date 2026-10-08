@@ -13,6 +13,7 @@ import 'package:proxmie/features/storage/domain/storage.dart';
 import '../data/provisioning_parser.dart';
 import '../data/provisioning_store.dart';
 import '../domain/provisioning.dart';
+import '../../scripts/data/installation_store.dart';
 
 final provisioningStoreProvider = Provider<ProvisioningStore>(
   (ref) => SecureProvisioningStore(),
@@ -40,7 +41,8 @@ class NodeDiscoveryState {
   final bool loading;
   final ConnectionFailure? failure;
   final String? blockedReason;
-  bool get ready => blockedReason == null && discovery != null && nextId != null;
+  bool get ready =>
+      blockedReason == null && discovery != null && nextId != null;
 }
 
 /// Bounded, on-demand discovery for one node: the cluster's suggested VMID
@@ -466,6 +468,19 @@ class ProvisioningController extends Notifier<ProvisioningState> {
 
   /// Re-reads the exact media and re-asserts the VMID against the server.
   Future<void> _revalidate(PreparedProvision ticket) async {
+    final installs = await ref.read(installationStoreProvider).load();
+    final connectionId = ref.read(companionProvider).activeProfile?.id;
+    if (installs.any(
+      (r) =>
+          r.connectionId == connectionId &&
+          r.settings.vmid == ticket.vmid &&
+          r.blocks,
+    )) {
+      throw const ConnectionFailure(
+        ConnectionProblem.response,
+        'An installation record reserves this ID. Review that record before creating another guest.',
+      );
+    }
     final verification = ticket.verification;
     if (!identical(_verification(), verification)) {
       throw const ConnectionFailure(
@@ -632,12 +647,7 @@ class ProvisioningController extends Notifier<ProvisioningState> {
       final token = await ref
           .read(liveConnectionProvider.notifier)
           .authenticationForRequest(ticket.verification);
-      _eligible(
-        ticket.kind,
-        ticket.node,
-        ticket.vmid,
-        ownRecord: record.id,
-      );
+      _eligible(ticket.kind, ticket.node, ticket.vmid, ownRecord: record.id);
       _postCancel = CancelToken();
       posted = true;
       final raw = await ref

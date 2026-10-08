@@ -12,6 +12,7 @@ import 'package:proxmie/features/console/presentation/console_page.dart';
 import 'package:proxmie/features/provisioning/presentation/create_guest_page.dart';
 import 'package:proxmie/features/scripts/presentation/scripts_page.dart';
 import 'package:proxmie/features/scripts/presentation/script_details_page.dart';
+import 'package:proxmie/features/scripts/presentation/script_install_page.dart';
 import 'package:proxmie/features/connections/presentation/connections_page.dart';
 import 'package:proxmie/features/connections/presentation/server_setup_page.dart';
 import 'package:proxmie/features/journal/presentation/node_journal_page.dart';
@@ -98,6 +99,17 @@ GoRouter appRouter(Ref ref) {
                   state,
                   ScriptDetailsPage(slug: state.pathParameters['slug'] ?? ''),
                 ),
+                routes: [
+                  GoRoute(
+                    path: 'install',
+                    pageBuilder: (context, state) => _companionPage(
+                      state,
+                      ScriptInstallPage(
+                        slug: state.pathParameters['slug'] ?? '',
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -256,5 +268,5 @@ GoRouter appRouter(Ref ref) {
 NoTransitionPage<void> _companionPage(GoRouterState state, Widget child) =>
     NoTransitionPage<void>(
       key: state.pageKey,
-      child: CompanionPageBody(child: child),
+      child: CompanionPageBody(scrollKey: state.uri.path, child: child),
     );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:proxmie/app.dart';
 import 'package:proxmie/core/utils/logger.dart';
@@ -10,6 +11,11 @@ import 'package:proxmie/features/notifications/application/background_worker.dar
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks([
+      'Community Scripts',
+    ], await rootBundle.loadString('assets/licenses/community_scripts.txt'));
+  });
 
   // Load environment variables
   await dotenv.load(fileName: ".env");

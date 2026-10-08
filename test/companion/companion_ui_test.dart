@@ -1,6 +1,12 @@
 import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
 import '../notifications/fixtures.dart';
 import 'package:flutter/material.dart';
+import 'package:proxmie/features/scripts/data/installation_store.dart';
+import '../scripts/installation_fixtures.dart';
+import '../scripts/fixtures.dart'
+    show FixtureCatalogRepository, MemoryCatalogStore, FixtureCatalogIcons;
+import 'package:proxmie/features/scripts/application/catalog_icons.dart';
+import 'package:proxmie/features/scripts/application/catalog_controller.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,6 +49,10 @@ void main() {
     transport = InventoryFixtureTransport();
     container = ProviderContainer(
       overrides: [
+        installationStoreProvider.overrideWithValue(MemoryInstallationStore()),
+        catalogRepositoryProvider.overrideWithValue(FixtureCatalogRepository()),
+        catalogStoreProvider.overrideWithValue(MemoryCatalogStore()),
+        catalogIconRepositoryProvider.overrideWithValue(FixtureCatalogIcons()),
         notificationStoreProvider.overrideWithValue(MemoryNotificationStore()),
         liveConnectionsSupportedProvider.overrideWithValue(supported),
         connectionStoreProvider.overrideWithValue(store),
@@ -102,6 +112,21 @@ void main() {
       }
     });
   }
+
+  check('installer keeps inventory active; catalog browsing pauses it', (
+    tester,
+  ) async {
+    await start(tester);
+    await go(tester, '/home');
+    expect(container.read(liveInventoryProvider).monitoring, true);
+    await go(tester, '/scripts');
+    expect(container.read(liveInventoryProvider).monitoring, false);
+    await go(tester, '/scripts/adguard/install');
+    expect(container.read(liveInventoryProvider).monitoring, true);
+    expect(container.read(liveInventoryProvider).fresh, true);
+    expect(find.text('Install AdGuard Home'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   check(
     'welcome validates HTTPS, suggests optional Tailscale backup and connects with a token',

@@ -12,12 +12,13 @@ import 'proxmox_client.dart';
 import 'package:proxmie/features/storage/domain/storage.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 import 'package:proxmie/features/operations/data/operation_parser.dart';
+import 'package:proxmie/features/scripts/data/node_shell.dart';
 
 ProxmoxTransport createProxmoxTransport() => NativeProxmoxTransport();
 
 /// TLS is checked before credentials are sent. Every HTTP client is restricted
 /// to the exact leaf certificate established for its configured origin.
-class NativeProxmoxTransport implements ProxmoxTransport {
+class NativeProxmoxTransport implements ProxmoxTransport, NodeShellTransport {
   static const timeout = Duration(seconds: 10);
   String _host(ServerAddress address) =>
       address.uri.host.replaceAll('[', '').replaceAll(']', '');
@@ -700,6 +701,34 @@ class NativeProxmoxTransport implements ProxmoxTransport {
       body: mode == ConsoleProxyMode.graphical
           ? {'websocket': 1}
           : <String, Object?>{},
+    ))[path];
+  }
+
+  @override
+  Future<Object?> nodeShellProxy(
+    ServerAddress address,
+    RequestAuthentication authentication,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+  }) async {
+    _node(node);
+    if (authentication is! TicketAuthentication ||
+        authentication.id != 'root@pam') {
+      throw const ConnectionFailure(
+        ConnectionProblem.unsupported,
+        'The installer requires a root@pam password connection.',
+      );
+    }
+    final path = 'nodes/${Uri.encodeComponent(node)}/termproxy';
+    return (await _read(
+      address,
+      authentication,
+      certificate,
+      cancellation,
+      [path],
+      method: 'POST',
+      body: {'cmd': 'login'},
     ))[path];
   }
 

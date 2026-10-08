@@ -68,7 +68,11 @@ class CompanionShell extends ConsumerWidget {
     // ShellRoute's child is a Navigator and must have bounded height. Each
     // route scrolls its own page rather than putting the Navigator in a scroll.
     final content = ResourceMonitor(
-      enabled: session.activeProfile != null && index <= 2,
+      enabled:
+          session.activeProfile != null &&
+          (index <= 2 ||
+              (location.startsWith('/scripts/') &&
+                  location.endsWith('/install'))),
       child: SafeArea(child: child),
     );
     return Scaffold(
@@ -190,14 +194,16 @@ class CompanionShell extends ConsumerWidget {
 }
 
 class CompanionPageBody extends StatelessWidget {
-  const CompanionPageBody({super.key, required this.child});
+  const CompanionPageBody({super.key, required this.child, this.scrollKey});
   final Widget child;
+  final String? scrollKey;
   @override
   Widget build(BuildContext context) => Align(
     alignment: Alignment.topCenter,
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 1240),
       child: SingleChildScrollView(
+        key: PageStorageKey(scrollKey ?? child.runtimeType.toString()),
         padding: EdgeInsets.all(
           MediaQuery.sizeOf(context).width >= 960 ? 36 : 20,
         ),

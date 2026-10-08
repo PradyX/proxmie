@@ -50,7 +50,9 @@ abstract final class ConsoleProxyParser {
       final String s => int.tryParse(s),
       _ => null,
     };
-    if (ticket == null || port == null) throw invalid;
+    if (ticket == null || port == null || port < 1 || port > 65535) {
+      throw invalid;
+    }
     final user = _text(data['user'], max: 256);
     final password = _text(data['password'], max: 1024);
     if (!graphical && user == null) throw invalid;
@@ -79,10 +81,7 @@ abstract final class ConsoleProxyParser {
       port: server.port,
       path:
           '/api2/json/nodes/${Uri.encodeComponent(node)}/$apiKind/$guestId/vncwebsocket',
-      queryParameters: {
-        'port': '${ticket.port}',
-        'vncticket': ticket.ticket,
-      },
+      queryParameters: {'port': '${ticket.port}', 'vncticket': ticket.ticket},
     );
   }
 }

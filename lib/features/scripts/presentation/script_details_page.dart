@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../shared/widgets/companion_widgets.dart';
 import '../application/catalog_controller.dart';
 import '../domain/script_catalog.dart';
+import '../domain/installation.dart';
+import '../data/installation_runner.dart';
 import 'script_icon_badge.dart';
 import 'scripts_page.dart';
 
@@ -19,6 +21,7 @@ class ScriptDetailsPage extends ConsumerWidget {
     final state = ref.watch(scriptCatalogProvider);
     final favorites = ref.watch(scriptFavoritesProvider);
     final entry = state.catalog?.entry(slug);
+    final adapter = entry == null ? null : InstallationAdapters.forEntry(entry);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -68,9 +71,13 @@ class ScriptDetailsPage extends ConsumerWidget {
                 label: 'Upstream: ${entry.status.label}',
                 icon: Icons.public,
               ),
-              const StatusTag(
-                label: 'Proxmie: Browse only',
-                icon: Icons.visibility_outlined,
+              StatusTag(
+                label: adapter == null
+                    ? 'Proxmie: Browse only'
+                    : 'Proxmie: Installation pilot',
+                icon: adapter == null
+                    ? Icons.visibility_outlined
+                    : Icons.science_outlined,
               ),
             ],
           ),
@@ -103,11 +110,26 @@ class ScriptDetailsPage extends ConsumerWidget {
             Text(favorites.error!),
           ],
           const SizedBox(height: 24),
-          MessagePanel(
-            title: 'Installation unavailable',
-            message: entry.integrationReason,
-            icon: Icons.fact_check_outlined,
-          ),
+          if (adapter == null)
+            MessagePanel(
+              title: 'Installation unavailable',
+              message: entry.integrationReason,
+              icon: Icons.fact_check_outlined,
+            )
+          else ...[
+            const MessagePanel(
+              title: 'Reviewed installation pilot',
+              message:
+                  'Configuration, exact-target checks, internal execution, and durable recovery are implemented. Live installation and interruption acceptance are pending. Use a new disposable LXC for testing.',
+              icon: Icons.science_outlined,
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => context.go('/scripts/$slug/install'),
+              icon: const Icon(Icons.tune),
+              label: const Text('Configure installation'),
+            ),
+          ],
           const SizedBox(height: 20),
           CompanionPanel(
             title: 'Target and requirements',
@@ -146,28 +168,47 @@ class ScriptDetailsPage extends ConsumerWidget {
                 ),
                 _Fact(
                   label: 'Proxmox / OS versions',
-                  value: 'Not verified for installation',
+                  value: adapter == null
+                      ? 'Not verified for installation'
+                      : 'Proxmox VE 8 / 9 · Debian 13 amd64 template',
                 ),
                 _Fact(
                   label: 'CPU / memory / disk',
-                  value: 'Defaults need script revision review',
+                  value: adapter == null
+                      ? 'Defaults need script revision review'
+                      : '1 CPU · 512 MiB memory · 2 GiB disk (minimum and default)',
                 ),
                 _Fact(
                   label: 'Storage / network / startup',
-                  value: 'Adapter-specific; not verified',
+                  value: adapter == null
+                      ? 'Adapter-specific; not verified'
+                      : 'rootdir storage · active bridge · IPv4 DHCP or static / VLAN · temporary startup; finishes stopped, on-boot off',
                 ),
                 _Fact(
                   label: 'Authentication',
-                  value:
-                      'Catalog needs no shell credentials. Host execution is not enabled.',
+                  value: adapter == null
+                      ? 'Catalog needs no shell credentials. No execution adapter is enabled for this entry.'
+                      : 'root@pam password sign-in · Sys.Console · pinned internal node termproxy',
                 ),
                 if (entry.target == ScriptTarget.createLxc ||
                     entry.target == ScriptTarget.createVm)
-                  const _Fact(
+                  _Fact(
                     label: 'Creation owner',
-                    value:
-                        'A reviewed adapter must have one owner. Never create through the API and then run another guest-creation script.',
+                    value: adapter == null
+                        ? 'A reviewed adapter must have one owner. Never create through the API and then run another guest-creation script.'
+                        : 'Proxmie creates one exact LXC through its reviewed node runner, then runs a guest-only installer. The upstream creation script is not executed.',
                   ),
+                if (adapter != null) ...[
+                  _Fact(
+                    label: 'Pinned application',
+                    value: '${adapter.name} ${adapter.applicationVersion}',
+                  ),
+                  const _Fact(
+                    label: 'Privileges and access',
+                    value:
+                        'Unprivileged · no nesting, device passthrough, root password, or SSH setup',
+                  ),
+                ],
                 if (entry.target == ScriptTarget.host)
                   const _Fact(
                     label: 'Host changes',
@@ -200,17 +241,43 @@ class ScriptDetailsPage extends ConsumerWidget {
                 ),
                 _Fact(
                   label: 'Source revision',
-                  value: entry.source == null
+                  value: adapter != null
+                      ? InstallationAdapter.sourceRevision
+                      : entry.source == null
                       ? 'Unknown'
                       : entry.source!.pathSegments.contains('main')
                       ? 'Moving main branch; no approved immutable revision'
                       : 'Catalog-linked revision; not approved for execution',
                 ),
-                const _Fact(
+                _Fact(
                   label: 'Dependencies',
-                  value:
-                      'Shared helpers and application downloads need separate review. Pinning an entry file alone does not pin everything it runs.',
+                  value: adapter == null
+                      ? 'Shared helpers and application downloads need separate review. Pinning an entry file alone does not pin everything it runs.'
+                      : 'Shared engine reviewed at ${InstallationAdapter.reviewedCoreRevision}, excluded from execution. Proxmie guest-only adapter pins the application archive; signed Debian packages remain repository-managed.',
                 ),
+                if (adapter != null) ...[
+                  _Fact(
+                    label: 'Adapter revision',
+                    value: InstallationAdapter.runnerRevision,
+                  ),
+                  _Fact(
+                    label: 'Adapter code SHA-256',
+                    value: InstallationRunner.codeDigest(adapter),
+                  ),
+                  _Fact(
+                    label: 'Application archive SHA-256',
+                    value: adapter.artifactSha256,
+                  ),
+                  _Fact(
+                    label: 'Application license',
+                    value: adapter.applicationLicense,
+                  ),
+                  const _Fact(
+                    label: 'Download trust',
+                    value:
+                        'Release checksum reviewed from GitHub metadata; no independent publisher signature is claimed. Template provenance is the selected Proxmox template.',
+                  ),
+                ],
                 const _Fact(
                   label: 'License',
                   value:
@@ -229,6 +296,11 @@ class ScriptDetailsPage extends ConsumerWidget {
                     _PublicLink(label: 'Upstream page', uri: entry.catalogUrl),
                     if (entry.source != null)
                       _PublicLink(label: 'Script source', uri: entry.source!),
+                    if (adapter != null)
+                      _PublicLink(
+                        label: 'Reviewed source revision',
+                        uri: adapter.reviewedSource,
+                      ),
                     _PublicLink(
                       label: 'Script license',
                       uri: Uri.parse(

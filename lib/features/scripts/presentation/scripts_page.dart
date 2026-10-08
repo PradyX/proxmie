@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../../shared/widgets/companion_widgets.dart';
 import '../application/catalog_controller.dart';
 import '../domain/script_catalog.dart';
+import '../domain/installation.dart';
 import 'script_icon_badge.dart';
 
 class ScriptsPage extends ConsumerStatefulWidget {
@@ -59,7 +60,7 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
         PageHeading(
           title: 'Community Scripts',
           subtitle:
-              'Browse apps and tools for your homelab. Installation is not available in Proxmie yet.',
+              'Browse apps and tools for your homelab. Reviewed AdGuard and ntfy installation pilots are available in their details.',
           action: Wrap(
             spacing: 12,
             runSpacing: 8,
@@ -391,6 +392,8 @@ class ScriptCatalogCard extends StatelessWidget {
             ),
             if (entry.status != UpstreamScriptStatus.listed)
               StatusTag(label: entry.status.label, icon: Icons.info_outline),
+            if (InstallationAdapters.forEntry(entry) != null)
+              const StatusTag(label: 'Installation pilot', icon: Icons.science_outlined),
           ],
         ),
         const SizedBox(height: 10),
