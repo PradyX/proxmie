@@ -48,11 +48,12 @@ class FixtureInstallationShell implements InstallationShell {
   final List<String> events;
   final commands = <String>[];
   bool closed = false, failLaunch = false, failPreflight = false;
-  String? status;
+  String? status, targetFacts;
   Completer<String>? pendingLaunch, pendingPreflight;
   @override
   Future<String> run(String script) async {
     commands.add(script);
+    if (script.contains('PROXMIE_TARGET')) return targetFacts ?? '{}';
     if (script.contains('PROXMIE_DIRECTORY')) {
       events.add('launch');
       if (failLaunch) throw NodeShell.failure;

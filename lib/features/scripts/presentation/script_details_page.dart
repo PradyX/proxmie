@@ -129,6 +129,12 @@ class ScriptDetailsPage extends ConsumerWidget {
               label: const Text('Configure installation'),
             ),
           ],
+          const SizedBox(height: 12),
+          TextButton.icon(
+            onPressed: () => context.go('/scripts/support'),
+            icon: const Icon(Icons.fact_check_outlined),
+            label: const Text('Supported installations and validation'),
+          ),
           const SizedBox(height: 20),
           CompanionPanel(
             title: 'Target and requirements',
@@ -169,19 +175,19 @@ class ScriptDetailsPage extends ConsumerWidget {
                   label: 'Proxmox / OS versions',
                   value: adapter == null
                       ? 'Not verified for installation'
-                      : 'Proxmox VE 8 / 9 · Debian 13 amd64 template',
+                      : adapter.environmentNote,
                 ),
                 _Fact(
                   label: 'CPU / memory / disk',
                   value: adapter == null
                       ? 'Defaults need script revision review'
-                      : '1 CPU · 512 MiB memory · 2 GiB disk (minimum and default)',
+                      : adapter.resourceNote,
                 ),
                 _Fact(
                   label: 'Storage / network / startup',
                   value: adapter == null
                       ? 'Adapter-specific; not verified'
-                      : 'rootdir storage · active bridge · IPv4 DHCP or static / VLAN · temporary startup; finishes stopped, on-boot off',
+                      : adapter.lifecycleNote,
                 ),
                 _Fact(
                   label: 'Authentication',
@@ -195,17 +201,16 @@ class ScriptDetailsPage extends ConsumerWidget {
                     label: 'Creation owner',
                     value: adapter == null
                         ? 'A reviewed adapter must have one owner. Never create through the API and then run another guest-creation script.'
-                        : 'Proxmie creates one exact LXC through its reviewed node runner, then runs a guest-only installer. The upstream creation script is not executed.',
+                        : adapter.creationNote,
                   ),
                 if (adapter != null) ...[
                   _Fact(
                     label: 'Pinned application',
                     value: '${adapter.name} ${adapter.applicationVersion}',
                   ),
-                  const _Fact(
-                    label: 'Privileges and access',
-                    value:
-                        'Unprivileged · no nesting, device passthrough, root password, or SSH setup',
+                  _Fact(
+                    label: 'Effects and access',
+                    value: adapter.lifecycleNote,
                   ),
                 ],
                 if (entry.target == ScriptTarget.host)
@@ -252,30 +257,25 @@ class ScriptDetailsPage extends ConsumerWidget {
                   label: 'Dependencies',
                   value: adapter == null
                       ? 'Shared helpers and application downloads need separate review. Pinning an entry file alone does not pin everything it runs.'
-                      : 'Shared engine reviewed at ${InstallationAdapter.reviewedCoreRevision}, excluded from execution. Proxmie guest-only adapter pins the application archive; signed Debian packages remain repository-managed.',
+                      : 'Shared engine reviewed at ${InstallationAdapter.reviewedCoreRevision}, excluded from execution. Proxmie runs its own reviewed adapter. Artifact downloads are pinned where applicable; Debian dependencies remain signed-repository packages.',
                 ),
                 if (adapter != null) ...[
-                  _Fact(
-                    label: 'Adapter revision',
-                    value: InstallationAdapter.runnerRevision,
-                  ),
+                  _Fact(label: 'Adapter revision', value: adapter.revision),
                   _Fact(
                     label: 'Adapter code SHA-256',
                     value: InstallationRunner.codeDigest(adapter),
                   ),
                   _Fact(
                     label: 'Application archive SHA-256',
-                    value: adapter.artifactSha256,
+                    value: adapter.artifactSha256.isEmpty
+                        ? 'No application download'
+                        : adapter.artifactSha256,
                   ),
                   _Fact(
                     label: 'Application license',
                     value: adapter.applicationLicense,
                   ),
-                  const _Fact(
-                    label: 'Download trust',
-                    value:
-                        'Release checksum reviewed from GitHub metadata; no independent publisher signature is claimed. Template provenance is the selected Proxmox template.',
-                  ),
+                  _Fact(label: 'Download trust', value: adapter.downloadTrust),
                 ],
                 const _Fact(
                   label: 'License',

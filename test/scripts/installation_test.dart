@@ -33,8 +33,8 @@ void main() {
     );
     // The catalog parser independently rejects unknown execution provenance.
     expect(
-      InstallationAdapters.forEntry(fixtureCatalog().entry('haos-vm')!),
-      isNull,
+      InstallationAdapters.forEntry(fixtureCatalog().entry('haos-vm')!)?.slug,
+      'haos-vm',
     );
     expect(InstallationAdapters.bySlug('arbitrary'), isNull);
   });
@@ -161,7 +161,9 @@ void main() {
   test(
     'all generated shell programs parse without executing downloads',
     () async {
-      for (final adapter in InstallationAdapters.all) {
+      for (final adapter in InstallationAdapters.all.where(
+        (a) => a.target.name == 'createLxc',
+      )) {
         final record = InstallationRecord(
           id: installRecord().id,
           connectionId: installRecord().connectionId,
@@ -407,9 +409,13 @@ if cmd=='pct':
  elif args[0]=='exec':
   if args[3]=='ifquery': print('iface eth0 inet dhcp\niface eth0 inet6 '+('dhcp' if os.environ.get('IPV6_CONFIG_FAIL')=='1' else 'manual'))
   elif args[3]=='ps':
-   if os.environ.get('NO_CLIENTS')=='1': sys.exit(1)
+   if os.environ.get('NO_CLIENTS')=='1' or (p/'client-killed').exists(): sys.exit(1)
+   if os.environ.get('LATE_CLIENT')=='1' and not (p/'client-read').exists(): (p/'client-read').touch();sys.exit(1)
    print('41 /sbin/dhclient -4 eth0\n42 /sbin/dhclient -6 eth0\n43 /sbin/dhclient -6 eth1')
-  elif args[3]=='kill': assert args[4:]==['-TERM','42'], 'Only manual eth0 DHCPv6 may be stopped'
+  elif args[3]=='kill':
+   assert args[4:]==['-TERM','42'], 'Only manual eth0 DHCPv6 may be stopped'
+   (p/'client-killed').touch()
+  elif args[3]=='systemctl': print('activating' if os.environ.get('LATE_CLIENT')=='1' and not (p/'client-killed').exists() else 'active')
   else:
    sys.stdin.read();sys.exit(1 if os.environ.get('EXEC_FAIL')=='1' else 0)
  elif args[0]=='shutdown': sys.exit(1 if os.environ.get('STOP_FAIL')=='1' else 0)
@@ -443,7 +449,12 @@ if cmd=='pct':
           {'OWNERSHIP_FAIL': '1'},
           {'IPV6_CONFIG_FAIL': '1'},
           {'NO_CLIENTS': '1'},
+          {'LATE_CLIENT': '1'},
         ]) {
+          for (final name in ['client-killed', 'client-read']) {
+            final file = File('${directory.path}/$name');
+            if (await file.exists()) await file.delete();
+          }
           final commands = File('${directory.path}/commands');
           if (await commands.exists()) await commands.delete();
           final result = await Process.run(
@@ -457,7 +468,9 @@ if cmd=='pct':
           );
           final data = jsonDecode(await state.readAsString()) as Map;
           final successful =
-              scenario.isEmpty || scenario.containsKey('NO_CLIENTS');
+              scenario.isEmpty ||
+              scenario.containsKey('NO_CLIENTS') ||
+              scenario.containsKey('LATE_CLIENT');
           expect(
             data['phase'],
             successful ? 'complete' : 'failed',

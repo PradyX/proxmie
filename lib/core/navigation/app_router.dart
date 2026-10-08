@@ -13,6 +13,7 @@ import 'package:proxmie/features/provisioning/presentation/create_guest_page.dar
 import 'package:proxmie/features/scripts/presentation/scripts_page.dart';
 import 'package:proxmie/features/scripts/presentation/script_details_page.dart';
 import 'package:proxmie/features/scripts/presentation/script_install_page.dart';
+import 'package:proxmie/features/scripts/presentation/script_support_page.dart';
 import 'package:proxmie/features/connections/presentation/connections_page.dart';
 import 'package:proxmie/features/connections/presentation/server_setup_page.dart';
 import 'package:proxmie/features/journal/presentation/node_journal_page.dart';
@@ -93,6 +94,11 @@ GoRouter appRouter(Ref ref) {
             pageBuilder: (context, state) =>
                 _companionPage(state, const ScriptsPage()),
             routes: [
+              GoRoute(
+                path: 'support',
+                pageBuilder: (context, state) =>
+                    _companionPage(state, const ScriptSupportPage()),
+              ),
               GoRoute(
                 path: ':slug',
                 pageBuilder: (context, state) => _companionPage(

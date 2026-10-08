@@ -100,6 +100,41 @@ void main() {
         1.0,
         '/scripts/adguard',
       ),
+      (
+        'support-desktop',
+        const Size(1440, 1100),
+        Brightness.light,
+        1.0,
+        '/scripts/support',
+      ),
+      (
+        'support-phone-large-text',
+        const Size(390, 1000),
+        Brightness.dark,
+        2.0,
+        '/scripts/support',
+      ),
+      (
+        'haos-details-phone',
+        const Size(390, 1000),
+        Brightness.light,
+        1.0,
+        '/scripts/haos-vm',
+      ),
+      (
+        'glances-details-phone',
+        const Size(390, 1000),
+        Brightness.dark,
+        1.0,
+        '/scripts/glances',
+      ),
+      (
+        'governor-details-desktop',
+        const Size(1440, 1000),
+        Brightness.dark,
+        1.0,
+        '/scripts/scaling-governor',
+      ),
     ]) {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;

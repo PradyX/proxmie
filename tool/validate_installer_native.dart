@@ -28,6 +28,9 @@ Future<void> main() async {
   try {
     await container.read(liveConnectionProvider.notifier).restore();
     final live = container.read(liveConnectionProvider);
+    debugPrint(
+      'PROXMIE_INSTALLER_NATIVE IDENTITY password=${live.saved?.authenticationMethod == AuthenticationMethod.password} rootPam=${live.saved?.username == 'root@pam'}',
+    );
     final verification = live.verification;
     if (!live.connected || verification == null) {
       throw const ConnectionFailure(

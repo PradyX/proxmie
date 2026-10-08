@@ -13,6 +13,9 @@ import 'package:proxmie/features/operations/application/operation_controller.dar
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 import '../connections/helpers.dart';
 import 'fixtures.dart';
+import '../scripts/installation_fixtures.dart';
+import 'package:proxmie/features/scripts/data/installation_store.dart';
+import 'package:proxmie/features/scripts/domain/installation.dart';
 
 void main() {
   late ProviderContainer container;
@@ -32,6 +35,7 @@ void main() {
         ),
         proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
         operationStoreProvider.overrideWithValue(journal),
+        installationStoreProvider.overrideWithValue(MemoryInstallationStore()),
         inventoryClockProvider.overrideWithValue(tester.binding.clock.now),
         operationPolicyProvider.overrideWithValue(
           const OperationPolicy(
@@ -70,6 +74,48 @@ void main() {
           await tester.pump();
         }
       });
+  check(
+    'unresolved installation blocks power before preflight and again before POST',
+    (tester) async {
+      await container.read(liveConnectionProvider.notifier).restore();
+      await tester.pump();
+      final store = container.read(installationStoreProvider);
+      final seed = installRecord();
+      final pending = InstallationRecord(
+        id: seed.id,
+        connectionId: target().connectionId,
+        fingerprint: seed.fingerprint,
+        routes: seed.routes,
+        adapterSlug: seed.adapterSlug,
+        runnerDigest: seed.runnerDigest,
+        settings: InstallationSettings.fromJson({
+          ...installSettings.toJson(),
+          'vmid': 100,
+        }),
+        submittedAt: seed.submittedAt,
+        phase: InstallationPhase.uncertain,
+      );
+      await store.save([pending]);
+      await expectLater(
+        getController().prepare(target(), GuestAction.shutdown),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(transport.preflights, isEmpty);
+      expect(transport.posts, isEmpty);
+      await store.save([]);
+      final ticket = await getController().prepare(
+        target(),
+        GuestAction.shutdown,
+      );
+      await store.save([pending]);
+      await expectLater(
+        getController().submit(ticket),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(transport.posts, isEmpty);
+      expect(journal.entries, isEmpty);
+    },
+  );
   check(
     'pending 2FA blocks power preparation and completing it never submits an action',
     (tester) async {

@@ -11,6 +11,7 @@ import 'package:proxmie/features/inventory/domain/live_inventory.dart';
 import '../data/operation_parser.dart';
 import '../data/operation_store.dart';
 import '../domain/guest_operation.dart';
+import '../../scripts/data/installation_store.dart';
 
 final operationStoreProvider = Provider<OperationStore>(
   (ref) => SecureOperationStore(),
@@ -325,6 +326,7 @@ class OperationController extends Notifier<OperationsState> {
         verification = _verification(target);
     _preparing = true;
     try {
+      await _checkInstallation(target);
       await _preflight(target, action, guest.name, verification);
       _eligible(target, action, name: guest.name);
       final ticket = PreparedGuestAction(
@@ -339,6 +341,22 @@ class OperationController extends Notifier<OperationsState> {
       return ticket;
     } finally {
       _preparing = false;
+    }
+  }
+
+  Future<void> _checkInstallation(GuestTarget target) async {
+    final records = await ref.read(installationStoreProvider).load();
+    if (records.any(
+      (r) =>
+          r.connectionId == target.connectionId &&
+          r.settings.node == target.node &&
+          r.settings.vmid == target.id &&
+          r.blocks,
+    )) {
+      throw const ConnectionFailure(
+        ConnectionProblem.response,
+        'Check and resolve this guest’s installation record before changing its power state.',
+      );
     }
   }
 
@@ -359,6 +377,7 @@ class OperationController extends Notifier<OperationsState> {
     GuestOperation? entry;
     var posted = false;
     try {
+      await _checkInstallation(ticket.target);
       await _preflight(
         ticket.target,
         ticket.action,

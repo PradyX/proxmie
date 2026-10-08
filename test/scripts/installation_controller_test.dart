@@ -14,12 +14,16 @@ import 'package:proxmie/features/provisioning/application/provisioning_controlle
 import 'package:proxmie/features/scripts/application/catalog_controller.dart';
 import 'package:proxmie/features/scripts/application/installation_controller.dart';
 import 'package:proxmie/features/scripts/data/installation_store.dart';
+import 'package:proxmie/features/scripts/data/catalog_repository.dart';
 import 'package:proxmie/features/scripts/domain/installation.dart';
+import 'package:proxmie/features/scripts/domain/script_catalog.dart';
 import 'package:proxmie/features/scripts/presentation/script_install_page.dart';
 
 import '../connections/helpers.dart';
 import '../inventory/fixtures.dart';
 import '../provisioning/fixtures.dart';
+import '../operations/fixtures.dart';
+import 'package:proxmie/features/operations/application/operation_controller.dart';
 import 'fixtures.dart';
 import 'installation_fixtures.dart';
 
@@ -37,6 +41,7 @@ void main() {
     WidgetTester tester, {
     bool token = false,
     String? journal,
+    bool expanded = false,
   }) async {
     events = [];
     opens = 0;
@@ -52,10 +57,38 @@ void main() {
       ..data = resourceFixture()
           .map(
             (r) => r['type'] == 'storage'
-                ? {...r, 'content': 'rootdir,vztmpl,iso,backup'}
+                ? {...r, 'content': 'rootdir,images,vztmpl,iso,backup'}
                 : r,
           )
           .toList();
+    if (expanded) {
+      transport.data = (transport.data as List)
+          .map((r) => r['id'] == 'lxc/101' ? {...r, 'status': 'running'} : r)
+          .toList();
+    }
+    final catalog = upstreamFixture();
+    final rows = catalog['scripts'] as List;
+    final prototype = Map<String, dynamic>.from(
+      rows.firstWhere((r) => r['slug'] == 'adguard') as Map,
+    );
+    for (final (slug, type, path) in [
+      ('glances', 'addon', 'tools/addon/glances.sh'),
+      ('scaling-governor', 'pve', 'tools/pve/scaling-governor.sh'),
+    ]) {
+      rows.add({
+        ...prototype,
+        'id': slug,
+        'slug': slug,
+        'name': slug,
+        'execute_in': ['pve', 'lxc'],
+        'expand': {
+          ...prototype['expand'] as Map,
+          'type': {'type': type},
+        },
+        'install_command':
+            'https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/$path',
+      });
+    }
     final saved = token
         ? fixtureConnection()
         : SavedConnection.fromJson({
@@ -78,12 +111,16 @@ void main() {
           PlatformCapabilities.forOperatingSystem('android'),
         ),
         installationStoreProvider.overrideWithValue(store),
+        operationStoreProvider.overrideWithValue(MemoryOperationStore()),
         provisioningStoreProvider.overrideWithValue(MemoryProvisioningStore()),
         installationShellOpenerProvider.overrideWithValue((v, a, n) async {
           opens++;
           return shell;
         }),
-        catalogRepositoryProvider.overrideWithValue(FixtureCatalogRepository()),
+        catalogRepositoryProvider.overrideWithValue(
+          FixtureCatalogRepository()
+            ..response = CatalogResponse(html: fixturePage(data: catalog)),
+        ),
         catalogStoreProvider.overrideWithValue(MemoryCatalogStore()),
         inventoryClockProvider.overrideWithValue(tester.binding.clock.now),
       ],
@@ -113,6 +150,153 @@ void main() {
       await tester.pump();
     }
   });
+  testWidgets('addon preflight explains disk reserve and submits nothing', (
+    tester,
+  ) async {
+    try {
+      await boot(tester, expanded: true);
+      shell.pendingPreflight = Completer<String>()
+        ..complete(
+          '{"preflight":"blocked","reason":"guest-space","architecture":"x86_64"}',
+        );
+      await expectLater(
+        controller().prepare(
+          InstallationAdapters.bySlug('glances')!,
+          InstallationSettings.addon(
+            node: 'alpha',
+            vmid: 101,
+            hostname: 'Garden',
+            targetDigest: 'a' * 64,
+            backupConfirmed: true,
+          ),
+        ),
+        throwsA(
+          isA<ConnectionFailure>().having(
+            (failure) => failure.message,
+            'message',
+            contains('more than 1 GiB'),
+          ),
+        ),
+      );
+      expect(events, isNot(contains('launch')));
+      expect(store.raw, isNull);
+      expect(shell.closed, isTrue);
+    } finally {
+      container.dispose();
+      await tester.pump();
+    }
+  });
+  check('addon target inspection preserves an existing installation', (
+    tester,
+  ) async {
+    shell.targetFacts =
+        '{"preflight":"blocked","reason":"existing-glances","architecture":"x86_64"}';
+    await expectLater(
+      controller().inspectTarget('alpha', ScriptTarget.guestAddon, vmid: 101),
+      throwsA(
+        isA<ConnectionFailure>().having(
+          (failure) => failure.message,
+          'message',
+          contains('already present'),
+        ),
+      ),
+    );
+    expect(store.raw, isNull);
+    expect(events, isNot(contains('launch')));
+    expect(shell.closed, isTrue);
+  });
+  for (final slug in ['haos-vm', 'glances', 'scaling-governor']) {
+    testWidgets(
+      '$slug uses its own target form and exact review at 200 percent text',
+      (tester) async {
+        try {
+          await boot(tester, expanded: true);
+          transport.nextIdValue = '900';
+          transport.networksValue = [
+            {'iface': 'vmbr0', 'type': 'bridge', 'active': 1},
+          ];
+          shell.targetFacts = jsonEncode({
+            'digest': 'a' * 64,
+            'hostname': 'Garden',
+            'governors': ['performance', 'powersave'],
+            'currentGovernors': ['performance'],
+            'policyCount': 2,
+          });
+          tester.view.physicalSize = const Size(390, 900);
+          tester.view.devicePixelRatio = 1;
+          tester.platformDispatcher.textScaleFactorTestValue = 2;
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: ScriptInstallPage(slug: slug),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          Future<void> choose(String label, String value) async {
+            final field = find.widgetWithText(
+              DropdownButtonFormField<String>,
+              label,
+            );
+            await tester.ensureVisible(field);
+            await tester.tap(field);
+            await tester.pumpAndSettle();
+            await tester.tap(find.text(value).last);
+            await tester.pumpAndSettle();
+          }
+
+          await choose('Node', 'alpha');
+          await tester.pumpAndSettle();
+          if (slug == 'haos-vm') {
+            await tester.enterText(
+              find.byKey(const Key('installer-Guest ID')),
+              '900',
+            );
+            await choose('Disk storage', 'local');
+            await choose('Network bridge', 'vmbr0');
+            expect(find.text('Debian 13 amd64 template'), findsNothing);
+            expect(find.byKey(const Key('installer-IPv4')), findsNothing);
+          } else if (slug == 'glances') {
+            expect(find.byKey(const Key('installer-Guest ID')), findsNothing);
+            await choose('Existing running LXC', 'LXC 101 · Garden');
+            final backup = find.byType(CheckboxListTile);
+            await tester.ensureVisible(backup);
+            await tester.tap(backup);
+            await tester.pumpAndSettle();
+          } else {
+            expect(find.byKey(const Key('installer-Guest ID')), findsNothing);
+            expect(find.text('Disk storage'), findsNothing);
+            final read = find.text('Read CPU policies');
+            await tester.ensureVisible(read);
+            await tester.tap(read);
+            await tester.pumpAndSettle();
+            await choose('Governor', 'powersave');
+          }
+          final review = find.text('Check and review installation');
+          await tester.ensureVisible(review);
+          await tester.tap(review);
+          await tester.pumpAndSettle();
+          expect(find.text('Review exact installation'), findsOneWidget);
+          expect(events, isNot(contains('launch')));
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox());
+          container.dispose();
+          await tester.pump();
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+          tester.platformDispatcher.clearTextScaleFactorTestValue();
+        }
+      },
+    );
+  }
   final adapter = InstallationAdapters.all.first;
   check(
     'configuration and exact review fit a narrow large-text screen without submitting',

@@ -3,21 +3,29 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../domain/installation.dart';
+import '../domain/script_catalog.dart';
+import 'expanded_installation_runner.dart';
 
 /// Our bounded creator and guest-only installers. Community Scripts' entry
 /// and engine are reviewed provenance, not code fetched or sourced at runtime.
 abstract final class InstallationRunner {
   static String quote(String text) => "'${text.replaceAll("'", "'\"'\"'")}'";
-  static String codeDigest(InstallationAdapter adapter) => sha256
-      .convert(
-        utf8.encode(
-          '${InstallationAdapter.runnerRevision}\n$_runner\n${guestScript(adapter)}',
-        ),
-      )
-      .toString();
+  static String codeDigest(InstallationAdapter adapter) =>
+      adapter.target != ScriptTarget.createLxc
+      ? ExpandedInstallationRunner.codeDigest(adapter)
+      : sha256
+            .convert(
+              utf8.encode(
+                '${InstallationAdapter.runnerRevision}\n$_runner\n${guestScript(adapter)}',
+              ),
+            )
+            .toString();
 
   static String guestScript(InstallationAdapter adapter) {
     if (InstallationAdapters.bySlug(adapter.slug) != adapter) {
+      throw InstallationSettings.invalid;
+    }
+    if (adapter.target != ScriptTarget.createLxc) {
       throw InstallationSettings.invalid;
     }
     final common =
@@ -55,6 +63,9 @@ P_GUEST_STAGE=17
 
   static String preflight(InstallationSettings settings) {
     settings.validate();
+    if (settings.target != ScriptTarget.createLxc) {
+      return ExpandedInstallationRunner.preflight(settings);
+    }
     return '''
 set -euo pipefail
 test "\$(id -u)" = 0
@@ -86,6 +97,12 @@ PROXMIE_PREFLIGHT
         record.runnerDigest != codeDigest(adapter)) {
       throw InstallationSettings.invalid;
     }
+    if (adapter.target != record.settings.target) {
+      throw InstallationSettings.invalid;
+    }
+    if (adapter.target != ScriptTarget.createLxc) {
+      return ExpandedInstallationRunner.launch(record, adapter);
+    }
     final settings = record.settings;
     final marker =
         'proxmie:${record.id}:${settings.digest}:${record.runnerDigest}';
@@ -104,7 +121,11 @@ P_NET=${quote(settings.net0)}
 P_INSTALLER=${quote(base64Encode(utf8.encode(guestScript(adapter))))}
 $_runner
 ''';
-    return '''
+    return detached(record, runner);
+  }
+
+  static String detached(InstallationRecord record, String runner) =>
+      '''
 set -euo pipefail
 umask 077
 python3 - <<'PROXMIE_DIRECTORY'
@@ -123,13 +144,15 @@ systemd-run --quiet --collect --unit=${quote('proxmie-${record.id}')} \\
   --property=StandardOutput=null --property=StandardError=null /bin/bash "\$dir/runner.sh"
 printf '{"accepted":true}\\n'
 ''';
-  }
 
   /// Readback never relaunches an installer or modifies a guest. A lost
   /// completion file, stopped runner, or identity mismatch remains uncertain.
   static String status(InstallationRecord record) {
     if (!RegExp(r'^install-[a-f0-9]{32}$').hasMatch(record.id)) {
       throw InstallationSettings.invalid;
+    }
+    if (record.settings.target != ScriptTarget.createLxc) {
+      return ExpandedInstallationRunner.status(record);
     }
     final expected = {
       'id': record.id,
@@ -214,28 +237,40 @@ write_state running "$P_STEP"
 owns_guest
 # Debian first boot can retain a DHCPv6 attempt after PVE writes manual IPv6.
 # End only that pending client on the reviewed eth0; leave IPv4 DHCP intact.
+ensure_manual_ipv6() {
 (umask 022; python3 - <<'PROXMIE_MANUAL_IPV6'
-import os,re,subprocess
+import os,re,subprocess,time
 vmid=os.environ['P_VMID']
 def guest(args,check=True):
  return subprocess.run(['pct','exec',vmid,'--']+args,capture_output=True,text=True,timeout=10,check=check)
 try:
  config=guest(['ifquery','eth0']).stdout
  assert re.search(r'^iface\s+eth0\s+inet6\s+manual\s*$',config,re.M)
- clients=guest(['ps','-C','dhclient','-o','pid=,args='],False)
- assert clients.returncode in (0,1)
- rows=clients.stdout.splitlines()
- assert len(rows)<=8
- for row in rows:
-  parts=row.split()
-  assert len(parts)>=2 and parts[0].isdigit() and int(parts[0])>1
-  args=parts[1:]
-  if os.path.basename(args[0])=='dhclient' and '-6' in args and args[-1]=='eth0':
-   guest(['kill','-TERM',parts[0]])
+ ready=False
+ for _ in range(30):
+  clients=guest(['ps','-C','dhclient','-o','pid=,args='],False)
+  assert clients.returncode in (0,1)
+  rows=clients.stdout.splitlines();assert len(rows)<=8
+  pending=False
+  for row in rows:
+   parts=row.split();assert len(parts)>=2 and parts[0].isdigit() and int(parts[0])>1
+   args=parts[1:]
+   if os.path.basename(args[0])=='dhclient' and '-6' in args and args[-1]=='eth0':
+    pending=True;guest(['kill','-TERM',parts[0]])
+  state=guest(['systemctl','show','networking.service','--property=ActiveState','--value']).stdout.strip()
+  # The service can spawn DHCPv6 after pct start and the first empty ps read.
+  # Require completed first-boot networking plus a subsequent no-client read.
+  if state=='active' and not pending:ready=True;break
+  assert state in ('active','activating','inactive')
+  time.sleep(1)
+ assert ready
+
 except Exception:
  raise SystemExit(12)
 PROXMIE_MANUAL_IPV6
 )
+}
+ensure_manual_ipv6
 printf '%s' "$P_INSTALLER" | base64 --decode | (umask 022; pct exec "$P_VMID" -- bash -se)
 P_STEP=verifying
 write_state running "$P_STEP"
@@ -243,6 +278,7 @@ owns_guest
 # The guest installer verifies exact binary version, active service, and HTTP.
 P_STEP=stopping
 write_state running "$P_STEP"
+ensure_manual_ipv6
 (umask 022; pct shutdown "$P_VMID" --timeout 60)
 test "$(pct status "$P_VMID")" = 'status: stopped'
 owns_guest

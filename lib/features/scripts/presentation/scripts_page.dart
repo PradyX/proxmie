@@ -60,12 +60,17 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
         PageHeading(
           title: 'Community Scripts',
           subtitle:
-              'Browse apps and tools for your homelab. Reviewed AdGuard and ntfy installation pilots are available in their details.',
+              'Browse apps and tools for your homelab. Selected entries have reviewed adapters; check their support and validation before installing.',
           action: Wrap(
             spacing: 12,
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              OutlinedButton.icon(
+                onPressed: () => context.go('/scripts/support'),
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('Supported installations'),
+              ),
               OutlinedButton.icon(
                 onPressed: state.ready && !state.loading
                     ? () => ref.read(scriptCatalogProvider.notifier).refresh()
@@ -393,7 +398,10 @@ class ScriptCatalogCard extends StatelessWidget {
             if (entry.status != UpstreamScriptStatus.listed)
               StatusTag(label: entry.status.label, icon: Icons.info_outline),
             if (InstallationAdapters.forEntry(entry) != null)
-              const StatusTag(label: 'Installation pilot', icon: Icons.science_outlined),
+              const StatusTag(
+                label: 'Installation pilot',
+                icon: Icons.science_outlined,
+              ),
           ],
         ),
         const SizedBox(height: 10),

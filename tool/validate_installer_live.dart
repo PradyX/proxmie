@@ -15,14 +15,26 @@ import 'package:proxmie/features/scripts/data/installation_runner.dart';
 import 'package:proxmie/features/scripts/data/installation_store.dart';
 import 'package:proxmie/features/scripts/data/node_shell.dart';
 import 'package:proxmie/features/scripts/domain/installation.dart';
+import 'package:proxmie/features/scripts/domain/script_catalog.dart';
 import 'package:proxmie/features/storage/domain/storage.dart';
 
 // Opt-in native acceptance harness for the explicitly approved disposable
-// AdGuard pilot on proxmox. Never included in the normal app entrypoint.
+// AdGuard or ntfy pilot on proxmox. Never included in the normal app entrypoint.
 // A debug app-private cache selector is consumed before an action. Restart
 // defaults to read-only discovery; submit is never repeated automatically.
-const _authorized = bool.fromEnvironment('PROXMIE_ADGUARD_DISPOSABLE');
-const _node = 'proxmox', _hostname = 'proxmie-adguard-pilot';
+const _pilot = String.fromEnvironment(
+  'PROXMIE_INSTALLER_PILOT',
+  defaultValue: 'adguard',
+);
+const _authorized =
+    (_pilot == 'adguard' &&
+        bool.fromEnvironment('PROXMIE_ADGUARD_DISPOSABLE')) ||
+    (_pilot == 'ntfy' && bool.fromEnvironment('PROXMIE_NTFY_DISPOSABLE'));
+const _node = 'proxmox';
+String get _hostname => 'proxmie-$_pilot-pilot';
+String get _receiptName => _pilot == 'adguard'
+    ? 'proxmie-installer-check.json'
+    : 'proxmie-ntfy-check.json';
 const _prefix = 'PROXMIE_INSTALLER_LIVE';
 
 Future<void> main() async {
@@ -44,9 +56,11 @@ Future<void> main() async {
   final lease = Object();
   ProviderSubscription<NodeDiscoveryState>? discoverySubscription;
   try {
+    if (!{'adguard', 'ntfy'}.contains(_pilot)) throw const FormatException();
+    debugPrint('$_prefix PILOT $_pilot');
     final cache = await getTemporaryDirectory();
     final selector = File('${cache.path}/proxmie-installer-check-mode');
-    final receipt = File('${cache.path}/proxmie-installer-check.json');
+    final receipt = File('${cache.path}/$_receiptName');
     final mode = await selector.exists()
         ? (await selector.readAsString()).trim()
         : 'discover';
@@ -64,6 +78,11 @@ Future<void> main() async {
       'audit',
       'cleanup',
       'cleanup-stop',
+      'addon-submit',
+      'addon-reconcile',
+      'addon-audit',
+      'addon-stop',
+      'expanded-discover',
     }.contains(mode)) {
       throw const FormatException();
     }
@@ -152,7 +171,7 @@ Future<void> main() async {
       container.read(scriptCatalogProvider);
       await _until(
         () =>
-            container.read(scriptCatalogProvider).catalog?.entry('adguard') !=
+            container.read(scriptCatalogProvider).catalog?.entry(_pilot) !=
             null,
       );
       final baseline = await _shell(container, (shell) async {
@@ -168,11 +187,11 @@ Future<void> main() async {
       final savedReceipt = <String, dynamic>{'baseline': baseline};
       await receipt.writeAsString(jsonEncode(savedReceipt), flush: true);
       final ticket = await controller.prepare(
-        InstallationAdapters.bySlug('adguard')!,
+        InstallationAdapters.bySlug(_pilot)!,
         settings,
       );
       debugPrint('$_prefix PREFLIGHT PASS exact disposable target');
-      label.value = 'Submitting disposable AdGuard pilot';
+      label.value = 'Submitting disposable $_pilot pilot';
       try {
         final record = await controller.submit(ticket);
         debugPrint('$_prefix ACCEPTED vmid=${record.settings.vmid}');
@@ -189,6 +208,11 @@ Future<void> main() async {
       }
       return;
     }
+    if (mode == 'expanded-discover') {
+      final facts = await controller.inspectTarget(_node, ScriptTarget.host);
+      debugPrint('$_prefix HOST_OPTIONS ${jsonEncode(facts)}');
+      return;
+    }
     final savedReceipt = jsonDecode(await receipt.readAsString()) as Map;
     final records = container
         .read(installationsProvider)
@@ -203,7 +227,7 @@ Future<void> main() async {
     if (record.settings.node != _node ||
         record.settings.hostname != _hostname ||
         record.settings.vmid == 100 ||
-        record.adapterSlug != 'adguard' ||
+        record.adapterSlug != _pilot ||
         record.connectionId != live.saved!.id ||
         record.fingerprint != live.verification!.certificate.fingerprint ||
         !record.routes.contains(live.verification!.activeUrl)) {
@@ -212,6 +236,23 @@ Future<void> main() async {
     debugPrint(
       '$_prefix RESTORED phase=${record.phase.name} step=${record.step}',
     );
+    if (mode.startsWith('addon-')) {
+      if (!_authorized ||
+          _pilot != 'adguard' ||
+          record.phase != InstallationPhase.complete) {
+        throw const FormatException();
+      }
+      await _addonCheck(
+        container,
+        controller,
+        record,
+        Map<String, dynamic>.from(savedReceipt),
+        receipt,
+        mode,
+        label,
+      );
+      return;
+    }
     if (mode == 'presence') {
       final value = await _shell(
         container,
@@ -253,7 +294,7 @@ Future<void> main() async {
         debugPrint(
           '$_prefix STATUS phase=${record.phase.name} step=${record.step}',
         );
-        label.value = 'AdGuard: ${record.phase.name} / ${record.step}';
+        label.value = '$_pilot: ${record.phase.name} / ${record.step}';
         if ({
           InstallationPhase.complete,
           InstallationPhase.failed,
@@ -266,6 +307,13 @@ Future<void> main() async {
       throw const FormatException();
     }
     final baseline = Map<String, dynamic>.from(savedReceipt['baseline'] as Map);
+    if (mode.startsWith('cleanup') && savedReceipt['addonId'] != null) {
+      final addon = container
+          .read(installationsProvider)
+          .records
+          .singleWhere((r) => r.id == savedReceipt['addonId']);
+      await _addonCleanup(container, record, addon);
+    }
     final result = await _shell(container, (shell) async {
       return jsonDecode(
             await shell.run(
@@ -290,7 +338,7 @@ Future<void> main() async {
       // saved connections, history and power/provisioning journals are retained.
       final store = container.read(installationStoreProvider);
       final retained = (await store.load())
-          .where((r) => r.id != record.id)
+          .where((r) => r.id != record.id && r.id != savedReceipt['addonId'])
           .toList();
       await store.save(retained);
       await receipt.delete();
@@ -446,12 +494,18 @@ printf ',"aptCandidate":';check bash -c "apt-cache policy curl | grep -Eq 'Candi
 printf ',"aptSimulation":';check apt-get -s -qq --no-install-recommends install ca-certificates curl
 printf ',"aptLock":';check bash -c 'grep -qs apt /proc/[0-9]*/comm'
 printf ',"aptTermError":';check bash -c "grep -Eiq 'error|failed|unable|no space|denied' /var/log/apt/term.log"
+printf ',"addonDiskReserve":';check bash -c 'test "\$(df --output=avail / | tail -n 1)" -gt 1048576'
+printf ',"glancesPackage":';check bash -c "dpkg-query -W -f='\\\${Version}' glances | grep -Fx '4.3.1+dfsg-1'"
+printf ',"glancesBinary":';check test -x /usr/bin/glances
+printf ',"glancesVersion":';check bash -c "glances --version | grep -Eq '^Glances version:[[:space:]]+4[.]3[.]1[[:space:]]*\$'"
+printf ',"glancesService":';check systemctl is-active --quiet glances
+printf ',"glancesLoopback":';check bash -c "ss -H -ltn 'sport = :61209' | grep -Eq '[[:space:]]127[.]0[.]0[.]1:61209[[:space:]]'"
 printf ',"rootDiskReserve":';check bash -c 'test "\$(df --output=avail / | tail -n 1)" -gt 262144'
 printf ',"debianTcp":';check timeout 5 bash -c 'exec 3<>/dev/tcp/deb.debian.org/80'
 printf ',"artifactExists":';check test -f /tmp/proxmie-application
-printf ',"binaryExists":';check test -x /opt/AdGuardHome/AdGuardHome
-printf ',"serviceActive":';check systemctl is-active --quiet AdGuardHome
-printf ',"http":';check curl --fail --silent --max-time 3 http://127.0.0.1:3000/
+printf ',"binaryExists":';check test -x ${_pilot == 'adguard' ? '/opt/AdGuardHome/AdGuardHome' : '/usr/bin/ntfy'}
+printf ',"serviceActive":';check systemctl is-active --quiet ${InstallationAdapters.bySlug(_pilot)!.service}
+printf ',"http":';check curl --fail --silent --max-time 3 http://127.0.0.1:${InstallationAdapters.bySlug(_pilot)!.port}/${_pilot == 'ntfy' ? 'v1/health' : ''}
 printf '}'
 """
   probe=subprocess.run(['pct','exec',str(e['vmid']),'--','bash','-c',guest],capture_output=True,text=True,timeout=25)
@@ -597,7 +651,7 @@ set -euo pipefail
 python3 - <<'PROXMIE_AUDIT'
 import hashlib,json,os,stat,subprocess
 e=json.loads(${InstallationRunner.quote(jsonEncode(expected))})
-assert e['vmid']!=100 and e['hostname']=='proxmie-adguard-pilot'
+assert e['vmid']!=100 and e['hostname']==${InstallationRunner.quote(_hostname)}
 def preserved():
  c=subprocess.check_output(['pct','config','100'])
  assert hashlib.sha256(c).hexdigest()==e['baseline']['config100']
@@ -652,4 +706,240 @@ else:
  print(json.dumps({'owned':True,'preserved100':True,'verified':True,'stopped':True}))
 PROXMIE_AUDIT
 ''';
+}
+
+Future<void> _addonCheck(
+  ProviderContainer container,
+  InstallationController controller,
+  InstallationRecord creator,
+  Map<String, dynamic> receiptData,
+  File receipt,
+  String mode,
+  ValueNotifier<String> label,
+) async {
+  final baseline = Map<String, dynamic>.from(receiptData['baseline'] as Map);
+  if (mode == 'addon-submit') {
+    if (receiptData['addonId'] != null ||
+        container
+            .read(installationsProvider)
+            .records
+            .any(
+              (r) =>
+                  r.adapterSlug == 'glances' &&
+                  r.settings.vmid == creator.settings.vmid,
+            )) {
+      throw const FormatException();
+    }
+    await _shell(
+      container,
+      (shell) => shell.run(_addonAudit(creator, null, baseline, 'start')),
+    );
+    debugPrint('$_prefix ADDON_GUEST_STARTED');
+    await container.read(liveInventoryProvider.notifier).refresh();
+    debugPrint('$_prefix ADDON_INVENTORY refreshed');
+    final facts = await controller.inspectTarget(
+      _node,
+      ScriptTarget.guestAddon,
+      vmid: creator.settings.vmid,
+    );
+    debugPrint('$_prefix ADDON_TARGET read');
+    final settings = InstallationSettings.addon(
+      node: _node,
+      vmid: creator.settings.vmid,
+      hostname: _hostname,
+      targetDigest: facts['digest'] as String,
+      backupConfirmed: true,
+    );
+    container.read(scriptCatalogProvider);
+    await _until(
+      () =>
+          container.read(scriptCatalogProvider).catalog?.entry('glances') !=
+          null,
+    );
+    final ticket = await controller.prepare(
+      InstallationAdapters.bySlug('glances')!,
+      settings,
+    );
+    debugPrint('$_prefix ADDON_PREFLIGHT passed');
+    try {
+      await controller.submit(ticket);
+      debugPrint('$_prefix ADDON_ACCEPTED exact owned disposable LXC');
+      label.value = 'Glances accepted in the disposable LXC';
+    } finally {
+      final records = container
+          .read(installationsProvider)
+          .records
+          .where(
+            (r) =>
+                r.adapterSlug == 'glances' &&
+                r.settings.vmid == creator.settings.vmid,
+          );
+      if (records.length == 1) {
+        receiptData['addonId'] = records.single.id;
+        await receipt.writeAsString(jsonEncode(receiptData), flush: true);
+      }
+    }
+    return;
+  }
+  var addon = container
+      .read(installationsProvider)
+      .records
+      .singleWhere((r) => r.id == receiptData['addonId']);
+  if (addon.adapterSlug != 'glances' ||
+      addon.settings.target != ScriptTarget.guestAddon ||
+      addon.settings.vmid != creator.settings.vmid ||
+      addon.settings.node != creator.settings.node ||
+      addon.settings.hostname != creator.settings.hostname ||
+      addon.connectionId != creator.connectionId ||
+      addon.fingerprint != creator.fingerprint ||
+      !addon.routes.contains(
+        container.read(liveConnectionProvider).verification!.activeUrl,
+      )) {
+    throw const FormatException();
+  }
+  debugPrint(
+    '$_prefix ADDON_RESTORED phase=${addon.phase.name} step=${addon.step}',
+  );
+  if (mode == 'addon-reconcile') {
+    for (var n = 0; n < 180; n++) {
+      await controller.reconcile(addon);
+      final state = container.read(installationsProvider);
+      if (state.failure != null) throw state.failure!;
+      addon = state.records.singleWhere((r) => r.id == addon.id);
+      debugPrint(
+        '$_prefix ADDON_STATUS phase=${addon.phase.name} step=${addon.step}',
+      );
+      if ({
+        InstallationPhase.complete,
+        InstallationPhase.failed,
+      }.contains(addon.phase)) {
+        debugPrint('$_prefix ADDON_RESULT ${addon.phase.name}; no replay');
+        return;
+      }
+      await Future<void>.delayed(const Duration(seconds: 5));
+    }
+    throw const FormatException();
+  }
+  final result =
+      jsonDecode(
+            await _shell(
+              container,
+              (shell) => shell.run(
+                _addonAudit(
+                  creator,
+                  addon,
+                  baseline,
+                  mode == 'addon-stop' ? 'stop' : 'audit',
+                ),
+              ),
+            ),
+          )
+          as Map;
+  if (result['preserved100'] != true ||
+      result['owned'] != true ||
+      result['verified'] != true) {
+    throw const FormatException();
+  }
+  debugPrint(
+    '$_prefix ADDON_PASS ${mode == 'addon-stop' ? 'owned test guest stopped' : 'Glances version/service/loopback and existing AdGuard verified'}; LXC 100 unchanged',
+  );
+}
+
+String _addonAudit(
+  InstallationRecord creator,
+  InstallationRecord? addon,
+  Map<String, dynamic> baseline,
+  String action,
+) =>
+    '''
+set -euo pipefail
+umask 022
+python3 - <<'PROXMIE_ADDON_AUDIT'
+import hashlib,json,os,stat,subprocess
+c=json.loads(${InstallationRunner.quote(jsonEncode({'id': creator.id, 'settings': creator.settings.digest, 'code': creator.runnerDigest, 'vmid': creator.settings.vmid, 'node': creator.settings.node, 'hostname': creator.settings.hostname}))})
+a=json.loads(${InstallationRunner.quote(jsonEncode(addon == null ? null : {'id': addon.id, 'settings': addon.settings.digest, 'code': addon.runnerDigest, 'vmid': addon.settings.vmid, 'digest': addon.settings.targetDigest}))})
+b=json.loads(${InstallationRunner.quote(jsonEncode(baseline))})
+action=${InstallationRunner.quote(action)}
+assert c['vmid']!=100 and c['node']=='proxmox' and c['hostname']=='proxmie-adguard-pilot'
+def preserved():
+ assert hashlib.sha256(subprocess.check_output(['pct','config','100'])).hexdigest()==b['config100']
+ assert subprocess.check_output(['pct','status','100'],text=True).strip()==b['status100']
+def state(e):
+ path='/var/lib/proxmie-installs/'+e['id']+'/state.json';st=os.lstat(path)
+ assert stat.S_ISREG(st.st_mode) and st.st_uid==0 and stat.S_IMODE(st.st_mode)==0o600 and st.st_size<8192
+ with open(path) as f:r=json.load(f)
+ assert all(r[k]==e[k] for k in ('id','settings','code','vmid'))
+ assert subprocess.run(['systemctl','is-active','--quiet','proxmie-'+e['id']+'.service']).returncode!=0
+ return r
+preserved();r=state(c);assert r['phase']=='complete' and r['verified'] is True
+config=json.loads(subprocess.check_output(['pvesh','get','/nodes/'+c['node']+'/lxc/'+str(c['vmid'])+'/config','--output-format','json']))
+marker='proxmie:'+c['id']+':'+c['settings']+':'+c['code']
+assert config['description'] in (marker,marker+'\\n') and config['hostname']==c['hostname'] and config['unprivileged']==1 and config['onboot']==0
+status=subprocess.check_output(['pct','status',str(c['vmid'])],text=True).strip()
+if action=='start':
+ assert a is None and status in ('status: stopped','status: running')
+ if status=='status: stopped':subprocess.run(['pct','start',str(c['vmid'])],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+ assert subprocess.check_output(['pct','status',str(c['vmid'])],text=True).strip()=='status: running'
+else:
+ assert a is not None and a['vmid']==c['vmid']
+ r=state(a);assert r['phase'] in ('complete','failed')
+ config.pop('digest',None)
+ assert hashlib.sha256(json.dumps(config,sort_keys=True,separators=(',',':')).encode()).hexdigest()==a['digest']
+ if action=='audit':
+  assert r['phase']=='complete' and r['verified'] is True and r['evidence']=='glances-local-server' and status=='status: running'
+  command=r"""set -euo pipefail
+test "\$(dpkg-query -W -f='\${Version}' glances)" = '4.3.1+dfsg-1'
+glances --version | grep -E '^Glances version:[[:space:]]+4[.]3[.]1[[:space:]]*\$' >/dev/null
+systemctl is-active --quiet glances
+test "\$(ss -H -ltn 'sport = :61209' | awk '{print \$4}')" = '127.0.0.1:61209'
+/opt/AdGuardHome/AdGuardHome --version | grep -F 'v0.107.79' >/dev/null
+systemctl is-active --quiet AdGuardHome
+curl --fail --silent --max-time 3 http://127.0.0.1:3000/ >/dev/null
+"""
+  subprocess.run(['pct','exec',str(c['vmid']),'--','bash','-c',command],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=25)
+ elif action=='stop':
+  assert status=='status: running'
+  subprocess.run(['pct','shutdown',str(c['vmid']),'--timeout','60'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+  assert subprocess.check_output(['pct','status',str(c['vmid'])],text=True).strip()=='status: stopped'
+ else:raise AssertionError()
+preserved();print(json.dumps({'preserved100':True,'owned':True,'verified':True}))
+PROXMIE_ADDON_AUDIT
+''';
+
+Future<void> _addonCleanup(
+  ProviderContainer container,
+  InstallationRecord creator,
+  InstallationRecord addon,
+) async {
+  if (!_authorized ||
+      _pilot != 'adguard' ||
+      addon.adapterSlug != 'glances' ||
+      addon.settings.vmid != creator.settings.vmid ||
+      addon.connectionId != creator.connectionId ||
+      addon.fingerprint != creator.fingerprint) {
+    throw const FormatException();
+  }
+  final result = await _shell(
+    container,
+    (shell) => shell.run('''
+python3 - <<'PROXMIE_ADDON_CLEANUP'
+import json,os,stat,subprocess
+e=json.loads(${InstallationRunner.quote(jsonEncode({'id': addon.id, 'settings': addon.settings.digest, 'code': addon.runnerDigest, 'vmid': addon.settings.vmid}))})
+assert e['vmid']!=100
+assert subprocess.run(['systemctl','is-active','--quiet','proxmie-'+e['id']+'.service']).returncode!=0
+p='/var/lib/proxmie-installs/'+e['id'];st=os.lstat(p)
+assert stat.S_ISDIR(st.st_mode) and st.st_uid==0 and stat.S_IMODE(st.st_mode)==0o700 and set(os.listdir(p))=={'state.json','runner.sh'}
+for name in ('state.json','runner.sh'):
+ st=os.lstat(p+'/'+name);assert stat.S_ISREG(st.st_mode) and st.st_uid==0 and stat.S_IMODE(st.st_mode)==0o600
+with open(p+'/state.json') as f:r=json.load(f)
+assert all(r[k]==e[k] for k in e) and r['phase'] in ('complete','failed')
+assert subprocess.check_output(['pct','status',str(e['vmid'])],text=True).strip()=='status: stopped'
+os.unlink(p+'/state.json');os.unlink(p+'/runner.sh');os.rmdir(p)
+print('{"removed":true}')
+PROXMIE_ADDON_CLEANUP
+'''),
+  );
+  if ((jsonDecode(result) as Map)['removed'] != true) {
+    throw const FormatException();
+  }
 }
