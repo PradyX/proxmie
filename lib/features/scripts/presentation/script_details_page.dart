@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -8,6 +9,7 @@ import '../../../shared/widgets/companion_widgets.dart';
 import '../application/catalog_controller.dart';
 import '../domain/script_catalog.dart';
 import '../domain/installation.dart';
+import '../domain/upstream_script.dart';
 import '../data/installation_runner.dart';
 import 'script_icon_badge.dart';
 import 'scripts_page.dart';
@@ -22,6 +24,7 @@ class ScriptDetailsPage extends ConsumerWidget {
     final favorites = ref.watch(scriptFavoritesProvider);
     final entry = state.catalog?.entry(slug);
     final adapter = entry == null ? null : InstallationAdapters.forEntry(entry);
+    final upstream = entry == null ? null : UpstreamScript.fromEntry(entry);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -72,10 +75,10 @@ class ScriptDetailsPage extends ConsumerWidget {
                 icon: Icons.public,
               ),
               StatusTag(
-                label: adapter == null
-                    ? 'Proxmie: Browse only'
+                label: upstream == null
+                    ? 'Source unavailable'
                     : 'Install with Proxmie',
-                icon: adapter == null
+                icon: upstream == null
                     ? Icons.visibility_outlined
                     : Icons.download_outlined,
               ),
@@ -110,25 +113,53 @@ class ScriptDetailsPage extends ConsumerWidget {
             Text(favorites.error!),
           ],
           const SizedBox(height: 24),
-          if (adapter == null)
+          if (upstream == null)
             MessagePanel(
-              title: 'Installation unavailable',
-              message: entry.integrationReason,
+              title: 'Script source unavailable',
+              message:
+                  'Open the upstream page for this app to find its installation instructions.',
               icon: Icons.fact_check_outlined,
             )
           else ...[
             MessagePanel(
               title: 'Installation',
-              message: adapter.lifecycleNote,
+              message: adapter?.lifecycleNote ?? upstream.effects,
               icon: Icons.download_outlined,
             ),
             const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: () => context.go('/scripts/$slug/install'),
-              icon: const Icon(Icons.tune),
-              label: const Text('Configure installation'),
-            ),
           ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: upstream == null
+                    ? null
+                    : () => context.go('/scripts/$slug/install'),
+                icon: const Icon(Icons.download_outlined),
+                label: const Text('Install'),
+              ),
+              OutlinedButton.icon(
+                onPressed: upstream == null
+                    ? null
+                    : () async {
+                        await Clipboard.setData(
+                          ClipboardData(text: upstream.command),
+                        );
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Script command copied'),
+                            ),
+                          );
+                        }
+                      },
+                icon: const Icon(Icons.copy),
+                label: const Text('Copy script'),
+              ),
+            ],
+          ),
           const SizedBox(height: 20),
           CompanionPanel(
             title: 'Target and requirements',
@@ -168,25 +199,25 @@ class ScriptDetailsPage extends ConsumerWidget {
                 _Fact(
                   label: 'Proxmox / OS versions',
                   value: adapter == null
-                      ? 'Not verified for installation'
+                      ? 'Follow the upstream script requirements'
                       : adapter.environmentNote,
                 ),
                 _Fact(
                   label: 'CPU / memory / disk',
                   value: adapter == null
-                      ? 'Defaults need script revision review'
+                      ? 'Choose resources in the upstream prompts'
                       : adapter.resourceNote,
                 ),
                 _Fact(
                   label: 'Storage / network / startup',
                   value: adapter == null
-                      ? 'Adapter-specific; not verified'
+                      ? 'Choose options in the upstream prompts'
                       : adapter.lifecycleNote,
                 ),
                 _Fact(
                   label: 'Authentication',
                   value: adapter == null
-                      ? 'Catalog needs no shell credentials. No execution adapter is enabled for this entry.'
+                      ? 'Use a password connection for the node terminal, or copy the script command to run manually.'
                       : 'root@pam password sign-in · Sys.Console · pinned internal node termproxy',
                 ),
                 if (entry.target == ScriptTarget.createLxc ||

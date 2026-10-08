@@ -12,7 +12,7 @@ import 'package:proxmie/features/console/presentation/console_page.dart';
 import 'package:proxmie/features/provisioning/presentation/create_guest_page.dart';
 import 'package:proxmie/features/scripts/presentation/scripts_page.dart';
 import 'package:proxmie/features/scripts/presentation/script_details_page.dart';
-import 'package:proxmie/features/scripts/presentation/script_install_page.dart';
+import 'package:proxmie/features/scripts/presentation/upstream_install_page.dart';
 import 'package:proxmie/features/connections/presentation/connections_page.dart';
 import 'package:proxmie/features/connections/presentation/server_setup_page.dart';
 import 'package:proxmie/features/journal/presentation/node_journal_page.dart';
@@ -108,7 +108,7 @@ GoRouter appRouter(Ref ref) {
                     path: 'install',
                     pageBuilder: (context, state) => _companionPage(
                       state,
-                      ScriptInstallPage(
+                      ScriptInstallFlow(
                         slug: state.pathParameters['slug'] ?? '',
                       ),
                     ),

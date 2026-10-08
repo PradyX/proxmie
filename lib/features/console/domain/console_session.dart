@@ -32,19 +32,28 @@ class ConsoleTarget {
     this.kind,
     this.id,
     this.mode,
-  );
+  ) : isNode = false;
+  const ConsoleTarget.node(this.connectionId, this.node)
+    : kind = GuestKind.container,
+      id = 0,
+      mode = ConsoleMode.terminal,
+      isNode = true;
   final String connectionId, node;
+  final bool isNode;
   final GuestKind kind;
   final int id;
   final ConsoleMode mode;
-  String get key => '$connectionId/${kind.name}/$id/${mode.name}';
+  String get key => isNode
+      ? '$connectionId/node/$node/terminal'
+      : '$connectionId/${kind.name}/$id/${mode.name}';
   bool get valid =>
       node.isNotEmpty &&
       node.length <= 64 &&
       RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,63}$').hasMatch(node) &&
-      id >= 100 &&
-      id <= 999999999 &&
-      !(mode == ConsoleMode.graphical && kind != GuestKind.vm);
+      (isNode ||
+          (id >= 100 &&
+              id <= 999999999 &&
+              !(mode == ConsoleMode.graphical && kind != GuestKind.vm)));
   @override
   bool operator ==(Object other) =>
       other is ConsoleTarget &&
@@ -52,9 +61,10 @@ class ConsoleTarget {
       other.node == node &&
       other.kind == kind &&
       other.id == id &&
-      other.mode == mode;
+      other.mode == mode &&
+      other.isNode == isNode;
   @override
-  int get hashCode => Object.hash(connectionId, node, kind, id, mode);
+  int get hashCode => Object.hash(connectionId, node, kind, id, mode, isNode);
 }
 
 class ConsoleState {

@@ -17,6 +17,7 @@ import '../data/console_socket.dart';
 import '../data/rfb_client.dart';
 import '../domain/console_session.dart';
 import '../domain/rfb.dart';
+import '../../scripts/data/node_shell.dart';
 
 final consoleSocketFactoryProvider = Provider<ConsoleSocketFactory>(
   (ref) => createConsoleSocketFactory(),
@@ -145,15 +146,28 @@ class ConsoleController extends StateNotifier<ConsoleState> {
     if (!ref.read(platformCapabilitiesProvider).internalConsoles) {
       reason = 'Internal consoles are unavailable on this platform.';
     } else if (!owns) {
-      reason = 'Select the server that owns this VM or LXC.';
+      reason = 'Select the server that owns this target.';
     } else if (!live.connected || live.verification == null) {
       reason = 'Reconnect this server to open a console.';
+    } else if (target.isNode &&
+        (saved?.authenticationMethod != AuthenticationMethod.password ||
+            saved?.username != 'root@pam')) {
+      reason = 'Use a root@pam password connection for the node terminal.';
     } else if (!_hasConsoleGrant(live.verification!)) {
-      reason =
-          'This sign-in has no VM.Console grant for this VM or LXC. A console is interactive control, so it needs that grant on this path.';
+      reason = target.isNode
+          ? 'This sign-in needs Sys.Console on the selected node.'
+          : 'This sign-in has no VM.Console grant for this VM or LXC. A console is interactive control, so it needs that grant on this path.';
     } else if (!inventory.fresh ||
         inventory.snapshot?.connectionId != target.connectionId) {
       reason = 'Refresh the inventory before opening a console.';
+    } else if (target.isNode) {
+      final nodes = inventory.snapshot!.nodes.where(
+        (n) => n.name == target.node,
+      );
+      name = target.node;
+      if (nodes.length != 1 || nodes.single.status != NodeStatus.online) {
+        reason = 'The selected node is not online in the current inventory.';
+      }
     } else {
       final matches = inventory.snapshot!.guests
           .where(
@@ -205,6 +219,13 @@ class ConsoleController extends StateNotifier<ConsoleState> {
 
   bool _hasConsoleGrant(ConnectionVerification verification) {
     final permissions = verification.permissions;
+    if (target.isNode) {
+      return [
+        '/nodes/${target.node}',
+        '/nodes',
+        '/',
+      ].any((path) => permissions[path]?.contains('Sys.Console') == true);
+    }
     for (final path in ['/vms/${target.id}', '/vms', '/']) {
       if (permissions[path]?.contains('VM.Console') == true) return true;
     }
@@ -227,34 +248,63 @@ class ConsoleController extends StateNotifier<ConsoleState> {
           .authenticationForRequest(verification);
       if (!_current(generation, verification)) return;
       proxyCancel = CancelToken();
-      final raw = await ref
-          .read(proxmoxClientProvider)
-          .transport
-          .consoleProxy(
-            ServerAddress.parse(verification.activeUrl),
-            token,
-            verification.certificate,
-            proxyCancel,
-            kind: target.kind,
-            node: target.node,
-            guestId: target.id,
-            mode: target.mode == ConsoleMode.graphical
-                ? ConsoleProxyMode.graphical
-                : ConsoleProxyMode.terminal,
-          );
+      final transport = ref.read(proxmoxClientProvider).transport;
+      final Object? raw;
+      if (target.isNode) {
+        if (transport is! NodeShellTransport ||
+            token is! TicketAuthentication ||
+            token.id != 'root@pam') {
+          throw ConsoleProxyParser.unsupported;
+        }
+        raw = await (transport as NodeShellTransport).nodeShellProxy(
+          ServerAddress.parse(verification.activeUrl),
+          token,
+          verification.certificate,
+          proxyCancel,
+          node: target.node,
+        );
+      } else {
+        raw = await transport.consoleProxy(
+          ServerAddress.parse(verification.activeUrl),
+          token,
+          verification.certificate,
+          proxyCancel,
+          kind: target.kind,
+          node: target.node,
+          guestId: target.id,
+          mode: target.mode == ConsoleMode.graphical
+              ? ConsoleProxyMode.graphical
+              : ConsoleProxyMode.terminal,
+        );
+      }
       if (!_current(generation, verification)) return;
       final proxy = ConsoleProxyParser.parse(
         raw,
         graphical: target.mode == ConsoleMode.graphical,
       );
+      if (target.isNode && proxy.user != 'root@pam') {
+        throw ConsoleProxyParser.invalid;
+      }
       _set(phase: ConsolePhase.connecting, guestName: state.guestName);
-      final uri = ConsoleProxyParser.socketUri(
-        server: Uri.parse(verification.activeUrl),
-        kind: target.kind,
-        node: target.node,
-        guestId: target.id,
-        ticket: proxy,
-      );
+      final uri = target.isNode
+          ? Uri(
+              scheme: 'wss',
+              host: Uri.parse(verification.activeUrl).host,
+              port: Uri.parse(verification.activeUrl).port,
+              path:
+                  '/api2/json/nodes/${Uri.encodeComponent(target.node)}/vncwebsocket',
+              queryParameters: {
+                'port': '${proxy.port}',
+                'vncticket': proxy.ticket,
+              },
+            )
+          : ConsoleProxyParser.socketUri(
+              server: Uri.parse(verification.activeUrl),
+              kind: target.kind,
+              node: target.node,
+              guestId: target.id,
+              ticket: proxy,
+            );
       final socket = await ref
           .read(consoleSocketFactoryProvider)
           .open(
@@ -286,6 +336,7 @@ class ConsoleController extends StateNotifier<ConsoleState> {
         socket.send(ConsoleFraming.login(user, proxy.ticket));
       }
       final connected = Completer<void>();
+      final handshakeBytes = <int>[];
       if (target.mode == ConsoleMode.graphical) {
         // The VM display speaks RFB over this same byte channel. It never gets
         // the terminal login handshake, and a refused frame never becomes a
@@ -323,7 +374,12 @@ class ConsoleController extends StateNotifier<ConsoleState> {
             return;
           }
           if (!connected.isCompleted) {
-            final handshake = ConsoleFraming.handshake(frame);
+            handshakeBytes.addAll(frame);
+            if (handshakeBytes.length < 2) return;
+            final handshake = ConsoleFraming.handshake(
+              Uint8List.fromList(handshakeBytes),
+            );
+            handshakeBytes.clear();
             if (!handshake.connected) {
               if (!connected.isCompleted) {
                 connected.completeError(ConsoleProxyParser.unsupported);
@@ -467,9 +523,20 @@ class ConsoleController extends StateNotifier<ConsoleState> {
 
   /// Explicit user input only. Nothing is ever sent automatically.
   void sendText(String text) {
-    if (!_alive || target.mode != ConsoleMode.terminal) return;
-    if (state.phase != ConsolePhase.connected || text.isEmpty) return;
+    submitText(text);
+  }
+
+  bool submitText(String text) {
+    if (!_alive || target.mode != ConsoleMode.terminal || !_ownerMatches()) {
+      return false;
+    }
+    if (state.phase != ConsolePhase.connected ||
+        text.isEmpty ||
+        _socket == null) {
+      return false;
+    }
     _socket?.send(ConsoleFraming.input(text));
+    return true;
   }
 
   /// Explicit pointer input for a VM display. It is refused unless that

@@ -7,7 +7,7 @@ import 'package:intl/intl.dart';
 import '../../../shared/widgets/companion_widgets.dart';
 import '../application/catalog_controller.dart';
 import '../domain/script_catalog.dart';
-import '../domain/installation.dart';
+import '../domain/upstream_script.dart';
 import 'script_icon_badge.dart';
 
 class ScriptsPage extends ConsumerStatefulWidget {
@@ -392,7 +392,7 @@ class ScriptCatalogCard extends StatelessWidget {
             ),
             if (entry.status != UpstreamScriptStatus.listed)
               StatusTag(label: entry.status.label, icon: Icons.info_outline),
-            if (InstallationAdapters.forEntry(entry) != null)
+            if (UpstreamScript.fromEntry(entry) != null)
               const StatusTag(
                 label: 'Installation available',
                 icon: Icons.download_outlined,

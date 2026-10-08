@@ -14,6 +14,7 @@ import '../data/provisioning_parser.dart';
 import '../data/provisioning_store.dart';
 import '../domain/provisioning.dart';
 import '../../scripts/data/installation_store.dart';
+import '../../scripts/application/upstream_runs.dart';
 
 final provisioningStoreProvider = Provider<ProvisioningStore>(
   (ref) => SecureProvisioningStore(),
@@ -470,6 +471,9 @@ class ProvisioningController extends Notifier<ProvisioningState> {
   Future<void> _revalidate(PreparedProvision ticket) async {
     final installs = await ref.read(installationStoreProvider).load();
     final connectionId = ref.read(companionProvider).activeProfile?.id;
+    if (connectionId != null) {
+      await checkUpstreamNode(ref, connectionId, ticket.node);
+    }
     if (installs.any(
       (r) =>
           r.connectionId == connectionId &&
@@ -647,6 +651,8 @@ class ProvisioningController extends Notifier<ProvisioningState> {
       final token = await ref
           .read(liveConnectionProvider.notifier)
           .authenticationForRequest(ticket.verification);
+      _eligible(ticket.kind, ticket.node, ticket.vmid, ownRecord: record.id);
+      await checkUpstreamNode(ref, record.connectionId, ticket.node);
       _eligible(ticket.kind, ticket.node, ticket.vmid, ownRecord: record.id);
       _postCancel = CancelToken();
       posted = true;

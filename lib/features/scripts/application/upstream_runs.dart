@@ -1,0 +1,362 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../brief/application/guest_pins.dart';
+import '../../companion/domain/companion_models.dart';
+import '../../connections/application/live_connection_controller.dart';
+import '../../connections/domain/live_connection.dart';
+import '../../console/domain/console_session.dart';
+import '../../operations/application/operation_controller.dart';
+import '../../provisioning/application/provisioning_controller.dart';
+import '../data/installation_store.dart';
+import '../domain/installation.dart';
+import '../data/catalog_parser.dart';
+import '../data/node_shell.dart';
+import '../domain/upstream_script.dart';
+
+final upstreamRunsProvider =
+    StateNotifierProvider<UpstreamRunsController, UpstreamRunsState>((ref) {
+      final controller = UpstreamRunsController(ref);
+      unawaited(controller.load());
+      return controller;
+    });
+
+class UpstreamRun {
+  const UpstreamRun({
+    required this.id,
+    required this.target,
+    required this.slug,
+    required this.source,
+    required this.fingerprint,
+    required this.at,
+    this.reviewed = false,
+  });
+  final String id, slug, fingerprint;
+  final ConsoleTarget target;
+  final Uri source;
+  final DateTime at;
+  final bool reviewed;
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'connectionId': target.connectionId,
+    'node': target.node,
+    'guestId': target.isNode ? null : target.id,
+    'slug': slug,
+    'source': source.toString(),
+    'fingerprint': fingerprint,
+    'at': at.toUtc().toIso8601String(),
+    'reviewed': reviewed,
+  };
+  factory UpstreamRun.fromJson(Map row) {
+    final guestId = row['guestId'];
+    final target = guestId == null
+        ? ConsoleTarget.node(
+            row['connectionId'] as String,
+            row['node'] as String,
+          )
+        : ConsoleTarget(
+            row['connectionId'] as String,
+            row['node'] as String,
+            // Only existing LXCs have an internal guest terminal.
+            GuestKind.container,
+            guestId as int,
+            ConsoleMode.terminal,
+          );
+    final source = CatalogParser.sourceUrl(row['source']);
+    if (!target.valid ||
+        !RegExp(r'^server-[a-f0-9]{32}$').hasMatch(target.connectionId) ||
+        !RegExp(r'^upstream-[a-f0-9]{32}$').hasMatch(row['id'] as String) ||
+        !RegExp(
+          r'^[a-z0-9][a-z0-9_-]{0,99}$',
+        ).hasMatch(row['slug'] as String) ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(row['fingerprint'] as String) ||
+        source == null ||
+        row['reviewed'] is! bool) {
+      throw UpstreamRunsController.storageFailure;
+    }
+    return UpstreamRun(
+      id: row['id'] as String,
+      target: target,
+      slug: row['slug'] as String,
+      source: source,
+      fingerprint: row['fingerprint'] as String,
+      at: DateTime.parse(row['at'] as String),
+      reviewed: row['reviewed'] as bool,
+    );
+  }
+}
+
+class UpstreamRunsState {
+  const UpstreamRunsState({
+    this.ready = false,
+    this.busy = false,
+    this.records = const [],
+    this.failure,
+  });
+  final bool ready, busy;
+  final List<UpstreamRun> records;
+  final ConnectionFailure? failure;
+  bool pendingOn(String connectionId, String node) => records.any(
+    (r) =>
+        !r.reviewed &&
+        r.target.connectionId == connectionId &&
+        r.target.node == node,
+  );
+}
+
+/// Only submission identity is durable. Terminal output and credentials are
+/// never stored. Restart does not open a terminal or resend a command.
+class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
+  UpstreamRunsController(this.ref) : super(const UpstreamRunsState());
+  final Ref ref;
+  static const key = 'proxmie.scripts.upstream-runs.v1';
+  static const storageFailure = ConnectionFailure(
+    ConnectionProblem.storage,
+    'Script attempts could not be verified in secure storage. Existing data was preserved.',
+  );
+  Future<void> _tail = Future.value();
+  bool _alive = true;
+  final _forgotten = <String>{};
+
+  Future<T> _serial<T>(Future<T> Function() work) {
+    final result = _tail.then((_) => work());
+    _tail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  @override
+  void dispose() {
+    _alive = false;
+    super.dispose();
+  }
+
+  static List<UpstreamRun> decode(String raw) {
+    try {
+      if (raw.length > 128 * 1024) throw storageFailure;
+      final data = jsonDecode(raw) as Map;
+      final rows = data['records'] as List;
+      if (data['schemaVersion'] != 1 || rows.length > 50) throw storageFailure;
+      final records = rows.map((r) => UpstreamRun.fromJson(r as Map)).toList();
+      if (records.map((r) => r.id).toSet().length != records.length) {
+        throw storageFailure;
+      }
+      return List.unmodifiable(records);
+    } catch (_) {
+      throw storageFailure;
+    }
+  }
+
+  Future<void> load() => _serial(() async {
+    if (state.ready) return;
+    try {
+      final raw = await ref.read(companionPrefProvider).load(key);
+      if (_alive) {
+        state = UpstreamRunsState(
+          ready: true,
+          records: raw == null ? [] : decode(raw),
+        );
+      }
+    } catch (_) {
+      if (_alive) state = const UpstreamRunsState(failure: storageFailure);
+    }
+  });
+  Future<void> _save(List<UpstreamRun> records) async {
+    final raw = jsonEncode({
+      'schemaVersion': 1,
+      'records': records.map((r) => r.toJson()).toList(),
+    });
+    decode(raw);
+    final store = ref.read(companionPrefProvider);
+    await store.save(key, raw);
+    if (await store.load(key) != raw) throw storageFailure;
+    if (_alive) {
+      state = UpstreamRunsState(
+        ready: true,
+        records: List.unmodifiable(records),
+      );
+    }
+  }
+
+  Future<UpstreamRun> reserve(
+    ConsoleTarget target,
+    UpstreamScript script,
+    ConnectionVerification verification,
+  ) => _serial(() async {
+    if (!state.ready ||
+        state.failure != null ||
+        _forgotten.contains(target.connectionId)) {
+      throw storageFailure;
+    }
+    if (!target.valid ||
+        target.mode != ConsoleMode.terminal ||
+        (!target.isNode &&
+            (target.kind != GuestKind.container || !script.allowsGuest)) ||
+        ref.read(liveConnectionProvider).saved?.id != target.connectionId ||
+        !identical(
+          ref.read(liveConnectionProvider).verification,
+          verification,
+        )) {
+      throw const ConnectionFailure(
+        ConnectionProblem.cancelled,
+        'The connection changed. Review the target again.',
+      );
+    }
+    if (state.pendingOn(target.connectionId, target.node)) {
+      throw const ConnectionFailure(
+        ConnectionProblem.response,
+        'Review the earlier script attempt on this node before starting another.',
+      );
+    }
+    await _checkOtherWork(target);
+    _checkConnection(target, verification);
+    final retained = state.records.toList();
+    if (retained.length >= 50) {
+      final reviewed = retained.where((r) => r.reviewed).toList()
+        ..sort((a, b) => a.at.compareTo(b.at));
+      if (reviewed.isEmpty) throw storageFailure;
+      retained.remove(reviewed.first);
+    }
+    final run = UpstreamRun(
+      id: 'upstream-${NodeShell.nonce()}',
+      target: target,
+      slug: script.entry.slug,
+      source: script.source,
+      fingerprint: verification.certificate.fingerprint,
+      at: DateTime.now(),
+    );
+    state = UpstreamRunsState(ready: true, busy: true, records: state.records);
+    try {
+      await _save([...retained, run]);
+      return run;
+    } catch (_) {
+      if (_alive) {
+        state = UpstreamRunsState(
+          records: state.records,
+          failure: storageFailure,
+        );
+      }
+      throw storageFailure;
+    }
+  });
+  void _checkConnection(
+    ConsoleTarget target,
+    ConnectionVerification verification,
+  ) {
+    final live = ref.read(liveConnectionProvider);
+    if (!_alive ||
+        _forgotten.contains(target.connectionId) ||
+        !live.connected ||
+        live.saved?.id != target.connectionId ||
+        !identical(live.verification, verification)) {
+      throw const ConnectionFailure(
+        ConnectionProblem.cancelled,
+        'The connection changed. Review the target again.',
+      );
+    }
+  }
+
+  Future<void> _checkOtherWork(ConsoleTarget target) async {
+    final installs = await ref.read(installationStoreProvider).load();
+    final creates = await ref.read(provisioningStoreProvider).load();
+    final operations = await ref.read(operationStoreProvider).load();
+    if (installs.any(
+          (r) =>
+              r.connectionId == target.connectionId &&
+              r.settings.node == target.node &&
+              {
+                InstallationPhase.reserved,
+                InstallationPhase.running,
+                InstallationPhase.uncertain,
+              }.contains(r.phase),
+        ) ||
+        creates.any(
+          (r) =>
+              r.connectionId == target.connectionId &&
+              r.node == target.node &&
+              r.blocks,
+        ) ||
+        operations.any(
+          (r) =>
+              r.target.connectionId == target.connectionId &&
+              r.target.node == target.node &&
+              r.blocksTarget,
+        )) {
+      throw const ConnectionFailure(
+        ConnectionProblem.response,
+        'Review the pending installation, creation or power operation on this node before starting a script.',
+      );
+    }
+  }
+
+  /// Recheck after durable reservation, immediately before the single send.
+  /// Other workflows also check this journal after making their reservations.
+  Future<void> verifySubmission(
+    UpstreamRun run,
+    ConnectionVerification verification,
+  ) async {
+    await _checkOtherWork(run.target);
+    _checkConnection(run.target, verification);
+    if (!state.ready ||
+        state.failure != null ||
+        !state.records.any((r) => r.id == run.id && !r.reviewed)) {
+      throw storageFailure;
+    }
+  }
+
+  Future<void> acknowledge(String id) => _serial(() async {
+    if (!state.ready || state.failure != null) throw storageFailure;
+    await _save([
+      for (final run in state.records)
+        if (run.id == id)
+          UpstreamRun(
+            id: run.id,
+            target: run.target,
+            slug: run.slug,
+            source: run.source,
+            fingerprint: run.fingerprint,
+            at: run.at,
+            reviewed: true,
+          )
+        else
+          run,
+    ]);
+  });
+  Future<bool> forgetConnection(String id) {
+    _forgotten.add(id);
+    return _serial(() async {
+      if (!state.ready) return false;
+      if (!state.records.any((r) => r.target.connectionId == id)) return true;
+      try {
+        await _save(
+          state.records.where((r) => r.target.connectionId != id).toList(),
+        );
+        return true;
+      } catch (_) {
+        return false;
+      }
+    });
+  }
+}
+
+/// Shared guard for structured creation/installation, including their final
+/// submission checks. Failure to read this separate journal disables writes.
+Future<void> checkUpstreamNode(
+  Ref ref,
+  String connectionId,
+  String node,
+) async {
+  final controller = ref.read(upstreamRunsProvider.notifier);
+  await controller.load();
+  final state = ref.read(upstreamRunsProvider);
+  if (!state.ready || state.failure != null) {
+    throw UpstreamRunsController.storageFailure;
+  }
+  if (state.pendingOn(connectionId, node)) {
+    throw const ConnectionFailure(
+      ConnectionProblem.response,
+      'Check the earlier script attempt on this node before starting another installation or creating a guest.',
+    );
+  }
+}

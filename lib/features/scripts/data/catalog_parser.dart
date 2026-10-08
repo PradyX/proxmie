@@ -214,6 +214,12 @@ abstract final class CatalogParser {
         ),
         privileged: raw['privileged'] is bool ? raw['privileged'] : null,
         updateable: raw['updateable'] is bool ? raw['updateable'] : null,
+        preferDebian: cache
+            ? raw['preferDebian'] == true
+            : raw['install_command'] is String &&
+                  (raw['install_command'] as String).startsWith(
+                    "var_os='debian' bash -c",
+                  ),
       );
     }
     final sortedCategories = categories.values.toList()
@@ -294,7 +300,7 @@ abstract final class CatalogParser {
     final uri = _https(raw);
     if (uri == null) return null;
     const path =
-        r'/community-scripts/(ProxmoxVE|DevScripts|Incus)/(main|[a-f0-9]{40})/(ct|vm|install|tools/[a-z]+|misc)/[a-zA-Z0-9_.-]+\.sh';
+        r'/community-scripts/(ProxmoxVE|DevScripts|Incus)/(main|[a-f0-9]{40})/(ct|vm|install|tools(?:/[a-z]+)?|misc|turnkey)/[a-zA-Z0-9_.-]+\.sh';
     if (uri.host == 'github.com') {
       final rawPath = uri.path.replaceFirst('/blob/', '/');
       return RegExp('^$path\$').hasMatch(rawPath) && uri.path.contains('/blob/')
@@ -325,7 +331,11 @@ abstract final class CatalogParser {
   }
 
   static Uri? _https(Object? raw) {
-    if (raw is! String || raw.length > 512) return null;
+    if (raw is! String ||
+        raw.length > 512 ||
+        RegExp(r'/\.{1,2}(?:/|$)').hasMatch(raw)) {
+      return null;
+    }
     final uri = Uri.tryParse(raw);
     if (uri == null ||
         uri.scheme != 'https' ||

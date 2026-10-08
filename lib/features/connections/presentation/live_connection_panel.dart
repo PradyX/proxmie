@@ -8,6 +8,7 @@ import '../domain/live_connection.dart';
 import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
 import 'package:proxmie/features/provisioning/application/provisioning_controller.dart';
 import 'package:proxmie/features/scripts/application/installation_controller.dart';
+import 'package:proxmie/features/scripts/application/upstream_runs.dart';
 
 class LiveConnectionPanel extends ConsumerWidget {
   const LiveConnectionPanel({super.key});
@@ -188,7 +189,23 @@ class LiveConnectionPanel extends ConsumerWidget {
                                   .read(installationsProvider.notifier)
                                   .forgetConnection(saved.id);
                               if (installationsForgotten) {
-                                await controller.remove();
+                                await ref
+                                    .read(upstreamRunsProvider.notifier)
+                                    .load();
+                                final upstreamForgotten = await ref
+                                    .read(upstreamRunsProvider.notifier)
+                                    .forgetConnection(saved.id);
+                                if (upstreamForgotten) {
+                                  await controller.remove();
+                                } else if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Script attempt records could not be removed. Check secure-storage access and retry.',
+                                      ),
+                                    ),
+                                  );
+                                }
                               } else if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(

@@ -1,3 +1,5 @@
+import 'package:proxmie/features/brief/application/guest_pins.dart';
+import '../scripts/fixtures.dart';
 import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
 import '../notifications/fixtures.dart';
 import 'dart:async';
@@ -49,6 +51,7 @@ void main() {
     if (phase != null) journal.entries = [fixtureOperation(phase: phase)];
     container = ProviderContainer(
       overrides: [
+        companionPrefProvider.overrideWithValue(CatalogPrefStore()),
         installationStoreProvider.overrideWithValue(MemoryInstallationStore()),
         notificationStoreProvider.overrideWithValue(
           MemoryNotificationStore()

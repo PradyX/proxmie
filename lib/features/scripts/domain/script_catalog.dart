@@ -31,8 +31,8 @@ class ScriptCategory {
   };
 }
 
-/// Display metadata only. An upstream shell command never enters this model,
-/// the local cache, a clipboard action, or an execution transport.
+/// Public metadata and constrained source provenance. Executable commands are
+/// rebuilt separately from the validated source; scraped shell text is ignored.
 class CommunityScript {
   CommunityScript({
     required this.id,
@@ -50,6 +50,7 @@ class CommunityScript {
     this.updated,
     this.privileged,
     this.updateable,
+    this.preferDebian = false,
   }) : categories = List.unmodifiable(categories),
        platforms = List.unmodifiable(platforms),
        executesOn = List.unmodifiable(executesOn),
@@ -62,6 +63,7 @@ class CommunityScript {
   final Uri? source, icon;
   final DateTime? updated;
   final bool? privileged, updateable;
+  final bool preferDebian;
 
   Uri get catalogUrl => Uri.https('community-scripts.org', '/scripts/$slug');
 
@@ -129,6 +131,7 @@ class CommunityScript {
     'updated': updated?.toUtc().toIso8601String(),
     'privileged': privileged,
     'updateable': updateable,
+    if (preferDebian) 'preferDebian': true,
   };
 }
 

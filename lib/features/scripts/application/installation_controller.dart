@@ -20,6 +20,7 @@ import '../data/expanded_installation_runner.dart';
 import '../domain/installation.dart';
 import '../domain/script_catalog.dart';
 import 'catalog_controller.dart';
+import 'upstream_runs.dart';
 
 typedef InstallationShellOpener =
     Future<InstallationShell> Function(
@@ -314,7 +315,12 @@ class InstallationController extends StateNotifier<InstallationState> {
     return verification;
   }
 
-  Future<void> _checkCreationJournal(String connectionId, int vmid) async {
+  Future<void> _checkCreationJournal(
+    String connectionId,
+    int vmid,
+    String node,
+  ) async {
+    await checkUpstreamNode(ref, connectionId, node);
     final records = await ref.read(provisioningStoreProvider).load();
     if (records.any((r) => r.connectionId == connectionId && r.blocks)) {
       throw const ConnectionFailure(
@@ -400,7 +406,7 @@ class InstallationController extends StateNotifier<InstallationState> {
     final generation = _generation;
     InstallationShell? opened;
     try {
-      await _checkCreationJournal(saved.id, settings.vmid);
+      await _checkCreationJournal(saved.id, settings.vmid, settings.node);
       _current(generation, verification);
       final authentication = await ref
           .read(liveConnectionProvider.notifier)
@@ -465,7 +471,11 @@ class InstallationController extends StateNotifier<InstallationState> {
     InstallationRecord? record;
     var submitted = false;
     try {
-      await _checkCreationJournal(ticket.connectionId, ticket.settings.vmid);
+      await _checkCreationJournal(
+        ticket.connectionId,
+        ticket.settings.vmid,
+        ticket.settings.node,
+      );
       _current(generation, ticket.verification);
       final result = jsonDecode(
         await shell.run(InstallationRunner.preflight(ticket.settings)),
@@ -502,6 +512,8 @@ class InstallationController extends StateNotifier<InstallationState> {
       _set(records: reservation);
       _current(generation, ticket.verification);
       _eligible(ticket.adapter, ticket.settings, ownId: record.id);
+      await checkUpstreamNode(ref, ticket.connectionId, ticket.settings.node);
+      _current(generation, ticket.verification);
       submitted = true;
       final response = jsonDecode(
         await shell.run(InstallationRunner.launch(record, ticket.adapter)),

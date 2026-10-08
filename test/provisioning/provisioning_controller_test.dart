@@ -1,3 +1,8 @@
+import 'dart:convert';
+import 'package:proxmie/features/scripts/application/upstream_runs.dart';
+import 'package:proxmie/features/console/domain/console_session.dart';
+import '../scripts/fixtures.dart';
+import 'package:proxmie/features/brief/application/guest_pins.dart';
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -166,6 +171,7 @@ void main() {
     transport = ProvisionFixtureTransport(events: journal.events);
     container = ProviderContainer(
       overrides: [
+        companionPrefProvider.overrideWithValue(CatalogPrefStore()),
         liveConnectionsSupportedProvider.overrideWithValue(true),
         connectionStoreProvider.overrideWithValue(
           MemoryConnectionStore()
@@ -194,6 +200,40 @@ void main() {
     await tester.pump();
     await tester.pump();
   }
+
+  testWidgets(
+    'pending upstream attempt blocks structured creation or installation',
+    (tester) async {
+      try {
+        await boot(tester);
+        final verification = container
+            .read(liveConnectionProvider)
+            .verification!;
+        final owner = container.read(liveConnectionProvider).saved!.id;
+        final run = UpstreamRun(
+          id: 'upstream-${'d' * 32}',
+          target: ConsoleTarget.node(owner, 'alpha'),
+          slug: 'victorialogs',
+          source: fixtureCatalog().entry('victorialogs')!.source!,
+          fingerprint: verification.certificate.fingerprint,
+          at: catalogTime,
+        );
+        (container.read(companionPrefProvider) as CatalogPrefStore)
+            .values[UpstreamRunsController.key] = jsonEncode({
+          'schemaVersion': 1,
+          'records': [run.toJson()],
+        });
+        await expectLater(
+          getController().submit(await prepare()),
+          throwsA(isA<ConnectionFailure>()),
+        );
+        expect(transport.creates, isEmpty);
+      } finally {
+        container.dispose();
+        await tester.pump();
+      }
+    },
+  );
 
   void check(String name, Future<void> Function(WidgetTester) body) =>
       testWidgets(name, (tester) async {

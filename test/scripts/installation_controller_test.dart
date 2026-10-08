@@ -1,3 +1,6 @@
+import 'package:proxmie/features/scripts/application/upstream_runs.dart';
+import 'package:proxmie/features/console/domain/console_session.dart';
+import 'package:proxmie/features/brief/application/guest_pins.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -99,6 +102,7 @@ void main() {
           });
     container = ProviderContainer(
       overrides: [
+        companionPrefProvider.overrideWithValue(CatalogPrefStore()),
         connectionStoreProvider.overrideWithValue(
           MemoryConnectionStore()
             ..saved = saved
@@ -134,6 +138,40 @@ void main() {
     await tester.pump();
     await tester.pump();
   }
+
+  testWidgets(
+    'pending upstream attempt blocks structured creation or installation',
+    (tester) async {
+      try {
+        await boot(tester);
+        final verification = container
+            .read(liveConnectionProvider)
+            .verification!;
+        final owner = container.read(liveConnectionProvider).saved!.id;
+        final run = UpstreamRun(
+          id: 'upstream-${'d' * 32}',
+          target: ConsoleTarget.node(owner, 'alpha'),
+          slug: 'victorialogs',
+          source: fixtureCatalog().entry('victorialogs')!.source!,
+          fingerprint: verification.certificate.fingerprint,
+          at: catalogTime,
+        );
+        (container.read(companionPrefProvider) as CatalogPrefStore)
+            .values[UpstreamRunsController.key] = jsonEncode({
+          'schemaVersion': 1,
+          'records': [run.toJson()],
+        });
+        await expectLater(
+          controller().prepare(InstallationAdapters.all.first, installSettings),
+          throwsA(isA<ConnectionFailure>()),
+        );
+        expect(opens, 0);
+      } finally {
+        container.dispose();
+        await tester.pump();
+      }
+    },
+  );
 
   void check(
     String name,

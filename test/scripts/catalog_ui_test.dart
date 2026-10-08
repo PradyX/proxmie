@@ -119,8 +119,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Install with Proxmie'), findsOneWidget);
       expect(find.text('Upstream: Listed upstream'), findsOneWidget);
-      expect(find.text('Configure installation'), findsOneWidget);
-      expect(find.text('Install'), findsNothing);
+      expect(find.text('Install'), findsOneWidget);
+      expect(find.text('Copy script'), findsOneWidget);
       container.read(appRouterProvider).go('/scripts');
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('scripts-search')), '');
@@ -138,6 +138,63 @@ void main() {
       await cleanup(tester);
     }
   });
+
+  testWidgets(
+    'development detail installs and copies the canonical command without a server',
+    (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      try {
+        await start(tester);
+        container.read(appRouterProvider).go('/scripts/victorialogs');
+        await tester.pumpAndSettle();
+        expect(find.text('Installation unavailable'), findsNothing);
+        expect(
+          find.textContaining('no verified Proxmie adapter'),
+          findsNothing,
+        );
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Install'),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        await tester.ensureVisible(find.text('Copy script'));
+        await tester.tap(find.text('Copy script'));
+        await tester.pumpAndSettle();
+        expect(
+          copied,
+          'bash -c "\$(curl -fsSL -- \'https://raw.githubusercontent.com/community-scripts/DevScripts/main/ct/victorialogs.sh\')"',
+        );
+        expect(container.read(liveConnectionProvider).saved, isNull);
+        await tester.ensureVisible(
+          find.widgetWithText(FilledButton, 'Install'),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Install'));
+        await tester.pumpAndSettle();
+        expect(find.text('Install VictoriaLogs'), findsOneWidget);
+        expect(find.text('Choose a server'), findsOneWidget);
+        expect(find.text('Copy script'), findsOneWidget);
+      } finally {
+        await cleanup(tester);
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        );
+      }
+    },
+  );
 
   testWidgets('refresh failure retains cards and announces saved catalog', (
     tester,
@@ -172,7 +229,15 @@ void main() {
               expect(find.text('Community Scripts'), findsOneWidget);
               container.read(appRouterProvider).go('/scripts/adguard');
               await tester.pumpAndSettle();
-              expect(find.text('Configure installation'), findsOneWidget);
+              expect(find.text('Install'), findsOneWidget);
+              expect(find.text('Copy script'), findsOneWidget);
+              expect(tester.takeException(), isNull);
+              container
+                  .read(appRouterProvider)
+                  .go('/scripts/victorialogs/install');
+              await tester.pumpAndSettle();
+              expect(find.text('Copy script'), findsOneWidget);
+              expect(find.text('Choose a server'), findsOneWidget);
               expect(tester.takeException(), isNull);
             } finally {
               await cleanup(tester);

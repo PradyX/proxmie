@@ -1,0 +1,630 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:proxmie/core/platform/platform_capabilities.dart';
+import 'package:proxmie/features/brief/application/guest_pins.dart';
+import 'package:proxmie/features/companion/domain/companion_models.dart';
+import 'package:proxmie/features/companion/domain/server_address.dart';
+import 'package:proxmie/features/companion/presentation/companion_controller.dart';
+import 'package:proxmie/features/connections/application/live_connection_controller.dart';
+import 'package:proxmie/features/connections/data/proxmox_client.dart';
+import 'package:proxmie/features/connections/domain/live_connection.dart';
+import 'package:proxmie/features/console/application/console_controller.dart';
+import 'package:proxmie/features/console/domain/console_session.dart';
+import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
+import 'package:proxmie/features/operations/application/operation_controller.dart';
+import 'package:proxmie/features/operations/domain/guest_operation.dart';
+import 'package:proxmie/features/provisioning/application/provisioning_controller.dart';
+import 'package:proxmie/features/provisioning/domain/provisioning.dart';
+import 'package:proxmie/features/scripts/application/catalog_controller.dart';
+import 'package:proxmie/features/scripts/application/upstream_runs.dart';
+import 'package:proxmie/features/scripts/data/catalog_parser.dart';
+import 'package:proxmie/features/scripts/data/installation_store.dart';
+import 'package:proxmie/features/scripts/data/node_shell.dart';
+import 'package:proxmie/features/scripts/domain/installation.dart';
+import 'package:proxmie/features/scripts/domain/script_catalog.dart';
+import 'package:proxmie/features/scripts/domain/upstream_script.dart';
+import 'package:proxmie/features/scripts/presentation/upstream_install_page.dart';
+import '../connections/helpers.dart';
+import '../console/console_session_test.dart';
+import '../operations/fixtures.dart';
+import '../provisioning/fixtures.dart';
+import 'fixtures.dart';
+import 'installation_fixtures.dart';
+
+class UpstreamTransport extends ConsoleFixtureTransport
+    implements NodeShellTransport {
+  UpstreamTransport({bool grant = true}) {
+    response = {
+      'version': {'version': '9.2.3', 'release': '9.2'},
+      'permissions': {
+        '/': {
+          'Sys.Audit': 1,
+          'VM.Audit': 1,
+          'VM.Console': 1,
+          if (grant) 'Sys.Console': 1,
+        },
+      },
+    };
+  }
+  int nodeProxies = 0;
+  String proxyUser = 'root@pam';
+  @override
+  Future<Object?> nodeShellProxy(
+    ServerAddress address,
+    RequestAuthentication authentication,
+    CertificateDetails certificate,
+    CancelToken cancellation, {
+    required String node,
+  }) async {
+    nodeProxies++;
+    return {'ticket': 'PVEVNC:fixture-ticket', 'port': 5900, 'user': proxyUser};
+  }
+}
+
+void main() {
+  test(
+    'canonical source command ignores scraped shell and preserves Debian preference',
+    () {
+      final data = upstreamFixture();
+      final rows = data['scripts'] as List;
+      final row = rows.firstWhere((r) => r['slug'] == 'victorialogs') as Map;
+      row['install_command'] =
+          "var_os='debian' bash -c \"\$(curl https://raw.githubusercontent.com/community-scripts/DevScripts/main/ct/victorialogs.sh)\"; touch /tmp/untrusted";
+      final catalog = CatalogParser.fromPage(
+        fixturePage(data: data),
+        catalogTime,
+      );
+      final script = UpstreamScript.fromEntry(catalog.entry('victorialogs')!)!;
+      expect(
+        script.command,
+        "var_os='debian' bash -c \"\$(curl -fsSL -- 'https://raw.githubusercontent.com/community-scripts/DevScripts/main/ct/victorialogs.sh')\"",
+      );
+      expect(script.command, isNot(contains('touch')));
+      expect(script.allowsGuest, false);
+      final restored = CatalogParser.fromCache(jsonEncode(catalog.toJson()));
+      expect(
+        UpstreamScript.fromEntry(restored.entry('victorialogs')!)!.command,
+        script.command,
+      );
+    },
+  );
+
+  test(
+    'valid tools and turnkey sources are recognized, injected sources are rejected',
+    () {
+      for (final path in ['tools/arr-stack.sh', 'turnkey/turnkey.sh']) {
+        expect(
+          CatalogParser.sourceUrl(
+            'https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/$path',
+          ),
+          isNotNull,
+        );
+      }
+      for (final source in [
+        'https://evil.example/ct/foo.sh',
+        'https://github.com/community-scripts/ProxmoxVE/blob/main/ct/foo.sh?run=1',
+        'https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/foo.sh#x',
+        'https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/foo.sh\n;id',
+        'https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/../ct/foo.sh',
+        'https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/foo%27.sh',
+      ]) {
+        expect(CatalogParser.sourceUrl(source), isNull, reason: source);
+      }
+    },
+  );
+
+  test('addon targets allow LXC; creation entrypoints always use node', () {
+    final entry = fixtureCatalog().entry('victorialogs')!;
+    CommunityScript withSource(
+      String path,
+      ScriptTarget target,
+    ) => CommunityScript(
+      id: entry.id,
+      slug: entry.slug,
+      name: entry.name,
+      description: entry.description,
+      target: target,
+      status: UpstreamScriptStatus.development,
+      categories: entry.categories,
+      platforms: ['pve'],
+      executesOn: ['lxc'],
+      architectures: [],
+      source: Uri.parse(
+        'https://raw.githubusercontent.com/community-scripts/DevScripts/main/$path',
+      ),
+    );
+    expect(
+      UpstreamScript.fromEntry(
+        withSource('tools/addon/foo.sh', ScriptTarget.guestAddon),
+      )!.allowsGuest,
+      true,
+    );
+    for (final path in ['ct/foo.sh', 'vm/foo.sh', 'turnkey/foo.sh']) {
+      expect(
+        UpstreamScript.fromEntry(
+          withSource(path, ScriptTarget.createLxc),
+        )!.allowsGuest,
+        false,
+      );
+    }
+  });
+
+  late ProviderContainer container;
+  late CatalogPrefStore prefs;
+  late MemoryInstallationStore installs;
+  late MemoryProvisioningStore creates;
+  late UpstreamTransport transport;
+  late ScriptedSocketFactory sockets;
+  late ConsoleTarget node;
+  UpstreamRunsController journal() =>
+      container.read(upstreamRunsProvider.notifier);
+  ConnectionVerification verification() =>
+      container.read(liveConnectionProvider).verification!;
+  UpstreamScript script() =>
+      UpstreamScript.fromEntry(fixtureCatalog().entry('victorialogs')!)!;
+
+  Future<void> boot(
+    WidgetTester tester, {
+    bool token = false,
+    bool grant = true,
+    String? raw,
+  }) async {
+    prefs = CatalogPrefStore();
+    if (raw != null) prefs.values[UpstreamRunsController.key] = raw;
+    installs = MemoryInstallationStore();
+    creates = MemoryProvisioningStore();
+    transport = UpstreamTransport(grant: grant);
+    sockets = ScriptedSocketFactory();
+    final saved = token
+        ? fixtureConnection()
+        : SavedConnection.fromJson({
+            ...fixtureConnection().toJson(),
+            'authenticationMethod': 'password',
+            'tokenId': '',
+            'username': 'root@pam',
+          });
+    node = ConsoleTarget.node(saved.id, 'alpha');
+    container = ProviderContainer(
+      overrides: [
+        platformCapabilitiesProvider.overrideWithValue(
+          PlatformCapabilities.forOperatingSystem('android'),
+        ),
+        connectionStoreProvider.overrideWithValue(
+          MemoryConnectionStore()
+            ..saved = saved
+            ..token = token
+                ? fixtureToken()
+                : PasswordCredential('root@pam', 'synthetic-fixture-password'),
+        ),
+        proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
+        consoleSocketFactoryProvider.overrideWithValue(sockets),
+        companionPrefProvider.overrideWithValue(prefs),
+        installationStoreProvider.overrideWithValue(installs),
+        provisioningStoreProvider.overrideWithValue(creates),
+        operationStoreProvider.overrideWithValue(MemoryOperationStore()),
+        catalogRepositoryProvider.overrideWithValue(FixtureCatalogRepository()),
+        catalogStoreProvider.overrideWithValue(MemoryCatalogStore()),
+        inventoryClockProvider.overrideWithValue(tester.binding.clock.now),
+        inventoryRefreshPolicyProvider.overrideWithValue(
+          const RefreshPolicy(
+            interval: Duration(seconds: 30),
+            freshFor: Duration(days: 1),
+          ),
+        ),
+      ],
+    );
+    await container.read(liveConnectionProvider.notifier).restore();
+    container.read(companionProvider);
+    container
+        .read(liveInventoryProvider.notifier)
+        .setMonitoring(Object(), true);
+    container.read(scriptCatalogProvider);
+    container.listen(consoleSessionProvider(node), (_, _) {});
+    await journal().load();
+    await tester.pump();
+    await tester.pump();
+    expect(container.read(liveConnectionProvider).connected, true);
+  }
+
+  void check(
+    String name,
+    Future<void> Function(WidgetTester) body, {
+    bool token = false,
+    bool grant = true,
+    String? raw,
+  }) => testWidgets(name, (tester) async {
+    try {
+      await boot(tester, token: token, grant: grant, raw: raw);
+      await body(tester);
+    } finally {
+      if (find.byType(UpstreamInstallPage).evaluate().isNotEmpty) {
+        await tester.pumpWidget(const SizedBox());
+      }
+      container.dispose();
+      await tester.pump(const Duration(milliseconds: 1));
+    }
+  });
+
+  check(
+    'node shell needs password root identity, never uses an API-token proxy',
+    (tester) async {
+      final console = container.read(consoleSessionProvider(node).notifier);
+      expect(
+        container.read(consoleSessionProvider(node)).blockedReason,
+        contains('root@pam password'),
+      );
+      await console.open();
+      expect(transport.nodeProxies, 0);
+      expect(sockets.opens, 0);
+    },
+    token: true,
+  );
+
+  check('node shell checks Sys.Console before proxy request', (tester) async {
+    expect(
+      container.read(consoleSessionProvider(node)).blockedReason,
+      contains('Sys.Console'),
+    );
+    await container.read(consoleSessionProvider(node).notifier).open();
+    expect(transport.nodeProxies, 0);
+  }, grant: false);
+
+  check(
+    'node websocket is pinned; split handshake accepts input without replay',
+    (tester) async {
+      final console = container.read(consoleSessionProvider(node).notifier);
+      final output = <String>[];
+      final subscription = const Utf8Decoder()
+          .bind(console.incoming)
+          .listen(output.add);
+      final opening = console.open();
+      await tester.pump();
+      await tester.pump();
+      expect(sockets.uri!.path, '/api2/json/nodes/alpha/vncwebsocket');
+      expect(sockets.uri!.host, 'primary.example');
+      expect(sockets.certificate, verification().certificate);
+      expect(
+        sockets.socket!.sent.single,
+        utf8.encode('root@pam:PVEVNC:fixture-ticket\n'),
+      );
+      sockets.socket!.push([0x4f]);
+      await tester.pump();
+      expect(
+        container.read(consoleSessionProvider(node)).phase,
+        ConsolePhase.connecting,
+      );
+      sockets.socket!.push([0x4b, ...utf8.encode('prompt')]);
+      await tester.pump();
+      await opening;
+      expect(output.join(), 'prompt');
+      expect(console.submitText('answer\n'), true);
+      expect(sockets.socket!.sent.last, utf8.encode('0:7:answer\n'));
+      sockets.socket!.end();
+      await tester.pump();
+      expect(console.submitText('again\n'), false);
+      expect(sockets.opens, 1);
+      unawaited(subscription.cancel());
+    },
+  );
+
+  check('wrong proxy identity is rejected before websocket opens', (
+    tester,
+  ) async {
+    transport.proxyUser = 'other@pam';
+    await container.read(consoleSessionProvider(node).notifier).open();
+    expect(sockets.opens, 0);
+    expect(
+      container.read(consoleSessionProvider(node)).phase,
+      ConsolePhase.failed,
+    );
+  });
+
+  check(
+    'durable attempt blocks duplicates; restart loads identity without execution',
+    (tester) async {
+      final run = await journal().reserve(node, script(), verification());
+      await journal().verifySubmission(run, verification());
+      final raw = prefs.values[UpstreamRunsController.key]!;
+      expect(raw, isNot(contains('password')));
+      await expectLater(
+        journal().reserve(node, script(), verification()),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      container.invalidate(upstreamRunsProvider);
+      await journal().load();
+      expect(container.read(upstreamRunsProvider).records.single.id, run.id);
+      expect(
+        container
+            .read(upstreamRunsProvider)
+            .pendingOn(node.connectionId, node.node),
+        true,
+      );
+      expect(transport.nodeProxies, 0);
+      expect(sockets.opens, 0);
+      await journal().acknowledge(run.id);
+      expect(
+        container.read(upstreamRunsProvider).records.single.reviewed,
+        true,
+      );
+      final next = await journal().reserve(node, script(), verification());
+      expect(next.id, isNot(run.id));
+      expect(await journal().forgetConnection(node.connectionId), true);
+      expect(
+        UpstreamRunsController.decode(
+          prefs.values[UpstreamRunsController.key]!,
+        ),
+        isEmpty,
+      );
+      await expectLater(
+        journal().reserve(node, script(), verification()),
+        throwsA(isA<ConnectionFailure>()),
+      );
+    },
+  );
+
+  for (final failure in ['write', 'readback']) {
+    check('reservation $failure failure permits no submission', (tester) async {
+      prefs.failWrites = failure == 'write';
+      prefs.ignoreWrites = failure == 'readback';
+      await expectLater(
+        journal().reserve(node, script(), verification()),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(container.read(upstreamRunsProvider).ready, false);
+      expect(transport.nodeProxies, 0);
+    });
+  }
+
+  check('corrupt/future journal is preserved and prevents installs', (
+    tester,
+  ) async {
+    expect(container.read(upstreamRunsProvider).ready, false);
+    await expectLater(
+      journal().reserve(node, script(), verification()),
+      throwsA(isA<ConnectionFailure>()),
+    );
+    expect(
+      prefs.values[UpstreamRunsController.key],
+      '{"schemaVersion":2,"records":[]}',
+    );
+    expect(prefs.writes, 0);
+  }, raw: '{"schemaVersion":2,"records":[]}');
+
+  check('creation scripts cannot reserve an existing guest terminal', (
+    tester,
+  ) async {
+    await expectLater(
+      journal().reserve(
+        ConsoleTarget(
+          node.connectionId,
+          'alpha',
+          GuestKind.container,
+          101,
+          ConsoleMode.terminal,
+        ),
+        script(),
+        verification(),
+      ),
+      throwsA(isA<ConnectionFailure>()),
+    );
+    expect(prefs.writes, 0);
+  });
+
+  check(
+    'pending structured installation blocks upstream, including post-reservation races',
+    (tester) async {
+      installs.raw = SecureInstallationStore.encode([installRecord()]);
+      await expectLater(
+        journal().reserve(node, script(), verification()),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(prefs.writes, 0);
+      installs.raw = null;
+      final run = await journal().reserve(node, script(), verification());
+      installs.raw = SecureInstallationStore.encode([
+        installRecord(phase: InstallationPhase.reserved),
+      ]);
+      await expectLater(
+        journal().verifySubmission(run, verification()),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(
+        container
+            .read(upstreamRunsProvider)
+            .pendingOn(node.connectionId, node.node),
+        true,
+      );
+    },
+  );
+
+  check('pending guest creation blocks upstream on same node', (tester) async {
+    creates.records = [
+      ProvisionRecord(
+        id: 'prov-${'b' * 32}',
+        connectionId: node.connectionId,
+        node: 'alpha',
+        kind: ProvisionKind.lxc,
+        vmid: 900,
+        name: 'test',
+        serverName: 'Lab',
+        phase: OperationPhase.uncertain,
+        submittedAt: catalogTime,
+        fingerprint: verification().certificate.fingerprint,
+        routes: [verification().activeUrl],
+      ),
+    ];
+    await expectLater(
+      journal().reserve(node, script(), verification()),
+      throwsA(isA<ConnectionFailure>()),
+    );
+    expect(prefs.writes, 0);
+  });
+
+  check(
+    '50-record retention prunes oldest reviewed attempt, keeps unresolved work',
+    (tester) async {
+      final rows = [
+        for (var i = 0; i < 50; i++)
+          UpstreamRun(
+            id: 'upstream-${i.toRadixString(16).padLeft(32, '0')}',
+            target: ConsoleTarget.node(node.connectionId, 'beta'),
+            slug: script().entry.slug,
+            source: script().source,
+            fingerprint: verification().certificate.fingerprint,
+            at: catalogTime.add(Duration(minutes: i)),
+            reviewed: i != 0,
+          ).toJson(),
+      ];
+      prefs.values[UpstreamRunsController.key] = jsonEncode({
+        'schemaVersion': 1,
+        'records': rows,
+      });
+      container.invalidate(upstreamRunsProvider);
+      await journal().load();
+      await journal().reserve(node, script(), verification());
+      final records = container.read(upstreamRunsProvider).records;
+      expect(records, hasLength(50));
+      expect(records.any((r) => r.id == rows[0]['id'] && !r.reviewed), true);
+      expect(records.any((r) => r.id == rows[1]['id']), false);
+    },
+  );
+
+  check(
+    'generic UI confirms and sends once; disconnect retains pending review',
+    (tester) async {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: UpstreamInstallPage(slug: 'victorialogs'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(transport.nodeProxies, 0);
+      expect(find.text('Copy script'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Install'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Node alpha'), findsOneWidget);
+      expect(transport.nodeProxies, 0);
+      await tester.tap(find.widgetWithText(FilledButton, 'Install').last);
+      await tester.pump();
+      await tester.pump();
+      sockets.socket!.push(utf8.encode('OK'));
+      await tester.pumpAndSettle();
+      expect(container.read(upstreamRunsProvider).records, hasLength(1));
+      final input = sockets.socket!.sent
+          .map(utf8.decode)
+          .where((s) => s.contains('curl -fsSL'))
+          .toList();
+      expect(input, hasLength(1));
+      expect(input.single, endsWith('${script().command}\n'));
+      sockets.socket!.end();
+      await tester.pumpAndSettle();
+      expect(find.text('Script attempt needs review'), findsOneWidget);
+      expect(sockets.opens, 1);
+      expect(find.text('Installation complete'), findsNothing);
+    },
+  );
+
+  check(
+    'existing LXC requires user login before install and reuses its terminal',
+    (tester) async {
+      final catalog = fixtureCatalog();
+      final original = catalog.entry('victorialogs')!;
+      final addon = CommunityScript(
+        id: original.id,
+        slug: original.slug,
+        name: original.name,
+        description: original.description,
+        target: ScriptTarget.guestAddon,
+        status: UpstreamScriptStatus.development,
+        categories: original.categories,
+        platforms: ['pve'],
+        executesOn: ['lxc'],
+        architectures: [],
+        source: Uri.parse(
+          'https://github.com/community-scripts/DevScripts/blob/main/tools/addon/nebula-sync.sh',
+        ),
+      );
+      final cache = ScriptCatalog(
+        categories: catalog.categories,
+        scripts: [addon],
+        fetchedAt: DateTime.now(),
+      );
+      (container.read(catalogStoreProvider) as MemoryCatalogStore).raw =
+          jsonEncode(cache.toJson());
+      container.invalidate(scriptCatalogProvider);
+      container.read(scriptCatalogProvider);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: UpstreamInstallPage(slug: 'victorialogs'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<bool>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Existing LXC').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('101 · Garden').last);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Install'))
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.text('Open LXC terminal'));
+      await tester.pump();
+      await tester.pump();
+      sockets.socket!.push(utf8.encode('OKguest login: '));
+      await tester.pumpAndSettle();
+      expect(prefs.writes, 0);
+      expect(sockets.socket!.sent, hasLength(1));
+      final guest = ConsoleTarget(
+        node.connectionId,
+        'alpha',
+        GuestKind.container,
+        101,
+        ConsoleMode.terminal,
+      );
+      container.read(consoleSessionProvider(guest).notifier).sendText('root\n');
+      expect(sockets.socket!.sent.last, utf8.encode('0:5:root\n'));
+      sockets.socket!.push(utf8.encode('root@guest:# '));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Install'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Install'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Install').last);
+      await tester.pumpAndSettle();
+      expect(sockets.opens, 1);
+      expect(transport.nodeProxies, 0);
+      expect(container.read(upstreamRunsProvider).records.single.target, guest);
+      expect(
+        sockets.socket!.sent
+            .map(utf8.decode)
+            .where((s) => s.contains('curl -fsSL')),
+        hasLength(1),
+      );
+    },
+  );
+}
