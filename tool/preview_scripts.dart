@@ -101,20 +101,6 @@ void main() {
         '/scripts/adguard',
       ),
       (
-        'support-desktop',
-        const Size(1440, 1100),
-        Brightness.light,
-        1.0,
-        '/scripts/support',
-      ),
-      (
-        'support-phone-large-text',
-        const Size(390, 1000),
-        Brightness.dark,
-        2.0,
-        '/scripts/support',
-      ),
-      (
         'haos-details-phone',
         const Size(390, 1000),
         Brightness.light,

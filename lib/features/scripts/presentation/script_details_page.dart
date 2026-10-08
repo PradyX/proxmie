@@ -74,10 +74,10 @@ class ScriptDetailsPage extends ConsumerWidget {
               StatusTag(
                 label: adapter == null
                     ? 'Proxmie: Browse only'
-                    : 'Proxmie: Installation pilot',
+                    : 'Install with Proxmie',
                 icon: adapter == null
                     ? Icons.visibility_outlined
-                    : Icons.science_outlined,
+                    : Icons.download_outlined,
               ),
             ],
           ),
@@ -118,9 +118,9 @@ class ScriptDetailsPage extends ConsumerWidget {
             )
           else ...[
             MessagePanel(
-              title: 'Reviewed installation pilot',
-              message: adapter.acceptanceNote,
-              icon: Icons.science_outlined,
+              title: 'Installation',
+              message: adapter.lifecycleNote,
+              icon: Icons.download_outlined,
             ),
             const SizedBox(height: 12),
             FilledButton.icon(
@@ -129,12 +129,6 @@ class ScriptDetailsPage extends ConsumerWidget {
               label: const Text('Configure installation'),
             ),
           ],
-          const SizedBox(height: 12),
-          TextButton.icon(
-            onPressed: () => context.go('/scripts/support'),
-            icon: const Icon(Icons.fact_check_outlined),
-            label: const Text('Supported installations and validation'),
-          ),
           const SizedBox(height: 20),
           CompanionPanel(
             title: 'Target and requirements',

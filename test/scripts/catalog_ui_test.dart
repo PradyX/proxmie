@@ -79,6 +79,18 @@ void main() {
         expect(container.read(liveConnectionProvider).saved, isNull);
         expect(repository.calls, 1);
         expect(find.text('Install'), findsNothing);
+        container.read(appRouterProvider).go('/scripts/support');
+        await tester.pumpAndSettle();
+        expect(
+          container
+              .read(appRouterProvider)
+              .routeInformationProvider
+              .value
+              .uri
+              .path,
+          '/scripts',
+        );
+        expect(find.text('AdGuard Home'), findsOneWidget);
       } finally {
         await cleanup(tester);
       }
@@ -105,9 +117,9 @@ void main() {
       await tester.ensureVisible(find.text('View details'));
       await tester.tap(find.text('View details'));
       await tester.pumpAndSettle();
-      expect(find.text('Proxmie: Installation pilot'), findsOneWidget);
+      expect(find.text('Install with Proxmie'), findsOneWidget);
       expect(find.text('Upstream: Listed upstream'), findsOneWidget);
-      expect(find.text('Reviewed installation pilot'), findsOneWidget);
+      expect(find.text('Configure installation'), findsOneWidget);
       expect(find.text('Install'), findsNothing);
       container.read(appRouterProvider).go('/scripts');
       await tester.pumpAndSettle();
@@ -160,7 +172,7 @@ void main() {
               expect(find.text('Community Scripts'), findsOneWidget);
               container.read(appRouterProvider).go('/scripts/adguard');
               await tester.pumpAndSettle();
-              expect(find.text('Reviewed installation pilot'), findsOneWidget);
+              expect(find.text('Configure installation'), findsOneWidget);
               expect(tester.takeException(), isNull);
             } finally {
               await cleanup(tester);

@@ -60,17 +60,12 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
         PageHeading(
           title: 'Community Scripts',
           subtitle:
-              'Browse apps and tools for your homelab. Selected entries have reviewed adapters; check their support and validation before installing.',
+              'Find apps and tools for your homelab. Open an app to see its requirements and installation options.',
           action: Wrap(
             spacing: 12,
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              OutlinedButton.icon(
-                onPressed: () => context.go('/scripts/support'),
-                icon: const Icon(Icons.fact_check_outlined),
-                label: const Text('Supported installations'),
-              ),
               OutlinedButton.icon(
                 onPressed: state.ready && !state.loading
                     ? () => ref.read(scriptCatalogProvider.notifier).refresh()
@@ -298,7 +293,7 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
           ),
           const SizedBox(height: 24),
           Text(
-            'Catalog by Community Scripts · Installation support is reviewed separately.',
+            'Catalog by Community Scripts.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
@@ -399,8 +394,8 @@ class ScriptCatalogCard extends StatelessWidget {
               StatusTag(label: entry.status.label, icon: Icons.info_outline),
             if (InstallationAdapters.forEntry(entry) != null)
               const StatusTag(
-                label: 'Installation pilot',
-                icon: Icons.science_outlined,
+                label: 'Installation available',
+                icon: Icons.download_outlined,
               ),
           ],
         ),

@@ -194,10 +194,10 @@ class _ScriptInstallPageState extends ConsumerState<ScriptInstallPage> {
         ),
         const SizedBox(height: 12),
         MessagePanel(
-          title: 'Installation pilot',
+          title: 'Before you install',
           message:
-              adapter?.acceptanceNote ??
-              'Review the adapter requirements before installation.',
+              adapter?.lifecycleNote ??
+              'Check the app requirements and choose where to install it.',
         ),
         const SizedBox(height: 20),
         if (!installs.ready)
