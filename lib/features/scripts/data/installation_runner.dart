@@ -25,14 +25,30 @@ abstract final class InstallationRunner {
 set -euo pipefail
 # Installation design reviewed against Community Scripts ${InstallationAdapter.sourceRevision}.
 # Copyright (c) 2021-2026 tteck / community-scripts ORG. MIT notice in app assets.
+P_GUEST_STAGE=10
+trap 'exit "\$P_GUEST_STAGE"' ERR
 test "\$(. /etc/os-release; echo "\$ID:\$VERSION_ID")" = debian:13
+P_GUEST_STAGE=11
 test "\$(dpkg --print-architecture)" = amd64
+P_GUEST_STAGE=12
+# pct start can return before DHCP and DNS are ready. Wait without replaying any install.
+network_ready=false
+for n in \$(seq 1 60); do
+  if ip -4 route show default | grep -q '^default ' && timeout 5 getent ahostsv4 github.com >/dev/null; then network_ready=true; break; fi
+  sleep 1
+done
+test "\$network_ready" = true
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq --no-install-recommends ca-certificates curl
-curl --proto '=https' --tlsv1.2 --fail --location --connect-timeout 15 --max-time 300 \\
+P_GUEST_STAGE=13
+apt-get update -qq -o APT::Update::Error-Mode=any -o Acquire::ForceIPv4=true
+P_GUEST_STAGE=14
+apt-get install -y -qq -o DPkg::Lock::Timeout=60 -o Acquire::ForceIPv4=true --no-install-recommends ca-certificates curl
+P_GUEST_STAGE=15
+curl --ipv4 --proto '=https' --tlsv1.2 --fail --location --connect-timeout 15 --max-time 300 \\
   ${quote(adapter.artifactUrl)} -o /tmp/proxmie-application
+P_GUEST_STAGE=16
 printf '%s  /tmp/proxmie-application\\n' ${quote(adapter.artifactSha256)} | sha256sum --check --status
+P_GUEST_STAGE=17
 ''';
     return common + (adapter.slug == 'adguard' ? _adguard : _ntfy);
   }
@@ -52,9 +68,10 @@ import json, subprocess
 s=json.loads(${quote(jsonEncode(settings.toJson()))})
 links=json.loads(subprocess.check_output(['ip','-j','link','show','dev',s['bridge']]))
 assert len(links)==1 and 'UP' in links[0]['flags']
-status=json.loads(subprocess.check_output(['pvesm','status','--storage',s['storage'],'--content','rootdir','--output-format','json']))
-assert len(status)==1 and status[0]['active']==1
-assert int(status[0]['avail'])*1024 >= (s['diskGiB']+1)*1073741824
+status=json.loads(subprocess.check_output(['pvesh','get','/nodes/'+s['node']+'/storage/'+s['storage']+'/status','--output-format','json']))
+assert status['active']==1 and status['enabled']==1 and 'rootdir' in status['content'].split(',')
+# The storage API reports bytes. pvesm's display table reports KiB and has no JSON option.
+assert int(status['avail']) >= (s['diskGiB']+1)*1073741824
 available=next(int(line.split()[1])*1024 for line in open('/proc/meminfo') if line.startswith('MemAvailable:'))
 assert available >= (s['memoryMiB']+256)*1048576
 assert s['cores'] <= int(subprocess.check_output(['nproc']))
@@ -75,8 +92,8 @@ PROXMIE_PREFLIGHT
     final runner =
         '''
 #!/bin/bash
-set -euo pipefail
-export P_RUN=${quote(record.id)} P_DIR=${quote('/var/lib/proxmie-installs/${record.id}')}
+set -Eeuo pipefail
+export P_RUN=${quote(record.id)} P_DIR=${quote('/var/lib/proxmie-installs/${record.id}')} P_NODE=${quote(settings.node)}
 export P_SETTINGS=${quote(settings.digest)} P_CODE=${quote(record.runnerDigest)}
 export P_VMID=${settings.vmid} P_MARKER=${quote(marker)}
 P_TEMPLATE=${quote(settings.template)}
@@ -119,6 +136,7 @@ printf '{"accepted":true}\\n'
       'settings': record.settings.digest,
       'code': record.runnerDigest,
       'vmid': record.settings.vmid,
+      'node': record.settings.node,
     };
     return '''
 python3 - <<'PROXMIE_STATUS'
@@ -129,12 +147,12 @@ try:
  s=os.lstat(p)
  assert stat.S_ISREG(s.st_mode) and s.st_uid==0 and stat.S_IMODE(s.st_mode)==0o600 and s.st_size<8192
  with open(p) as f: r=json.load(f)
- assert all(r[k]==v for k,v in e.items())
+ assert all(r[k]==e[k] for k in ('id','settings','code','vmid'))
  if r['phase']=='complete':
-  c=subprocess.check_output(['pct','config',str(e['vmid'])],text=True)
+  c=json.loads(subprocess.check_output(['pvesh','get','/nodes/'+e['node']+'/lxc/'+str(e['vmid'])+'/config','--output-format','json']))
   marker='proxmie:'+e['id']+':'+e['settings']+':'+e['code']
-  assert ('description: '+marker) in c.splitlines()
-  assert 'unprivileged: 1' in c.splitlines() and 'onboot: 0' in c.splitlines()
+  assert c['description'] in (marker,marker+'\\n')
+  assert c['unprivileged']==1 and c['onboot']==0
   assert subprocess.check_output(['pct','status',str(e['vmid'])],text=True).strip() in ('status: stopped','status: running')
   assert r['verified'] is True
  elif r['phase']=='running':
@@ -150,11 +168,11 @@ PROXMIE_STATUS
   static const _runner = r'''
 umask 077
 write_state() {
-  P_PHASE="$1" P_STEP="$2" P_VERIFIED="${3:-false}" python3 - <<'PROXMIE_STATE'
+  P_PHASE="$1" P_STEP="$2" P_VERIFIED="${3:-false}" P_FAILURE="${4:-0}" python3 - <<'PROXMIE_STATE'
 import json, os
 d={'id':os.environ['P_RUN'],'settings':os.environ['P_SETTINGS'],'code':os.environ['P_CODE'],
    'vmid':int(os.environ['P_VMID']),'phase':os.environ['P_PHASE'],'step':os.environ['P_STEP'],
-   'verified':os.environ['P_VERIFIED']=='true'}
+   'verified':os.environ['P_VERIFIED']=='true','failureCode':int(os.environ['P_FAILURE'])}
 p=os.environ['P_DIR']+'/state.json'
 with open(p+'.new','w') as f:
  json.dump(d,f);f.flush();os.fsync(f.fileno())
@@ -164,7 +182,7 @@ fd=os.open(os.environ['P_DIR'],os.O_DIRECTORY);os.fsync(fd);os.close(fd)
 PROXMIE_STATE
 }
 P_STEP=preparing
-trap 'write_state failed "$P_STEP" || true' ERR
+trap 'write_state failed "$P_STEP" false "$?" || true' ERR
 trap 'write_state failed interrupted || true; exit 1' TERM INT
 exec 9>/var/lib/proxmie-installs/creation.lock
 flock --nonblock 9
@@ -173,27 +191,59 @@ write_state running preparing
 pvesh get /cluster/nextid --vmid "$P_VMID" >/dev/null
 P_STEP=creating
 write_state running "$P_STEP"
-pct create "$P_VMID" "$P_TEMPLATE" --hostname "$P_HOSTNAME" --rootfs "$P_ROOTFS" \
+# Keep the journal private; PVE's guest setup needs its normal file mask.
+# An inherited 077 mask can make the guest's files/directories inaccessible to _apt.
+(umask 022; pct create "$P_VMID" "$P_TEMPLATE" --hostname "$P_HOSTNAME" --rootfs "$P_ROOTFS" \
   --cores "$P_CORES" --memory "$P_MEMORY" --swap 0 --net0 "$P_NET" \
-  --unprivileged 1 --onboot 0 --start 0 --description "$P_MARKER"
+  --unprivileged 1 --onboot 0 --start 0 --description "$P_MARKER")
 owns_guest() {
-  pct config "$P_VMID" | grep -Fx -- "description: $P_MARKER" >/dev/null
+  python3 - <<'PROXMIE_OWNERSHIP'
+import json,os,subprocess
+c=json.loads(subprocess.check_output(['pvesh','get','/nodes/'+os.environ['P_NODE']+'/lxc/'+os.environ['P_VMID']+'/config','--output-format','json']))
+marker=os.environ['P_MARKER']
+# PVE canonicalizes a stored description with one trailing newline.
+assert c['description'] in (marker,marker+'\n') and c['unprivileged']==1 and c['onboot']==0
+PROXMIE_OWNERSHIP
 }
 owns_guest
 P_STEP=starting
 write_state running "$P_STEP"
-pct start "$P_VMID"
+(umask 022; pct start "$P_VMID")
 P_STEP=installing
 write_state running "$P_STEP"
 owns_guest
-printf '%s' "$P_INSTALLER" | base64 --decode | pct exec "$P_VMID" -- bash -se
+# Debian first boot can retain a DHCPv6 attempt after PVE writes manual IPv6.
+# End only that pending client on the reviewed eth0; leave IPv4 DHCP intact.
+(umask 022; python3 - <<'PROXMIE_MANUAL_IPV6'
+import os,re,subprocess
+vmid=os.environ['P_VMID']
+def guest(args,check=True):
+ return subprocess.run(['pct','exec',vmid,'--']+args,capture_output=True,text=True,timeout=10,check=check)
+try:
+ config=guest(['ifquery','eth0']).stdout
+ assert re.search(r'^iface\s+eth0\s+inet6\s+manual\s*$',config,re.M)
+ clients=guest(['ps','-C','dhclient','-o','pid=,args='],False)
+ assert clients.returncode in (0,1)
+ rows=clients.stdout.splitlines()
+ assert len(rows)<=8
+ for row in rows:
+  parts=row.split()
+  assert len(parts)>=2 and parts[0].isdigit() and int(parts[0])>1
+  args=parts[1:]
+  if os.path.basename(args[0])=='dhclient' and '-6' in args and args[-1]=='eth0':
+   guest(['kill','-TERM',parts[0]])
+except Exception:
+ raise SystemExit(12)
+PROXMIE_MANUAL_IPV6
+)
+printf '%s' "$P_INSTALLER" | base64 --decode | (umask 022; pct exec "$P_VMID" -- bash -se)
 P_STEP=verifying
 write_state running "$P_STEP"
 owns_guest
 # The guest installer verifies exact binary version, active service, and HTTP.
 P_STEP=stopping
 write_state running "$P_STEP"
-pct shutdown "$P_VMID" --timeout 60
+(umask 022; pct shutdown "$P_VMID" --timeout 60)
 test "$(pct status "$P_VMID")" = 'status: stopped'
 owns_guest
 write_state complete complete true
@@ -205,6 +255,7 @@ mkdir -p /opt
 tar -xzf /tmp/proxmie-application -C /opt
 rm /tmp/proxmie-application
 test -x /opt/AdGuardHome/AdGuardHome
+P_GUEST_STAGE=18
 /opt/AdGuardHome/AdGuardHome --version | grep -F 'v0.107.79' >/dev/null
 cat > /etc/systemd/system/AdGuardHome.service <<'PROXMIE_SERVICE'
 [Unit]
@@ -218,24 +269,29 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 PROXMIE_SERVICE
+P_GUEST_STAGE=19
 systemctl daemon-reload
 systemctl enable --now AdGuardHome
+P_GUEST_STAGE=20
 for n in $(seq 1 30); do
   if systemctl is-active --quiet AdGuardHome && curl --fail --silent --max-time 3 http://127.0.0.1:3000/ >/dev/null; then exit 0; fi
   sleep 1
 done
-exit 1
+exit "$P_GUEST_STAGE"
 ''';
   static const _ntfy = r'''
 mv /tmp/proxmie-application /tmp/proxmie-application.deb
-apt-get install -y -qq /tmp/proxmie-application.deb
+apt-get install -y -qq -o Acquire::ForceIPv4=true /tmp/proxmie-application.deb
 rm /tmp/proxmie-application.deb
+P_GUEST_STAGE=18
 ntfy --version | grep -F '2.29.0' >/dev/null
+P_GUEST_STAGE=19
 systemctl enable --now ntfy
+P_GUEST_STAGE=20
 for n in $(seq 1 30); do
   if systemctl is-active --quiet ntfy && curl --fail --silent --max-time 3 http://127.0.0.1/v1/health | grep -F '"healthy":true' >/dev/null; then exit 0; fi
   sleep 1
 done
-exit 1
+exit "$P_GUEST_STAGE"
 ''';
 }

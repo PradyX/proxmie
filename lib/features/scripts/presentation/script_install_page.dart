@@ -177,10 +177,11 @@ class _ScriptInstallPageState extends ConsumerState<ScriptInstallPage> {
           style: Theme.of(context).textTheme.headlineMedium,
         ),
         const SizedBox(height: 12),
-        const MessagePanel(
+        MessagePanel(
           title: 'Installation pilot',
           message:
-              'These adapters have source review and automated checks. Live installation and interruption acceptance are still pending. Use a new disposable guest for the pilot.',
+              adapter?.acceptanceNote ??
+              'Review the adapter requirements before installation.',
         ),
         const SizedBox(height: 20),
         if (!installs.ready)

@@ -117,10 +117,9 @@ class ScriptDetailsPage extends ConsumerWidget {
               icon: Icons.fact_check_outlined,
             )
           else ...[
-            const MessagePanel(
+            MessagePanel(
               title: 'Reviewed installation pilot',
-              message:
-                  'Configuration, exact-target checks, internal execution, and durable recovery are implemented. Live installation and interruption acceptance are pending. Use a new disposable LXC for testing.',
+              message: adapter.acceptanceNote,
               icon: Icons.science_outlined,
             ),
             const SizedBox(height: 12),

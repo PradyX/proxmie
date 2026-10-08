@@ -22,11 +22,14 @@ class InstallationAdapter {
   static const sourceRevision = '5e8e2ef4770f405f8b6896f80e4df081dcf8e216';
   static const reviewedCoreRevision =
       '57a75ec8a05b8e4a9f8ef12acb7c30512ec2d831';
-  static const runnerRevision = 'proxmie-debian-lxc-1';
+  static const runnerRevision = 'proxmie-debian-lxc-2';
   final String slug, name, applicationVersion, artifactUrl, artifactSha256;
   final String service, applicationLicense;
   final int port;
   final bool withdrawn;
+  String get acceptanceNote => slug == 'adguard'
+      ? 'Installation, app restart recovery, and partial failures verified on Android with Proxmox VE 9.2.3. macOS live installation remains pending. Review the new LXC before installing.'
+      : 'Source review and automated checks are complete. Live installation and app restart recovery remain pending. Use a new disposable LXC for testing.';
   Uri get reviewedSource => Uri.https(
     'github.com',
     '/community-scripts/ProxmoxVE/blob/$sourceRevision/install/$slug-install.sh',
