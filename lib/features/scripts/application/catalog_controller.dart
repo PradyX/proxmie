@@ -50,6 +50,8 @@ class CatalogState {
 }
 
 class CatalogController extends StateNotifier<CatalogState> {
+  static const automaticRefreshInterval = Duration(days: 3);
+
   CatalogController(this.repository, this.store, this.clock)
     : super(const CatalogState());
   final CatalogRepository repository;
@@ -86,7 +88,7 @@ class CatalogController extends StateNotifier<CatalogState> {
       storageWarning: warning,
     );
     if (catalog == null ||
-        clock().difference(catalog.fetchedAt) > const Duration(days: 1)) {
+        clock().difference(catalog.fetchedAt) >= automaticRefreshInterval) {
       await refresh();
     }
   }

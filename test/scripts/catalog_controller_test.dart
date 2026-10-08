@@ -12,22 +12,55 @@ import 'fixtures.dart';
 
 void main() {
   test(
-    'fresh disk catalog loads offline without an upstream request',
+    'cached catalog loads offline for three days without an upstream request',
     () async {
       final store = MemoryCatalogStore()
         ..raw = jsonEncode(fixtureCatalog().toJson());
       final repository = FixtureCatalogRepository();
-      final controller = CatalogController(
-        repository,
-        store,
-        () => catalogTime,
-      );
-      addTearDown(controller.dispose);
-      await controller.load();
-      expect(controller.state.catalog!.scripts.length, 6);
+      for (final age in [
+        Duration.zero,
+        const Duration(days: 1),
+        const Duration(days: 2),
+        const Duration(hours: 71, minutes: 59, seconds: 59),
+      ]) {
+        final controller = CatalogController(
+          repository,
+          store,
+          () => catalogTime.add(age),
+        );
+        try {
+          await controller.load();
+          expect(controller.state.catalog!.scripts.length, 6);
+        } finally {
+          controller.dispose();
+        }
+      }
       expect(repository.calls, 0);
+      expect(store.writes, 0);
     },
   );
+
+  test('three-day cache check fetches once and persists freshness', () async {
+    final store = MemoryCatalogStore()
+      ..raw = jsonEncode(fixtureCatalog().toJson());
+    final repository = FixtureCatalogRepository()
+      ..response = const CatalogResponse(notModified: true);
+    final now = catalogTime.add(const Duration(days: 3));
+    final controller = CatalogController(repository, store, () => now);
+    addTearDown(controller.dispose);
+    await controller.load();
+    await controller.load();
+    expect(repository.calls, 1);
+    expect(repository.sentEtag, '"catalog-1"');
+    expect(controller.state.catalog!.fetchedAt, now);
+    expect(store.writes, 1);
+
+    final reopened = CatalogController(repository, store, () => now);
+    addTearDown(reopened.dispose);
+    await reopened.load();
+    expect(reopened.state.catalog!.scripts.length, 6);
+    expect(repository.calls, 1);
+  });
 
   test('304 refresh updates freshness with conditional validators', () async {
     final store = MemoryCatalogStore()
