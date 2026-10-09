@@ -581,6 +581,7 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
               title: _attemptStatus(run).$1,
               message: _attemptStatus(run).$2,
             ),
+            if (_attemptStatus(run).$3) const SizedBox(height: 12),
             Wrap(
               spacing: 12,
               runSpacing: 8,
