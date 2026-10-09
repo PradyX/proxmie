@@ -19,7 +19,8 @@ class UpstreamScript {
   );
 
   String get command =>
-      '${entry.preferDebian ? "var_os='debian' " : ''}bash -c "\$(curl -fsSL -- \'$rawSource\')"';
+      '${entry.preferDebian ? "var_os='debian' " : ''}'
+      "bash -c 'script=\$(curl -fsSL -- \"$rawSource\") || exit \$?; bash -c \"\$script\"'";
 
   // ct/vm entrypoints own creation and always run on the node, even where
   // execute_in describes the resulting guest rather than the entrypoint.

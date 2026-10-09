@@ -174,7 +174,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           copied,
-          'bash -c "\$(curl -fsSL -- \'https://raw.githubusercontent.com/community-scripts/DevScripts/main/ct/victorialogs.sh\')"',
+          "bash -c 'script=\$(curl -fsSL -- \"https://raw.githubusercontent.com/community-scripts/DevScripts/main/ct/victorialogs.sh\") || exit \$?; bash -c \"\$script\"'",
         );
         expect(container.read(liveConnectionProvider).saved, isNull);
         await tester.ensureVisible(

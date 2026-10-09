@@ -82,7 +82,7 @@ void main() {
       final script = UpstreamScript.fromEntry(catalog.entry('victorialogs')!)!;
       expect(
         script.command,
-        "var_os='debian' bash -c \"\$(curl -fsSL -- 'https://raw.githubusercontent.com/community-scripts/DevScripts/main/ct/victorialogs.sh')\"",
+        "var_os='debian' bash -c 'script=\$(curl -fsSL -- \"https://raw.githubusercontent.com/community-scripts/DevScripts/main/ct/victorialogs.sh\") || exit \$?; bash -c \"\$script\"'",
       );
       expect(script.command, isNot(contains('touch')));
       expect(script.allowsGuest, false);
@@ -167,6 +167,43 @@ void main() {
       container.read(liveConnectionProvider).verification!;
   UpstreamScript script() =>
       UpstreamScript.fromEntry(fixtureCatalog().entry('victorialogs')!)!;
+
+  String sentMarker(String kind) {
+    final input = sockets.socket!.sent
+        .map(utf8.decode)
+        .firstWhere((s) => s.contains('PROXMIE_${kind}_'));
+    return 'PROXMIE_${kind}_${RegExp('[a-f0-9]{32}').firstMatch(input)!.group(0)}';
+  }
+
+  Future<void> readyShell(WidgetTester tester) async {
+    sockets.socket!.push(utf8.encode('\r\n${sentMarker('READY')}\r\n'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> showInstallPage(WidgetTester tester) async {
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: UpstreamInstallPage(slug: 'victorialogs'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> confirmInstall(WidgetTester tester) async {
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Install'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Install'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Install').last);
+    await tester.pump();
+    await tester.pump();
+  }
 
   Future<void> boot(
     WidgetTester tester, {
@@ -521,20 +558,155 @@ void main() {
       await tester.pump();
       sockets.socket!.push(utf8.encode('OK'));
       await tester.pumpAndSettle();
+      expect(container.read(upstreamRunsProvider).records, isEmpty);
+      expect(
+        sockets.socket!.sent.map(utf8.decode).where((s) => s.contains('curl')),
+        isEmpty,
+      );
+      await readyShell(tester);
       expect(container.read(upstreamRunsProvider).records, hasLength(1));
       final input = sockets.socket!.sent
           .map(utf8.decode)
           .where((s) => s.contains('curl -fsSL'))
           .toList();
       expect(input, hasLength(1));
-      expect(input.single, endsWith('${script().command}\n'));
+      expect(input.single, endsWith('\r'));
+      expect(find.text('Starting installer'), findsOneWidget);
+      sockets.socket!.push(utf8.encode('\r\n${sentMarker('STARTED')}\r\n'));
+      await tester.pumpAndSettle();
+      expect(find.text('Installer is running'), findsOneWidget);
+      expect(find.text('I checked the result'), findsNothing);
       sockets.socket!.end();
       await tester.pumpAndSettle();
-      expect(find.text('Script attempt needs review'), findsOneWidget);
+      expect(find.text('Installer connection lost'), findsOneWidget);
       expect(sockets.opens, 1);
       expect(find.text('Installation complete'), findsNothing);
     },
   );
+
+  check('unresponsive shell creates no attempt and sends no installer', (
+    tester,
+  ) async {
+    await showInstallPage(tester);
+    await confirmInstall(tester);
+    sockets.socket!.push(utf8.encode('OKlogin: '));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 16));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('No installer command was sent'),
+      findsOneWidget,
+    );
+    expect(container.read(upstreamRunsProvider).records, isEmpty);
+    expect(prefs.writes, 0);
+    expect(
+      sockets.socket!.sent.map(utf8.decode).where((s) => s.contains('curl')),
+      isEmpty,
+    );
+  });
+
+  for (final exitCode in [0, 22]) {
+    check('script exit $exitCode displays outcome without claiming installed', (
+      tester,
+    ) async {
+      await showInstallPage(tester);
+      await confirmInstall(tester);
+      sockets.socket!.push(utf8.encode('OK'));
+      await tester.pumpAndSettle();
+      await readyShell(tester);
+      sockets.socket!.push(utf8.encode('\r\n${sentMarker('STARTED')}\r\n'));
+      await tester.pumpAndSettle();
+      sockets.socket!.push(
+        utf8.encode('\r\n${sentMarker('EXIT')}:$exitCode\r\n'),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          exitCode == 0
+              ? 'Script finished — check the result'
+              : 'Installer reported an error',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('I checked the result'), findsOneWidget);
+      expect(find.text('Installation complete'), findsNothing);
+      expect(
+        container.read(upstreamRunsProvider).records.single.reviewed,
+        false,
+      );
+      // Closing the completed terminal does not erase the observed exit code.
+      sockets.socket!.end();
+      await tester.pumpAndSettle();
+      expect(find.text('Previous install outcome unknown'), findsNothing);
+    });
+  }
+
+  check('reopened review terminal shows fresh shell and never resends', (
+    tester,
+  ) async {
+    final run = await journal().reserve(node, script(), verification());
+    container.invalidate(upstreamRunsProvider);
+    await journal().load();
+    await showInstallPage(tester);
+    expect(find.text('Previous install outcome unknown'), findsOneWidget);
+    expect(
+      find.textContaining('cannot restore the old output'),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.text('Open new terminal'));
+    await tester.tap(find.text('Open new terminal'));
+    await tester.pump();
+    await tester.pump();
+    sockets.socket!.push(utf8.encode('OKroot@node:# '));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('This is a fresh shell session'),
+      findsOneWidget,
+    );
+    expect(
+      sockets.socket!.sent.map(utf8.decode).where((s) => s.contains('curl')),
+      isEmpty,
+    );
+    expect(sockets.opens, 1);
+    expect(container.read(upstreamRunsProvider).records.single.id, run.id);
+    expect(container.read(upstreamRunsProvider).records.single.reviewed, false);
+  });
+
+  check('closing during shell readiness cancels launch without reservation', (
+    tester,
+  ) async {
+    await showInstallPage(tester);
+    await confirmInstall(tester);
+    sockets.socket!.push(utf8.encode('OK'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Close terminal'));
+    await tester.tap(find.text('Close terminal'));
+    await tester.pumpAndSettle();
+    expect(container.read(upstreamRunsProvider).records, isEmpty);
+    expect(
+      sockets.socket!.sent.map(utf8.decode).where((s) => s.contains('curl')),
+      isEmpty,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  check('saved-attempt recovery fits a narrow phone at 200 percent text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 900);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await journal().reserve(node, script(), verification());
+    await showInstallPage(tester);
+    await tester.ensureVisible(find.text('I checked the result'));
+    await tester.pumpAndSettle();
+    expect(find.text('Previous install outcome unknown'), findsOneWidget);
+    expect(find.text('Open new terminal'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   check(
     'existing LXC requires user login before install and reuses its terminal',
@@ -599,7 +771,10 @@ void main() {
       sockets.socket!.push(utf8.encode('OKguest login: '));
       await tester.pumpAndSettle();
       expect(prefs.writes, 0);
-      expect(sockets.socket!.sent, hasLength(1));
+      expect(
+        sockets.socket!.sent.where((b) => utf8.decode(b).startsWith('0:')),
+        isEmpty,
+      );
       final guest = ConsoleTarget(
         node.connectionId,
         'alpha',
@@ -616,6 +791,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Install').last);
       await tester.pumpAndSettle();
+      expect(container.read(upstreamRunsProvider).records, isEmpty);
+      await readyShell(tester);
       expect(sockets.opens, 1);
       expect(transport.nodeProxies, 0);
       expect(container.read(upstreamRunsProvider).records.single.target, guest);

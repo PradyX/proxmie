@@ -18,6 +18,7 @@ import '../../inventory/application/live_inventory_controller.dart';
 import '../../inventory/domain/live_inventory.dart';
 import '../application/catalog_controller.dart';
 import '../application/upstream_runs.dart';
+import '../data/upstream_terminal_execution.dart';
 import '../domain/upstream_script.dart';
 import '../domain/installation.dart';
 import 'script_install_page.dart';
@@ -47,6 +48,10 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
   String? _node, _failure;
   int? _guest;
   bool _insideGuest = false, _busy = false, _issued = false;
+  bool _disposing = false;
+  int _generation = 0;
+  String? _runId;
+  UpstreamTerminalExecution? _execution;
   Terminal? _terminal;
   ConsoleController? _console;
   ConsoleTarget? _bound;
@@ -62,6 +67,9 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
 
   @override
   void dispose() {
+    _disposing = true;
+    _generation++;
+    _execution?.interrupt();
     WidgetsBinding.instance.removeObserver(this);
     final console = _console;
     Future.microtask(() => console?.close());
@@ -79,6 +87,8 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
   }
 
   void _close() {
+    _generation++;
+    _execution?.interrupt();
     _console?.close();
     _terminal?.onOutput = null;
     _terminal?.onResize = null;
@@ -132,6 +142,11 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
     if (_busy || (install && _issued)) return;
     final verification = ref.read(liveConnectionProvider).verification;
     if (verification == null) return;
+    final generation = ++_generation;
+    bool current() =>
+        mounted &&
+        generation == _generation &&
+        identical(ref.read(liveConnectionProvider).verification, verification);
     setState(() {
       _busy = true;
       _failure = null;
@@ -145,19 +160,13 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
           )) {
         return;
       }
-      if (!mounted ||
-          !identical(
-            ref.read(liveConnectionProvider).verification,
-            verification,
-          )) {
-        return;
-      }
-      final current = ref
+      if (!current()) return;
+      final latestEntry = ref
           .read(scriptCatalogProvider)
           .catalog
           ?.entry(widget.slug);
-      if (current == null ||
-          UpstreamScript.fromEntry(current)?.command != script.command) {
+      if (latestEntry == null ||
+          UpstreamScript.fromEntry(latestEntry)?.command != script.command) {
         throw StateError(
           'The script changed. Open its details and review it again.',
         );
@@ -172,47 +181,62 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
           'Open the LXC terminal and sign in again before pressing Install.',
         );
       }
-      _console = ref.read(consoleSessionProvider(target).notifier);
+      final controller = ref.read(consoleSessionProvider(target).notifier);
+      _console = controller;
       if (_bound != target ||
           _terminal == null ||
           ref.read(consoleSessionProvider(target)).phase !=
               ConsolePhase.connected) {
         _bound = target;
+        _runId = null;
+        _execution?.interrupt();
+        _execution = null;
         final terminal = Terminal(maxLines: 1000);
         terminal.onOutput = (text) =>
-            _console?.sendText(_modifiers.apply(text));
+            controller.sendText(_modifiers.apply(text));
         terminal.onResize = (columns, rows, _, _) =>
-            _console?.resize(columns, rows);
+            controller.resize(columns, rows);
         unawaited(_output?.cancel());
-        _output = const Utf8Decoder(
-          allowMalformed: true,
-        ).bind(_console!.incoming).listen((text) => terminal.write(text));
+        _output = const Utf8Decoder(allowMalformed: true)
+            .bind(controller.incoming)
+            .listen((text) {
+              if (!identical(_terminal, terminal) || _bound != target) return;
+              terminal.write(text);
+              _execution?.acceptOutput(text);
+            });
         setState(() => _terminal = terminal);
-        await _console!.open();
+        await controller.open();
       }
-      if (!mounted ||
+      if (!current() ||
           ref.read(consoleSessionProvider(target)).phase !=
-              ConsolePhase.connected ||
-          !identical(
-            ref.read(liveConnectionProvider).verification,
-            verification,
-          )) {
+              ConsolePhase.connected) {
         return;
       }
+      controller.resize(_terminal!.viewWidth, _terminal!.viewHeight);
       if (install) {
+        _execution?.interrupt();
+        final execution = UpstreamTerminalExecution(
+          submit: controller.submitText,
+          changed: () {
+            if (mounted && !_disposing) setState(() {});
+          },
+        );
+        _execution = execution;
+        await execution.prepare();
+        if (!current() || _bound != target) return;
         final journal = ref.read(upstreamRunsProvider.notifier);
         final run = await journal.reserve(target, script, verification);
+        if (!current()) return;
+        setState(() => _runId = run.id);
         await journal.verifySubmission(run, verification);
-        if (!mounted ||
-            !identical(
-              ref.read(liveConnectionProvider).verification,
-              verification,
-            ) ||
+        if (!current() ||
+            ref.read(consoleSessionProvider(target)).phase !=
+                ConsolePhase.connected ||
             _bound != target) {
           return;
         }
         _issued = true;
-        if (!_console!.submitText('${script.command}\n')) {
+        if (!execution.start(script)) {
           throw StateError(
             'The terminal closed before submission. Check the target before trying again.',
           );
@@ -234,6 +258,55 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  (String, String, bool) _attemptStatus(UpstreamRun run) {
+    final description = '${run.slug} · ${_targetLabel(run.target)}.';
+    final phase = run.id == _runId ? _execution?.phase : null;
+    return switch (phase) {
+      UpstreamTerminalPhase.ready when _busy => (
+        'Preparing installer',
+        '$description Checking the target before sending the installer command.',
+        false,
+      ),
+      UpstreamTerminalPhase.submitted => (
+        'Starting installer',
+        '$description Waiting for the shell to confirm that the installer started.',
+        false,
+      ),
+      UpstreamTerminalPhase.running => (
+        'Installer is running',
+        '$description Answer the setup prompts in the terminal below. Keep this page open until the script finishes.',
+        false,
+      ),
+      UpstreamTerminalPhase.exited =>
+        _execution!.exitCode == 0
+            ? (
+                'Script finished — check the result',
+                '$description The script exited without an error. Check its final output and the created or changed resources before marking this attempt reviewed.',
+                true,
+              )
+            : (
+                'Installer reported an error',
+                '$description The script exited with code ${_execution!.exitCode}. Check the terminal output and any partially created resources before trying again.',
+                true,
+              ),
+      UpstreamTerminalPhase.unconfirmed => (
+        'Installer start not confirmed',
+        '$description The command was sent, but the shell has not confirmed that it started. Check this terminal and the target before running another script.',
+        true,
+      ),
+      UpstreamTerminalPhase.interrupted when _terminal != null && _issued => (
+        'Installer connection lost',
+        '$description The original terminal disconnected. Its last output is still shown below, but Proxmie cannot confirm the final result. Check the target and node’s tasks before starting another script.',
+        true,
+      ),
+      _ => (
+        'Previous install outcome unknown',
+        '$description Proxmie cannot confirm whether this attempt finished. The original terminal session and its output are no longer available. Check VMs & LXCs and the node’s tasks before running it again. Opening a new terminal shows a fresh shell; it cannot restore the old output or resume the installer.',
+        true,
+      ),
+    };
   }
 
   Future<void> _acknowledge(UpstreamRun run) async {
@@ -294,7 +367,7 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
     final matches = guests.where((g) => g.id == _guest).toList();
     final guest = matches.length == 1 ? matches.single : null;
     final owner = live.saved?.id;
-    final target = owner == null
+    final selectedTarget = owner == null
         ? null
         : _insideGuest
         ? guest == null
@@ -309,9 +382,19 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
         : node == null
         ? null
         : ConsoleTarget.node(owner, node);
+    // Once open, the terminal keeps its exact target and output even if the
+    // inventory becomes stale. Connection ownership still gates all input.
+    final target = _terminal != null && _bound?.connectionId == owner
+        ? _bound
+        : selectedTarget;
     final console = target == null
         ? null
         : ref.watch(consoleSessionProvider(target));
+    if (_bound != null) {
+      ref.listen(consoleSessionProvider(_bound!), (_, state) {
+        if (!state.active) _execution?.interrupt();
+      });
+    }
     final pending = owner == null
         ? <UpstreamRun>[]
         : runs.records
@@ -348,6 +431,10 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
           )
         else ...[
           Text(script.effects),
+          const SizedBox(height: 8),
+          const Text(
+            'This app uses an interactive installer. Select the target here, then choose its settings in the terminal prompts after pressing Install.',
+          ),
           const SizedBox(height: 16),
           if (!live.connected)
             MessagePanel(
@@ -491,15 +578,16 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
           for (final run in pending) ...[
             const SizedBox(height: 16),
             MessagePanel(
-              title: 'Script attempt needs review',
-              message:
-                  '${run.slug} · ${_targetLabel(run.target)}. Check the target and Proxmox tasks before running another script. Reopening a terminal does not resume or resend the installer.',
+              title: _attemptStatus(run).$1,
+              message: _attemptStatus(run).$2,
             ),
             Wrap(
               spacing: 12,
               runSpacing: 8,
               children: [
-                if (target != null && console?.canOpen == true && !_busy)
+                if (_attemptStatus(run).$3 &&
+                    ref.watch(consoleSessionProvider(run.target)).canOpen &&
+                    !_busy)
                   OutlinedButton(
                     onPressed: () {
                       _close();
@@ -510,12 +598,18 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
                       });
                       _open(script, run.target, install: false);
                     },
-                    child: const Text('Open terminal to check'),
+                    child: const Text('Open new terminal'),
                   ),
-                OutlinedButton(
-                  onPressed: _busy ? null : () => _acknowledge(run),
-                  child: const Text('I checked the result'),
-                ),
+                if (_attemptStatus(run).$3) ...[
+                  OutlinedButton(
+                    onPressed: () => context.go('/guests'),
+                    child: const Text('View VMs & LXCs'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _busy ? null : () => _acknowledge(run),
+                    child: const Text('I checked the result'),
+                  ),
+                ],
               ],
             ),
           ],
@@ -538,8 +632,14 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
               },
             ),
             const SizedBox(height: 12),
-            const Text(
-              'Answer the upstream prompts here. Closing or leaving the terminal may interrupt the script; Proxmie never retries it automatically.',
+            Text(
+              _busy
+                  ? 'Checking that the shell is ready before starting the installer…'
+                  : _issued
+                  ? 'Answer the setup prompts here. Closing or leaving the terminal may interrupt the script; Proxmie never retries it automatically.'
+                  : pending.isNotEmpty
+                  ? 'This is a fresh shell session. Previous installer output is unavailable here. Opening this terminal does not run or resume a script.'
+                  : 'Sign in to the shell if prompted, then press Install to start the setup prompts.',
             ),
           ],
         ],
