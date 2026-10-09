@@ -44,7 +44,7 @@ class InstallationAdapter {
             ? 'Installation and app restart recovery verified on Android and macOS with Proxmox VE 9.2.3. Partial failures independently verified on Android. Review the new LXC before installing.'
             : 'Installation and app restart recovery verified on Android and macOS with Proxmox VE 9.2.3. Review the new LXC before installing.'
       : target == ScriptTarget.guestAddon
-      ? 'Existing-LXC installation and app restart recovery verified on macOS with Proxmox VE 9.2.3. Android live acceptance remains pending. Review the exact target and effects before submitting.'
+      ? 'Existing-LXC installation and app restart recovery verified on Android and macOS with Proxmox VE 9.2.3. Review the exact target and effects before submitting.'
       : 'Reviewed adapter with automated validation. Live ${target == ScriptTarget.createVm
             ? 'VM preparation'
             : target == ScriptTarget.host

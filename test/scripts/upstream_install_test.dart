@@ -427,10 +427,177 @@ void main() {
     );
     expect(
       prefs.values[UpstreamRunsController.key],
-      '{"schemaVersion":2,"records":[]}',
+      '{"schemaVersion":3,"records":[]}',
     );
     expect(prefs.writes, 0);
-  }, raw: '{"schemaVersion":2,"records":[]}');
+  }, raw: '{"schemaVersion":3,"records":[]}');
+
+  check('legacy attempts stay unknown and migrate without rewriting on load', (
+    tester,
+  ) async {
+    final run = await journal().reserve(node, script(), verification());
+    final row = run.toJson()
+      ..remove('evidence')
+      ..remove('exitCode');
+    final legacy = jsonEncode({
+      'schemaVersion': 1,
+      'records': [row],
+    });
+    prefs.values[UpstreamRunsController.key] = legacy;
+    container.invalidate(upstreamRunsProvider);
+    await journal().load();
+    expect(prefs.values[UpstreamRunsController.key], legacy);
+    final restored = container.read(upstreamRunsProvider).records.single;
+    expect(restored.evidence, UpstreamRunEvidence.reserved);
+    expect(restored.exitCode, isNull);
+    expect(restored.reviewed, false);
+    await journal().acknowledge(run.id);
+    final data = jsonDecode(prefs.values[UpstreamRunsController.key]!) as Map;
+    expect(data['schemaVersion'], 2);
+    expect(
+      UpstreamRunsController.decode(jsonEncode(data)).single.reviewed,
+      true,
+    );
+  });
+
+  check(
+    'shell evidence survives restart, remains monotonic and blocks replay',
+    (tester) async {
+      final run = await journal().reserve(node, script(), verification());
+      await journal().observe(
+        run.id,
+        verification(),
+        UpstreamRunEvidence.started,
+      );
+      await journal().observe(
+        run.id,
+        verification(),
+        UpstreamRunEvidence.exited,
+        exitCode: 22,
+      );
+      await journal().observe(
+        run.id,
+        verification(),
+        UpstreamRunEvidence.started,
+      );
+      await journal().observe(
+        run.id,
+        verification(),
+        UpstreamRunEvidence.exited,
+        exitCode: 0,
+      );
+      container.invalidate(upstreamRunsProvider);
+      await journal().load();
+      final restored = container.read(upstreamRunsProvider).records.single;
+      expect(restored.evidence, UpstreamRunEvidence.exited);
+      expect(restored.exitCode, 22);
+      expect(restored.reviewed, false);
+      await expectLater(
+        journal().reserve(node, script(), verification()),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(sockets.opens, 0);
+      await journal().acknowledge(run.id);
+      expect(container.read(upstreamRunsProvider).records.single.exitCode, 22);
+      await journal().observe(
+        run.id,
+        verification(),
+        UpstreamRunEvidence.started,
+      );
+      expect(
+        container.read(upstreamRunsProvider).records.single.reviewed,
+        true,
+      );
+    },
+  );
+
+  check(
+    'invalid exit evidence and changed connection cannot alter the record',
+    (tester) async {
+      final verified = verification();
+      final run = await journal().reserve(node, script(), verified);
+      final before = prefs.values[UpstreamRunsController.key];
+      for (final code in [-1, 256]) {
+        await expectLater(
+          journal().observe(
+            run.id,
+            verified,
+            UpstreamRunEvidence.exited,
+            exitCode: code,
+          ),
+          throwsA(isA<ConnectionFailure>()),
+        );
+      }
+      await container.read(liveConnectionProvider.notifier).disconnect();
+      await expectLater(
+        journal().observe(run.id, verified, UpstreamRunEvidence.started),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(prefs.values[UpstreamRunsController.key], before);
+    },
+  );
+
+  check('failed evidence readback preserves reservation and disables writes', (
+    tester,
+  ) async {
+    final run = await journal().reserve(node, script(), verification());
+    prefs.ignoreWrites = true;
+    await expectLater(
+      journal().observe(run.id, verification(), UpstreamRunEvidence.started),
+      throwsA(isA<ConnectionFailure>()),
+    );
+    expect(container.read(upstreamRunsProvider).ready, false);
+    expect(container.read(upstreamRunsProvider).records.single.id, run.id);
+    expect(
+      UpstreamRunsController.decode(
+        prefs.values[UpstreamRunsController.key]!,
+      ).single.evidence,
+      UpstreamRunEvidence.reserved,
+    );
+  });
+
+  check('corrupt saved exit evidence is rejected and preserved', (
+    tester,
+  ) async {
+    final run = await journal().reserve(node, script(), verification());
+    for (final fields in [
+      {'evidence': 'exited', 'exitCode': 256},
+      {'evidence': 'exited', 'exitCode': '0'},
+      {'evidence': 'started', 'exitCode': 0},
+      {'evidence': 'installed', 'exitCode': null},
+    ]) {
+      final raw = jsonEncode({
+        'schemaVersion': 2,
+        'records': [
+          {...run.toJson(), ...fields},
+        ],
+      });
+      prefs.values[UpstreamRunsController.key] = raw;
+      container.invalidate(upstreamRunsProvider);
+      await journal().load();
+      expect(container.read(upstreamRunsProvider).ready, false);
+      expect(prefs.values[UpstreamRunsController.key], raw);
+    }
+  });
+
+  check('late observations cannot recreate a forgotten connection record', (
+    tester,
+  ) async {
+    final run = await journal().reserve(node, script(), verification());
+    final verified = verification();
+    expect(await journal().forgetConnection(node.connectionId), true);
+    await journal().observe(
+      run.id,
+      verified,
+      UpstreamRunEvidence.exited,
+      exitCode: 0,
+    );
+    expect(container.read(upstreamRunsProvider).records, isEmpty);
+    expect(
+      UpstreamRunsController.decode(prefs.values[UpstreamRunsController.key]!),
+      isEmpty,
+    );
+  });
 
   check('creation scripts cannot reserve an existing guest terminal', (
     tester,
@@ -638,6 +805,20 @@ void main() {
       sockets.socket!.end();
       await tester.pumpAndSettle();
       expect(find.text('Previous install outcome unknown'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      container.invalidate(upstreamRunsProvider);
+      await journal().load();
+      await showInstallPage(tester);
+      expect(
+        find.textContaining('original shell reported exit code $exitCode'),
+        findsOneWidget,
+      );
+      expect(
+        container.read(upstreamRunsProvider).records.single.exitCode,
+        exitCode,
+      );
+      expect(sockets.opens, 1);
+      expect(find.text('Installation complete'), findsNothing);
     });
   }
 

@@ -215,17 +215,46 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
       controller.resize(_terminal!.viewWidth, _terminal!.viewHeight);
       if (install) {
         _execution?.interrupt();
-        final execution = UpstreamTerminalExecution(
+        final journal = ref.read(upstreamRunsProvider.notifier);
+        UpstreamRun? attempt;
+        late final UpstreamTerminalExecution execution;
+        execution = UpstreamTerminalExecution(
           submit: controller.submitText,
           changed: () {
+            final evidence = switch (execution.phase) {
+              UpstreamTerminalPhase.submitted =>
+                UpstreamRunEvidence.submissionAttempted,
+              UpstreamTerminalPhase.running => UpstreamRunEvidence.started,
+              UpstreamTerminalPhase.exited => UpstreamRunEvidence.exited,
+              _ => null,
+            };
+            if (attempt != null && evidence != null) {
+              unawaited(
+                journal
+                    .observe(
+                      attempt.id,
+                      verification,
+                      evidence,
+                      exitCode: execution.exitCode,
+                    )
+                    .catchError((Object _) {
+                      if (mounted && !_disposing) {
+                        setState(
+                          () => _failure =
+                              'The latest script status could not be saved. Keep this terminal open and check the result; the earlier attempt remains recorded.',
+                        );
+                      }
+                    }),
+              );
+            }
             if (mounted && !_disposing) setState(() {});
           },
         );
         _execution = execution;
         await execution.prepare();
         if (!current() || _bound != target) return;
-        final journal = ref.read(upstreamRunsProvider.notifier);
         final run = await journal.reserve(target, script, verification);
+        attempt = run;
         if (!current()) return;
         setState(() => _runId = run.id);
         await journal.verifySubmission(run, verification);
@@ -263,6 +292,15 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
   (String, String, bool) _attemptStatus(UpstreamRun run) {
     final description = '${run.slug} · ${_targetLabel(run.target)}.';
     final phase = run.id == _runId ? _execution?.phase : null;
+    if (phase == null && run.evidence == UpstreamRunEvidence.exited) {
+      return (
+        run.exitCode == 0
+            ? 'Script finished — check the result'
+            : 'Installer reported an error',
+        '$description The original shell reported exit code ${run.exitCode}. This result was saved, but it does not verify the installed app. The original terminal output is unavailable; inspect the target and any partially created resources before marking this attempt reviewed.',
+        true,
+      );
+    }
     return switch (phase) {
       UpstreamTerminalPhase.ready when _busy => (
         'Preparing installer',
@@ -303,7 +341,7 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
       ),
       _ => (
         'Previous install outcome unknown',
-        '$description Proxmie cannot confirm whether this attempt finished. The original terminal session and its output are no longer available. Check VMs & LXCs and the node’s tasks before running it again. Opening a new terminal shows a fresh shell; it cannot restore the old output or resume the installer.',
+        '$description ${run.evidence == UpstreamRunEvidence.started ? 'The original shell confirmed that the script started, but its final result was not observed. ' : ''}Proxmie cannot confirm whether this attempt finished. The original terminal session and its output are no longer available. Check VMs & LXCs and the node’s tasks before running it again. Opening a new terminal shows a fresh shell; it cannot restore the old output or resume the installer.',
         true,
       ),
     };

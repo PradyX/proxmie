@@ -23,6 +23,10 @@ final upstreamRunsProvider =
       return controller;
     });
 
+/// What this app actually observed in the original shell. An exit code is
+/// evidence of the command's result, not verification of the installed app.
+enum UpstreamRunEvidence { reserved, submissionAttempted, started, exited }
+
 class UpstreamRun {
   const UpstreamRun({
     required this.id,
@@ -32,12 +36,33 @@ class UpstreamRun {
     required this.fingerprint,
     required this.at,
     this.reviewed = false,
+    this.evidence = UpstreamRunEvidence.reserved,
+    this.exitCode,
   });
   final String id, slug, fingerprint;
   final ConsoleTarget target;
   final Uri source;
   final DateTime at;
   final bool reviewed;
+  final UpstreamRunEvidence evidence;
+  final int? exitCode;
+
+  UpstreamRun copyWith({
+    bool? reviewed,
+    UpstreamRunEvidence? evidence,
+    int? exitCode,
+  }) => UpstreamRun(
+    id: id,
+    target: target,
+    slug: slug,
+    source: source,
+    fingerprint: fingerprint,
+    at: at,
+    reviewed: reviewed ?? this.reviewed,
+    evidence: evidence ?? this.evidence,
+    exitCode: exitCode ?? this.exitCode,
+  );
+
   Map<String, Object?> toJson() => {
     'id': id,
     'connectionId': target.connectionId,
@@ -48,8 +73,10 @@ class UpstreamRun {
     'fingerprint': fingerprint,
     'at': at.toUtc().toIso8601String(),
     'reviewed': reviewed,
+    'evidence': evidence.name,
+    'exitCode': exitCode,
   };
-  factory UpstreamRun.fromJson(Map row) {
+  factory UpstreamRun.fromJson(Map row, {int schemaVersion = 2}) {
     final guestId = row['guestId'];
     final target = guestId == null
         ? ConsoleTarget.node(
@@ -65,6 +92,12 @@ class UpstreamRun {
             ConsoleMode.terminal,
           );
     final source = CatalogParser.sourceUrl(row['source']);
+    final evidence = schemaVersion == 1
+        ? UpstreamRunEvidence.reserved
+        : UpstreamRunEvidence.values.singleWhere(
+            (value) => value.name == row['evidence'],
+          );
+    final exitCode = schemaVersion == 1 ? null : row['exitCode'];
     if (!target.valid ||
         !RegExp(r'^server-[a-f0-9]{32}$').hasMatch(target.connectionId) ||
         !RegExp(r'^upstream-[a-f0-9]{32}$').hasMatch(row['id'] as String) ||
@@ -73,7 +106,10 @@ class UpstreamRun {
         ).hasMatch(row['slug'] as String) ||
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(row['fingerprint'] as String) ||
         source == null ||
-        row['reviewed'] is! bool) {
+        row['reviewed'] is! bool ||
+        (evidence == UpstreamRunEvidence.exited
+            ? exitCode is! int || exitCode < 0 || exitCode > 255
+            : exitCode != null)) {
       throw UpstreamRunsController.storageFailure;
     }
     return UpstreamRun(
@@ -84,6 +120,8 @@ class UpstreamRun {
       fingerprint: row['fingerprint'] as String,
       at: DateTime.parse(row['at'] as String),
       reviewed: row['reviewed'] as bool,
+      evidence: evidence,
+      exitCode: exitCode as int?,
     );
   }
 }
@@ -106,8 +144,8 @@ class UpstreamRunsState {
   );
 }
 
-/// Only submission identity is durable. Terminal output and credentials are
-/// never stored. Restart does not open a terminal or resend a command.
+/// Submission identity and bounded shell evidence are durable. Terminal output
+/// and credentials are never stored. Restart never opens or replays a terminal.
 class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
   UpstreamRunsController(this.ref) : super(const UpstreamRunsState());
   final Ref ref;
@@ -137,8 +175,13 @@ class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
       if (raw.length > 128 * 1024) throw storageFailure;
       final data = jsonDecode(raw) as Map;
       final rows = data['records'] as List;
-      if (data['schemaVersion'] != 1 || rows.length > 50) throw storageFailure;
-      final records = rows.map((r) => UpstreamRun.fromJson(r as Map)).toList();
+      final version = data['schemaVersion'];
+      if ((version != 1 && version != 2) || rows.length > 50) {
+        throw storageFailure;
+      }
+      final records = rows
+          .map((r) => UpstreamRun.fromJson(r as Map, schemaVersion: version))
+          .toList();
       if (records.map((r) => r.id).toSet().length != records.length) {
         throw storageFailure;
       }
@@ -164,7 +207,7 @@ class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
   });
   Future<void> _save(List<UpstreamRun> records) async {
     final raw = jsonEncode({
-      'schemaVersion': 1,
+      'schemaVersion': 2,
       'records': records.map((r) => r.toJson()).toList(),
     });
     decode(raw);
@@ -305,22 +348,51 @@ class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
     }
   }
 
+  /// Monotonic, connection-bound observations from the original terminal.
+  /// No observation reviews an attempt or unlocks another submission.
+  Future<void> observe(
+    String id,
+    ConnectionVerification verification,
+    UpstreamRunEvidence evidence, {
+    int? exitCode,
+  }) => _serial(() async {
+    if (!_alive) return;
+    if (!state.ready || state.failure != null) throw storageFailure;
+    final matches = state.records.where((r) => r.id == id).toList();
+    if (matches.isEmpty || matches.single.reviewed) return;
+    final run = matches.single;
+    _checkConnection(run.target, verification);
+    if (run.fingerprint != verification.certificate.fingerprint ||
+        (evidence == UpstreamRunEvidence.exited
+            ? exitCode == null || exitCode < 0 || exitCode > 255
+            : exitCode != null)) {
+      throw storageFailure;
+    }
+    if (evidence.index <= run.evidence.index) return;
+    try {
+      await _save([
+        for (final record in state.records)
+          if (record.id == id)
+            record.copyWith(evidence: evidence, exitCode: exitCode)
+          else
+            record,
+      ]);
+    } catch (_) {
+      if (_alive) {
+        state = UpstreamRunsState(
+          records: state.records,
+          failure: storageFailure,
+        );
+      }
+      throw storageFailure;
+    }
+  });
+
   Future<void> acknowledge(String id) => _serial(() async {
     if (!state.ready || state.failure != null) throw storageFailure;
     await _save([
       for (final run in state.records)
-        if (run.id == id)
-          UpstreamRun(
-            id: run.id,
-            target: run.target,
-            slug: run.slug,
-            source: run.source,
-            fingerprint: run.fingerprint,
-            at: run.at,
-            reviewed: true,
-          )
-        else
-          run,
+        if (run.id == id) run.copyWith(reviewed: true) else run,
     ]);
   });
   Future<bool> forgetConnection(String id) {
