@@ -9,6 +9,7 @@ import '../application/service_links.dart';
 import '../application/service_icons.dart';
 import 'service_icon_badge.dart';
 import 'service_link_dialog.dart';
+import 'service_discovery_section.dart';
 
 /// Managing a connection's services: ordering, editing and removing.
 ///
@@ -47,9 +48,8 @@ class ServiceLinksPage extends ConsumerWidget {
             ),
             child: links.isEmpty
                 ? const Text(
-                    'No services yet. Use the plus button — the address starts '
-                    'from your connection, so a name and the port are usually '
-                    'enough.',
+                    'No services yet. Add one with the plus button, or discover '
+                    'web services on your running VMs and LXCs below.',
                   )
                 : ReorderableListView.builder(
                     shrinkWrap: true,
@@ -73,6 +73,10 @@ class ServiceLinksPage extends ConsumerWidget {
                     },
                   ),
           ),
+        if (saved != null) ...[
+          const SizedBox(height: 16),
+          const ServiceDiscoverySection(),
+        ],
       ],
     );
   }

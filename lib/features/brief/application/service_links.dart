@@ -12,7 +12,7 @@ import 'guest_pins.dart' show companionPrefProvider;
 import 'service_icons.dart' show serviceIconLibraryProvider;
 
 /// A user-configured link to one of their own services (Heimdall, Jellyfin,
-/// …). The URL is opened exactly as configured — no network scanning, no
+/// …). The URL is opened exactly as configured — no scanning when opening, no
 /// assumed ports, no path rewriting. An icon is optional and only stored once
 /// its artwork is on this device.
 class ServiceLink {

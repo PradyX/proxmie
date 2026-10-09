@@ -31,9 +31,8 @@ class ServiceLinksSection extends ConsumerWidget {
       ),
       child: links.isEmpty
           ? const Text(
-              'No services yet. Use the pencil to add your own — a dashboard, '
-              'Jellyfin, the Proxmox web UI. Each tile opens the exact address '
-              'you configure; Proxmie never guesses ports or paths.',
+              'No services yet. Use the pencil to add or discover services. '
+              'Each tile opens the exact address you choose.',
             )
           : TileGrid(
               maxColumns: 8,

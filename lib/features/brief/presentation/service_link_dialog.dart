@@ -8,6 +8,7 @@ import '../application/service_links.dart';
 import '../application/service_icons.dart';
 import '../domain/service_address.dart';
 import '../domain/service_icon.dart';
+import '../domain/service_discovery.dart';
 import 'service_icon_badge.dart';
 
 /// One service, added or edited. The address starts from the active
@@ -20,7 +21,8 @@ import 'service_icon_badge.dart';
 /// Deleting is only offered while editing — a new service has nothing to
 /// delete.
 class ServiceLinkDialog extends ConsumerStatefulWidget {
-  const ServiceLinkDialog({super.key, this.link});
+  const ServiceLinkDialog({super.key, this.link, this.discovered});
+  final DiscoveredService? discovered;
 
   /// The service being edited, or null when adding a new one.
   final ServiceLink? link;
@@ -65,17 +67,27 @@ class _ServiceLinkDialogState extends ConsumerState<ServiceLinkDialog> {
     super.initState();
     final link = widget.link;
     final address = link == null
-        ? _connectionAddress()
+        ? widget.discovered == null
+              ? _connectionAddress()
+              : ServiceAddress.fromUrl(
+                  widget.discovered!.endpoint.uri.toString(),
+                )
         : ServiceAddress.fromUrl(link.url);
     if (address != null) {
       _scheme = address.scheme;
       _location.text = address.location;
-      if (link == null) {
+      if (link == null && widget.discovered == null) {
         _fallbackPort = address.port;
         _connectionPrefix = ServiceAddress.hostPrefix(address.location);
       } else {
         _port.text = address.port;
       }
+    }
+    if (widget.discovered != null && link == null) {
+      _port.text = '${widget.discovered!.endpoint.port}';
+      _name.text = widget.discovered!.label;
+      _iconQuery = _name.text;
+      _addressTouched = true;
     }
     if (link != null) {
       _name.text = link.label;
@@ -236,6 +248,15 @@ class _ServiceLinkDialogState extends ConsumerState<ServiceLinkDialog> {
   }
 
   void _submit() {
+    if (widget.discovered != null &&
+        ref.read(liveConnectionProvider).saved?.id !=
+            widget.discovered!.guest.connectionId) {
+      setState(
+        () => _error =
+            'The server changed. Discover services again on the selected server.',
+      );
+      return;
+    }
     final label = _name.text;
     final url = _effectiveAddress.url;
     setState(() {

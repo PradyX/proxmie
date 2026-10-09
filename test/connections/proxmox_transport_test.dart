@@ -12,6 +12,8 @@ import 'helpers.dart';
 import '../operations/fixtures.dart' show fixtureTask, fixtureOperation;
 import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
+import 'package:proxmie/features/inventory/domain/live_inventory.dart';
+import 'package:proxmie/features/brief/data/service_probe.dart';
 
 void main() {
   late Directory temporary;
@@ -154,6 +156,56 @@ void main() {
     });
   });
   tearDown(() => server.close(force: true));
+  test(
+    'guest address discovery uses exact pinned read-only LXC and agent paths',
+    () async {
+      final transport = NativeProxmoxTransport();
+      final cert = await transport.inspect(
+        address,
+        CancelToken(),
+        expectedFingerprint: pin,
+      );
+      for (final kind in GuestKind.values) {
+        final guest = LiveGuest(
+          connectionId: fixtureConnection().id,
+          id: 100,
+          kind: kind,
+          node: 'alpha',
+          name: 'Fixture',
+          status: GuestStatus.running,
+          template: false,
+          metrics: const ResourceMetrics(),
+        );
+        await transport.guestInterfaces(
+          address,
+          fixtureToken(),
+          cert,
+          CancelToken(),
+          guest,
+        );
+      }
+      expect(requestMethods.every((m) => m == 'GET'), true);
+      expect(requestBodies.every((b) => b.isEmpty), true);
+      expect(requestUris.map((u) => u.path).toSet(), {
+        '/api2/json/nodes/alpha/lxc/100/interfaces',
+        '/api2/json/nodes/alpha/qemu/100/agent/network-get-interfaces',
+      });
+      expect(authorizationMatches, true);
+    },
+  );
+  test(
+    'discovery does not bypass service TLS trust or forward Proxmox headers',
+    () async {
+      final result = await createServiceProbe().probe(
+        '127.0.0.1',
+        server.port,
+        CancelToken(),
+      );
+      expect(result!.verified, false);
+      expect(result.scheme, 'https');
+      expect(requests, 0);
+    },
+  );
   test(
     'modern 2FA sends only signed challenge and code then receives full cookie session',
     () async {

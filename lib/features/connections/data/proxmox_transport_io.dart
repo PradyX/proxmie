@@ -13,13 +13,42 @@ import 'package:proxmie/features/storage/domain/storage.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 import 'package:proxmie/features/operations/data/operation_parser.dart';
 import 'package:proxmie/features/scripts/data/node_shell.dart';
+import 'package:proxmie/features/brief/data/guest_network_transport.dart';
+import 'package:proxmie/features/inventory/domain/live_inventory.dart';
 
 ProxmoxTransport createProxmoxTransport() => NativeProxmoxTransport();
 
 /// TLS is checked before credentials are sent. Every HTTP client is restricted
 /// to the exact leaf certificate established for its configured origin.
-class NativeProxmoxTransport implements ProxmoxTransport, NodeShellTransport {
+class NativeProxmoxTransport
+    implements ProxmoxTransport, NodeShellTransport, GuestNetworkTransport {
   static const timeout = Duration(seconds: 10);
+  @override
+  Future<Object?> guestInterfaces(
+    ServerAddress address,
+    RequestAuthentication authentication,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    LiveGuest guest,
+  ) async {
+    final kind = guest.kind == GuestKind.vm ? 'qemu' : 'lxc';
+    final suffix = guest.kind == GuestKind.vm
+        ? 'agent/network-get-interfaces'
+        : 'interfaces';
+    if (guest.id < 100 ||
+        !RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,63}$').hasMatch(guest.node)) {
+      throw const ConnectionFailure(
+        ConnectionProblem.response,
+        'Invalid guest target.',
+      );
+    }
+    final path =
+        'nodes/${Uri.encodeComponent(guest.node)}/$kind/${guest.id}/$suffix';
+    return (await _read(address, authentication, certificate, cancellation, [
+      path,
+    ]))[path];
+  }
+
   String _host(ServerAddress address) =>
       address.uri.host.replaceAll('[', '').replaceAll(']', '');
   CertificateDetails _details(X509Certificate cert) => CertificateDetails(
