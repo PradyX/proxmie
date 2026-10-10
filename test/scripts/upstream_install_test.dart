@@ -22,6 +22,7 @@ import 'package:proxmie/features/provisioning/application/provisioning_controlle
 import 'package:proxmie/features/provisioning/domain/provisioning.dart';
 import 'package:proxmie/features/scripts/application/catalog_controller.dart';
 import 'package:proxmie/features/scripts/application/upstream_runs.dart';
+import 'package:proxmie/features/scripts/application/installation_controller.dart';
 import 'package:proxmie/features/scripts/data/catalog_parser.dart';
 import 'package:proxmie/features/scripts/data/installation_store.dart';
 import 'package:proxmie/features/scripts/data/node_shell.dart';
@@ -161,6 +162,8 @@ void main() {
   late UpstreamTransport transport;
   late ScriptedSocketFactory sockets;
   late ConsoleTarget node;
+  late FixtureInstallationShell resultShell;
+  var resultOpens = 0;
   UpstreamRunsController journal() =>
       container.read(upstreamRunsProvider.notifier);
   ConnectionVerification verification() =>
@@ -172,7 +175,7 @@ void main() {
     final input = sockets.socket!.sent
         .map(utf8.decode)
         .firstWhere((s) => s.contains('PROXMIE_${kind}_'));
-    return 'PROXMIE_${kind}_${RegExp('[a-f0-9]{32}').firstMatch(input)!.group(0)}';
+    return 'PROXMIE_${kind}_${RegExp(r"PROXMIE_" + kind + r"_%s[^a-f0-9]+([a-f0-9]{32})").firstMatch(input.replaceAll("'\\''", "'"))!.group(1)}';
   }
 
   Future<void> readyShell(WidgetTester tester) async {
@@ -214,6 +217,8 @@ void main() {
     prefs = CatalogPrefStore();
     if (raw != null) prefs.values[UpstreamRunsController.key] = raw;
     installs = MemoryInstallationStore();
+    resultShell = FixtureInstallationShell([]);
+    resultOpens = 0;
     creates = MemoryProvisioningStore();
     transport = UpstreamTransport(grant: grant);
     sockets = ScriptedSocketFactory();
@@ -242,6 +247,10 @@ void main() {
         consoleSocketFactoryProvider.overrideWithValue(sockets),
         companionPrefProvider.overrideWithValue(prefs),
         installationStoreProvider.overrideWithValue(installs),
+        installationShellOpenerProvider.overrideWithValue((v, a, n) async {
+          resultOpens++;
+          return resultShell;
+        }),
         provisioningStoreProvider.overrideWithValue(creates),
         operationStoreProvider.overrideWithValue(MemoryOperationStore()),
         catalogRepositoryProvider.overrideWithValue(FixtureCatalogRepository()),
@@ -427,10 +436,10 @@ void main() {
     );
     expect(
       prefs.values[UpstreamRunsController.key],
-      '{"schemaVersion":3,"records":[]}',
+      '{"schemaVersion":4,"records":[]}',
     );
     expect(prefs.writes, 0);
-  }, raw: '{"schemaVersion":3,"records":[]}');
+  }, raw: '{"schemaVersion":4,"records":[]}');
 
   check('legacy attempts stay unknown and migrate without rewriting on load', (
     tester,
@@ -453,7 +462,7 @@ void main() {
     expect(restored.reviewed, false);
     await journal().acknowledge(run.id);
     final data = jsonDecode(prefs.values[UpstreamRunsController.key]!) as Map;
-    expect(data['schemaVersion'], 2);
+    expect(data['schemaVersion'], 3);
     expect(
       UpstreamRunsController.decode(jsonEncode(data)).single.reviewed,
       true,
@@ -597,6 +606,68 @@ void main() {
       UpstreamRunsController.decode(prefs.values[UpstreamRunsController.key]!),
       isEmpty,
     );
+  });
+
+  check(
+    'explicit reconciliation recovers a missed exit without replay or review',
+    (tester) async {
+      final run = await journal().reserve(node, script(), verification());
+      expect(run.resultVersion, 1);
+      expect(resultOpens, 0);
+      resultShell.status = jsonEncode({
+        'id': run.id,
+        'digest': run.resultDigest,
+        'phase': 'exited',
+        'exitCode': 7,
+      });
+      await journal().reconcile(run);
+      final saved = container.read(upstreamRunsProvider).records.single;
+      expect(saved.evidence, UpstreamRunEvidence.exited);
+      expect(saved.exitCode, 7);
+      expect(saved.reviewed, false);
+      expect(resultOpens, 1);
+      expect(resultShell.closed, true);
+      expect(resultShell.commands.single, contains('os.O_NOFOLLOW'));
+      expect(resultShell.commands.single, isNot(contains('curl')));
+      await expectLater(
+        journal().reserve(node, script(), verification()),
+        throwsA(isA<ConnectionFailure>()),
+      );
+    },
+  );
+
+  check('mismatched receipt and certificate preserve unknown attempt', (
+    tester,
+  ) async {
+    final run = await journal().reserve(node, script(), verification());
+    resultShell.status = jsonEncode({
+      'id': run.id,
+      'digest': 'c' * 64,
+      'phase': 'exited',
+      'exitCode': 0,
+    });
+    await expectLater(
+      journal().reconcile(run),
+      throwsA(isA<ConnectionFailure>()),
+    );
+    expect(
+      container.read(upstreamRunsProvider).records.single.evidence,
+      UpstreamRunEvidence.reserved,
+    );
+    final altered = UpstreamRun(
+      id: run.id,
+      target: run.target,
+      slug: run.slug,
+      source: run.source,
+      fingerprint: 'c' * 64,
+      at: run.at,
+      resultVersion: 1,
+    );
+    await expectLater(
+      journal().reconcile(altered),
+      throwsA(isA<ConnectionFailure>()),
+    );
+    expect(resultOpens, 1);
   });
 
   check('creation scripts cannot reserve an existing guest terminal', (
@@ -821,6 +892,32 @@ void main() {
       expect(find.text('Installation complete'), findsNothing);
     });
   }
+
+  check(
+    'saved result action recovers status without opening an interactive console',
+    (tester) async {
+      final run = await journal().reserve(node, script(), verification());
+      resultShell.status = jsonEncode({
+        'id': run.id,
+        'digest': run.resultDigest,
+        'phase': 'exited',
+        'exitCode': 7,
+      });
+      await showInstallPage(tester);
+      await tester.ensureVisible(find.text('Check saved result'));
+      await tester.tap(find.text('Check saved result'));
+      await tester.pumpAndSettle();
+      expect(find.text('Installer reported an error'), findsOneWidget);
+      expect(find.text('Check saved result'), findsNothing);
+      expect(find.text('I checked the result'), findsOneWidget);
+      expect(resultOpens, 1);
+      expect(sockets.opens, 0);
+      expect(
+        container.read(upstreamRunsProvider).records.single.reviewed,
+        false,
+      );
+    },
+  );
 
   check('reopened review terminal shows fresh shell and never resends', (
     tester,

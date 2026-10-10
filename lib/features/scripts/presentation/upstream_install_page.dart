@@ -251,7 +251,7 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
           },
         );
         _execution = execution;
-        await execution.prepare();
+        await execution.prepare(requireReceipt: true);
         if (!current() || _bound != target) return;
         final run = await journal.reserve(target, script, verification);
         attempt = run;
@@ -265,7 +265,11 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
           return;
         }
         _issued = true;
-        if (!execution.start(script)) {
+        if (!execution.start(
+          script,
+          resultId: run.id,
+          resultDigest: run.resultDigest,
+        )) {
           throw StateError(
             'The terminal closed before submission. Check the target before trying again.',
           );
@@ -341,10 +345,40 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
       ),
       _ => (
         'Previous install outcome unknown',
-        '$description ${run.evidence == UpstreamRunEvidence.started ? 'The original shell confirmed that the script started, but its final result was not observed. ' : ''}Proxmie cannot confirm whether this attempt finished. The original terminal session and its output are no longer available. Check VMs & LXCs and the node’s tasks before running it again. Opening a new terminal shows a fresh shell; it cannot restore the old output or resume the installer.',
+        '$description ${run.evidence == UpstreamRunEvidence.started ? 'The original shell confirmed that the script started, but its final result was not observed. ' : ''}${run.resultVersion == 1 ? 'Choose Check saved result to read the command receipt from the target. ' : ''}Proxmie cannot confirm whether this attempt finished. The original terminal session and its output are no longer available. Check VMs & LXCs and the node’s tasks before running it again. Opening a new terminal shows a fresh shell; it cannot restore the old output or resume the installer.',
         true,
       ),
     };
+  }
+
+  Future<void> _checkResult(UpstreamRun run) async {
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    try {
+      await ref.read(upstreamRunsProvider.notifier).reconcile(run);
+      if (mounted &&
+          ref
+              .read(upstreamRunsProvider)
+              .records
+              .any(
+                (r) =>
+                    r.id == run.id && r.evidence == UpstreamRunEvidence.exited,
+              )) {
+        setState(() => _runId = null);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _failure = error is ConnectionFailure
+              ? error.message
+              : 'The saved result could not be read. Inspect the target; nothing was resent.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _acknowledge(UpstreamRun run) async {
@@ -610,7 +644,7 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
             const Padding(
               padding: EdgeInsets.only(top: 12),
               child: Text(
-                'Open the LXC terminal and sign in to the guest if prompted, then press Install.',
+                'Open the LXC terminal and sign in as root if prompted, then press Install. Root and Python 3 are required to save the command result.',
               ),
             ),
           for (final run in pending) ...[
@@ -640,6 +674,14 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
                     child: const Text('Open new terminal'),
                   ),
                 if (_attemptStatus(run).$3) ...[
+                  if (run.resultVersion == 1 &&
+                      run.evidence != UpstreamRunEvidence.exited)
+                    OutlinedButton(
+                      onPressed: _busy || !live.connected
+                          ? null
+                          : () => _checkResult(run),
+                      child: const Text('Check saved result'),
+                    ),
                   OutlinedButton(
                     onPressed: () => context.go('/guests'),
                     child: const Text('View VMs & LXCs'),

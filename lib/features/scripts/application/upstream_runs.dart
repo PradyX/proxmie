@@ -14,6 +14,8 @@ import '../data/installation_store.dart';
 import '../domain/installation.dart';
 import '../data/catalog_parser.dart';
 import '../data/node_shell.dart';
+import '../data/upstream_result.dart';
+import 'installation_controller.dart';
 import '../domain/upstream_script.dart';
 
 final upstreamRunsProvider =
@@ -38,6 +40,7 @@ class UpstreamRun {
     this.reviewed = false,
     this.evidence = UpstreamRunEvidence.reserved,
     this.exitCode,
+    this.resultVersion = 0,
   });
   final String id, slug, fingerprint;
   final ConsoleTarget target;
@@ -46,6 +49,16 @@ class UpstreamRun {
   final bool reviewed;
   final UpstreamRunEvidence evidence;
   final int? exitCode;
+  final int resultVersion;
+  String get resultDigest => UpstreamResult.digest({
+    'id': id,
+    'target':
+        '${target.connectionId}:${target.node}:${target.isNode ? "node" : target.id}',
+    'source': source.toString(),
+    'fingerprint': fingerprint,
+    'at': at.toUtc().toIso8601String(),
+    'version': resultVersion,
+  });
 
   UpstreamRun copyWith({
     bool? reviewed,
@@ -61,6 +74,7 @@ class UpstreamRun {
     reviewed: reviewed ?? this.reviewed,
     evidence: evidence ?? this.evidence,
     exitCode: exitCode ?? this.exitCode,
+    resultVersion: resultVersion,
   );
 
   Map<String, Object?> toJson() => {
@@ -75,6 +89,7 @@ class UpstreamRun {
     'reviewed': reviewed,
     'evidence': evidence.name,
     'exitCode': exitCode,
+    'resultVersion': resultVersion,
   };
   factory UpstreamRun.fromJson(Map row, {int schemaVersion = 2}) {
     final guestId = row['guestId'];
@@ -98,7 +113,9 @@ class UpstreamRun {
             (value) => value.name == row['evidence'],
           );
     final exitCode = schemaVersion == 1 ? null : row['exitCode'];
-    if (!target.valid ||
+    final resultVersion = schemaVersion < 3 ? 0 : row['resultVersion'];
+    if ((resultVersion != 0 && resultVersion != 1) ||
+        !target.valid ||
         !RegExp(r'^server-[a-f0-9]{32}$').hasMatch(target.connectionId) ||
         !RegExp(r'^upstream-[a-f0-9]{32}$').hasMatch(row['id'] as String) ||
         !RegExp(
@@ -122,6 +139,7 @@ class UpstreamRun {
       reviewed: row['reviewed'] as bool,
       evidence: evidence,
       exitCode: exitCode as int?,
+      resultVersion: resultVersion as int,
     );
   }
 }
@@ -176,7 +194,7 @@ class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
       final data = jsonDecode(raw) as Map;
       final rows = data['records'] as List;
       final version = data['schemaVersion'];
-      if ((version != 1 && version != 2) || rows.length > 50) {
+      if ((version != 1 && version != 2 && version != 3) || rows.length > 50) {
         throw storageFailure;
       }
       final records = rows
@@ -207,7 +225,7 @@ class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
   });
   Future<void> _save(List<UpstreamRun> records) async {
     final raw = jsonEncode({
-      'schemaVersion': 2,
+      'schemaVersion': 3,
       'records': records.map((r) => r.toJson()).toList(),
     });
     decode(raw);
@@ -268,6 +286,7 @@ class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
       source: script.source,
       fingerprint: verification.certificate.fingerprint,
       at: DateTime.now(),
+      resultVersion: 1,
     );
     state = UpstreamRunsState(ready: true, busy: true, records: state.records);
     try {
@@ -387,6 +406,59 @@ class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
       throw storageFailure;
     }
   });
+
+  /// Explicit, read-only receipt lookup. Restoration never opens a shell.
+  Future<void> reconcile(UpstreamRun run) async {
+    final verification = ref.read(liveConnectionProvider).verification;
+    if (!state.ready ||
+        state.failure != null ||
+        !state.records.any(
+          (r) =>
+              r.id == run.id &&
+              !r.reviewed &&
+              r.resultDigest == run.resultDigest,
+        ) ||
+        run.resultVersion != 1 ||
+        run.reviewed ||
+        verification == null ||
+        run.fingerprint != verification.certificate.fingerprint) {
+      throw NodeResultFailure.failure;
+    }
+    _checkConnection(run.target, verification);
+    final auth = await ref
+        .read(liveConnectionProvider.notifier)
+        .authenticationForRequest(verification);
+    _checkConnection(run.target, verification);
+    final shell = await ref.read(installationShellOpenerProvider)(
+      verification,
+      auth,
+      run.target.node,
+    );
+    try {
+      final code = UpstreamResult.parse(
+        jsonDecode(
+          await shell.run(
+            UpstreamResult.read(
+              run.id,
+              run.resultDigest,
+              guestId: run.target.isNode ? null : run.target.id,
+            ),
+          ),
+        ),
+        run.id,
+        run.resultDigest,
+      );
+      _checkConnection(run.target, verification);
+      await observe(
+        run.id,
+        verification,
+        code == null ? UpstreamRunEvidence.started : UpstreamRunEvidence.exited,
+        exitCode: code,
+      );
+    } finally {
+      await shell.close();
+    }
+  }
 
   Future<void> acknowledge(String id) => _serial(() async {
     if (!state.ready || state.failure != null) throw storageFailure;

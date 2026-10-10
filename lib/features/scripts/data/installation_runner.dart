@@ -124,7 +124,11 @@ $_runner
     return detached(record, runner);
   }
 
-  static String detached(InstallationRecord record, String runner) =>
+  static String detached(
+    InstallationRecord record,
+    String runner, {
+    int runtimeSeconds = 1800,
+  }) =>
       '''
 set -euo pipefail
 umask 077
@@ -140,7 +144,7 @@ dir=${quote('/var/lib/proxmie-installs/${record.id}')}
 printf '%s' ${quote(base64Encode(utf8.encode(runner)))} | base64 --decode > "\$dir/runner.sh"
 chmod 600 "\$dir/runner.sh"
 systemd-run --quiet --collect --unit=${quote('proxmie-${record.id}')} \\
-  --property=RuntimeMaxSec=1800 --property=UMask=0077 \\
+  --property=RuntimeMaxSec=$runtimeSeconds --property=UMask=0077 \\
   --property=StandardOutput=null --property=StandardError=null /bin/bash "\$dir/runner.sh"
 printf '{"accepted":true}\\n'
 ''';

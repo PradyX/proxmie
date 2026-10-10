@@ -99,6 +99,29 @@ void main() {
   });
 
   test(
+    'missing receipt prerequisites stop before any installer submission',
+    () async {
+      final ready = execution.prepare(requireReceipt: true);
+      final expectation = expectLater(
+        ready,
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('root shell with Python 3'),
+          ),
+        ),
+      );
+      execution.acceptOutput('\n${marker('UNAVAILABLE')}\n');
+      await expectation;
+      expect(execution.phase, UpstreamTerminalPhase.interrupted);
+      expect(execution.start(script), false);
+      expect(sent, hasLength(1));
+      expect(sent.single, isNot(contains('curl')));
+    },
+  );
+
+  test(
     'synchronous send failure cancels preparation without a hanging future',
     () async {
       execution = UpstreamTerminalExecution(

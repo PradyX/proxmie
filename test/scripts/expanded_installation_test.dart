@@ -173,6 +173,12 @@ void main() {
           };
           final record = recordFor(adapter, settings);
           final launch = InstallationRunner.launch(record, adapter);
+          expect(
+            launch,
+            contains(
+              'RuntimeMaxSec=${adapter.target == ScriptTarget.createVm ? 4500 : 1800}',
+            ),
+          );
           final runner = utf8.decode(
             base64Decode(
               RegExp(
@@ -248,6 +254,7 @@ void main() {
         final adapter = InstallationAdapters.bySlug('haos-vm')!;
         final record = recordFor(adapter, vmSettings);
         final launch = InstallationRunner.launch(record, adapter);
+        final uid = (await Process.run('id', ['-u'])).stdout.toString().trim();
         final code = utf8
             .decode(
               base64Decode(
@@ -256,7 +263,8 @@ void main() {
                 ).firstMatch(launch)!.group(1)!,
               ),
             )
-            .replaceAll('/var/lib/proxmie-installs', dir.path);
+            .replaceAll('/var/lib/proxmie-installs', dir.path)
+            .replaceAll('s.st_uid==0', 's.st_uid==$uid');
         final runDir = await Directory('${dir.path}/${record.id}').create();
         final script = File('${dir.path}/run.sh');
         await script.writeAsString(code);
@@ -268,6 +276,9 @@ void main() {
           {'IMPORT_FAIL': '1'},
           {'IMPORT_AMBIGUOUS': '1'},
           {'RESIZE_FAIL': '1'},
+          {'INVALID_MEMORY': '1'},
+          {'CACHE_SYMLINK': '1'},
+          {'CACHE_MODE': '1'},
         ]) {
           for (final name in [
             'config',
@@ -277,6 +288,20 @@ void main() {
           ]) {
             final f = File('${dir.path}/$name');
             if (await f.exists()) await f.delete();
+          }
+          final cache = File(
+            '${dir.path}/downloads/${adapter.artifactSha256}.xz',
+          );
+          if (scenario.containsKey('CACHE_SYMLINK')) {
+            if (await cache.exists()) await cache.delete();
+            await Link(cache.path).create('${dir.path}/config');
+          }
+          if (scenario.containsKey('CACHE_MODE')) {
+            if (await Link(cache.path).exists()) {
+              await Link(cache.path).delete();
+            }
+            await cache.writeAsString('unverified prefix');
+            await Process.run('chmod', ['644', cache.path]);
           }
           final result = await Process.run(
             '/bin/bash',
@@ -301,7 +326,10 @@ void main() {
           expect(state['verified'], scenario.isEmpty);
           expect(
             commands.where((c) => c.startsWith('qm create')).length,
-            scenario.containsKey('HASH_FAIL') || scenario.containsKey('ID_USED')
+            scenario.containsKey('HASH_FAIL') ||
+                    scenario.containsKey('ID_USED') ||
+                    scenario.containsKey('CACHE_SYMLINK') ||
+                    scenario.containsKey('CACHE_MODE')
                 ? 0
                 : 1,
           );
@@ -595,7 +623,9 @@ if cmd=='qm':
  if args[0]=='status':print('status: stopped');sys.exit(0)
  if args[0]=='create':
   c={k.removeprefix('--'):args[i+1] for i,k in enumerate(args) if k.startswith('--')}
-  for k in ('cores','memory','onboot'):c[k]=int(c[k])
+  for k in ('cores','onboot'):c[k]=int(c[k])
+  # VE 9.2.3 returns memory as a decimal string.
+  if os.environ.get('INVALID_MEMORY'):c['memory']='4096.5'
  else:c=json.loads((p/'config').read_text())
  if args[0]=='importdisk':
   if os.environ.get('IMPORT_FAIL'):sys.exit(1)

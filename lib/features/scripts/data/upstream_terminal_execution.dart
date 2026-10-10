@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../domain/upstream_script.dart';
 import 'node_shell.dart';
+import 'upstream_result.dart';
 
 enum UpstreamTerminalPhase {
   idle,
@@ -29,9 +30,11 @@ class UpstreamTerminalExecution {
   bool _overflow = false;
   bool _closed = false;
   bool _sent = false;
+  String? _preparationFailure;
 
   static const acknowledgmentTimeout = Duration(seconds: 15);
   String get _readyMarker => 'PROXMIE_READY_$_nonce';
+  String get _unavailableMarker => 'PROXMIE_UNAVAILABLE_$_nonce';
   String get _startMarker => 'PROXMIE_STARTED_$_nonce';
   String get _exitMarker => 'PROXMIE_EXIT_$_nonce';
 
@@ -40,7 +43,7 @@ class UpstreamTerminalExecution {
     changed();
   }
 
-  Future<void> prepare() async {
+  Future<void> prepare({bool requireReceipt = false}) async {
     if (_closed || phase != UpstreamTerminalPhase.idle) {
       throw StateError('Open a new terminal before starting the installer.');
     }
@@ -52,7 +55,14 @@ class UpstreamTerminalExecution {
     try {
       // Separate the prefix and nonce so wrapped shell echo cannot produce the
       // complete acknowledgment line.
-      accepted = submit("printf '\\nPROXMIE_READY_%s\\n' '$_nonce'\r");
+      final ready = "printf '\\nPROXMIE_READY_%s\\n' '$_nonce'";
+      final check =
+          "if test \"\$(id -u)\" = 0 && command -v python3 >/dev/null; then $ready; else printf '\\nPROXMIE_UNAVAILABLE_%s\\n' '$_nonce'; fi";
+      accepted = submit(
+        requireReceipt
+            ? "bash -c ${UpstreamResult.quote(check)}\r"
+            : '$ready\r',
+      );
     } catch (_) {
       // A socket send can fail synchronously; the no-replay rule still applies.
     }
@@ -61,29 +71,43 @@ class UpstreamTerminalExecution {
       await _ready!.future.timeout(acknowledgmentTimeout);
     } catch (_) {
       interrupt();
+      if (_preparationFailure != null) throw StateError(_preparationFailure!);
       throw StateError(
         'The shell did not respond. No installer command was sent. Check the terminal and sign in if prompted, then try Install again.',
       );
     }
   }
 
-  String command(UpstreamScript script) {
-    final body =
+  String command(
+    UpstreamScript script, {
+    String? resultId,
+    String? resultDigest,
+  }) {
+    var body =
         "printf '\\nPROXMIE_STARTED_%s\\n' '$_nonce'; ${script.command}; "
         '__proxmie_status=\$?; '
         "printf '\\nPROXMIE_EXIT_%s:%s\\n' '$_nonce' \"\$__proxmie_status\"";
+    if (resultId != null && resultDigest != null) {
+      body = UpstreamResult.wrap(
+        '$body; exit "\$__proxmie_status"',
+        resultId,
+        resultDigest,
+      );
+    }
     // The login shell may be fish or zsh. Bash owns the wrapper syntax and
     // preserves the terminal's stdin/stdout for upstream interactive prompts.
     return "bash -c '${body.replaceAll("'", "'\\''")}'\r";
   }
 
-  bool start(UpstreamScript script) {
+  bool start(UpstreamScript script, {String? resultId, String? resultDigest}) {
     if (_closed || _sent || phase != UpstreamTerminalPhase.ready) return false;
     _sent = true;
     _set(UpstreamTerminalPhase.submitted);
     var accepted = false;
     try {
-      accepted = submit(command(script));
+      accepted = submit(
+        command(script, resultId: resultId, resultDigest: resultDigest),
+      );
     } catch (_) {
       // Keep the durable attempt for explicit review after a failed send.
     }
@@ -124,6 +148,11 @@ class UpstreamTerminalExecution {
     if (phase == UpstreamTerminalPhase.checking && line == _readyMarker) {
       _set(UpstreamTerminalPhase.ready);
       if (!_ready!.isCompleted) _ready!.complete();
+    } else if (phase == UpstreamTerminalPhase.checking &&
+        line == _unavailableMarker) {
+      _preparationFailure =
+          'Use a root shell with Python 3 to save the command result. No installer command was sent.';
+      interrupt();
     } else if (_sent && line == _startMarker) {
       if (phase != UpstreamTerminalPhase.exited) {
         _startTimeout?.cancel();

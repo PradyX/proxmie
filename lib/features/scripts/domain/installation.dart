@@ -33,7 +33,7 @@ class InstallationAdapter {
   final String? sourcePath;
   String get revision => target == ScriptTarget.createLxc
       ? runnerRevision
-      : 'proxmie-selected-targets-1';
+      : 'proxmie-selected-targets-3';
   String get downloadTrust => target == ScriptTarget.host
       ? 'No download or package installation; only the reviewed runtime policy setting is applied.'
       : target == ScriptTarget.guestAddon

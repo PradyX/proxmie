@@ -15,14 +15,16 @@ import 'package:proxmie/features/console/domain/console_session.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 import 'package:proxmie/features/inventory/domain/live_inventory.dart';
 import 'package:proxmie/features/scripts/application/upstream_runs.dart';
+import 'package:proxmie/features/scripts/application/installation_controller.dart';
+import 'package:proxmie/features/scripts/data/upstream_result.dart';
 import 'package:proxmie/features/scripts/data/upstream_terminal_execution.dart';
 import 'package:proxmie/features/scripts/domain/script_catalog.dart';
 import 'package:proxmie/features/scripts/domain/upstream_script.dart';
 import 'package:proxmie/storage/platform_secure_storage.dart';
 
 // Opt-in native console/restart acceptance with harmless, shell-local fixtures.
-// No upstream download, installation, guest action, host file or configuration
-// write. The isolated secure journal never changes real script attempts.
+// No upstream download, installation, guest action or configuration write.
+// Only the private bounded command receipts are written on the target. The isolated secure journal never changes real script attempts.
 const _key = 'proxmie.scripts.upstream-native-check.v2';
 const _prefix = 'PROXMIE_UPSTREAM_NATIVE';
 
@@ -77,6 +79,7 @@ Future<void> main() async {
       'failure',
       'interrupt',
       'restore',
+      'reconcile',
       'cleanup',
     }.contains(mode)) {
       throw const FormatException();
@@ -96,6 +99,24 @@ Future<void> main() async {
       throw const FormatException();
     }
     if (mode == 'cleanup') {
+      for (final run in records.where((r) => r.resultVersion == 1)) {
+        final auth = await container
+            .read(liveConnectionProvider.notifier)
+            .authenticationForRequest(verification);
+        final shell = await container.read(installationShellOpenerProvider)(
+          verification,
+          auth,
+          run.target.node,
+        );
+        try {
+          await shell.run(UpstreamResult.read(run.id, run.resultDigest));
+          await shell.run(
+            "python3 -c ${_quote("import os,shutil,stat; p='/var/lib/proxmie-upstream/${run.id}'; s=os.lstat(p); assert stat.S_ISDIR(s.st_mode) and s.st_uid==0; shutil.rmtree(p); print('removed')")}",
+          );
+        } finally {
+          await shell.close();
+        }
+      }
       await PlatformSecureStorage.connectionRecords.delete(key: _key);
       if (await PlatformSecureStorage.connectionRecords.read(key: _key) !=
           null) {
@@ -103,6 +124,15 @@ Future<void> main() async {
       }
       debugPrint('$_prefix PASS isolated check journal removed');
       label.value = 'Isolated check data removed';
+      return;
+    }
+    if (mode == 'reconcile') {
+      if (records.length != 1) throw const FormatException();
+      await journal.reconcile(records.single);
+      final saved = container.read(upstreamRunsProvider).records.single;
+      debugPrint(
+        '$_prefix PASS target receipt evidence=${saved.evidence.name} exit=${saved.exitCode} reviewed=${saved.reviewed}; submissions=0',
+      );
       return;
     }
     if (mode == 'restore') {
@@ -232,7 +262,7 @@ Future<void> main() async {
       },
     );
     stage = 'shell-readiness';
-    await execution.prepare();
+    await execution.prepare(requireReceipt: true);
     final script = UpstreamScript.fromEntry(
       CommunityScript(
         id: 'native-fixture',
@@ -254,7 +284,13 @@ Future<void> main() async {
     attempt = await journal.reserve(target, script, verification);
     await journal.verifySubmission(attempt, verification);
     stage = 'start';
-    if (!execution.start(script)) throw const FormatException();
+    if (!execution.start(
+      script,
+      resultId: attempt.id,
+      resultDigest: attempt.resultDigest,
+    )) {
+      throw const FormatException();
+    }
     await _until(() => execution!.phase == UpstreamTerminalPhase.running);
     if (mode == 'interrupt') {
       activeConsole.close();

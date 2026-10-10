@@ -12,7 +12,7 @@ abstract final class ExpandedInstallationRunner {
   static String codeDigest(InstallationAdapter adapter) => sha256
       .convert(
         utf8.encode(
-          'proxmie-selected-targets-1\n${adapter.slug}\n${adapter.applicationVersion}\n${adapter.artifactUrl}\n${adapter.artifactSha256}\n$_common\n$_vm\n$_addon\n$_host\n$_policies\n$_guestCheck\n$_glances',
+          'proxmie-selected-targets-3\n${adapter.slug}\n${adapter.applicationVersion}\n${adapter.artifactUrl}\n${adapter.artifactSha256}\n$_common\n$_vm\n$_addon\n$_host\n$_policies\n$_guestCheck\n$_glances',
         ),
       )
       .toString();
@@ -102,7 +102,11 @@ ${switch (s.target) {
           _ => throw InstallationSettings.invalid,
         }}
 ''';
-    return InstallationRunner.detached(record, runner);
+    return InstallationRunner.detached(
+      record,
+      runner,
+      runtimeSeconds: s.target == ScriptTarget.createVm ? 4500 : 1800,
+    );
   }
 
   static String status(InstallationRecord record) =>
@@ -225,7 +229,26 @@ write_state running preparing
   static const _vm = r'''
 P_STEP=installing
 write_state running "$P_STEP"
-curl --ipv4 --proto '=https' --tlsv1.2 --fail --location --connect-timeout 15 --max-time 600 --max-filesize 734003200 "$P_URL" -o "$P_DIR/image.xz"
+# Large appliances can exceed ten minutes on a slow link. Keep a private,
+# hash-named partial artifact for an explicitly reviewed later attempt. A final
+# full checksum remains mandatory before creating any VM.
+P_DOWNLOAD=$(python3 - <<'PROXMIE_DOWNLOAD'
+import os,re,stat
+b='/var/lib/proxmie-installs/downloads';os.umask(0o077)
+assert re.fullmatch(r'[a-f0-9]{64}',os.environ['P_HASH'])
+if not os.path.lexists(b):os.mkdir(b,0o700)
+s=os.lstat(b);assert stat.S_ISDIR(s.st_mode) and s.st_uid==0 and stat.S_IMODE(s.st_mode)==0o700
+p=b+'/'+os.environ['P_HASH']+'.xz'
+if os.path.lexists(p):
+ s=os.lstat(p);assert stat.S_ISREG(s.st_mode) and s.st_uid==0 and stat.S_IMODE(s.st_mode)==0o600 and s.st_size<=734003200
+print(p)
+PROXMIE_DOWNLOAD
+)
+if ! { test -f "$P_DOWNLOAD" && printf '%s  %s\n' "$P_HASH" "$P_DOWNLOAD" | sha256sum --check --status 2>/dev/null; }; then
+ curl --ipv4 --proto '=https' --tlsv1.2 --fail --location --connect-timeout 15 --max-time 3600 --speed-limit 1024 --speed-time 120 --max-filesize 734003200 --continue-at - "$P_URL" -o "$P_DOWNLOAD"
+fi
+printf '%s  %s\n' "$P_HASH" "$P_DOWNLOAD" | sha256sum --check --status
+mv "$P_DOWNLOAD" "$P_DIR/image.xz"
 printf '%s  %s/image.xz\n' "$P_HASH" "$P_DIR" | sha256sum --check --status
 python3 - <<'PROXMIE_IMAGE'
 import json,lzma,os,subprocess
@@ -267,7 +290,8 @@ c=config();assert 'unused0' not in c and c['scsi0'].split(',')[0]==vol
 if 'size='+str(s['diskGiB'])+'G' not in c['scsi0'].split(','):
  run(['qm','resize',vmid,'scsi0',str(s['diskGiB'])+'G'])
 c=config();assert c['bios']=='ovmf' and c['machine'].startswith('q35') and c['boot']=='order=scsi0'
-assert c['cores']==s['cores'] and c['memory']==s['memoryMiB']
+for key,expected in (('cores',s['cores']),('memory',s['memoryMiB'])):
+ v=c[key];assert type(v) in (int,str) and str(v).isascii() and str(v).isdecimal() and int(v)==expected
 assert 'size='+str(s['diskGiB'])+'G' in c['scsi0'].split(',') and 'efitype=4m' in c['efidisk0']
 PROXMIE_VM
 P_STEP=verifying
