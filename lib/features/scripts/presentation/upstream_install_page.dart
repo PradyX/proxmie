@@ -49,6 +49,8 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
   int? _guest;
   bool _insideGuest = false, _busy = false, _issued = false;
   bool _disposing = false;
+  bool _foreground = true, _resuming = false;
+  String? _resumeTried;
   int _generation = 0;
   String? _runId;
   UpstreamTerminalExecution? _execution;
@@ -57,6 +59,8 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
   ConsoleTarget? _bound;
   StreamSubscription<String>? _output;
   final _focus = FocusNode(debugLabel: 'upstream-script-terminal');
+  final _terminalView = GlobalKey<TerminalViewState>();
+  final _terminalAnchor = GlobalKey();
   final _modifiers = ConsoleModifiers();
 
   @override
@@ -83,7 +87,43 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && mounted) _close();
+    if (!mounted) return;
+    if (state == AppLifecycleState.resumed) {
+      _foreground = true;
+      _resumeTried = null;
+      setState(() {});
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _foreground = false;
+      _close();
+    }
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (mounted) {
+      setState(() {});
+      _revealTerminal();
+    }
+  }
+
+  void _revealTerminal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final anchor = _terminalAnchor.currentContext;
+      if (mounted && anchor != null && Scrollable.maybeOf(anchor) != null) {
+        unawaited(Scrollable.ensureVisible(anchor, alignment: 0));
+      }
+    });
+  }
+
+  void _toggleKeyboard() {
+    if (MediaQueryData.fromView(View.of(context)).viewInsets.bottom > 0) {
+      _terminalView.currentState?.closeKeyboard();
+    } else {
+      _terminalView.currentState?.requestKeyboard();
+      _revealTerminal();
+    }
   }
 
   void _close() {
@@ -155,7 +195,7 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
       if (install &&
           !await _confirm(
             'Install ${script.entry.name}',
-            '${_targetLabel(target)}\n\n${script.effects}\n\nThe script and its dependencies are downloaded from upstream when you run it.\n\n${script.command}',
+            '${_targetLabel(target)}\n\n${script.effects}\n\nTmux will be installed if needed so setup can continue when you leave the app. The script and its dependencies are downloaded from upstream when you run it.\n\n${script.command}',
             'Install',
           )) {
         return;
@@ -217,46 +257,22 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
         _execution?.interrupt();
         final journal = ref.read(upstreamRunsProvider.notifier);
         UpstreamRun? attempt;
-        late final UpstreamTerminalExecution execution;
-        execution = UpstreamTerminalExecution(
-          submit: controller.submitText,
-          changed: () {
-            final evidence = switch (execution.phase) {
-              UpstreamTerminalPhase.submitted =>
-                UpstreamRunEvidence.submissionAttempted,
-              UpstreamTerminalPhase.running => UpstreamRunEvidence.started,
-              UpstreamTerminalPhase.exited => UpstreamRunEvidence.exited,
-              _ => null,
-            };
-            if (attempt != null && evidence != null) {
-              unawaited(
-                journal
-                    .observe(
-                      attempt.id,
-                      verification,
-                      evidence,
-                      exitCode: execution.exitCode,
-                    )
-                    .catchError((Object _) {
-                      if (mounted && !_disposing) {
-                        setState(
-                          () => _failure =
-                              'The latest script status could not be saved. Keep this terminal open and check the result; the earlier attempt remains recorded.',
-                        );
-                      }
-                    }),
-              );
-            }
-            if (mounted && !_disposing) setState(() {});
-          },
-        );
+        final execution = _executionFor(verification, () => attempt);
         _execution = execution;
-        await execution.prepare(requireReceipt: true);
+        await execution.prepare(requireReceipt: true, requireTmux: true);
         if (!current() || _bound != target) return;
-        final run = await journal.reserve(target, script, verification);
+        final run = await journal.reserve(
+          target,
+          script,
+          verification,
+          persistentTerminal: true,
+        );
         attempt = run;
         if (!current()) return;
-        setState(() => _runId = run.id);
+        setState(() {
+          _runId = run.id;
+          _resumeTried = run.id;
+        });
         await journal.verifySubmission(run, verification);
         if (!current() ||
             ref.read(consoleSessionProvider(target)).phase !=
@@ -269,6 +285,7 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
           script,
           resultId: run.id,
           resultDigest: run.resultDigest,
+          persistentTerminal: true,
         )) {
           throw StateError(
             'The terminal closed before submission. Check the target before trying again.',
@@ -277,7 +294,7 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
       } else {
         _issued = false;
       }
-      if (mounted) _focus.requestFocus();
+      if (mounted) _revealTerminal();
     } catch (error) {
       if (mounted) {
         setState(
@@ -293,9 +310,143 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
     }
   }
 
+  UpstreamTerminalExecution _executionFor(
+    ConnectionVerification verification,
+    UpstreamRun? Function() attempt,
+  ) {
+    final journal = ref.read(upstreamRunsProvider.notifier);
+    late final UpstreamTerminalExecution execution;
+    execution = UpstreamTerminalExecution(
+      submit: _console!.submitText,
+      changed: () {
+        final run = attempt();
+        final evidence = switch (execution.phase) {
+          UpstreamTerminalPhase.submitted =>
+            UpstreamRunEvidence.submissionAttempted,
+          UpstreamTerminalPhase.running => UpstreamRunEvidence.started,
+          UpstreamTerminalPhase.exited => UpstreamRunEvidence.exited,
+          _ => null,
+        };
+        if (run != null && evidence != null) {
+          unawaited(
+            journal
+                .observe(
+                  run.id,
+                  verification,
+                  evidence,
+                  exitCode: execution.exitCode,
+                )
+                .catchError((Object _) {
+                  if (mounted && !_disposing && _foreground) {
+                    setState(
+                      () => _failure =
+                          'The latest script status could not be saved. Check the result; the earlier attempt remains recorded.',
+                    );
+                  }
+                }),
+          );
+        }
+        if (mounted && !_disposing) setState(() {});
+      },
+    );
+    return execution;
+  }
+
+  ConsoleTarget _resumeTarget(UpstreamRun run) =>
+      ConsoleTarget.node(run.target.connectionId, run.target.node);
+
+  Future<void> _resume(UpstreamScript script, UpstreamRun run) async {
+    if (_busy || !_foreground) return;
+    _resumeTried = run.id;
+    final verification = ref.read(liveConnectionProvider).verification;
+    if (verification == null) return;
+    final journal = ref.read(upstreamRunsProvider.notifier);
+    try {
+      journal.verifyResume(run, verification);
+      _resuming = true;
+      _close();
+      final target = _resumeTarget(run);
+      await _open(script, target, install: false);
+      if (!mounted ||
+          !_foreground ||
+          _bound != target ||
+          _terminal == null ||
+          ref.read(consoleSessionProvider(target)).phase !=
+              ConsolePhase.connected) {
+        return;
+      }
+      final generation = _generation;
+      setState(() {
+        _busy = true;
+        _runId = run.id;
+      });
+      final execution = _executionFor(verification, () => run);
+      _execution = execution;
+      await execution.prepare(requireReceipt: true);
+      if (!mounted || generation != _generation || !_foreground) return;
+      journal.verifyResume(run, verification);
+      _issued = true;
+      if (!execution.resume(
+        run.id,
+        run.resultDigest,
+        guestId: run.target.isNode ? null : run.target.id,
+      )) {
+        throw StateError(
+          'The installer session could not be reattached. Nothing was rerun.',
+        );
+      }
+      _revealTerminal();
+      // A command may have finished while the app was away. Read its private
+      // receipt once; the visible-session observer handles later completion.
+      unawaited(journal.reconcile(run).catchError((Object _) {}));
+    } catch (error) {
+      if (mounted && _foreground) {
+        setState(
+          () => _failure = error is ConnectionFailure
+              ? error.message
+              : error is StateError
+              ? error.message
+              : 'The saved installer session is unavailable. Check the target; nothing was rerun.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _resuming = false;
+        });
+      }
+    }
+  }
+
   (String, String, bool) _attemptStatus(UpstreamRun run) {
     final description = '${run.slug} · ${_targetLabel(run.target)}.';
     final phase = run.id == _runId ? _execution?.phase : null;
+    if (run.tmuxVersion == 1) {
+      if (run.evidence == UpstreamRunEvidence.exited) {
+        return (
+          run.exitCode == 0
+              ? 'Script finished — check the result'
+              : 'Installer reported an error',
+          '$description The script exited with code ${run.exitCode}. Reconnect to see its final output, then inspect the target before marking the attempt reviewed.',
+          true,
+        );
+      }
+      if (_resuming && _busy) {
+        return (
+          'Reconnecting installer',
+          '$description Opening the same saved session. The installer is not run again.',
+          false,
+        );
+      }
+      if (phase == null || phase == UpstreamTerminalPhase.interrupted) {
+        return (
+          'Installer connection lost',
+          '$description Reconnect to the saved installer session to continue at its current prompt. Leaving Proxmie keeps that session on the server. If the session is unavailable, check the saved result and target before trying another installation.',
+          true,
+        );
+      }
+    }
     if (phase == null && run.evidence == UpstreamRunEvidence.exited) {
       return (
         run.exitCode == 0
@@ -318,7 +469,7 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
       ),
       UpstreamTerminalPhase.running => (
         'Installer is running',
-        '$description Answer the setup prompts in the terminal below. Keep this page open until the script finishes.',
+        '$description Answer the setup prompts below. You can switch apps or reopen Proxmie; the installer stays in its saved session.',
         false,
       ),
       UpstreamTerminalPhase.exited =>
@@ -411,6 +562,11 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
     final live = ref.watch(liveConnectionProvider);
     final inventory = ref.watch(liveInventoryProvider);
     final runs = ref.watch(upstreamRunsProvider);
+    final view = MediaQueryData.fromView(View.of(context));
+    final keyboardUp = view.viewInsets.bottom > 0;
+    final terminalHeight =
+        (view.size.height - view.viewInsets.bottom - (keyboardUp ? 160 : 240))
+            .clamp(keyboardUp ? 80.0 : 180.0, 480.0);
     final data =
         inventory.fresh && inventory.snapshot?.connectionId == live.saved?.id
         ? inventory.snapshot
@@ -477,6 +633,38 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
                     (target == null || r.target.node == target.node),
               )
               .toList();
+    final resumable = pending
+        .where(
+          (run) =>
+              run.slug == widget.slug &&
+              run.tmuxVersion == 1 &&
+              run.fingerprint == live.verification?.certificate.fingerprint,
+        )
+        .toList();
+    if (_foreground &&
+        !_busy &&
+        _terminal == null &&
+        live.connected &&
+        runs.ready &&
+        runs.failure == null &&
+        resumable.length == 1) {
+      final run = resumable.single;
+      final resumeConsole = ref.watch(
+        consoleSessionProvider(_resumeTarget(run)),
+      );
+      if (script != null && _resumeTried != run.id && resumeConsole.canOpen) {
+        _resumeTried = run.id;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _foreground) unawaited(_resume(script, run));
+        });
+      }
+    }
+    if (_foreground &&
+        _runId != null &&
+        console?.phase == ConsolePhase.connected &&
+        _execution?.phase == UpstreamTerminalPhase.running) {
+      ref.watch(upstreamResultWatchProvider(_runId!));
+    }
     final active = console?.active == true || _busy;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -658,7 +846,21 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
               spacing: 12,
               runSpacing: 8,
               children: [
-                if (_attemptStatus(run).$3 &&
+                if (run.tmuxVersion == 1 && _attemptStatus(run).$3 && !_busy)
+                  OutlinedButton(
+                    onPressed: !live.connected
+                        ? null
+                        : () {
+                            if (run.slug != widget.slug) {
+                              context.go('/scripts/${run.slug}/install');
+                            } else {
+                              unawaited(_resume(script, run));
+                            }
+                          },
+                    child: const Text('Reconnect installer'),
+                  ),
+                if (run.tmuxVersion == 0 &&
+                    _attemptStatus(run).$3 &&
                     ref.watch(consoleSessionProvider(run.target)).canOpen &&
                     !_busy)
                   OutlinedButton(
@@ -696,28 +898,39 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
           ],
           if (_terminal != null && target == _bound) ...[
             const SizedBox(height: 20),
-            SizedBox(
-              height: 360,
-              child: TerminalView(_terminal!, focusNode: _focus),
-            ),
-            TerminalKeyBar(
-              target: target!,
-              enabled: console?.phase == ConsolePhase.connected,
-              modifiers: _modifiers,
-              onToggleKeyboard: () {
-                if (_focus.hasFocus) {
-                  _focus.unfocus();
-                } else {
-                  _focus.requestFocus();
-                }
-              },
+            Container(
+              key: _terminalAnchor,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TerminalKeyBar(
+                    target: target!,
+                    enabled: console?.phase == ConsolePhase.connected && !_busy,
+                    modifiers: _modifiers,
+                    onToggleKeyboard: _toggleKeyboard,
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: terminalHeight,
+                    child: TerminalView(
+                      _terminal!,
+                      key: _terminalView,
+                      focusNode: _focus,
+                      readOnly:
+                          console?.phase != ConsolePhase.connected || _busy,
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 12),
             Text(
               _busy
-                  ? 'Checking that the shell is ready before starting the installer…'
+                  ? _resuming
+                        ? 'Reconnecting to the saved installer session…'
+                        : 'Checking the shell and installing tmux if needed…'
                   : _issued
-                  ? 'Answer the setup prompts here. Closing or leaving the terminal may interrupt the script; Proxmie never retries it automatically.'
+                  ? 'Answer the setup prompts here. The installer stays on the server when you leave; Proxmie reconnects to the same session when you return.'
                   : pending.isNotEmpty
                   ? 'This is a fresh shell session. Previous installer output is unavailable here. Opening this terminal does not run or resume a script.'
                   : 'Sign in to the shell if prompted, then press Install to start the setup prompts.',

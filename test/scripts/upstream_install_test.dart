@@ -5,6 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/foundation.dart';
+import 'package:go_router/go_router.dart';
 import 'package:proxmie/core/platform/platform_capabilities.dart';
 import 'package:proxmie/features/brief/application/guest_pins.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
@@ -30,6 +32,7 @@ import 'package:proxmie/features/scripts/domain/installation.dart';
 import 'package:proxmie/features/scripts/domain/script_catalog.dart';
 import 'package:proxmie/features/scripts/domain/upstream_script.dart';
 import 'package:proxmie/features/scripts/presentation/upstream_install_page.dart';
+import 'package:proxmie/features/scripts/presentation/installer_recovery_monitor.dart';
 import '../connections/helpers.dart';
 import '../console/console_session_test.dart';
 import '../operations/fixtures.dart';
@@ -172,6 +175,9 @@ void main() {
       UpstreamScript.fromEntry(fixtureCatalog().entry('victorialogs')!)!;
 
   String sentMarker(String kind) {
+    if (kind != 'READY') {
+      return 'PROXMIE_${kind}_${container.read(upstreamRunsProvider).records.single.id.substring(9)}';
+    }
     final input = sockets.socket!.sent
         .map(utf8.decode)
         .firstWhere((s) => s.contains('PROXMIE_${kind}_'));
@@ -181,6 +187,7 @@ void main() {
   Future<void> readyShell(WidgetTester tester) async {
     sockets.socket!.push(utf8.encode('\r\n${sentMarker('READY')}\r\n'));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
   }
 
   Future<void> showInstallPage(WidgetTester tester) async {
@@ -190,6 +197,7 @@ void main() {
         child: const MaterialApp(
           home: Scaffold(
             body: SingleChildScrollView(
+              key: PageStorageKey('upstream-install-page'),
               child: UpstreamInstallPage(slug: 'victorialogs'),
             ),
           ),
@@ -436,10 +444,10 @@ void main() {
     );
     expect(
       prefs.values[UpstreamRunsController.key],
-      '{"schemaVersion":4,"records":[]}',
+      '{"schemaVersion":5,"records":[]}',
     );
     expect(prefs.writes, 0);
-  }, raw: '{"schemaVersion":4,"records":[]}');
+  }, raw: '{"schemaVersion":5,"records":[]}');
 
   check('legacy attempts stay unknown and migrate without rewriting on load', (
     tester,
@@ -462,7 +470,7 @@ void main() {
     expect(restored.reviewed, false);
     await journal().acknowledge(run.id);
     final data = jsonDecode(prefs.values[UpstreamRunsController.key]!) as Map;
-    expect(data['schemaVersion'], 3);
+    expect(data['schemaVersion'], 4);
     expect(
       UpstreamRunsController.decode(jsonEncode(data)).single.reviewed,
       true,
@@ -805,10 +813,10 @@ void main() {
       expect(container.read(upstreamRunsProvider).records, hasLength(1));
       final input = sockets.socket!.sent
           .map(utf8.decode)
-          .where((s) => s.contains('curl -fsSL'))
+          .where((s) => s.contains('new-session'))
           .toList();
       expect(input, hasLength(1));
-      expect(input.single, endsWith('\r'));
+      expect(utf8.decode(sockets.socket!.sent.last), endsWith('\r'));
       expect(find.text('Starting installer'), findsOneWidget);
       sockets.socket!.push(utf8.encode('\r\n${sentMarker('STARTED')}\r\n'));
       await tester.pumpAndSettle();
@@ -829,7 +837,7 @@ void main() {
     await confirmInstall(tester);
     sockets.socket!.push(utf8.encode('OKlogin: '));
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 16));
+    await tester.pump(const Duration(minutes: 7, seconds: 1));
     await tester.pumpAndSettle();
     expect(
       find.textContaining('No installer command was sent'),
@@ -881,14 +889,14 @@ void main() {
       await journal().load();
       await showInstallPage(tester);
       expect(
-        find.textContaining('original shell reported exit code $exitCode'),
+        find.textContaining('script exited with code $exitCode'),
         findsOneWidget,
       );
       expect(
         container.read(upstreamRunsProvider).records.single.exitCode,
         exitCode,
       );
-      expect(sockets.opens, 1);
+      expect(sockets.opens, 2);
       expect(find.text('Installation complete'), findsNothing);
     });
   }
@@ -987,6 +995,282 @@ void main() {
   });
 
   check(
+    'tmux attempt automatically reattaches after background and page recreation without installation replay',
+    (tester) async {
+      final run = await journal().reserve(
+        node,
+        script(),
+        verification(),
+        persistentTerminal: true,
+      );
+      await journal().observe(
+        run.id,
+        verification(),
+        UpstreamRunEvidence.started,
+      );
+      Future<void> reattach() async {
+        await tester.pump();
+        await tester.pump();
+        sockets.socket!.push(utf8.encode('OK'));
+        await tester.pumpAndSettle();
+        await readyShell(tester);
+        sockets.socket!.push(
+          utf8.encode(
+            '\nPROXMIE_STARTED_${run.id.substring(9)}\nChoose resources: ',
+          ),
+        );
+        await tester.pumpAndSettle();
+        final sent = sockets.socket!.sent.map(utf8.decode).join();
+        expect(sent, contains('attach-session -d -t =${run.sessionName}'));
+        expect(sent, isNot(contains('new-session')));
+        expect(sent, isNot(contains('curl')));
+        expect(sent, isNot(contains('apt-get')));
+      }
+
+      await showInstallPage(tester);
+      await reattach();
+      expect(find.text('Installer is running'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pumpAndSettle();
+      expect(sockets.socket!.closed, false);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+      expect(sockets.socket!.closed, true);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      await reattach();
+      expect(sockets.opens, 2);
+      await tester.pumpWidget(const SizedBox());
+      container.invalidate(upstreamRunsProvider);
+      await journal().load();
+      await showInstallPage(tester);
+      await reattach();
+      expect(sockets.opens, 3);
+      final saved = container.read(upstreamRunsProvider).records.single;
+      expect(saved.id, run.id);
+      expect(saved.sessionName, run.sessionName);
+      expect(saved.reviewed, false);
+    },
+  );
+
+  check('missing saved tmux session does not create or replay it', (
+    tester,
+  ) async {
+    final run = await journal().reserve(
+      node,
+      script(),
+      verification(),
+      persistentTerminal: true,
+    );
+    await showInstallPage(tester);
+    sockets.socket!.push(utf8.encode('OK'));
+    await tester.pumpAndSettle();
+    await readyShell(tester);
+    sockets.socket!.push(
+      utf8.encode('\nPROXMIE_MISSING_${run.id.substring(9)}\n'),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 30));
+    expect(sockets.opens, 1);
+    expect(find.text('Installer connection lost'), findsOneWidget);
+    final sent = sockets.socket!.sent.map(utf8.decode).join();
+    expect(sent, isNot(contains('new-session')));
+    expect(sent, isNot(contains('curl')));
+    expect(container.read(upstreamRunsProvider).records.single.reviewed, false);
+  });
+
+  check('saved LXC tmux attaches through the node to the exact guest', (
+    tester,
+  ) async {
+    final entry = script().entry;
+    final addon = CommunityScript(
+      id: entry.id,
+      slug: entry.slug,
+      name: entry.name,
+      description: entry.description,
+      target: ScriptTarget.guestAddon,
+      status: entry.status,
+      categories: entry.categories,
+      platforms: ['pve'],
+      executesOn: ['lxc'],
+      architectures: [],
+      source: Uri.parse(
+        'https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/tools/addon/foo.sh',
+      ),
+    );
+    final target = ConsoleTarget(
+      node.connectionId,
+      node.node,
+      GuestKind.container,
+      101,
+      ConsoleMode.terminal,
+    );
+    final run = await journal().reserve(
+      target,
+      UpstreamScript.fromEntry(addon)!,
+      verification(),
+      persistentTerminal: true,
+    );
+    await showInstallPage(tester);
+    sockets.socket!.push(utf8.encode('OK'));
+    await tester.pumpAndSettle();
+    await readyShell(tester);
+    final sent = sockets.socket!.sent.map(utf8.decode).join();
+    expect(transport.nodeProxies, 1);
+    expect(sent, contains('pct exec 101 -- bash -c'));
+    expect(sent, contains(run.sessionName!));
+    expect(sent, isNot(contains('curl')));
+  });
+
+  check(
+    'visible tmux terminal observes saved completion without parsing screen text',
+    (tester) async {
+      final run = await journal().reserve(
+        node,
+        script(),
+        verification(),
+        persistentTerminal: true,
+      );
+      await showInstallPage(tester);
+      sockets.socket!.push(utf8.encode('OK'));
+      await tester.pumpAndSettle();
+      await readyShell(tester);
+      sockets.socket!.push(
+        utf8.encode('\nPROXMIE_STARTED_${run.id.substring(9)}\n'),
+      );
+      await tester.pumpAndSettle();
+      resultShell.status = jsonEncode({
+        'id': run.id,
+        'digest': run.resultDigest,
+        'phase': 'exited',
+        'exitCode': 7,
+      });
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pumpAndSettle();
+      expect(find.text('Installer reported an error'), findsOneWidget);
+      expect(container.read(upstreamRunsProvider).records.single.exitCode, 7);
+      expect(sockets.opens, 1);
+    },
+  );
+
+  check(
+    'tmux identity is durable and older receipt identities remain unchanged',
+    (tester) async {
+      final run = await journal().reserve(
+        node,
+        script(),
+        verification(),
+        persistentTerminal: true,
+      );
+      final saved = UpstreamRunsController.decode(
+        prefs.values[UpstreamRunsController.key]!,
+      ).single;
+      expect(saved.tmuxVersion, 1);
+      expect(saved.sessionName, run.sessionName);
+      expect(saved.resultDigest, run.resultDigest);
+      final legacy = UpstreamRunsController.decode(
+        jsonEncode({
+          'schemaVersion': 3,
+          'records': [run.toJson()],
+        }),
+      ).single;
+      expect(legacy.tmuxVersion, 0);
+      expect(legacy.sessionName, isNull);
+      expect(legacy.resultDigest, isNot(run.resultDigest));
+      final invalid = jsonEncode({
+        'schemaVersion': 4,
+        'records': [
+          {...run.toJson(), 'tmuxVersion': 2},
+        ],
+      });
+      expect(
+        () => UpstreamRunsController.decode(invalid),
+        throwsA(isA<ConnectionFailure>()),
+      );
+    },
+  );
+
+  check(
+    'startup returns to the pending installer and preserves a user navigation route',
+    (tester) async {
+      final run = await journal().reserve(
+        node,
+        script(),
+        verification(),
+        persistentTerminal: true,
+      );
+      await journal().observe(
+        run.id,
+        verification(),
+        UpstreamRunEvidence.started,
+      );
+      for (final initial in ['/home', '/settings']) {
+        final router = GoRouter(
+          initialLocation: initial,
+          routes: [
+            GoRoute(path: '/home', builder: (_, _) => const Text('Home')),
+            GoRoute(
+              path: '/settings',
+              builder: (_, _) => const Text('Settings'),
+            ),
+            GoRoute(
+              path: '/scripts/:slug/install',
+              builder: (_, _) => const Text('Installer'),
+            ),
+          ],
+        );
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              routerConfig: router,
+              builder: (_, child) => InstallerRecoveryMonitor(
+                key: ValueKey(initial),
+                router: router,
+                child: child!,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          router.routeInformationProvider.value.uri.path,
+          initial == '/home' ? '/scripts/${run.slug}/install' : initial,
+        );
+        await tester.pumpWidget(const SizedBox());
+        router.dispose();
+      }
+    },
+  );
+
+  check(
+    'Enter sends CR and the keyboard button reopens a hidden Android keyboard',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        await showInstallPage(tester);
+        await confirmInstall(tester);
+        sockets.socket!.push(utf8.encode('OK'));
+        await tester.pumpAndSettle();
+        await readyShell(tester);
+        await tester.ensureVisible(find.byKey(const Key('console-key-Enter')));
+        await tester.tap(find.byKey(const Key('console-key-Enter')));
+        expect(utf8.decode(sockets.socket!.sent.last), '0:1:\r');
+        await tester.tap(find.byKey(const Key('console-key-Keyboard')));
+        await tester.pumpAndSettle();
+        expect(tester.testTextInput.isVisible, true);
+        tester.testTextInput.hide();
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('console-key-Keyboard')));
+        await tester.pumpAndSettle();
+        expect(tester.testTextInput.isVisible, true);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
+
+  check(
     'existing LXC requires user login before install and reuses its terminal',
     (tester) async {
       final catalog = fixtureCatalog();
@@ -1077,7 +1361,7 @@ void main() {
       expect(
         sockets.socket!.sent
             .map(utf8.decode)
-            .where((s) => s.contains('curl -fsSL')),
+            .where((s) => s.contains('new-session')),
         hasLength(1),
       );
     },

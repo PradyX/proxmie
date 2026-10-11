@@ -15,6 +15,7 @@ import '../domain/installation.dart';
 import '../data/catalog_parser.dart';
 import '../data/node_shell.dart';
 import '../data/upstream_result.dart';
+import '../data/upstream_tmux.dart';
 import 'installation_controller.dart';
 import '../domain/upstream_script.dart';
 
@@ -41,6 +42,7 @@ class UpstreamRun {
     this.evidence = UpstreamRunEvidence.reserved,
     this.exitCode,
     this.resultVersion = 0,
+    this.tmuxVersion = 0,
   });
   final String id, slug, fingerprint;
   final ConsoleTarget target;
@@ -50,6 +52,8 @@ class UpstreamRun {
   final UpstreamRunEvidence evidence;
   final int? exitCode;
   final int resultVersion;
+  final int tmuxVersion;
+  String? get sessionName => tmuxVersion == 1 ? UpstreamTmux.session(id) : null;
   String get resultDigest => UpstreamResult.digest({
     'id': id,
     'target':
@@ -58,6 +62,7 @@ class UpstreamRun {
     'fingerprint': fingerprint,
     'at': at.toUtc().toIso8601String(),
     'version': resultVersion,
+    if (tmuxVersion != 0) 'tmuxVersion': tmuxVersion,
   });
 
   UpstreamRun copyWith({
@@ -75,6 +80,7 @@ class UpstreamRun {
     evidence: evidence ?? this.evidence,
     exitCode: exitCode ?? this.exitCode,
     resultVersion: resultVersion,
+    tmuxVersion: tmuxVersion,
   );
 
   Map<String, Object?> toJson() => {
@@ -90,6 +96,7 @@ class UpstreamRun {
     'evidence': evidence.name,
     'exitCode': exitCode,
     'resultVersion': resultVersion,
+    'tmuxVersion': tmuxVersion,
   };
   factory UpstreamRun.fromJson(Map row, {int schemaVersion = 2}) {
     final guestId = row['guestId'];
@@ -114,7 +121,10 @@ class UpstreamRun {
           );
     final exitCode = schemaVersion == 1 ? null : row['exitCode'];
     final resultVersion = schemaVersion < 3 ? 0 : row['resultVersion'];
+    final tmuxVersion = schemaVersion < 4 ? 0 : row['tmuxVersion'];
     if ((resultVersion != 0 && resultVersion != 1) ||
+        (tmuxVersion != 0 && tmuxVersion != 1) ||
+        (tmuxVersion == 1 && resultVersion != 1) ||
         !target.valid ||
         !RegExp(r'^server-[a-f0-9]{32}$').hasMatch(target.connectionId) ||
         !RegExp(r'^upstream-[a-f0-9]{32}$').hasMatch(row['id'] as String) ||
@@ -140,6 +150,7 @@ class UpstreamRun {
       evidence: evidence,
       exitCode: exitCode as int?,
       resultVersion: resultVersion as int,
+      tmuxVersion: tmuxVersion as int,
     );
   }
 }
@@ -163,7 +174,8 @@ class UpstreamRunsState {
 }
 
 /// Submission identity and bounded shell evidence are durable. Terminal output
-/// and credentials are never stored. Restart never opens or replays a terminal.
+/// and credentials are never stored. Recovery may attach an existing tmux PTY;
+/// it never replays an installer command.
 class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
   UpstreamRunsController(this.ref) : super(const UpstreamRunsState());
   final Ref ref;
@@ -194,7 +206,7 @@ class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
       final data = jsonDecode(raw) as Map;
       final rows = data['records'] as List;
       final version = data['schemaVersion'];
-      if ((version != 1 && version != 2 && version != 3) || rows.length > 50) {
+      if (![1, 2, 3, 4].contains(version) || rows.length > 50) {
         throw storageFailure;
       }
       final records = rows
@@ -225,7 +237,7 @@ class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
   });
   Future<void> _save(List<UpstreamRun> records) async {
     final raw = jsonEncode({
-      'schemaVersion': 3,
+      'schemaVersion': 4,
       'records': records.map((r) => r.toJson()).toList(),
     });
     decode(raw);
@@ -243,8 +255,9 @@ class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
   Future<UpstreamRun> reserve(
     ConsoleTarget target,
     UpstreamScript script,
-    ConnectionVerification verification,
-  ) => _serial(() async {
+    ConnectionVerification verification, {
+    bool persistentTerminal = false,
+  }) => _serial(() async {
     if (!state.ready ||
         state.failure != null ||
         _forgotten.contains(target.connectionId)) {
@@ -287,6 +300,7 @@ class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
       fingerprint: verification.certificate.fingerprint,
       at: DateTime.now(),
       resultVersion: 1,
+      tmuxVersion: persistentTerminal ? 1 : 0,
     );
     state = UpstreamRunsState(ready: true, busy: true, records: state.records);
     try {
@@ -364,6 +378,23 @@ class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
         state.failure != null ||
         !state.records.any((r) => r.id == run.id && !r.reviewed)) {
       throw storageFailure;
+    }
+  }
+
+  void verifyResume(UpstreamRun run, ConnectionVerification verification) {
+    _checkConnection(run.target, verification);
+    if (!state.ready ||
+        state.failure != null ||
+        run.tmuxVersion != 1 ||
+        run.fingerprint != verification.certificate.fingerprint ||
+        !state.records.any(
+          (r) =>
+              r.id == run.id &&
+              !r.reviewed &&
+              r.resultDigest == run.resultDigest &&
+              r.tmuxVersion == 1,
+        )) {
+      throw NodeResultFailure.failure;
     }
   }
 
@@ -483,6 +514,44 @@ class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
     });
   }
 }
+
+/// Only observes the private receipt while an installer terminal is visible.
+/// A missing receipt during launch is temporary; it never triggers a submit.
+final upstreamResultWatchProvider = Provider.autoDispose.family<void, String>((
+  ref,
+  id,
+) {
+  var alive = true, busy = false;
+  Future<void> read() async {
+    if (!alive || busy) return;
+    final matches = ref
+        .read(upstreamRunsProvider)
+        .records
+        .where((r) => r.id == id);
+    if (matches.length != 1 ||
+        matches.single.reviewed ||
+        matches.single.evidence == UpstreamRunEvidence.exited) {
+      return;
+    }
+    busy = true;
+    try {
+      await ref.read(upstreamRunsProvider.notifier).reconcile(matches.single);
+    } catch (_) {
+      // Input/output remain in the PTY; retry only the read on a later tick.
+    } finally {
+      busy = false;
+    }
+  }
+
+  final timer = Timer.periodic(
+    const Duration(seconds: 10),
+    (_) => unawaited(read()),
+  );
+  ref.onDispose(() {
+    alive = false;
+    timer.cancel();
+  });
+});
 
 /// Shared guard for structured creation/installation, including their final
 /// submission checks. Failure to read this separate journal disables writes.

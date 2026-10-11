@@ -138,6 +138,7 @@ void main() {
   ) async {
     final (controller, modifiers) = await pumpKeyBar(tester);
     for (final (id, expected) in <(String, String)>[
+      ('Enter', '\r'),
       ('Esc', '\x1b'),
       ('Tab', '\t'),
       ('Up', '\x1b[A'),

@@ -126,9 +126,15 @@ class TerminalKeyBar extends StatelessWidget {
       return ListenableBuilder(
         listenable: modifiers,
         builder: (context, _) => SingleChildScrollView(
+          key: PageStorageKey(
+            'terminal-shortcuts:${target.connectionId}:${target.node}:${target.id}',
+          ),
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
+              key('Enter', 'Enter', () => send('\r')),
+              if (onToggleKeyboard != null)
+                key('⌨', 'Keyboard', onToggleKeyboard),
               key('Esc', 'Esc', () => send('\x1b')),
               key('Ctrl', 'Ctrl', modifiers.toggleCtrl, armed: modifiers.ctrl),
               key('Alt', 'Alt', modifiers.toggleAlt, armed: modifiers.alt),
@@ -148,8 +154,6 @@ class TerminalKeyBar extends StatelessWidget {
               key('-', 'Minus', () => chord('-')),
               key('/', 'Slash', () => chord('/')),
               if (onPaste != null) key('Paste…', 'Paste', onPaste),
-              if (onToggleKeyboard != null)
-                key('⌨', 'Keyboard', onToggleKeyboard),
               if (onToggleFullscreen != null)
                 key('⛶', 'Fullscreen', onToggleFullscreen),
             ],

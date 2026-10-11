@@ -157,6 +157,54 @@ void main() {
     );
   }
 
+  for (final cancel in [false, true]) {
+    testWidgets(
+      'persistent launch is paced once; cancellation=$cancel never replays input',
+      (tester) async {
+        await prepare();
+        final id = 'upstream-${'a' * 32}', digest = 'b' * 64;
+        expect(
+          execution.start(
+            script,
+            resultId: id,
+            resultDigest: digest,
+            persistentTerminal: true,
+          ),
+          true,
+        );
+        final expected = execution.command(
+          script,
+          resultId: id,
+          resultDigest: digest,
+          persistentTerminal: true,
+        );
+        expect(sent.last.length, lessThanOrEqualTo(256));
+        await tester.pump(const Duration(milliseconds: 20));
+        if (cancel) execution.interrupt();
+        final before = sent.length;
+        await tester.pump(const Duration(seconds: 1));
+        if (cancel) {
+          expect(sent.length, before);
+          expect(sent.skip(1).join(), isNot(expected));
+          expect(
+            execution.start(
+              script,
+              resultId: id,
+              resultDigest: digest,
+              persistentTerminal: true,
+            ),
+            false,
+          );
+        } else {
+          expect(sent.skip(1).join(), expected);
+          expect(sent.skip(1).every((chunk) => chunk.length <= 256), true);
+          expect(sent.last, endsWith('\r'));
+        }
+        execution.interrupt();
+      },
+    );
+  }
+
   test(
     'actual Bash wrapper keeps stdin available for interactive choices',
     () async {

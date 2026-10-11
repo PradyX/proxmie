@@ -10,6 +10,7 @@ import 'package:proxmie/features/notifications/application/notification_history_
 import 'package:proxmie/features/notifications/application/local_delivery_controller.dart';
 import 'package:proxmie/features/notifications/application/mac_background_monitor.dart';
 import 'package:proxmie/features/notifications/presentation/notification_history_monitor.dart';
+import 'package:proxmie/features/scripts/presentation/installer_recovery_monitor.dart';
 
 class ProxmieApp extends ConsumerWidget {
   const ProxmieApp({super.key});
@@ -51,11 +52,14 @@ class ProxmieApp extends ConsumerWidget {
       highContrastDarkTheme: theme.darkHighContrast(),
       themeMode: themeMode,
       routerConfig: router,
-      builder: (context, child) => NotificationHistoryMonitor(
-        child: LabWidgetBridge(
-          child: SecondFactorMonitor(
-            navigatorKey: ref.watch(appNavigatorKeyProvider),
-            child: child!,
+      builder: (context, child) => InstallerRecoveryMonitor(
+        router: router,
+        child: NotificationHistoryMonitor(
+          child: LabWidgetBridge(
+            child: SecondFactorMonitor(
+              navigatorKey: ref.watch(appNavigatorKeyProvider),
+              child: child!,
+            ),
           ),
         ),
       ),
