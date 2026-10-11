@@ -132,7 +132,6 @@ class TerminalKeyBar extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              key('Enter', 'Enter', () => send('\r')),
               if (onToggleKeyboard != null)
                 key('⌨', 'Keyboard', onToggleKeyboard),
               key('Esc', 'Esc', () => send('\x1b')),
@@ -143,6 +142,8 @@ class TerminalKeyBar extends StatelessWidget {
               key('↑', 'Up', () => send('\x1b[A')),
               key('↓', 'Down', () => send('\x1b[B')),
               key('→', 'Right', () => send('\x1b[C')),
+              key('Enter', 'Enter', () => send('\r')),
+              key('Space', 'Space', () => send(' ')),
               key('Home', 'Home', () => send('\x1b[H')),
               key('End', 'End', () => send('\x1b[F')),
               key('PgUp', 'PgUp', () => send('\x1b[5~')),

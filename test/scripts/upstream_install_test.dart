@@ -1256,10 +1256,18 @@ void main() {
         await tester.ensureVisible(find.byKey(const Key('console-key-Enter')));
         await tester.tap(find.byKey(const Key('console-key-Enter')));
         expect(utf8.decode(sockets.socket!.sent.last), '0:1:\r');
+        await tester.ensureVisible(
+          find.byKey(const Key('console-key-Keyboard')),
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('console-key-Keyboard')));
         await tester.pumpAndSettle();
         expect(tester.testTextInput.isVisible, true);
         tester.testTextInput.hide();
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const Key('console-key-Keyboard')),
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('console-key-Keyboard')));
         await tester.pumpAndSettle();
