@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:xterm2/xterm.dart';
+import '../../console/presentation/selectable_terminal.dart';
 
 import '../../../shared/widgets/companion_widgets.dart';
 import '../../companion/domain/companion_models.dart';
@@ -912,9 +913,9 @@ class _UpstreamInstallPageState extends ConsumerState<UpstreamInstallPage>
                   const SizedBox(height: 8),
                   SizedBox(
                     height: terminalHeight,
-                    child: TerminalView(
-                      _terminal!,
-                      key: _terminalView,
+                    child: SelectableTerminal(
+                      terminal: _terminal!,
+                      viewKey: _terminalView,
                       focusNode: _focus,
                       readOnly:
                           console?.phase != ConsolePhase.connected || _busy,

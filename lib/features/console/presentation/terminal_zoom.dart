@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:xterm2/xterm.dart';
 
+import 'selectable_terminal.dart';
+
 /// Pinch zoom for a text console.
 ///
 /// The VM display is pixels, so its zoom is a lens over a picture. A terminal
@@ -45,8 +47,8 @@ class _ZoomableTerminalState extends State<ZoomableTerminal> {
     child: Stack(
       fit: StackFit.expand,
       children: [
-        TerminalView(
-          widget.terminal,
+        SelectableTerminal(
+          terminal: widget.terminal,
           autofocus: true,
           padding: EdgeInsets.zero,
           focusNode: widget.focusNode,
