@@ -2,7 +2,7 @@
 
 Read and follow [Project Instructions](</Users/prady/Vault/Projects/proxmie/Project Instructions.md>), then [Project Map](</Users/prady/Vault/Projects/proxmie/Project Map.md>) and the notes relevant to the task.
 
-All project documentation and preview attachments belong only in `/Users/prady/Vault/Projects/proxmie/`. Do not create repository documentation, or duplicate notes. This file is only the operational pointer to the vault.
+All project Markdown documentation belongs only in `/Users/prady/Vault/Projects/proxmie/`. Do not create repository documentation, or duplicate notes. This file is only the operational pointer to the vault. Keep generated logs, JSON reports, screenshots, preview PNGs and fixtures in temporary storage outside the vault. Retain a specific attachment only when the user explicitly requests it.
 
 If the vault is unavailable, continue independent code work and report documentation as unsaved; do not create a repository fallback.
 
