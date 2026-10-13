@@ -323,6 +323,15 @@ class TranslationsGuestManagementEn {
 
 	// Translations
 
+	/// en: 'Reboot'
+	String get reboot => 'Reboot';
+
+	/// en: 'This asks the guest to reboot and can apply pending configuration changes. Its services will be interrupted while it restarts. Proxmie tracks the server task and refreshes its status; if it does not respond, no forced reset is sent.'
+	String get rebootWarning => 'This asks the guest to reboot and can apply pending configuration changes. Its services will be interrupted while it restarts. Proxmie tracks the server task and refreshes its status; if it does not respond, no forced reset is sent.';
+
+	/// en: 'Start, request a clean shutdown or reboot. Proxmie checks this exact VM or LXC and waits for the server task result.'
+	String get powerDescription => 'Start, request a clean shutdown or reboot. Proxmie checks this exact VM or LXC and waits for the server task result.';
+
 	/// en: 'Backup schedules'
 	String get backupSchedules => 'Backup schedules';
 
@@ -589,6 +598,9 @@ extension on Translations {
 			'appearance.saveError' => 'Could not save appearance preferences. Check device storage and try again.',
 			'appearance.newerVersion' => 'These appearance preferences need a newer app version. Update the app to change them.',
 			'appearance.retry' => 'Retry',
+			'guestManagement.reboot' => 'Reboot',
+			'guestManagement.rebootWarning' => 'This asks the guest to reboot and can apply pending configuration changes. Its services will be interrupted while it restarts. Proxmie tracks the server task and refreshes its status; if it does not respond, no forced reset is sent.',
+			'guestManagement.powerDescription' => 'Start, request a clean shutdown or reboot. Proxmie checks this exact VM or LXC and waits for the server task result.',
 			'guestManagement.backupSchedules' => 'Backup schedules',
 			'guestManagement.noCompression' => 'None',
 			'guestManagement.backupNow' => 'Back up now',

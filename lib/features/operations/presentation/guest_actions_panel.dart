@@ -1,3 +1,4 @@
+import 'package:proxmie/i18n/strings.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -79,7 +80,7 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
         mainAxisSize: MainAxisSize.min,
         children: [
           for (final action in GuestAction.values) ...[
-            if (action == GuestAction.shutdown) const SizedBox(width: 6),
+            if (action != GuestAction.start) const SizedBox(width: 6),
             IconButton.outlined(
               key: ValueKey('guest-card-${action.name}/${guest.key}'),
               tooltip: hint(action),
@@ -92,11 +93,11 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
                       dimension: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Icon(
-                      action == GuestAction.start
-                          ? Icons.play_arrow
-                          : Icons.stop_rounded,
-                    ),
+                  : Icon(switch (action) {
+                      GuestAction.start => Icons.play_arrow,
+                      GuestAction.shutdown => Icons.stop_rounded,
+                      GuestAction.reboot => Icons.restart_alt,
+                    }),
             ),
           ],
         ],
@@ -107,9 +108,7 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Start or request a clean shutdown. Proxmie checks this exact VM or LXC and waits for the server task result.',
-          ),
+          Text(t.guestManagement.powerDescription),
           const SizedBox(height: 12),
           if (!widget.fresh)
             const Text('Refresh the VM or LXC before a power action.'),
@@ -167,6 +166,15 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
                     : null,
                 icon: const Icon(Icons.power_settings_new),
                 label: const Text('Graceful shutdown'),
+              ),
+              OutlinedButton.icon(
+                key: const Key('guest-reboot'),
+                onPressed:
+                    available && hasPower && guest.status == GuestStatus.running
+                    ? () => _action(GuestAction.reboot)
+                    : null,
+                icon: const Icon(Icons.restart_alt),
+                label: Text(t.guestManagement.reboot),
               ),
               TextButton(
                 onPressed: () => context.push('/guests/activity'),

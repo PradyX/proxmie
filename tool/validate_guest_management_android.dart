@@ -67,6 +67,46 @@ Future<void> main() async {
       debugPrint(
         'MANAGEMENT Android edit PASS real save/readback and original tags restored',
       );
+    } else if (stage == 'reboot') {
+      final inventoryController = container.read(
+        liveInventoryProvider.notifier,
+      );
+      final lease = Object();
+      inventoryController.setMonitoring(lease, true);
+      await inventoryController.refresh();
+      final power = container.read(operationsProvider.notifier);
+      final ticket = await power.prepare(target, GuestAction.reboot);
+      await power.submit(ticket);
+      final operation = container.read(operationsProvider).entries.first;
+      for (var i = 0; i < 80; i++) {
+        await power.check(operation.id);
+        final record = container
+            .read(operationsProvider)
+            .entries
+            .firstWhere((e) => e.id == operation.id);
+        if (record.phase == OperationPhase.succeeded) break;
+        if ({
+          OperationPhase.failed,
+          OperationPhase.rejected,
+        }.contains(record.phase)) {
+          throw StateError('Reboot failed');
+        }
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+      await power.restore();
+      final record = container
+          .read(operationsProvider)
+          .entries
+          .firstWhere((e) => e.id == operation.id);
+      if (record.phase != OperationPhase.succeeded ||
+          record.action != GuestAction.reboot ||
+          (await controller.read(target)).status['status'] != 'running') {
+        throw StateError('Reboot outcome unconfirmed');
+      }
+      inventoryController.setMonitoring(lease, false);
+      debugPrint(
+        'MANAGEMENT Android reboot PASS LXC100; exact successful vzreboot task, durable receipt and running state verified',
+      );
     } else if (stage == 'backup') {
       final candidates =
           inventory.storages

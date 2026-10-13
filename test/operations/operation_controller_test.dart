@@ -75,6 +75,25 @@ void main() {
         }
       });
   check(
+    'reboot uses exact target, one submission and persisted task recovery',
+    (tester) async {
+      final ticket = await getController().prepare(
+        target(),
+        GuestAction.reboot,
+      );
+      expect(transport.posts, isEmpty);
+      await getController().submit(ticket);
+      expect(transport.posts.single.$3, GuestAction.reboot);
+      expect(entry().taskId, contains(':qmreboot:100:'));
+      await getController().restore();
+      expect(entry().action, GuestAction.reboot);
+      transport.taskPhase = OperationPhase.succeeded;
+      await getController().check(entry().id);
+      expect(entry().phase, OperationPhase.succeeded);
+      expect(transport.posts, hasLength(1));
+    },
+  );
+  check(
     'unresolved installation blocks power before preflight and again before POST',
     (tester) async {
       await container.read(liveConnectionProvider.notifier).restore();

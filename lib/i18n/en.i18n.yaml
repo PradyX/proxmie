@@ -86,6 +86,9 @@ appearance:
 
 
 guestManagement:
+  reboot: "Reboot"
+  rebootWarning: "This asks the guest to reboot and can apply pending configuration changes. Its services will be interrupted while it restarts. Proxmie tracks the server task and refreshes its status; if it does not respond, no forced reset is sent."
+  powerDescription: "Start, request a clean shutdown or reboot. Proxmie checks this exact VM or LXC and waits for the server task result."
   backupSchedules: "Backup schedules"
   noCompression: "None"
   backupNow: "Back up now"

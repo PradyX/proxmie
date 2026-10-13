@@ -199,6 +199,39 @@ void main() {
     },
   );
   check(
+    'reboot reviews interruption on a narrow phone and cancels without submission',
+    (tester) async {
+      await boot(tester, size: const Size(320, 900), scale: 2);
+      await tap(tester, find.byKey(const Key('guest-reboot')));
+      expect(find.text('Reboot Atlas?'), findsOneWidget);
+      expect(
+        find.textContaining('pending configuration changes'),
+        findsOneWidget,
+      );
+      expect(find.text('Test server · Virtual machine 100'), findsOneWidget);
+      expect(transport.posts, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tap(tester, find.text('Cancel'));
+      expect(transport.posts, isEmpty);
+      container.read(appRouterProvider).go('/guests');
+      await tester.pumpAndSettle();
+      final id = fixtureConnection().id;
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byKey(ValueKey('guest-card-reboot/$id/container-101')),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tap(tester, find.byKey(ValueKey('guest-card-reboot/$id/vm-100')));
+      await tap(tester, find.byKey(const Key('confirm-guest-action')));
+      expect(transport.posts.single.$3, GuestAction.reboot);
+      expect(find.text('Server task completed'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  check(
     'read-only token leaves actions disabled and offers permission recheck',
     (tester) async {
       await boot(tester);

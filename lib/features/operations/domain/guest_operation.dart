@@ -1,15 +1,23 @@
+import 'package:proxmie/i18n/strings.g.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/inventory/domain/live_inventory.dart';
 import 'package:proxmie/features/storage/domain/storage.dart';
 
-enum GuestAction { start, shutdown }
+enum GuestAction { start, shutdown, reboot }
 
 extension GuestActionDescription on GuestAction {
-  String get label => this == GuestAction.start ? 'Start' : 'Graceful shutdown';
-  String get consequence => this == GuestAction.start
-      ? 'This starts the VM or LXC and its services.'
-      : 'This asks the VM or LXC to shut down cleanly. Its services will become unavailable. If it does not respond, Proxmie will not force it off.';
+  String get label => switch (this) {
+    GuestAction.start => 'Start',
+    GuestAction.shutdown => 'Graceful shutdown',
+    GuestAction.reboot => t.guestManagement.reboot,
+  };
+  String get consequence => switch (this) {
+    GuestAction.start => 'This starts the VM or LXC and its services.',
+    GuestAction.shutdown =>
+      'This asks the VM or LXC to shut down cleanly. Its services will become unavailable. If it does not respond, Proxmie will not force it off.',
+    GuestAction.reboot => t.guestManagement.rebootWarning,
+  };
   GuestStatus get requiredStatus =>
       this == GuestAction.start ? GuestStatus.stopped : GuestStatus.running;
 }
