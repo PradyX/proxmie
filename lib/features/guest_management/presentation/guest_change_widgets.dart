@@ -11,6 +11,8 @@ import '../domain/guest_configuration.dart';
 String changeLabel(GuestChangeKind kind) => switch (kind) {
   GuestChangeKind.edit => t.guestManagement.edit,
   GuestChangeKind.grow => t.guestManagement.growAction,
+  GuestChangeKind.snapshot => t.guestManagement.createSnapshot,
+  GuestChangeKind.rollback => t.guestManagement.rollback,
 };
 String fieldLabel(String key) => switch (key) {
   'name' || 'hostname' => t.guestManagement.name,
@@ -21,6 +23,9 @@ String fieldLabel(String key) => switch (key) {
   'onboot' => t.guestManagement.onboot,
   'disk' => t.guestManagement.disk,
   'size' => t.guestManagement.size,
+  'snapname' => t.guestManagement.snapshotName,
+  'description' => t.guestManagement.description,
+  'start' => t.guestManagement.remainStopped,
   _ => key,
 };
 Future<bool> reviewGuestChange(

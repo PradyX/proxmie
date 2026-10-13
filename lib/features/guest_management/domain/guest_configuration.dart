@@ -7,7 +7,7 @@ const managementInvalid = ConnectionFailure(
   'Guest information changed or is incomplete. Refresh and review the guest again.',
 );
 
-enum GuestChangeKind { edit, grow }
+enum GuestChangeKind { edit, grow, snapshot, rollback }
 
 class GuestConfiguration {
   GuestConfiguration({
@@ -158,7 +158,19 @@ class GuestConfiguration {
         'Locked guests and templates cannot be edited here.',
       );
     }
-    final required = kind == GuestChangeKind.grow
+    if (kind == GuestChangeKind.rollback &&
+        !permissions.contains('VM.Snapshot') &&
+        !permissions.contains('VM.Snapshot.Rollback')) {
+      throw const ConnectionFailure(
+        ConnectionProblem.permission,
+        'VM.Snapshot.Rollback permission is required for this guest.',
+      );
+    }
+    final required = kind == GuestChangeKind.rollback
+        ? <String>{}
+        : kind == GuestChangeKind.snapshot
+        ? {'VM.Snapshot'}
+        : kind == GuestChangeKind.grow
         ? {'VM.Config.Disk'}
         : {
             for (final key in body.keys)

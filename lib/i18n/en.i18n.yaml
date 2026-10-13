@@ -86,6 +86,22 @@ appearance:
 
 
 guestManagement:
+  refreshSnapshots: "Refresh snapshots"
+  createSnapshot: "Create snapshot"
+  rollback: "Roll back to snapshot"
+  snapshots: "Snapshots and rollback"
+  snapshotName: "Snapshot name"
+  description: "Description"
+  remainStopped: "Remain stopped after rollback"
+  snapshotPurpose: "Snapshots capture guest disks and settings on their current storage. They are not independent backups and do not protect against storage failure. These snapshots do not include RAM."
+  unsupportedSnapshots: "This guest or its storage did not confirm snapshot support. Existing snapshots remain visible when permitted."
+  rollbackWarning: "All disk and configuration changes since this snapshot will be lost. Services will be interrupted and the guest will remain stopped. Start it again when ready. Stored backup archives are unaffected."
+  incompleteSnapshot: "Snapshot operation is incomplete; rollback is unavailable."
+  noSnapshots: "No snapshots were returned for this guest."
+  selectGuest: "Guest"
+  backupPage: "Backups and recovery"
+  backupPageHint: "Guest snapshots, stored backups, recovery and server-owned schedules."
+  storedBackups: "Browse stored backups and restore"
   title: "Guest configuration"
   load: "Read current configuration"
   refresh: "Refresh configuration"

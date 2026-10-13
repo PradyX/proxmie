@@ -138,8 +138,12 @@ GoRouter appRouter(Ref ref) {
               ),
               GoRoute(
                 path: 'backups',
-                pageBuilder: (context, state) =>
-                    _companionPage(state, const BackupJobsPage()),
+                pageBuilder: (context, state) => _companionPage(
+                  state,
+                  BackupJobsPage(
+                    initialGuest: state.uri.queryParameters['guest'],
+                  ),
+                ),
                 routes: [
                   GoRoute(
                     path: ':id',

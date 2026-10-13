@@ -1,3 +1,5 @@
+import 'package:proxmie/i18n/strings.g.dart';
+import 'backup_guest_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,7 +11,8 @@ import '../data/backup_job_parser.dart';
 import '../domain/backup_job.dart';
 
 class BackupJobsPage extends ConsumerWidget {
-  const BackupJobsPage({super.key});
+  const BackupJobsPage({super.key, this.initialGuest});
+  final String? initialGuest;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(backupJobsProvider);
@@ -24,11 +27,11 @@ class BackupJobsPage extends ConsumerWidget {
             label: const Text('Home'),
           ),
         ),
-        const PageHeading(
-          title: 'Your server’s backup schedules.',
-          subtitle:
-              'Datacenter backup jobs as the server owns them. Proxmie reads them, and can review-and-edit one existing job.',
+        PageHeading(
+          title: t.guestManagement.backupPage,
+          subtitle: t.guestManagement.backupPageHint,
         ),
+        BackupGuestActions(initialGuest: initialGuest),
         CompanionPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -116,10 +119,7 @@ class _JobCard extends StatelessWidget {
                   : Icons.toggle_off_outlined,
               warning: !job.enabled,
             ),
-            StatusTag(
-              label: job.node ?? 'All nodes',
-              icon: Icons.dns_outlined,
-            ),
+            StatusTag(label: job.node ?? 'All nodes', icon: Icons.dns_outlined),
             if (job.rootOnlyScript)
               const StatusTag(
                 label: 'Root-only script · editing unavailable',
@@ -129,7 +129,9 @@ class _JobCard extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        Text('Schedule · ${job.schedule} — ${BackupJobParser.explain(job.schedule)}'),
+        Text(
+          'Schedule · ${job.schedule} — ${BackupJobParser.explain(job.schedule)}',
+        ),
         Text(
           job.nextRun == null
               ? 'Next run · ${job.enabled ? 'the server reported no next run' : 'not scheduled while disabled'}'
@@ -151,9 +153,8 @@ class _JobCard extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: FilledButton.icon(
             key: Key('backup-job-open-${job.id}'),
-            onPressed: () => context.push(
-              '/home/backups/${Uri.encodeComponent(job.id)}',
-            ),
+            onPressed: () =>
+                context.push('/home/backups/${Uri.encodeComponent(job.id)}'),
             icon: const Icon(Icons.edit_outlined),
             label: const Text('Review and edit this job'),
           ),
@@ -374,8 +375,8 @@ class _BackupJobPageState extends ConsumerState<BackupJobPage> {
                     ),
                   ],
                   selected: {draft.selection},
-                  onSelectionChanged: job.rootOnlyScript ||
-                          job.selection == JobSelection.pool
+                  onSelectionChanged:
+                      job.rootOnlyScript || job.selection == JobSelection.pool
                       ? null
                       : (value) => _update((d) => d.selection = value.first),
                 ),
@@ -451,7 +452,9 @@ class _BackupJobPageState extends ConsumerState<BackupJobPage> {
                               keepAll: false,
                             ),
                           ),
-                          decoration: const InputDecoration(labelText: 'keep-daily'),
+                          decoration: const InputDecoration(
+                            labelText: 'keep-daily',
+                          ),
                         ),
                       ),
                     ],
@@ -472,11 +475,9 @@ class _BackupJobPageState extends ConsumerState<BackupJobPage> {
                   )
                 else ...[
                   for (final entry in changed.entries)
-                    Text(
-                      '${entry.key} → ${_describe(entry.key, entry.value)}',
-                    ),
+                    Text('${entry.key} → ${_describe(entry.key, entry.value)}'),
                   const SizedBox(height: 10),
-                  if (changed.containsKey('enabled')) 
+                  if (changed.containsKey('enabled'))
                     Text(
                       'Enabling or disabling changes what the Proxmox scheduler does next; it is not a backup run now.',
                     ),

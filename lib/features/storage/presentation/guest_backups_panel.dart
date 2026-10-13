@@ -1,3 +1,4 @@
+import 'package:proxmie/i18n/strings.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,7 +14,11 @@ import '../domain/backup_job.dart';
 /// results and scheduled job settings. A job covering a guest is not proof a
 /// backup exists, and an archive is not proof it can be restored.
 class GuestBackupsPanel extends ConsumerWidget {
-  const GuestBackupsPanel({super.key, required this.guest, required this.fresh});
+  const GuestBackupsPanel({
+    super.key,
+    required this.guest,
+    required this.fresh,
+  });
   final LiveGuest guest;
   final bool fresh;
   @override
@@ -45,7 +50,8 @@ class GuestBackupsPanel extends ConsumerWidget {
       // A pool-selected job may include this guest, but its dynamic membership
       // cannot be flattened into a fixed answer here.
       for (final job in jobs.jobs)
-        if (job.selection == JobSelection.pool && !job.excludes.contains(guest.id))
+        if (job.selection == JobSelection.pool &&
+            !job.excludes.contains(guest.id))
           JobCoverage(
             jobId: job.id,
             enabled: job.enabled,
@@ -61,9 +67,14 @@ class GuestBackupsPanel extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'Backup archives stored for this VM or LXC, and the server-owned schedules that include it. Proxmie does not run, restore, verify or delete backups.',
+            'Backup archives and server-owned schedules for this guest. Open Backups and recovery to manage its snapshots.',
           ),
           const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: () =>
+                context.push('/home/backups?guest=${guest.routeId}'),
+            child: Text(t.guestManagement.snapshots),
+          ),
           Wrap(
             spacing: 10,
             runSpacing: 8,
@@ -135,7 +146,11 @@ class GuestBackupsPanel extends ConsumerWidget {
                         [
                           if (file.createdAt != null)
                             'Created ${file.createdAt!.toLocal().toString().split('.').first}',
-                          'Size ${file.size != null ? bytes(file.size) : file.approximateSize != null ? 'approximately ${bytes(file.approximateSize)}' : 'unavailable'}',
+                          'Size ${file.size != null
+                              ? bytes(file.size)
+                              : file.approximateSize != null
+                              ? 'approximately ${bytes(file.approximateSize)}'
+                              : 'unavailable'}',
                           'Format ${file.format ?? 'unavailable'}',
                           switch (file.protected) {
                             true => 'Protected',

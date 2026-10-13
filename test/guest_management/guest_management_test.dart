@@ -1,3 +1,6 @@
+import 'package:flutter/material.dart';
+import 'package:proxmie/features/inventory/domain/live_inventory.dart';
+import 'package:proxmie/features/storage/presentation/backup_guest_actions.dart';
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,6 +30,20 @@ class ManagementFixtureTransport extends OperationFixtureTransport
     implements GuestManagementTransport {
   ManagementFixtureTransport(this.journal);
   final MemoryChanges journal;
+  final snapshotRows = <Map<String, Object?>>[];
+  bool snapshotSupport = true;
+  String guestStatus = 'running';
+  @override
+  Future<Object?> guestSnapshots(
+    ServerAddress a,
+    RequestAuthentication s,
+    CertificateDetails c,
+    CancelToken x,
+    GuestTarget target,
+  ) async => {
+    'snapshots': snapshotRows.map((r) => Map<String, Object?>.from(r)).toList(),
+    'feature': {'hasFeature': snapshotSupport},
+  };
   Map<String, Object?> config = {
     'digest': 'a' * 40,
     'name': 'alpha',
@@ -40,6 +57,7 @@ class ManagementFixtureTransport extends OperationFixtureTransport
     'VM.Config.Memory',
     'VM.Config.Options',
     'VM.Config.Disk',
+    'VM.Snapshot',
   };
   List<Map<String, Object?>> pendingChanges = [];
   int changes = 0;
@@ -56,7 +74,7 @@ class ManagementFixtureTransport extends OperationFixtureTransport
     'config': {...config},
     'currentConfig': {...config, ...current},
     'pending': pendingChanges,
-    'current': {'vmid': target.id, 'status': 'running'},
+    'current': {'vmid': target.id, 'status': guestStatus},
     'permissions': {
       '/vms/${target.id}': {for (final g in grants) g: 0},
     },
@@ -85,6 +103,17 @@ class ManagementFixtureTransport extends OperationFixtureTransport
       config.addAll({...body}..remove('digest'));
       return null;
     }
+    if (kind == GuestChangeKind.snapshot) {
+      snapshotRows.add({
+        'name': body['snapname'],
+        'description': body['description'] ?? '',
+      });
+      return 'UPID:alpha:00000001:00000002:00000003:qmsnapshot:100:fixture@pve:';
+    }
+    if (kind == GuestChangeKind.rollback) {
+      guestStatus = 'stopped';
+      return 'UPID:alpha:00000001:00000002:00000003:qmrollback:100:fixture@pve:';
+    }
     config[body['disk'] as String] = 'local:vm-100-disk-0,size=${body['size']}';
     return 'UPID:alpha:00000001:00000002:00000003:resize:100:fixture@pve:';
   }
@@ -101,7 +130,7 @@ class ManagementFixtureTransport extends OperationFixtureTransport
     'upid': taskId,
     'node': node,
     'id': '100',
-    'type': 'resize',
+    'type': taskId.split(':')[5],
     'status': 'stopped',
     'exitstatus': taskFailed ? 'ERROR' : 'OK',
   };
@@ -301,6 +330,114 @@ void main() {
       controller().submit(ticket),
       throwsA(isA<ConnectionFailure>()),
     );
+    expect(transport.changes, 0);
+  });
+  check('snapshot review fits narrow large text and cancelling sends nothing', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final guest = LiveGuest(
+      connectionId: target().connectionId,
+      id: 100,
+      kind: GuestKind.vm,
+      node: 'alpha',
+      name: 'alpha',
+      status: GuestStatus.running,
+      template: false,
+      metrics: const ResourceMetrics(),
+    );
+    final panel = MediaQuery(
+      data: const MediaQueryData(
+        size: Size(320, 640),
+        textScaler: TextScaler.linear(2),
+      ),
+      child: Scaffold(
+        body: SingleChildScrollView(child: GuestSnapshotsPanel(guest: guest)),
+      ),
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(theme: ThemeData.dark(), home: panel),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('snapshot-name')),
+      'before_update',
+    );
+    await tester.ensureVisible(find.byKey(const Key('snapshot-create')));
+    await tester.tap(find.byKey(const Key('snapshot-create')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('before_update'), findsWidgets);
+    expect(find.textContaining('alpha · VM 100 on alpha'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(transport.changes, 0);
+    expect(tester.takeException(), isNull);
+  });
+  check('snapshot creation checks support and name collisions before sending', (
+    tester,
+  ) async {
+    transport.snapshotSupport = false;
+    await expectLater(
+      controller().prepare(target(), GuestChangeKind.snapshot, {
+        'snapname': 'before_update',
+      }),
+      throwsA(isA<ConnectionFailure>()),
+    );
+    transport.snapshotSupport = true;
+    final ticket = await controller().prepare(
+      target(),
+      GuestChangeKind.snapshot,
+      {'snapname': 'before_update'},
+    );
+    await controller().submit(ticket);
+    await controller().check(journal.entries.first.id);
+    expect(
+      container.read(guestManagementProvider).entries.first.phase,
+      OperationPhase.succeeded,
+    );
+    await expectLater(
+      controller().prepare(target(), GuestChangeKind.snapshot, {
+        'snapname': 'before_update',
+      }),
+      throwsA(isA<ConnectionFailure>()),
+    );
+    expect(transport.changes, 1);
+  });
+  check('rollback checks exact snapshot and leaves guest stopped after task', (
+    tester,
+  ) async {
+    transport.grants.add('VM.Snapshot.Rollback');
+    transport.snapshotRows.add({'name': 'before_update'});
+    final ticket = await controller().prepare(
+      target(),
+      GuestChangeKind.rollback,
+      {'snapname': 'before_update', 'start': 0},
+    );
+    await controller().submit(ticket);
+    await controller().check(journal.entries.first.id);
+    expect(
+      container.read(guestManagementProvider).entries.first.phase,
+      OperationPhase.succeeded,
+    );
+    expect(transport.guestStatus, 'stopped');
+  });
+  check('snapshot removed during confirmation prevents rollback', (
+    tester,
+  ) async {
+    transport.grants.add('VM.Snapshot.Rollback');
+    transport.snapshotRows.add({'name': 'before_update'});
+    final ticket = await controller().prepare(
+      target(),
+      GuestChangeKind.rollback,
+      {'snapname': 'before_update', 'start': 0},
+    );
+    transport.snapshotRows.clear();
+    await controller().submit(ticket);
     expect(transport.changes, 0);
   });
   test(

@@ -323,6 +323,54 @@ class TranslationsGuestManagementEn {
 
 	// Translations
 
+	/// en: 'Refresh snapshots'
+	String get refreshSnapshots => 'Refresh snapshots';
+
+	/// en: 'Create snapshot'
+	String get createSnapshot => 'Create snapshot';
+
+	/// en: 'Roll back to snapshot'
+	String get rollback => 'Roll back to snapshot';
+
+	/// en: 'Snapshots and rollback'
+	String get snapshots => 'Snapshots and rollback';
+
+	/// en: 'Snapshot name'
+	String get snapshotName => 'Snapshot name';
+
+	/// en: 'Description'
+	String get description => 'Description';
+
+	/// en: 'Remain stopped after rollback'
+	String get remainStopped => 'Remain stopped after rollback';
+
+	/// en: 'Snapshots capture guest disks and settings on their current storage. They are not independent backups and do not protect against storage failure. These snapshots do not include RAM.'
+	String get snapshotPurpose => 'Snapshots capture guest disks and settings on their current storage. They are not independent backups and do not protect against storage failure. These snapshots do not include RAM.';
+
+	/// en: 'This guest or its storage did not confirm snapshot support. Existing snapshots remain visible when permitted.'
+	String get unsupportedSnapshots => 'This guest or its storage did not confirm snapshot support. Existing snapshots remain visible when permitted.';
+
+	/// en: 'All disk and configuration changes since this snapshot will be lost. Services will be interrupted and the guest will remain stopped. Start it again when ready. Stored backup archives are unaffected.'
+	String get rollbackWarning => 'All disk and configuration changes since this snapshot will be lost. Services will be interrupted and the guest will remain stopped. Start it again when ready. Stored backup archives are unaffected.';
+
+	/// en: 'Snapshot operation is incomplete; rollback is unavailable.'
+	String get incompleteSnapshot => 'Snapshot operation is incomplete; rollback is unavailable.';
+
+	/// en: 'No snapshots were returned for this guest.'
+	String get noSnapshots => 'No snapshots were returned for this guest.';
+
+	/// en: 'Guest'
+	String get selectGuest => 'Guest';
+
+	/// en: 'Backups and recovery'
+	String get backupPage => 'Backups and recovery';
+
+	/// en: 'Guest snapshots, stored backups, recovery and server-owned schedules.'
+	String get backupPageHint => 'Guest snapshots, stored backups, recovery and server-owned schedules.';
+
+	/// en: 'Browse stored backups and restore'
+	String get storedBackups => 'Browse stored backups and restore';
+
 	/// en: 'Guest configuration'
 	String get title => 'Guest configuration';
 
@@ -502,6 +550,22 @@ extension on Translations {
 			'appearance.saveError' => 'Could not save appearance preferences. Check device storage and try again.',
 			'appearance.newerVersion' => 'These appearance preferences need a newer app version. Update the app to change them.',
 			'appearance.retry' => 'Retry',
+			'guestManagement.refreshSnapshots' => 'Refresh snapshots',
+			'guestManagement.createSnapshot' => 'Create snapshot',
+			'guestManagement.rollback' => 'Roll back to snapshot',
+			'guestManagement.snapshots' => 'Snapshots and rollback',
+			'guestManagement.snapshotName' => 'Snapshot name',
+			'guestManagement.description' => 'Description',
+			'guestManagement.remainStopped' => 'Remain stopped after rollback',
+			'guestManagement.snapshotPurpose' => 'Snapshots capture guest disks and settings on their current storage. They are not independent backups and do not protect against storage failure. These snapshots do not include RAM.',
+			'guestManagement.unsupportedSnapshots' => 'This guest or its storage did not confirm snapshot support. Existing snapshots remain visible when permitted.',
+			'guestManagement.rollbackWarning' => 'All disk and configuration changes since this snapshot will be lost. Services will be interrupted and the guest will remain stopped. Start it again when ready. Stored backup archives are unaffected.',
+			'guestManagement.incompleteSnapshot' => 'Snapshot operation is incomplete; rollback is unavailable.',
+			'guestManagement.noSnapshots' => 'No snapshots were returned for this guest.',
+			'guestManagement.selectGuest' => 'Guest',
+			'guestManagement.backupPage' => 'Backups and recovery',
+			'guestManagement.backupPageHint' => 'Guest snapshots, stored backups, recovery and server-owned schedules.',
+			'guestManagement.storedBackups' => 'Browse stored backups and restore',
 			'guestManagement.title' => 'Guest configuration',
 			'guestManagement.load' => 'Read current configuration',
 			'guestManagement.refresh' => 'Refresh configuration',

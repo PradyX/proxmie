@@ -1,3 +1,4 @@
+import 'package:proxmie/features/guest_management/domain/guest_snapshot.dart';
 import 'package:proxmie/features/storage/data/backup_task_parser.dart';
 import 'dart:async';
 import 'dart:io';
@@ -28,6 +29,38 @@ class NativeProxmoxTransport
         NodeShellTransport,
         GuestNetworkTransport,
         GuestManagementTransport {
+  @override
+  Future<Object?> guestSnapshots(
+    ServerAddress address,
+    RequestAuthentication auth,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    GuestTarget target,
+  ) async {
+    _target(target);
+    final path = '${target.apiPath}/snapshot';
+    final feature = '${target.apiPath}/feature?feature=snapshot';
+    final snapshots = (await _read(address, auth, certificate, cancellation, [
+      path,
+    ]))[path];
+    Object? support;
+    try {
+      support = (await _read(address, auth, certificate, cancellation, [
+        feature,
+      ]))[feature];
+    } on ConnectionFailure catch (error) {
+      if (!{
+        ConnectionProblem.permission,
+        ConnectionProblem.unsupported,
+        ConnectionProblem.response,
+      }.contains(error.problem)) {
+        rethrow;
+      }
+      support = {'hasFeature': false};
+    }
+    return {'snapshots': snapshots, 'feature': support};
+  }
+
   @override
   Future<Object?> configuration(
     ServerAddress address,
@@ -63,34 +96,63 @@ class NativeProxmoxTransport
     Map<String, Object?> body,
   ) async {
     _target(target);
-    final allowed = kind == GuestChangeKind.edit
-        ? {
-            'cores',
-            'memory',
-            'name',
-            'hostname',
-            'tags',
-            'startup',
-            'onboot',
-            'digest',
-          }
-        : {'disk', 'size', 'digest'};
+    final allowed = switch (kind) {
+      GuestChangeKind.edit => {
+        'cores',
+        'memory',
+        'name',
+        'hostname',
+        'tags',
+        'startup',
+        'onboot',
+        'digest',
+      },
+      GuestChangeKind.grow => {'disk', 'size', 'digest'},
+      GuestChangeKind.snapshot => {
+        'snapname',
+        'description',
+        'vmstate',
+        'digest',
+      },
+      GuestChangeKind.rollback => {'snapname', 'start', 'digest'},
+    };
     if (body.isEmpty ||
         body.keys.any((k) => !allowed.contains(k)) ||
         body['digest'] is! String ||
         !RegExp(r'^[a-fA-F0-9]{40}$').hasMatch(body['digest'] as String)) {
       throw managementInvalid;
     }
+    final snapname = body['snapname'];
+    if ((kind == GuestChangeKind.snapshot ||
+            kind == GuestChangeKind.rollback) &&
+        (snapname is! String || !validSnapshotName(snapname))) {
+      throw managementInvalid;
+    }
     final path =
-        '${target.apiPath}/${kind == GuestChangeKind.edit ? 'config' : 'resize'}';
+        '${target.apiPath}/${switch (kind) {
+          GuestChangeKind.edit => 'config',
+          GuestChangeKind.grow => 'resize',
+          GuestChangeKind.snapshot => 'snapshot',
+          GuestChangeKind.rollback => 'snapshot/${Uri.encodeComponent(snapname as String)}/rollback',
+        }}';
+    final payload = Map<String, Object?>.from(body);
+    if (kind == GuestChangeKind.snapshot || kind == GuestChangeKind.rollback) {
+      payload.remove('digest');
+    }
+    if (kind == GuestChangeKind.rollback) {
+      payload.remove('snapname');
+    }
+
     return (await _read(
       address,
       auth,
       certificate,
       cancellation,
       [path],
-      method: 'PUT',
-      body: body,
+      method: kind == GuestChangeKind.edit || kind == GuestChangeKind.grow
+          ? 'PUT'
+          : 'POST',
+      body: payload,
     ))[path];
   }
 

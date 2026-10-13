@@ -99,6 +99,10 @@ class SecureGuestChangeStore implements GuestChangeStore {
                   'onboot',
                   'disk',
                   'size',
+                  'snapname',
+                  'description',
+                  'vmstate',
+                  'start',
                 }.contains(k),
               )) {
             throw failure;

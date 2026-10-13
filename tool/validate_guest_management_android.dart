@@ -14,6 +14,7 @@ import 'package:proxmie/features/guest_management/application/guest_management_c
 import 'package:proxmie/features/guest_management/domain/guest_configuration.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
+import 'package:proxmie/features/operations/application/operation_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -66,6 +67,66 @@ Future<void> main() async {
       debugPrint(
         'MANAGEMENT Android edit PASS real save/readback and original tags restored',
       );
+    } else if (stage == 'snapshots') {
+      final snapshots = await controller.snapshots(target);
+      debugPrint(
+        'MANAGEMENT Android snapshot capability=${snapshots.canCreate} existing=${snapshots.entries.length}',
+      );
+      if (!snapshots.canCreate) {
+        throw StateError('Storage does not support snapshots');
+      }
+      final name = 'proxmie_${DateTime.now().millisecondsSinceEpoch ~/ 1000}';
+      final original = (config.config['tags'] ?? '').toString();
+      await _change(container, target, GuestChangeKind.snapshot, {
+        'snapname': name,
+        'description': 'Android validation before tag edit',
+      });
+      final changed = original.isEmpty
+          ? 'proxmie-rollback-check'
+          : '$original;proxmie-rollback-check';
+      await _change(container, target, GuestChangeKind.edit, {'tags': changed});
+      await _change(container, target, GuestChangeKind.rollback, {
+        'snapname': name,
+        'start': 0,
+      });
+      final restored = await controller.read(target);
+      if ((restored.config['tags'] ?? '') != original ||
+          restored.status['status'] != 'stopped') {
+        throw StateError('Rollback verification failed');
+      }
+      debugPrint(
+        'MANAGEMENT Android rollback PASS original tags restored and guest stopped',
+      );
+      final inventoryController = container.read(
+        liveInventoryProvider.notifier,
+      );
+      final lease = Object();
+      inventoryController.setMonitoring(lease, true);
+      await inventoryController.refresh();
+      final power = container.read(operationsProvider.notifier);
+      final start = await power.prepare(target, GuestAction.start);
+      await power.submit(start);
+      final operation = container.read(operationsProvider).entries.first;
+      for (var i = 0; i < 40; i++) {
+        await power.check(operation.id);
+        if (container
+                .read(operationsProvider)
+                .entries
+                .firstWhere((e) => e.id == operation.id)
+                .phase ==
+            OperationPhase.succeeded) {
+          break;
+        }
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+      inventoryController.setMonitoring(lease, false);
+      if ((await controller.read(target)).status['status'] != 'running') {
+        throw StateError('Original running state not restored');
+      }
+      debugPrint(
+        'MANAGEMENT Android snapshots PASS snapshot=$name; original running state restored',
+      );
+      container.read(appRouterProvider).go('/home/backups?guest=container-100');
     } else if (stage == 'grow') {
       final disk = config.disks.entries.firstWhere((e) => e.key == 'rootfs');
       final size = (disk.value / 1073741824).ceil() + 1;

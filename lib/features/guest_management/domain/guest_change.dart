@@ -46,7 +46,14 @@ class GuestChange {
     taskId: taskId ?? this.taskId,
     message: message,
   );
-  String get taskType => 'resize';
+  String get taskType => switch (kind) {
+    GuestChangeKind.edit => 'config',
+    GuestChangeKind.grow => 'resize',
+    GuestChangeKind.snapshot =>
+      '${target.apiKind == 'qemu' ? 'qm' : 'vz'}snapshot',
+    GuestChangeKind.rollback =>
+      '${target.apiKind == 'qemu' ? 'qm' : 'vz'}rollback',
+  };
   String validateTask(Object? raw) {
     if (raw is! String ||
         raw.length > 1024 ||

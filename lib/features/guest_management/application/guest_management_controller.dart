@@ -1,3 +1,4 @@
+import '../domain/guest_snapshot.dart';
 import 'dart:async';
 import 'dart:math';
 import 'package:dio/dio.dart';
@@ -196,6 +197,56 @@ class GuestManagementController extends Notifier<GuestManagementState> {
           (t, a, s, c, x) => t.configuration(a, s, c, x, target),
         ),
       );
+  Future<GuestSnapshots> snapshots(GuestTarget target) async =>
+      GuestSnapshots.parse(
+        await _request(
+          target,
+          (t, a, s, c, x) => t.guestSnapshots(a, s, c, x, target),
+        ),
+      );
+  Future<void> _validateSnapshot(
+    GuestTarget target,
+    GuestChangeKind kind,
+    Map<String, Object?> body,
+  ) async {
+    final name = body['snapname'];
+    if (name is! String ||
+        !validSnapshotName(name) ||
+        body.keys.any(
+          (k) => !{
+            'snapname',
+            'description',
+            'vmstate',
+            'start',
+            'digest',
+          }.contains(k),
+        ) ||
+        (body['description'] != null &&
+            (body['description'] is! String ||
+                (body['description'] as String).length > 4096)) ||
+        (body['vmstate'] != null &&
+            (target.apiKind != 'qemu' || body['vmstate'] != 0)) ||
+        (body['start'] != null && body['start'] != 0)) {
+      throw managementInvalid;
+    }
+    final data = await snapshots(target);
+    final existing = data.entries.where((e) => e.name == name);
+    if (kind == GuestChangeKind.snapshot &&
+        (!data.canCreate || existing.isNotEmpty)) {
+      throw const ConnectionFailure(
+        ConnectionProblem.unsupported,
+        'Snapshot creation is unavailable for this storage, or that snapshot name already exists.',
+      );
+    }
+    if (kind == GuestChangeKind.rollback &&
+        (existing.length != 1 || !existing.single.ready)) {
+      throw const ConnectionFailure(
+        ConnectionProblem.unsupported,
+        'The selected snapshot is missing or incomplete. Refresh the snapshot list.',
+      );
+    }
+  }
+
   void _guard(GuestTarget target) {
     final power = ref.read(operationsProvider);
     final creation = ref.read(provisioningProvider);
@@ -278,6 +329,10 @@ class GuestManagementController extends Notifier<GuestManagementState> {
           );
         }
       }
+      if (kind == GuestChangeKind.snapshot ||
+          kind == GuestChangeKind.rollback) {
+        await _validateSnapshot(target, kind, body);
+      }
       body['digest'] = config.digest;
       config.authorize(kind, body);
       return _prepared = PreparedGuestChange(
@@ -317,6 +372,10 @@ class GuestManagementController extends Notifier<GuestManagementState> {
       }
       final fresh = await read(target);
       fresh.authorize(ticket.kind, ticket.body);
+      if (ticket.kind == GuestChangeKind.snapshot ||
+          ticket.kind == GuestChangeKind.rollback) {
+        await _validateSnapshot(target, ticket.kind, ticket.body);
+      }
       if (fresh.digest != ticket.configuration.digest) throw managementInvalid;
       final random = Random.secure();
       final id =
@@ -352,9 +411,8 @@ class GuestManagementController extends Notifier<GuestManagementState> {
       String? task;
       if (response != null) {
         task = record.validateTask(response);
-      } else if (ticket.kind == GuestChangeKind.edit &&
-          target.apiKind == 'qemu') {
-        // PUT /qemu/config is synchronous; POST is intentionally not used.
+      } else if (ticket.kind != GuestChangeKind.edit) {
+        throw managementInvalid;
       }
       record = record.copy(phase: OperationPhase.accepted, taskId: task);
       _replace(record);
@@ -466,13 +524,22 @@ class GuestManagementController extends Notifier<GuestManagementState> {
         }
       }
       final config = await read(record.target);
-      final verified = record.kind == GuestChangeKind.edit
-          ? config.matches(record.expected)
-          : (config.disks[record.expected['disk']] ?? 0) >=
-                int.parse(
-                      (record.expected['size'] as String).replaceAll('G', ''),
-                    ) *
-                    1073741824;
+      final verified = switch (record.kind) {
+        GuestChangeKind.edit => config.matches(record.expected),
+        GuestChangeKind.grow =>
+          (config.disks[record.expected['disk']] ?? 0) >=
+              int.parse(
+                    (record.expected['size'] as String).replaceAll('G', ''),
+                  ) *
+                  1073741824,
+        GuestChangeKind.snapshot =>
+          record.taskId != null &&
+              (await snapshots(record.target)).entries.any(
+                (e) => e.name == record.expected['snapname'] && e.ready,
+              ),
+        GuestChangeKind.rollback =>
+          record.taskId != null && config.status['status'] == 'stopped',
+      };
       final pending = record.expected.keys
           .where((k) => config.pending.containsKey(k))
           .toList();
@@ -481,7 +548,9 @@ class GuestManagementController extends Notifier<GuestManagementState> {
           phase: verified ? OperationPhase.succeeded : OperationPhase.uncertain,
           message: verified
               ? (pending.isEmpty
-                    ? 'Server configuration verified. Changes are applied.'
+                    ? record.kind == GuestChangeKind.rollback
+                          ? 'Rollback task succeeded; guest is stopped. Start it when you are ready.'
+                          : 'Server configuration verified. Changes are applied.'
                     : 'Server configuration verified. Pending until restart: ${pending.join(', ')}.')
               : 'The expected configuration was not confirmed. Review Proxmox; this action will not be repeated.',
         ),
