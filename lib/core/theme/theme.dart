@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'appearance_preferences.dart';
+import 'appearance_surfaces.dart';
+
 /// Source colors from the supplied SVG and its rose background reference.
 abstract final class ProxmieColors {
   static const brick = Color(0xFFBB3A29);
@@ -10,8 +13,36 @@ abstract final class ProxmieColors {
 
 /// Shared Material 3 foundation for every Proxmie screen.
 class MaterialTheme {
-  const MaterialTheme(this.textTheme);
+  const MaterialTheme(
+    this.textTheme, {
+    this.accent = AccentColor.proxmie,
+    this.surfaceStyle = SurfaceStyle.solid,
+    this.contrast = AppearancePreferences.defaultContrast,
+    this.glassOpacity = AppearancePreferences.defaultGlassOpacity,
+  });
   final TextTheme textTheme;
+  final AccentColor accent;
+  final SurfaceStyle surfaceStyle;
+  final double contrast, glassOpacity;
+
+  ColorScheme scheme(Brightness brightness, {double contrastLevel = 0}) {
+    final userContrast = (contrast - 1).clamp(0.0, 1.0);
+    // System accessibility contrast is a floor, independent of the slider.
+    final effectiveContrast = userContrast > contrastLevel
+        ? userContrast
+        : contrastLevel;
+    if (accent == AccentColor.proxmie) {
+      return _scheme(brightness, contrastLevel: effectiveContrast);
+    }
+    return ColorScheme.fromSeed(
+      seedColor: accent.seed,
+      brightness: brightness,
+      dynamicSchemeVariant: accent == AccentColor.grey
+          ? DynamicSchemeVariant.neutral
+          : DynamicSchemeVariant.tonalSpot,
+      contrastLevel: effectiveContrast,
+    );
+  }
 
   static ColorScheme lightScheme() => _scheme(Brightness.light);
   static ColorScheme darkScheme() => _scheme(Brightness.dark);
@@ -24,12 +55,16 @@ class MaterialTheme {
   static ColorScheme darkHighContrastScheme() =>
       _scheme(Brightness.dark, contrastLevel: 1);
 
-  ThemeData light() => theme(lightScheme());
-  ThemeData dark() => theme(darkScheme());
-  ThemeData lightMediumContrast() => theme(lightMediumContrastScheme());
-  ThemeData lightHighContrast() => theme(lightHighContrastScheme());
-  ThemeData darkMediumContrast() => theme(darkMediumContrastScheme());
-  ThemeData darkHighContrast() => theme(darkHighContrastScheme());
+  ThemeData light() => theme(scheme(Brightness.light));
+  ThemeData dark() => theme(scheme(Brightness.dark));
+  ThemeData lightMediumContrast() =>
+      theme(scheme(Brightness.light, contrastLevel: 0.5));
+  ThemeData lightHighContrast() =>
+      theme(scheme(Brightness.light, contrastLevel: 1));
+  ThemeData darkMediumContrast() =>
+      theme(scheme(Brightness.dark, contrastLevel: 0.5));
+  ThemeData darkHighContrast() =>
+      theme(scheme(Brightness.dark, contrastLevel: 1));
 
   static ColorScheme _scheme(
     Brightness brightness, {
@@ -43,25 +78,26 @@ class MaterialTheme {
       dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
     );
     final brick = tones(ProxmieColors.brick);
-    final rose = tones(ProxmieColors.rose);
-    final blush = tones(ProxmieColors.blush);
     final scheme = brick.copyWith(
-      secondary: rose.primary,
-      onSecondary: rose.onPrimary,
-      secondaryContainer: rose.primaryContainer,
-      onSecondaryContainer: rose.onPrimaryContainer,
-      secondaryFixed: rose.primaryFixed,
-      secondaryFixedDim: rose.primaryFixedDim,
-      onSecondaryFixed: rose.onPrimaryFixed,
-      onSecondaryFixedVariant: rose.onPrimaryFixedVariant,
-      tertiary: blush.primary,
-      onTertiary: blush.onPrimary,
-      tertiaryContainer: blush.primaryContainer,
-      onTertiaryContainer: blush.onPrimaryContainer,
-      tertiaryFixed: blush.primaryFixed,
-      tertiaryFixedDim: blush.primaryFixedDim,
-      onTertiaryFixed: blush.onPrimaryFixed,
-      onTertiaryFixedVariant: blush.onPrimaryFixedVariant,
+      // Accent selections use secondary/tertiary roles too. Keep those
+      // in the brick-red family at every contrast level, rather than
+      // reintroducing the logo's decorative rose/blush colours into controls.
+      secondary: brick.primary,
+      onSecondary: brick.onPrimary,
+      secondaryContainer: brick.primaryContainer,
+      onSecondaryContainer: brick.onPrimaryContainer,
+      secondaryFixed: brick.primaryFixed,
+      secondaryFixedDim: brick.primaryFixedDim,
+      onSecondaryFixed: brick.onPrimaryFixed,
+      onSecondaryFixedVariant: brick.onPrimaryFixedVariant,
+      tertiary: brick.primary,
+      onTertiary: brick.onPrimary,
+      tertiaryContainer: brick.primaryContainer,
+      onTertiaryContainer: brick.onPrimaryContainer,
+      tertiaryFixed: brick.primaryFixed,
+      tertiaryFixedDim: brick.primaryFixedDim,
+      onTertiaryFixed: brick.onPrimaryFixed,
+      onTertiaryFixedVariant: brick.onPrimaryFixedVariant,
     );
     // Let Material's tonal algorithm increase contrast for accessibility modes.
     if (contrastLevel != 0) return scheme;
@@ -71,14 +107,14 @@ class MaterialTheme {
             onPrimary: const Color(0xFF5F150C),
             primaryContainer: const Color(0xFF86271C),
             onPrimaryContainer: const Color(0xFFFFDAD3),
-            secondary: ProxmieColors.blush,
-            onSecondary: const Color(0xFF422838),
-            secondaryContainer: const Color(0xFF513343),
-            onSecondaryContainer: const Color(0xFFFFDDEB),
-            tertiary: const Color(0xFFE9B9D6),
-            onTertiary: const Color(0xFF472438),
-            tertiaryContainer: const Color(0xFF603C51),
-            onTertiaryContainer: const Color(0xFFFFD8EC),
+            secondary: const Color(0xFFFFB4A8),
+            onSecondary: const Color(0xFF5F150C),
+            secondaryContainer: const Color(0xFF86271C),
+            onSecondaryContainer: const Color(0xFFFFDAD3),
+            tertiary: const Color(0xFFFFB4A8),
+            onTertiary: const Color(0xFF5F150C),
+            tertiaryContainer: const Color(0xFF86271C),
+            onTertiaryContainer: const Color(0xFFFFDAD3),
             surface: const Color(0xFF1D1417),
             onSurface: const Color(0xFFF6E6E9),
             onSurfaceVariant: const Color(0xFFD5BCC5),
@@ -100,14 +136,14 @@ class MaterialTheme {
             onPrimary: Colors.white,
             primaryContainer: const Color(0xFFFFDAD3),
             onPrimaryContainer: const Color(0xFF4A160F),
-            secondary: const Color(0xFF94425F),
+            secondary: ProxmieColors.brick,
             onSecondary: Colors.white,
-            secondaryContainer: ProxmieColors.blush,
-            onSecondaryContainer: const Color(0xFF3D2330),
-            tertiary: const Color(0xFF82506C),
+            secondaryContainer: const Color(0xFFFFDAD3),
+            onSecondaryContainer: const Color(0xFF4A160F),
+            tertiary: ProxmieColors.brick,
             onTertiary: Colors.white,
-            tertiaryContainer: const Color(0xFFF5D6E7),
-            onTertiaryContainer: const Color(0xFF3D2330),
+            tertiaryContainer: const Color(0xFFFFDAD3),
+            onTertiaryContainer: const Color(0xFF4A160F),
             surface: const Color(0xFFFFF8F7),
             onSurface: const Color(0xFF302326),
             onSurfaceVariant: const Color(0xFF6D555D),
@@ -148,13 +184,14 @@ class MaterialTheme {
           ),
         );
     final buttonShape = RoundedRectangleBorder(borderRadius: controlRadius);
-    return ThemeData(
+    final base = ThemeData(
       useMaterial3: true,
       brightness: colors.brightness,
       colorScheme: colors,
       textTheme: typography,
       scaffoldBackgroundColor: colors.surface,
       canvasColor: colors.surface,
+      extensions: [SurfaceAppearance(surfaceStyle, glassOpacity: glassOpacity)],
       appBarTheme: AppBarThemeData(
         backgroundColor: colors.surface,
         foregroundColor: colors.onSurface,
@@ -236,7 +273,13 @@ class MaterialTheme {
         selectedColor: colors.secondaryContainer,
         shape: const RoundedRectangleBorder(borderRadius: controlRadius),
         side: BorderSide(color: colors.outlineVariant),
-        labelStyle: typography.labelLarge,
+        labelStyle: typography.labelLarge?.copyWith(
+          color: WidgetStateColor.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? colors.onSecondaryContainer
+                : colors.onSurface,
+          ),
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       ),
       dialogTheme: DialogThemeData(
@@ -279,6 +322,44 @@ class MaterialTheme {
         actionTextColor: colors.inversePrimary,
         behavior: SnackBarBehavior.floating,
         shape: buttonShape,
+      ),
+    );
+    if (surfaceStyle == SurfaceStyle.solid) return base;
+    const defaultOpacity = AppearancePreferences.defaultGlassOpacity;
+    final scaffoldOpacity = glassOpacity <= defaultOpacity
+        ? glassOpacity * (0.54 / defaultOpacity)
+        : 0.54 +
+              (glassOpacity - defaultOpacity) * (0.46 / (1 - defaultOpacity));
+    Color glass(Color color) => color.withValues(alpha: glassOpacity);
+    return base.copyWith(
+      scaffoldBackgroundColor: colors.surface.withValues(
+        alpha: scaffoldOpacity,
+      ),
+      canvasColor: glass(colors.surface),
+      appBarTheme: base.appBarTheme.copyWith(
+        backgroundColor: colors.surface.withValues(alpha: scaffoldOpacity),
+      ),
+      cardTheme: base.cardTheme.copyWith(
+        color: glass(colors.surfaceContainerLowest),
+      ),
+      navigationBarTheme: base.navigationBarTheme.copyWith(
+        backgroundColor: glass(colors.surfaceContainerLow),
+      ),
+      bottomNavigationBarTheme: base.bottomNavigationBarTheme.copyWith(
+        backgroundColor: glass(colors.surfaceContainerLow),
+      ),
+      drawerTheme: base.drawerTheme.copyWith(
+        backgroundColor: glass(colors.surface),
+      ),
+      dialogTheme: base.dialogTheme.copyWith(
+        backgroundColor: glass(colors.surfaceContainerLow),
+      ),
+      bottomSheetTheme: base.bottomSheetTheme.copyWith(
+        backgroundColor: glass(colors.surfaceContainerLow),
+      ),
+      popupMenuTheme: base.popupMenuTheme.copyWith(
+        color: glass(colors.surfaceContainerHigh),
+        surfaceTintColor: Colors.transparent,
       ),
     );
   }

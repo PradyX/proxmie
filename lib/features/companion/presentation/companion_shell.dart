@@ -1,6 +1,7 @@
 import 'package:proxmie/features/inventory/presentation/resource_monitor.dart';
 import 'package:proxmie/features/notifications/presentation/notification_button.dart';
 import 'package:flutter/material.dart';
+import 'package:proxmie/core/theme/appearance_surfaces.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
@@ -76,88 +77,98 @@ class CompanionShell extends ConsumerWidget {
       child: SafeArea(child: child),
     );
     return Scaffold(
-      appBar: AppBar(
-        title: const ProxmieLogo(width: 120),
-        actions: [
-          const NotificationButton(),
-          const Padding(
-            padding: EdgeInsets.only(right: 12),
-            child: ConnectionStatusButton(),
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(kToolbarHeight),
+        child: FrostedPanel(
+          child: AppBar(
+            title: const ProxmieLogo(width: 120),
+            actions: [
+              const NotificationButton(),
+              const Padding(
+                padding: EdgeInsets.only(right: 12),
+                child: ConnectionStatusButton(),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
       body: desktop
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  width: 224,
-                  color: colors.surfaceContainerLow,
-                  child: SafeArea(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const SizedBox(height: 12),
-                          ...List.generate(_items.length, (i) {
-                            final item = _items[i];
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Material(
-                                color: index == i
-                                    ? colors.secondaryContainer
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(14),
-                                child: ListTile(
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  leading: Icon(
-                                    index == i ? item.selected : item.icon,
-                                    color: index == i
-                                        ? colors.onSecondaryContainer
-                                        : colors.onSurfaceVariant,
-                                  ),
-                                  title: Text(
-                                    item.label,
-                                    style: TextStyle(
+                FrostedPanel(
+                  child: Container(
+                    width: 224,
+                    color: appearanceSurfaceColor(
+                      context,
+                      colors.surfaceContainerLow,
+                    ),
+                    child: SafeArea(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const SizedBox(height: 12),
+                            ...List.generate(_items.length, (i) {
+                              final item = _items[i];
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Material(
+                                  color: index == i
+                                      ? colors.secondaryContainer
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: ListTile(
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    leading: Icon(
+                                      index == i ? item.selected : item.icon,
                                       color: index == i
                                           ? colors.onSecondaryContainer
                                           : colors.onSurfaceVariant,
-                                      fontWeight: index == i
-                                          ? FontWeight.w600
-                                          : FontWeight.w400,
                                     ),
+                                    title: Text(
+                                      item.label,
+                                      style: TextStyle(
+                                        color: index == i
+                                            ? colors.onSecondaryContainer
+                                            : colors.onSurfaceVariant,
+                                        fontWeight: index == i
+                                            ? FontWeight.w600
+                                            : FontWeight.w400,
+                                      ),
+                                    ),
+                                    onTap: () => context.go(item.path),
                                   ),
-                                  onTap: () => context.go(item.path),
                                 ),
-                              ),
-                            );
-                          }),
-                          const SizedBox(height: 56),
-                          StatusTag(
-                            label: session.activeProfile == null
-                                ? 'Add your server'
-                                : 'Saved server',
-                            icon: Icons.verified_user_outlined,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            session.activeProfile?.name ??
-                                'Your companion, ready.',
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            session.activeProfile == null
-                                ? 'Connect your own infrastructure.'
-                                : 'Your own infrastructure.',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.onSurfaceVariant),
-                          ),
-                          const SizedBox(height: 8),
-                        ],
+                              );
+                            }),
+                            const SizedBox(height: 56),
+                            StatusTag(
+                              label: session.activeProfile == null
+                                  ? 'Add your server'
+                                  : 'Saved server',
+                              icon: Icons.verified_user_outlined,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              session.activeProfile?.name ??
+                                  'Your companion, ready.',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              session.activeProfile == null
+                                  ? 'Connect your own infrastructure.'
+                                  : 'Your own infrastructure.',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: colors.onSurfaceVariant),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -174,20 +185,22 @@ class CompanionShell extends ConsumerWidget {
           : content,
       bottomNavigationBar: desktop
           ? null
-          : NavigationBar(
-              selectedIndex: index,
-              labelBehavior:
-                  NavigationDestinationLabelBehavior.onlyShowSelected,
-              onDestinationSelected: (i) => context.go(_items[i].path),
-              destinations: _items
-                  .map(
-                    (item) => NavigationDestination(
-                      icon: Icon(item.icon),
-                      selectedIcon: Icon(item.selected),
-                      label: item.label,
-                    ),
-                  )
-                  .toList(),
+          : FrostedPanel(
+              child: NavigationBar(
+                selectedIndex: index,
+                labelBehavior:
+                    NavigationDestinationLabelBehavior.onlyShowSelected,
+                onDestinationSelected: (i) => context.go(_items[i].path),
+                destinations: _items
+                    .map(
+                      (item) => NavigationDestination(
+                        icon: Icon(item.icon),
+                        selectedIcon: Icon(item.selected),
+                        label: item.label,
+                      ),
+                    )
+                    .toList(),
+              ),
             ),
     );
   }

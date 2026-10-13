@@ -43,6 +43,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final TranslationsLoginEn login = TranslationsLoginEn._(_root);
 	late final TranslationsHomeEn home = TranslationsHomeEn._(_root);
 	late final TranslationsCommonEn common = TranslationsCommonEn._(_root);
+	late final TranslationsAppearanceEn appearance = TranslationsAppearanceEn._(_root);
 }
 
 // Path: login
@@ -132,6 +133,102 @@ class TranslationsCommonEn {
 	String get no => 'No';
 }
 
+// Path: appearance
+class TranslationsAppearanceEn {
+	TranslationsAppearanceEn._(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Appearance'
+	String get title => 'Appearance';
+
+	/// en: 'Theme mode'
+	String get themeMode => 'Theme mode';
+
+	/// en: 'System'
+	String get system => 'System';
+
+	/// en: 'Light'
+	String get light => 'Light';
+
+	/// en: 'Dark'
+	String get dark => 'Dark';
+
+	/// en: 'Surface style'
+	String get surfaceStyle => 'Surface style';
+
+	/// en: 'Solid'
+	String get solid => 'Solid';
+
+	/// en: 'Frosted'
+	String get frosted => 'Frosted';
+
+	/// en: 'Accent colour'
+	String get accentColor => 'Accent colour';
+
+	/// en: 'Interface'
+	String get interface => 'Interface';
+
+	/// en: 'Contrast'
+	String get contrast => 'Contrast';
+
+	/// en: 'Increase the contrast of colours, text and borders.'
+	String get contrastHint => 'Increase the contrast of colours, text and borders.';
+
+	/// en: 'Glass opacity'
+	String get glassOpacity => 'Glass opacity';
+
+	/// en: 'Higher values make frosted panels more solid.'
+	String get glassOpacityHint => 'Higher values make frosted panels more solid.';
+
+	/// en: 'Choose Frosted to adjust glass opacity.'
+	String get glassOpacitySolidHint => 'Choose Frosted to adjust glass opacity.';
+
+	/// en: 'Proxmie (default)'
+	String get proxmie => 'Proxmie (default)';
+
+	/// en: 'Green'
+	String get green => 'Green';
+
+	/// en: 'Blue'
+	String get blue => 'Blue';
+
+	/// en: 'Purple'
+	String get purple => 'Purple';
+
+	/// en: 'Teal'
+	String get teal => 'Teal';
+
+	/// en: 'Orange'
+	String get orange => 'Orange';
+
+	/// en: 'Red'
+	String get red => 'Red';
+
+	/// en: 'Amber'
+	String get amber => 'Amber';
+
+	/// en: 'Grey'
+	String get grey => 'Grey';
+
+	/// en: 'Appearance changed for this session. I couldn’t save the theme mode.'
+	String get modeSaveError => 'Appearance changed for this session. I couldn’t save the theme mode.';
+
+	/// en: 'Could not load appearance preferences. Retry to keep your saved choices.'
+	String get loadError => 'Could not load appearance preferences. Retry to keep your saved choices.';
+
+	/// en: 'Could not save appearance preferences. Check device storage and try again.'
+	String get saveError => 'Could not save appearance preferences. Check device storage and try again.';
+
+	/// en: 'These appearance preferences need a newer app version. Update the app to change them.'
+	String get newerVersion => 'These appearance preferences need a newer app version. Update the app to change them.';
+
+	/// en: 'Retry'
+	String get retry => 'Retry';
+}
+
 /// The flat map containing all translations for locale <en>.
 /// Only for edge cases! For simple maps, use the map function of this library.
 ///
@@ -160,6 +257,35 @@ extension on Translations {
 			'common.ok' => 'OK',
 			'common.yes' => 'Yes',
 			'common.no' => 'No',
+			'appearance.title' => 'Appearance',
+			'appearance.themeMode' => 'Theme mode',
+			'appearance.system' => 'System',
+			'appearance.light' => 'Light',
+			'appearance.dark' => 'Dark',
+			'appearance.surfaceStyle' => 'Surface style',
+			'appearance.solid' => 'Solid',
+			'appearance.frosted' => 'Frosted',
+			'appearance.accentColor' => 'Accent colour',
+			'appearance.interface' => 'Interface',
+			'appearance.contrast' => 'Contrast',
+			'appearance.contrastHint' => 'Increase the contrast of colours, text and borders.',
+			'appearance.glassOpacity' => 'Glass opacity',
+			'appearance.glassOpacityHint' => 'Higher values make frosted panels more solid.',
+			'appearance.glassOpacitySolidHint' => 'Choose Frosted to adjust glass opacity.',
+			'appearance.proxmie' => 'Proxmie (default)',
+			'appearance.green' => 'Green',
+			'appearance.blue' => 'Blue',
+			'appearance.purple' => 'Purple',
+			'appearance.teal' => 'Teal',
+			'appearance.orange' => 'Orange',
+			'appearance.red' => 'Red',
+			'appearance.amber' => 'Amber',
+			'appearance.grey' => 'Grey',
+			'appearance.modeSaveError' => 'Appearance changed for this session. I couldn’t save the theme mode.',
+			'appearance.loadError' => 'Could not load appearance preferences. Retry to keep your saved choices.',
+			'appearance.saveError' => 'Could not save appearance preferences. Check device storage and try again.',
+			'appearance.newerVersion' => 'These appearance preferences need a newer app version. Update the app to change them.',
+			'appearance.retry' => 'Retry',
 			_ => null,
 		};
 	}

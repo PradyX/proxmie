@@ -1,39 +1,45 @@
 import 'package:flutter/material.dart';
-import 'package:proxmie/storage/secure_storage.dart';
-import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-part 'theme_provider.g.dart';
+import 'theme_mode_store.dart';
 
-@riverpod
-class ThemeModeNotifier extends _$ThemeModeNotifier {
-  static const _themeKey = 'app_theme_mode';
+final themeModeStoreProvider = Provider<ThemeModeStore>(
+  (ref) => SecureThemeModeStore(),
+);
+
+final themeModeNotifierProvider =
+    AutoDisposeNotifierProvider<ThemeModeNotifier, ThemeMode>(
+      ThemeModeNotifier.new,
+    );
+
+class ThemeModeNotifier extends AutoDisposeNotifier<ThemeMode> {
+  int _choices = 0;
+  bool _alive = true;
+  Future<void> _tail = Future.value();
 
   @override
   ThemeMode build() {
+    ref.onDispose(() => _alive = false);
     _loadTheme();
     return ThemeMode.system;
   }
 
   Future<void> _loadTheme() async {
     try {
-      final data = await SecureStorage.instance.read(_themeKey);
-      if (data != null && data['mode'] != null) {
-        final savedMode = data['mode'] as String;
-        state = ThemeMode.values.firstWhere(
-          (e) => e.name == savedMode,
-          orElse: () => ThemeMode.system,
-        );
-      }
+      final choice = _choices;
+      final mode = await ref.read(themeModeStoreProvider).load();
+      if (_alive && choice == _choices) state = mode;
     } catch (_) {
       // Fallback to system if read fails
     }
   }
 
-  Future<void> setThemeMode(ThemeMode mode) async {
+  Future<void> setThemeMode(ThemeMode mode) {
+    _choices++;
     state = mode;
-    await SecureStorage.instance.write(
-      key: _themeKey,
-      value: {'mode': mode.name},
-    );
+    final store = ref.read(themeModeStoreProvider);
+    final save = _tail.then((_) => store.save(mode));
+    _tail = save.then<void>((_) {}, onError: (Object _) {});
+    return save;
   }
 }

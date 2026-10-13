@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:proxmie/core/navigation/app_router.dart';
 import 'package:proxmie/core/theme/theme.dart';
 import 'package:proxmie/core/theme/theme_provider.dart';
+import 'package:proxmie/core/theme/appearance_provider.dart';
+import 'package:proxmie/core/theme/appearance_surfaces.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/presentation/second_factor_monitor.dart';
@@ -41,7 +43,14 @@ class ProxmieApp extends ConsumerWidget {
     );
     final themeMode = ref.watch(themeModeNotifierProvider);
     final textTheme = Theme.of(context).textTheme;
-    final theme = MaterialTheme(textTheme);
+    final appearance = ref.watch(appearanceProvider).preferences;
+    final theme = MaterialTheme(
+      textTheme,
+      accent: appearance.accent,
+      surfaceStyle: appearance.surfaceStyle,
+      contrast: appearance.contrast,
+      glassOpacity: appearance.glassOpacity,
+    );
 
     return MaterialApp.router(
       title: 'Proxmie',
@@ -52,13 +61,15 @@ class ProxmieApp extends ConsumerWidget {
       highContrastDarkTheme: theme.darkHighContrast(),
       themeMode: themeMode,
       routerConfig: router,
-      builder: (context, child) => InstallerRecoveryMonitor(
-        router: router,
-        child: NotificationHistoryMonitor(
-          child: LabWidgetBridge(
-            child: SecondFactorMonitor(
-              navigatorKey: ref.watch(appNavigatorKeyProvider),
-              child: child!,
+      builder: (context, child) => AppearanceBackground(
+        child: InstallerRecoveryMonitor(
+          router: router,
+          child: NotificationHistoryMonitor(
+            child: LabWidgetBridge(
+              child: SecondFactorMonitor(
+                navigatorKey: ref.watch(appNavigatorKeyProvider),
+                child: child!,
+              ),
             ),
           ),
         ),

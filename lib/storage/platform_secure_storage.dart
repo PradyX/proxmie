@@ -58,4 +58,22 @@ abstract final class PlatformSecureStorage {
     lOptions: linux,
     wOptions: windows,
   );
+
+  // New appearance records use a Proxmie-owned service. The login Keychain
+  // supports the existing local macOS signing configuration; legacy theme
+  // mode records remain in the original service and can be read for migration.
+  static const appearancePreferences = FlutterSecureStorage(
+    aOptions: android,
+    iOptions: IOSOptions(
+      accountName: 'proxmie.appearance.v1',
+      accessibility: KeychainAccessibility.unlocked_this_device,
+      synchronizable: false,
+    ),
+    mOptions: MacOsOptions(
+      accountName: 'proxmie.appearance.v1',
+      usesDataProtectionKeychain: false,
+    ),
+    lOptions: linux,
+    wOptions: windows,
+  );
 }

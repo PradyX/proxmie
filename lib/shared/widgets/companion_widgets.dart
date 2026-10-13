@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:proxmie/core/theme/appearance_surfaces.dart';
 
 class StatusTag extends StatelessWidget {
   const StatusTag({
@@ -97,30 +98,33 @@ class CompanionPanel extends StatelessWidget {
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) => Card(
-    color: color,
-    margin: EdgeInsets.zero,
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (title != null) ...[
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title!,
-                    style: Theme.of(context).textTheme.titleLarge,
+  Widget build(BuildContext context) => FrostedPanel(
+    borderRadius: BorderRadius.circular(24),
+    child: Card(
+      color: color == null ? null : appearanceSurfaceColor(context, color!),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (title != null) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title!,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
                   ),
-                ),
-                if (action != null) action!,
-              ],
-            ),
-            const SizedBox(height: 18),
+                  if (action != null) action!,
+                ],
+              ),
+              const SizedBox(height: 18),
+            ],
+            child,
           ],
-          child,
-        ],
+        ),
       ),
     ),
   );
