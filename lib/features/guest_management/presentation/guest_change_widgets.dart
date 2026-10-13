@@ -9,6 +9,7 @@ import '../domain/guest_change.dart';
 import '../domain/guest_configuration.dart';
 
 String changeLabel(GuestChangeKind kind) => switch (kind) {
+  GuestChangeKind.backup => t.guestManagement.backupNow,
   GuestChangeKind.edit => t.guestManagement.edit,
   GuestChangeKind.grow => t.guestManagement.growAction,
   GuestChangeKind.snapshot => t.guestManagement.createSnapshot,
@@ -26,6 +27,11 @@ String fieldLabel(String key) => switch (key) {
   'snapname' => t.guestManagement.snapshotName,
   'description' => t.guestManagement.description,
   'start' => t.guestManagement.remainStopped,
+  'storage' => t.guestManagement.destination,
+  'mode' => t.guestManagement.backupMode,
+  'compress' => t.guestManagement.compression,
+  'vmid' => t.guestManagement.guestId,
+  'remove' => t.guestManagement.keepBackups,
   _ => key,
 };
 Future<bool> reviewGuestChange(
@@ -43,6 +49,12 @@ Future<bool> reviewGuestChange(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
+              ProviderScope.containerOf(
+                    context,
+                  ).read(companionProvider).activeProfile?.name ??
+                  '',
+            ),
+            Text(
               t.guestManagement.target(
                 name: ticket.configuration.name,
                 kind: ticket.configuration.target.kind.shortLabel,
@@ -53,14 +65,20 @@ Future<bool> reviewGuestChange(
             const SizedBox(height: 12),
             for (final e in ticket.body.entries)
               if (e.key != 'digest')
-                Text(
-                  t.guestManagement.change(
-                    field: fieldLabel(e.key),
-                    before:
-                        ticket.configuration.config[e.key]?.toString() ?? '—',
-                    after: e.value.toString(),
+                if (ticket.kind != GuestChangeKind.edit &&
+                    ticket.kind != GuestChangeKind.grow)
+                  Text(
+                    '${fieldLabel(e.key)}: ${e.key == 'remove' || e.key == 'start' ? t.guestManagement.yes : e.value}',
+                  )
+                else
+                  Text(
+                    t.guestManagement.change(
+                      field: fieldLabel(e.key),
+                      before:
+                          ticket.configuration.config[e.key]?.toString() ?? '—',
+                      after: e.value.toString(),
+                    ),
                   ),
-                ),
             if (consequence != null) ...[
               const SizedBox(height: 12),
               Text(consequence),
@@ -122,6 +140,9 @@ class GuestChangeRecords extends ConsumerWidget {
                   if (e.phase == OperationPhase.accepted ||
                       e.phase == OperationPhase.running)
                     Text(t.guestManagement.applying),
+                  if (e.phase == OperationPhase.accepted ||
+                      e.phase == OperationPhase.running)
+                    const LinearProgressIndicator(),
                   if (e.phase == OperationPhase.succeeded && e.message == null)
                     Text(t.guestManagement.applied),
                   if (e.blocks)

@@ -86,6 +86,19 @@ appearance:
 
 
 guestManagement:
+  backupSchedules: "Backup schedules"
+  noCompression: "None"
+  backupNow: "Back up now"
+  destination: "Destination storage"
+  backupMode: "Backup mode"
+  compression: "Compression"
+  guestId: "Guest ID"
+  keepBackups: "Keep existing backups"
+  yes: "Yes"
+  backupPurpose: "Create an independent backup archive on the chosen storage. This run does not change schedules or prune older archives."
+  backupWarning: "Snapshot mode may briefly freeze filesystems; suspend mode pauses the guest, and stop mode shuts it down for the backup. Proxmox applies the guest’s configured backup exclusions. A successful task does not prove the archive can be restored."
+  noDestinations: "No active backup destination is visible on this guest’s node."
+  freeSpace: "$storage · $space GiB available"
   refreshSnapshots: "Refresh snapshots"
   createSnapshot: "Create snapshot"
   rollback: "Roll back to snapshot"
@@ -132,5 +145,5 @@ guestManagement:
   growAction: "Grow guest disk"
   failed: "The operation could not be prepared. Refresh the guest and try again."
   state: "$action · $state"
-  applying: "Accepted by the server. Waiting for the task and configuration readback."
+  applying: "Accepted by the server. Waiting for the verified result."
   applied: "Verified by server readback."

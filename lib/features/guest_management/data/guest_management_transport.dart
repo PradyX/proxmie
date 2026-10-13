@@ -5,6 +5,14 @@ import 'package:proxmie/features/operations/domain/guest_operation.dart';
 import '../domain/guest_configuration.dart';
 
 abstract interface class GuestManagementTransport {
+  Future<Object?> backupDestination(
+    ServerAddress address,
+    RequestAuthentication auth,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    GuestTarget target,
+    String storage,
+  );
   Future<Object?> guestSnapshots(
     ServerAddress address,
     RequestAuthentication auth,

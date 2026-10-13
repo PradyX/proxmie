@@ -1,3 +1,6 @@
+import 'package:proxmie/features/storage/application/backup_controller.dart';
+import '../domain/backup_destination.dart';
+import 'package:proxmie/features/storage/domain/storage.dart';
 import '../domain/guest_snapshot.dart';
 import 'dart:async';
 import 'dart:math';
@@ -197,6 +200,47 @@ class GuestManagementController extends Notifier<GuestManagementState> {
           (t, a, s, c, x) => t.configuration(a, s, c, x, target),
         ),
       );
+  Future<BackupDestination> destination(
+    GuestTarget target,
+    String storage,
+  ) async => BackupDestination.parse(
+    storage,
+    await _request(
+      target,
+      (t, a, s, c, x) => t.backupDestination(a, s, c, x, target, storage),
+    ),
+  );
+  Future<void> _validateBackup(
+    GuestTarget target,
+    Map<String, Object?> body,
+  ) async {
+    final storage = body['storage'];
+    if (storage is! String ||
+        !StorageTarget.validSegment(storage) ||
+        body['vmid'] != '${target.id}' ||
+        body['remove'] != 0 ||
+        body.keys.any(
+          (k) => !{
+            'vmid',
+            'storage',
+            'mode',
+            'compress',
+            'remove',
+            'digest',
+          }.contains(k),
+        ) ||
+        !{'snapshot', 'suspend', 'stop'}.contains(body['mode']) ||
+        !{'zstd', 'gzip', 'lzo', '0'}.contains(body['compress'])) {
+      throw managementInvalid;
+    }
+    if (!(await destination(target, storage)).permitted) {
+      throw const ConnectionFailure(
+        ConnectionProblem.permission,
+        'Choose an active backup storage with available space and Datastore.AllocateSpace permission.',
+      );
+    }
+  }
+
   Future<GuestSnapshots> snapshots(GuestTarget target) async =>
       GuestSnapshots.parse(
         await _request(
@@ -333,6 +377,9 @@ class GuestManagementController extends Notifier<GuestManagementState> {
           kind == GuestChangeKind.rollback) {
         await _validateSnapshot(target, kind, body);
       }
+      if (kind == GuestChangeKind.backup) {
+        await _validateBackup(target, body);
+      }
       body['digest'] = config.digest;
       config.authorize(kind, body);
       return _prepared = PreparedGuestChange(
@@ -372,6 +419,9 @@ class GuestManagementController extends Notifier<GuestManagementState> {
       }
       final fresh = await read(target);
       fresh.authorize(ticket.kind, ticket.body);
+      if (ticket.kind == GuestChangeKind.backup) {
+        await _validateBackup(target, ticket.body);
+      }
       if (ticket.kind == GuestChangeKind.snapshot ||
           ticket.kind == GuestChangeKind.rollback) {
         await _validateSnapshot(target, ticket.kind, ticket.body);
@@ -525,6 +575,7 @@ class GuestManagementController extends Notifier<GuestManagementState> {
       }
       final config = await read(record.target);
       final verified = switch (record.kind) {
+        GuestChangeKind.backup => record.taskId != null,
         GuestChangeKind.edit => config.matches(record.expected),
         GuestChangeKind.grow =>
           (config.disks[record.expected['disk']] ?? 0) >=
@@ -548,7 +599,9 @@ class GuestManagementController extends Notifier<GuestManagementState> {
           phase: verified ? OperationPhase.succeeded : OperationPhase.uncertain,
           message: verified
               ? (pending.isEmpty
-                    ? record.kind == GuestChangeKind.rollback
+                    ? record.kind == GuestChangeKind.backup
+                          ? 'Backup task succeeded. The archive has not been restore-tested.'
+                          : record.kind == GuestChangeKind.rollback
                           ? 'Rollback task succeeded; guest is stopped. Start it when you are ready.'
                           : 'Server configuration verified. Changes are applied.'
                     : 'Server configuration verified. Pending until restart: ${pending.join(', ')}.')
@@ -556,6 +609,21 @@ class GuestManagementController extends Notifier<GuestManagementState> {
         ),
       );
       await _save();
+      if (verified && record.kind == GuestChangeKind.backup) {
+        final storage = StorageTarget(
+          record.target.connectionId,
+          record.target.node,
+          record.expected['storage'] as String,
+        );
+        if (ref.exists(backupProvider(storage))) {
+          unawaited(ref.read(backupProvider(storage).notifier).refresh());
+        }
+        if (ref.exists(backupActivityProvider(storage))) {
+          unawaited(
+            ref.read(backupActivityProvider(storage).notifier).refresh(),
+          );
+        }
+      }
       unawaited(ref.read(liveInventoryProvider.notifier).refresh());
     } catch (_) {
       _replace(

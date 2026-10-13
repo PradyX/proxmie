@@ -30,6 +30,30 @@ class NativeProxmoxTransport
         GuestNetworkTransport,
         GuestManagementTransport {
   @override
+  Future<Object?> backupDestination(
+    ServerAddress address,
+    RequestAuthentication auth,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    GuestTarget target,
+    String storage,
+  ) async {
+    _target(target);
+    if (!StorageTarget.validSegment(storage)) {
+      throw managementInvalid;
+    }
+    final path =
+        'nodes/${target.node}/storage/${Uri.encodeComponent(storage)}/status';
+    final permission =
+        'access/permissions?path=${Uri.encodeQueryComponent('/storage/$storage')}';
+    final data = await _read(address, auth, certificate, cancellation, [
+      path,
+      permission,
+    ]);
+    return {'status': data[path], 'permissions': data[permission]};
+  }
+
+  @override
   Future<Object?> guestSnapshots(
     ServerAddress address,
     RequestAuthentication auth,
@@ -97,6 +121,14 @@ class NativeProxmoxTransport
   ) async {
     _target(target);
     final allowed = switch (kind) {
+      GuestChangeKind.backup => {
+        'vmid',
+        'storage',
+        'mode',
+        'compress',
+        'remove',
+        'digest',
+      },
       GuestChangeKind.edit => {
         'cores',
         'memory',
@@ -130,12 +162,24 @@ class NativeProxmoxTransport
     }
     final path =
         '${target.apiPath}/${switch (kind) {
+          GuestChangeKind.backup => 'vzdump',
           GuestChangeKind.edit => 'config',
           GuestChangeKind.grow => 'resize',
           GuestChangeKind.snapshot => 'snapshot',
           GuestChangeKind.rollback => 'snapshot/${Uri.encodeComponent(snapname as String)}/rollback',
         }}';
     final payload = Map<String, Object?>.from(body);
+    if (kind == GuestChangeKind.backup) {
+      if (body['vmid'] != '${target.id}' ||
+          body['remove'] != 0 ||
+          body['storage'] is! String ||
+          !StorageTarget.validSegment(body['storage'] as String) ||
+          !{'snapshot', 'suspend', 'stop'}.contains(body['mode']) ||
+          !{'zstd', 'gzip', 'lzo', '0'}.contains(body['compress'])) {
+        throw managementInvalid;
+      }
+      payload.remove('digest');
+    }
     if (kind == GuestChangeKind.snapshot || kind == GuestChangeKind.rollback) {
       payload.remove('digest');
     }
@@ -143,17 +187,20 @@ class NativeProxmoxTransport
       payload.remove('snapname');
     }
 
+    final requestPath = kind == GuestChangeKind.backup
+        ? 'nodes/${target.node}/vzdump'
+        : path;
     return (await _read(
       address,
       auth,
       certificate,
       cancellation,
-      [path],
+      [requestPath],
       method: kind == GuestChangeKind.edit || kind == GuestChangeKind.grow
           ? 'PUT'
           : 'POST',
       body: payload,
-    ))[path];
+    ))[requestPath];
   }
 
   static const timeout = Duration(seconds: 10);

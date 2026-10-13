@@ -323,6 +323,45 @@ class TranslationsGuestManagementEn {
 
 	// Translations
 
+	/// en: 'Backup schedules'
+	String get backupSchedules => 'Backup schedules';
+
+	/// en: 'None'
+	String get noCompression => 'None';
+
+	/// en: 'Back up now'
+	String get backupNow => 'Back up now';
+
+	/// en: 'Destination storage'
+	String get destination => 'Destination storage';
+
+	/// en: 'Backup mode'
+	String get backupMode => 'Backup mode';
+
+	/// en: 'Compression'
+	String get compression => 'Compression';
+
+	/// en: 'Guest ID'
+	String get guestId => 'Guest ID';
+
+	/// en: 'Keep existing backups'
+	String get keepBackups => 'Keep existing backups';
+
+	/// en: 'Yes'
+	String get yes => 'Yes';
+
+	/// en: 'Create an independent backup archive on the chosen storage. This run does not change schedules or prune older archives.'
+	String get backupPurpose => 'Create an independent backup archive on the chosen storage. This run does not change schedules or prune older archives.';
+
+	/// en: 'Snapshot mode may briefly freeze filesystems; suspend mode pauses the guest, and stop mode shuts it down for the backup. Proxmox applies the guest’s configured backup exclusions. A successful task does not prove the archive can be restored.'
+	String get backupWarning => 'Snapshot mode may briefly freeze filesystems; suspend mode pauses the guest, and stop mode shuts it down for the backup. Proxmox applies the guest’s configured backup exclusions. A successful task does not prove the archive can be restored.';
+
+	/// en: 'No active backup destination is visible on this guest’s node.'
+	String get noDestinations => 'No active backup destination is visible on this guest’s node.';
+
+	/// en: '$storage · $space GiB available'
+	String freeSpace({required Object storage, required Object space}) => '${storage} · ${space} GiB available';
+
 	/// en: 'Refresh snapshots'
 	String get refreshSnapshots => 'Refresh snapshots';
 
@@ -461,8 +500,8 @@ class TranslationsGuestManagementEn {
 	/// en: '$action · $state'
 	String state({required Object action, required Object state}) => '${action} · ${state}';
 
-	/// en: 'Accepted by the server. Waiting for the task and configuration readback.'
-	String get applying => 'Accepted by the server. Waiting for the task and configuration readback.';
+	/// en: 'Accepted by the server. Waiting for the verified result.'
+	String get applying => 'Accepted by the server. Waiting for the verified result.';
 
 	/// en: 'Verified by server readback.'
 	String get applied => 'Verified by server readback.';
@@ -550,6 +589,19 @@ extension on Translations {
 			'appearance.saveError' => 'Could not save appearance preferences. Check device storage and try again.',
 			'appearance.newerVersion' => 'These appearance preferences need a newer app version. Update the app to change them.',
 			'appearance.retry' => 'Retry',
+			'guestManagement.backupSchedules' => 'Backup schedules',
+			'guestManagement.noCompression' => 'None',
+			'guestManagement.backupNow' => 'Back up now',
+			'guestManagement.destination' => 'Destination storage',
+			'guestManagement.backupMode' => 'Backup mode',
+			'guestManagement.compression' => 'Compression',
+			'guestManagement.guestId' => 'Guest ID',
+			'guestManagement.keepBackups' => 'Keep existing backups',
+			'guestManagement.yes' => 'Yes',
+			'guestManagement.backupPurpose' => 'Create an independent backup archive on the chosen storage. This run does not change schedules or prune older archives.',
+			'guestManagement.backupWarning' => 'Snapshot mode may briefly freeze filesystems; suspend mode pauses the guest, and stop mode shuts it down for the backup. Proxmox applies the guest’s configured backup exclusions. A successful task does not prove the archive can be restored.',
+			'guestManagement.noDestinations' => 'No active backup destination is visible on this guest’s node.',
+			'guestManagement.freeSpace' => ({required Object storage, required Object space}) => '${storage} · ${space} GiB available',
 			'guestManagement.refreshSnapshots' => 'Refresh snapshots',
 			'guestManagement.createSnapshot' => 'Create snapshot',
 			'guestManagement.rollback' => 'Roll back to snapshot',
@@ -596,7 +648,7 @@ extension on Translations {
 			'guestManagement.growAction' => 'Grow guest disk',
 			'guestManagement.failed' => 'The operation could not be prepared. Refresh the guest and try again.',
 			'guestManagement.state' => ({required Object action, required Object state}) => '${action} · ${state}',
-			'guestManagement.applying' => 'Accepted by the server. Waiting for the task and configuration readback.',
+			'guestManagement.applying' => 'Accepted by the server. Waiting for the verified result.',
 			'guestManagement.applied' => 'Verified by server readback.',
 			_ => null,
 		};

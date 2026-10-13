@@ -67,6 +67,36 @@ Future<void> main() async {
       debugPrint(
         'MANAGEMENT Android edit PASS real save/readback and original tags restored',
       );
+    } else if (stage == 'backup') {
+      final candidates =
+          inventory.storages
+              .where((s) => s.target.node == target.node && s.supportsBackups)
+              .toList()
+            ..sort((a, b) => (b.free ?? 0).compareTo(a.free ?? 0));
+      String? destination;
+      for (final mount in candidates) {
+        if ((await controller.destination(
+          target,
+          mount.target.storage,
+        )).permitted) {
+          destination = mount.target.storage;
+          break;
+        }
+      }
+      if (destination == null) {
+        throw StateError('No permitted backup destination');
+      }
+      await _change(container, target, GuestChangeKind.backup, {
+        'vmid': '100',
+        'storage': destination,
+        'mode': 'snapshot',
+        'compress': 'zstd',
+        'remove': 0,
+      });
+      debugPrint(
+        'MANAGEMENT Android backup PASS LXC100 destination=$destination; exact successful vzdump task; no pruning or schedule change',
+      );
+      container.read(appRouterProvider).go('/home/backups?guest=container-100');
     } else if (stage == 'snapshots') {
       final snapshots = await controller.snapshots(target);
       debugPrint(

@@ -1,3 +1,5 @@
+import 'backup_guest_actions.dart';
+import 'package:proxmie/i18n/strings.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -228,6 +230,20 @@ class _LiveBackups extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          BackupGuestActions(
+            node: target.node,
+            defaultStorage: target.storage,
+            showArchiveLinks: false,
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => context.push('/home/backups'),
+              icon: const Icon(Icons.schedule_outlined),
+              label: Text(t.guestManagement.backupSchedules),
+            ),
+          ),
+          const SizedBox(height: 16),
           BackupActivityList(
             snapshot: activity.snapshot,
             fresh: activity.fresh,

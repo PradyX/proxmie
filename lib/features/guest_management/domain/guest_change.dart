@@ -47,6 +47,7 @@ class GuestChange {
     message: message,
   );
   String get taskType => switch (kind) {
+    GuestChangeKind.backup => 'vzdump',
     GuestChangeKind.edit => 'config',
     GuestChangeKind.grow => 'resize',
     GuestChangeKind.snapshot =>

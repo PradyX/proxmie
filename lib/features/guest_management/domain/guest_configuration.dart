@@ -7,7 +7,7 @@ const managementInvalid = ConnectionFailure(
   'Guest information changed or is incomplete. Refresh and review the guest again.',
 );
 
-enum GuestChangeKind { edit, grow, snapshot, rollback }
+enum GuestChangeKind { edit, grow, snapshot, rollback, backup }
 
 class GuestConfiguration {
   GuestConfiguration({
@@ -166,7 +166,9 @@ class GuestConfiguration {
         'VM.Snapshot.Rollback permission is required for this guest.',
       );
     }
-    final required = kind == GuestChangeKind.rollback
+    final required = kind == GuestChangeKind.backup
+        ? {'VM.Backup'}
+        : kind == GuestChangeKind.rollback
         ? <String>{}
         : kind == GuestChangeKind.snapshot
         ? {'VM.Snapshot'}

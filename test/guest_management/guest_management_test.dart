@@ -30,6 +30,28 @@ class ManagementFixtureTransport extends OperationFixtureTransport
     implements GuestManagementTransport {
   ManagementFixtureTransport(this.journal);
   final MemoryChanges journal;
+  bool backupStorageAllowed = true;
+  @override
+  Future<Object?> backupDestination(
+    ServerAddress a,
+    RequestAuthentication s,
+    CertificateDetails c,
+    CancelToken x,
+    GuestTarget target,
+    String storage,
+  ) async => {
+    'status': {
+      'active': 1,
+      'enabled': 1,
+      'content': 'backup',
+      'avail': 10737418240,
+    },
+    'permissions': {
+      '/storage/$storage': {
+        if (backupStorageAllowed) 'Datastore.AllocateSpace': 0,
+      },
+    },
+  };
   final snapshotRows = <Map<String, Object?>>[];
   bool snapshotSupport = true;
   String guestStatus = 'running';
@@ -58,6 +80,7 @@ class ManagementFixtureTransport extends OperationFixtureTransport
     'VM.Config.Options',
     'VM.Config.Disk',
     'VM.Snapshot',
+    'VM.Backup',
   };
   List<Map<String, Object?>> pendingChanges = [];
   int changes = 0;
@@ -102,6 +125,9 @@ class ManagementFixtureTransport extends OperationFixtureTransport
     if (kind == GuestChangeKind.edit) {
       config.addAll({...body}..remove('digest'));
       return null;
+    }
+    if (kind == GuestChangeKind.backup) {
+      return 'UPID:alpha:00000001:00000002:00000003:vzdump:100:fixture@pve:';
     }
     if (kind == GuestChangeKind.snapshot) {
       snapshotRows.add({
@@ -439,6 +465,72 @@ void main() {
     transport.snapshotRows.clear();
     await controller().submit(ticket);
     expect(transport.changes, 0);
+  });
+  check('backup checks destination permissions again and never prunes', (
+    tester,
+  ) async {
+    final body = {
+      'vmid': '100',
+      'storage': 'backup',
+      'mode': 'snapshot',
+      'compress': 'zstd',
+      'remove': 0,
+    };
+    transport.backupStorageAllowed = false;
+    await expectLater(
+      controller().prepare(target(), GuestChangeKind.backup, body),
+      throwsA(isA<ConnectionFailure>()),
+    );
+    transport.backupStorageAllowed = true;
+    final ticket = await controller().prepare(
+      target(),
+      GuestChangeKind.backup,
+      body,
+    );
+    transport.backupStorageAllowed = false;
+    await controller().submit(ticket);
+    expect(transport.changes, 0);
+    transport.backupStorageAllowed = true;
+    final reviewed = await controller().prepare(
+      target(),
+      GuestChangeKind.backup,
+      body,
+    );
+    await controller().submit(reviewed);
+    expect(
+      container.read(guestManagementProvider).entries.first.phase,
+      OperationPhase.accepted,
+    );
+    await controller().check(journal.entries.first.id);
+    expect(
+      container.read(guestManagementProvider).entries.first.phase,
+      OperationPhase.succeeded,
+    );
+  });
+  check('uncertain backup blocks a second submission until reconciled', (
+    tester,
+  ) async {
+    transport.timeout = true;
+    final ticket = await controller()
+        .prepare(target(), GuestChangeKind.backup, {
+          'vmid': '100',
+          'storage': 'backup',
+          'mode': 'snapshot',
+          'compress': 'zstd',
+          'remove': 0,
+        });
+    await controller().submit(ticket);
+    await expectLater(
+      controller().prepare(target(), GuestChangeKind.backup, {
+        'vmid': '100',
+        'storage': 'backup',
+        'mode': 'snapshot',
+        'compress': 'zstd',
+        'remove': 0,
+      }),
+      throwsA(isA<ConnectionFailure>()),
+    );
+    expect(transport.changes, 1);
   });
   test(
     'journal rejects unknown fields and preserves uncertain disk identity',

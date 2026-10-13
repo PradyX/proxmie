@@ -1,3 +1,4 @@
+import 'package:proxmie/features/storage/domain/storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,7 +14,15 @@ import 'package:proxmie/i18n/strings.g.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
 
 class BackupGuestActions extends ConsumerStatefulWidget {
-  const BackupGuestActions({super.key, this.initialGuest});
+  const BackupGuestActions({
+    super.key,
+    this.initialGuest,
+    this.node,
+    this.defaultStorage,
+    this.showArchiveLinks = true,
+  });
+  final String? node, defaultStorage;
+  final bool showArchiveLinks;
   final String? initialGuest;
   @override
   ConsumerState<BackupGuestActions> createState() => _BackupGuestActionsState();
@@ -31,7 +40,13 @@ class _BackupGuestActionsState extends ConsumerState<BackupGuestActions> {
   Widget build(BuildContext context) {
     final inventory = ref.watch(liveInventoryProvider).snapshot;
     final guests =
-        inventory?.guests.where((g) => !g.template).toList() ?? <LiveGuest>[];
+        inventory?.guests
+            .where(
+              (g) =>
+                  !g.template && (widget.node == null || g.node == widget.node),
+            )
+            .toList() ??
+        <LiveGuest>[];
     final guest = guests.where((g) => g.routeId == selected).firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -65,22 +80,29 @@ class _BackupGuestActionsState extends ConsumerState<BackupGuestActions> {
             guest: guest,
           ),
           const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final mount in inventory!.storages.where(
-                (m) => m.target.node == guest.node && m.supportsBackups,
-              ))
-                OutlinedButton.icon(
-                  onPressed: () => context.push(mount.target.route),
-                  icon: const Icon(Icons.archive_outlined),
-                  label: Text(
-                    '${t.guestManagement.storedBackups} · ${mount.target.storage}',
-                  ),
-                ),
-            ],
+          GuestBackupNowPanel(
+            key: ValueKey('backup-now/${guest.key}/${guest.node}'),
+            guest: guest,
+            defaultStorage: widget.defaultStorage,
           ),
+          const SizedBox(height: 16),
+          if (widget.showArchiveLinks)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final mount in inventory!.storages.where(
+                  (m) => m.target.node == guest.node && m.supportsBackups,
+                ))
+                  OutlinedButton.icon(
+                    onPressed: () => context.push(mount.target.route),
+                    icon: const Icon(Icons.archive_outlined),
+                    label: Text(
+                      '${t.guestManagement.storedBackups} · ${mount.target.storage}',
+                    ),
+                  ),
+              ],
+            ),
           const SizedBox(height: 16),
           GuestChangeRecords(target: GuestTarget.fromGuest(guest)),
         ],
@@ -272,6 +294,180 @@ class _GuestSnapshotsPanelState extends ConsumerState<GuestSnapshotsPanel> {
                 ),
               ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class GuestBackupNowPanel extends ConsumerStatefulWidget {
+  const GuestBackupNowPanel({
+    super.key,
+    required this.guest,
+    this.defaultStorage,
+  });
+  final String? defaultStorage;
+  final LiveGuest guest;
+  @override
+  ConsumerState<GuestBackupNowPanel> createState() =>
+      _GuestBackupNowPanelState();
+}
+
+class _GuestBackupNowPanelState extends ConsumerState<GuestBackupNowPanel> {
+  String? storage, error;
+  String mode = 'snapshot', compression = 'zstd';
+  bool busy = false;
+  @override
+  void initState() {
+    super.initState();
+    storage = widget.defaultStorage;
+  }
+
+  Future<void> submit(String destination) async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final target = GuestTarget.fromGuest(widget.guest);
+      final ticket = await ref
+          .read(guestManagementProvider.notifier)
+          .prepare(target, GuestChangeKind.backup, {
+            'vmid': '${target.id}',
+            'storage': destination,
+            'mode': mode,
+            'compress': compression,
+            'remove': 0,
+          });
+      if (!mounted) return;
+      if (await reviewGuestChange(
+        context,
+        ticket,
+        consequence: t.guestManagement.backupWarning,
+      )) {
+        await ref.read(guestManagementProvider.notifier).submit(ticket);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => error = e is ConnectionFailure
+              ? e.message
+              : t.guestManagement.failed,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final manager = ref.watch(guestManagementProvider);
+    final mounts =
+        ref
+            .watch(liveInventoryProvider)
+            .snapshot
+            ?.storages
+            .where(
+              (m) =>
+                  m.target.node == widget.guest.node &&
+                  m.supportsBackups &&
+                  m.status == StorageStatus.available,
+            )
+            .toList() ??
+        [];
+    final chosen = mounts.where((m) => m.target.storage == storage).firstOrNull;
+    final selected =
+        chosen?.target.storage ?? mounts.firstOrNull?.target.storage;
+    final available =
+        !busy &&
+        !manager.busy &&
+        manager.ready &&
+        !manager.entries.any(
+          (e) => e.target.connectionId == widget.guest.connectionId && e.blocks,
+        );
+    return CompanionPanel(
+      title: t.guestManagement.backupNow,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(t.guestManagement.backupPurpose),
+          const SizedBox(height: 12),
+          if (mounts.isEmpty)
+            Text(t.guestManagement.noDestinations)
+          else ...[
+            DropdownButtonFormField<String>(
+              key: ValueKey('backup-destination/$selected'),
+              initialValue: selected,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: t.guestManagement.destination,
+              ),
+              items: mounts
+                  .map(
+                    (m) => DropdownMenuItem(
+                      value: m.target.storage,
+                      child: Text(
+                        m.free == null
+                            ? m.target.storage
+                            : t.guestManagement.freeSpace(
+                                storage: m.target.storage,
+                                space: (m.free! / 1073741824).toStringAsFixed(
+                                  1,
+                                ),
+                              ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: available ? (v) => setState(() => storage = v) : null,
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: mode,
+              decoration: InputDecoration(
+                labelText: t.guestManagement.backupMode,
+              ),
+              items: const [
+                'snapshot',
+                'suspend',
+                'stop',
+              ].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+              onChanged: available ? (v) => setState(() => mode = v!) : null,
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: compression,
+              decoration: InputDecoration(
+                labelText: t.guestManagement.compression,
+              ),
+              items: const ['zstd', 'gzip', 'lzo', '0']
+                  .map(
+                    (v) => DropdownMenuItem(
+                      value: v,
+                      child: Text(
+                        v == '0' ? t.guestManagement.noCompression : v,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: available
+                  ? (v) => setState(() => compression = v!)
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              key: const Key('backup-now-review'),
+              onPressed: available && selected != null
+                  ? () => submit(selected)
+                  : null,
+              icon: const Icon(Icons.backup_outlined),
+              label: Text(t.guestManagement.backupNow),
+            ),
+          ],
+          if (busy) const LinearProgressIndicator(),
+          if (error != null) Text(error!),
         ],
       ),
     );

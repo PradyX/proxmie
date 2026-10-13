@@ -103,6 +103,11 @@ class SecureGuestChangeStore implements GuestChangeStore {
                   'description',
                   'vmstate',
                   'start',
+                  'vmid',
+                  'storage',
+                  'mode',
+                  'compress',
+                  'remove',
                 }.contains(k),
               )) {
             throw failure;
