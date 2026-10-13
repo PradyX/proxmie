@@ -126,7 +126,7 @@ class _NativeCheckPageState extends ConsumerState<_NativeCheckPage> {
           }
           for (final accent in [
             AccentColor.proxmie,
-            AccentColor.red,
+            AccentColor.pink,
             AccentColor.blue,
             AccentColor.grey,
           ]) {

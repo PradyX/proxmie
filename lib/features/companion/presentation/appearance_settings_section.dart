@@ -201,7 +201,7 @@ String _accentLabel(AccentColor accent) => switch (accent) {
   AccentColor.purple => t.appearance.purple,
   AccentColor.teal => t.appearance.teal,
   AccentColor.orange => t.appearance.orange,
-  AccentColor.red => t.appearance.red,
+  AccentColor.pink => t.appearance.pink,
   AccentColor.amber => t.appearance.amber,
   AccentColor.grey => t.appearance.grey,
 };

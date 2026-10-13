@@ -204,8 +204,8 @@ class TranslationsAppearanceEn {
 	/// en: 'Orange'
 	String get orange => 'Orange';
 
-	/// en: 'Red'
-	String get red => 'Red';
+	/// en: 'Pink'
+	String get pink => 'Pink';
 
 	/// en: 'Amber'
 	String get amber => 'Amber';
@@ -278,7 +278,7 @@ extension on Translations {
 			'appearance.purple' => 'Purple',
 			'appearance.teal' => 'Teal',
 			'appearance.orange' => 'Orange',
-			'appearance.red' => 'Red',
+			'appearance.pink' => 'Pink',
 			'appearance.amber' => 'Amber',
 			'appearance.grey' => 'Grey',
 			'appearance.modeSaveError' => 'Appearance changed for this session. I couldn’t save the theme mode.',

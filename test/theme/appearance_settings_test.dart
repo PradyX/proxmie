@@ -105,8 +105,8 @@ void main() {
       expect(find.text('Solid'), findsOneWidget);
       expect(find.text('Frosted'), findsOneWidget);
       expect(find.byType(AccentThemeTile), findsNWidgets(9));
-      expect(find.text('Pink'), findsNothing);
-      expect(find.text('Red'), findsOneWidget);
+      expect(find.text('Pink'), findsOneWidget);
+      expect(find.text('Red'), findsNothing);
       expect(find.text('Proxmie (default)'), findsOneWidget);
       expect(find.text('Grey'), findsOneWidget);
       expect(
@@ -161,7 +161,7 @@ void main() {
         (AccentColor.purple, 'Purple'),
         (AccentColor.teal, 'Teal'),
         (AccentColor.orange, 'Orange'),
-        (AccentColor.red, 'Red'),
+        (AccentColor.pink, 'Pink'),
         (AccentColor.amber, 'Amber'),
         (AccentColor.grey, 'Grey'),
       ]) {

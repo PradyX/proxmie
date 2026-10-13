@@ -8,7 +8,7 @@ enum AccentColor {
   blue(Color(0xff3568c0)),
   purple(Color(0xff7952b3)),
   teal(Color(0xff008577)),
-  red(Color(0xffbf4040)),
+  pink(Color(0xffb74786)),
   orange(Color(0xffbd651c)),
   amber(Color(0xffa47716)),
   grey(Color(0xff60636a));
@@ -76,7 +76,7 @@ class AppearancePreferences {
         accent: AccentColor.values.firstWhere(
           (accent) =>
               accent.name ==
-              (json['accent'] == 'pink' ? 'red' : json['accent']),
+              (json['accent'] == 'red' ? 'pink' : json['accent']),
           orElse: () => AccentColor.proxmie,
         ),
         contrast: _boundedNumber(

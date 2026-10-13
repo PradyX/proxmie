@@ -48,7 +48,7 @@ appearance:
   purple: "Purple"
   teal: "Teal"
   orange: "Orange"
-  red: "Red"
+  pink: "Pink"
   amber: "Amber"
   grey: "Grey"
   modeSaveError: "Appearance changed for this session. I couldn’t save the theme mode."

@@ -96,14 +96,14 @@ void main() {
   });
 
   test(
-    'saved Pink choice restores as Red without rewriting other fields',
+    'saved extra Red choice restores as Pink without rewriting other fields',
     () async {
       const raw =
-          '{"schemaVersion":1,"accent":"pink","surfaceStyle":"frosted","contrast":1.35,"glassOpacity":0.9}';
+          '{"schemaVersion":1,"accent":"red","surfaceStyle":"frosted","contrast":1.35,"glassOpacity":0.9}';
       records[SecureAppearanceStore.key] = raw;
       final container = await loaded();
       final preferences = container.read(appearanceProvider).preferences;
-      expect(preferences.accent, AccentColor.red);
+      expect(preferences.accent, AccentColor.pink);
       expect(preferences.surfaceStyle, SurfaceStyle.frosted);
       expect(preferences.contrast, 1.35);
       expect(preferences.glassOpacity, .9);
