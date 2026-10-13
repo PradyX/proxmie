@@ -1,3 +1,5 @@
+import 'package:proxmie/features/guest_reuse/application/guest_reuse_controller.dart';
+import '../guest_reuse/fixtures.dart' show MemoryReuseStore;
 import '../guest_management/fixtures.dart';
 import 'package:proxmie/features/guest_management/application/guest_management_controller.dart';
 import 'package:proxmie/features/brief/application/guest_pins.dart';
@@ -53,6 +55,7 @@ void main() {
     if (phase != null) journal.entries = [fixtureOperation(phase: phase)];
     container = ProviderContainer(
       overrides: [
+        guestReuseStoreProvider.overrideWithValue(MemoryReuseStore()),
         companionPrefProvider.overrideWithValue(CatalogPrefStore()),
         installationStoreProvider.overrideWithValue(MemoryInstallationStore()),
         notificationStoreProvider.overrideWithValue(

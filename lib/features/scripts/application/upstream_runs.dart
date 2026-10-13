@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:proxmie/features/guest_reuse/application/guest_reuse_controller.dart';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -334,6 +335,17 @@ class UpstreamRunsController extends StateNotifier<UpstreamRunsState> {
   }
 
   Future<void> _checkOtherWork(ConsoleTarget target) async {
+    final reuse = await ref.read(guestReuseStoreProvider).load();
+    if (reuse.records.any(
+          (r) =>
+              r.request.source.connectionId == target.connectionId && r.blocks,
+        ) ||
+        (ref.exists(guestReuseProvider) && ref.read(guestReuseProvider).busy)) {
+      throw const ConnectionFailure(
+        ConnectionProblem.response,
+        'Finish or review the guest copy in Activity before starting a script.',
+      );
+    }
     final installs = await ref.read(installationStoreProvider).load();
     final creates = await ref.read(provisioningStoreProvider).load();
     final operations = await ref.read(operationStoreProvider).load();

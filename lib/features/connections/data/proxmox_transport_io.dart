@@ -18,6 +18,9 @@ import 'package:proxmie/features/brief/data/guest_network_transport.dart';
 import 'package:proxmie/features/inventory/domain/live_inventory.dart';
 import 'package:proxmie/features/guest_management/data/guest_management_transport.dart';
 import 'package:proxmie/features/guest_management/domain/guest_configuration.dart';
+import 'package:proxmie/features/guest_reuse/data/guest_reuse_transport.dart';
+import 'package:proxmie/features/guest_reuse/domain/guest_clone.dart';
+import 'package:proxmie/features/guest_reuse/domain/cloud_init_preset.dart';
 
 ProxmoxTransport createProxmoxTransport() => NativeProxmoxTransport();
 
@@ -28,7 +31,190 @@ class NativeProxmoxTransport
         ProxmoxTransport,
         NodeShellTransport,
         GuestNetworkTransport,
-        GuestManagementTransport {
+        GuestManagementTransport,
+        GuestReuseTransport {
+  @override
+  Future<Object?> inspectClone(
+    ServerAddress address,
+    RequestAuthentication auth,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    CloneRequest request,
+  ) async {
+    request.validate();
+    _target(request.source);
+    final raw = await configuration(
+      address,
+      auth,
+      certificate,
+      cancellation,
+      request.source,
+    );
+    if (raw is! Map || raw['config'] is! Map) throw reuseInvalid;
+    // Clone copies applied settings; Proxmox discards pending VM changes.
+    Object? selected = raw['currentConfig'];
+    if (request.snapshot != null) {
+      final path =
+          '${request.source.apiPath}/config?snapshot=${Uri.encodeQueryComponent(request.snapshot!)}';
+      selected = (await _read(address, auth, certificate, cancellation, [
+        path,
+      ]))[path];
+    }
+    if (selected is! Map) throw reuseInvalid;
+    final config = Map<String, Object?>.from(selected);
+    final disks = CloneInspection.volumeDisks(request.source.kind, config);
+    final storageIds = <String>{
+      for (final vol in disks.values) vol.split(':').first,
+      if (request.storage != null) request.storage!,
+    };
+    final permissionPaths = <String>{'/vms/${request.newId}'};
+    for (final e in config.entries) {
+      if (e.value is String &&
+          RegExp(r'^(?:scsi|ide|sata|virtio)\d+$').hasMatch(e.key)) {
+        final vol = (e.value as String).split(',').first;
+        if (vol.contains(':')) storageIds.add(vol.split(':').first);
+      }
+      if (RegExp(r'^net\d+$').hasMatch(e.key)) {
+        final bridge = RegExp(
+          r'(?:^|,)bridge=([^,]+)',
+        ).firstMatch(e.value.toString())?[1];
+        if (bridge != null && StorageTarget.validSegment(bridge)) {
+          permissionPaths.add('/sdn/zones/localnetwork/$bridge');
+        }
+      }
+    }
+    if (storageIds.length > 16 || permissionPaths.length > 16) {
+      throw reuseInvalid;
+    }
+    final feature =
+        '${request.source.apiPath}/feature?feature=${request.full ? 'copy' : 'clone'}${request.snapshot == null ? '' : '&snapname=${Uri.encodeQueryComponent(request.snapshot!)}'}';
+    final freeId = 'cluster/nextid?vmid=${request.newId}';
+    final data = await _read(address, auth, certificate, cancellation, [
+      feature,
+      freeId,
+      'nodes',
+    ]);
+    final permissions = <String, Object?>{};
+    final stores = <String, Object?>{};
+    for (final storage in storageIds) {
+      if (!StorageTarget.validSegment(storage)) throw reuseInvalid;
+      permissionPaths.add('/storage/$storage');
+      final source = 'nodes/${request.source.node}/storage/$storage/status';
+      final target = 'nodes/${request.node}/storage/$storage/status';
+      final storageConfig = 'storage/$storage';
+      final rows = await _read(address, auth, certificate, cancellation, [
+        storageConfig,
+        source,
+        if (target != source) target,
+      ]);
+      stores[storage] = {
+        'config': rows[storageConfig],
+        'sourceStatus': rows[source],
+        'targetStatus': rows[target],
+      };
+    }
+    for (final permission in permissionPaths) {
+      final path =
+          'access/permissions?path=${Uri.encodeQueryComponent(permission)}';
+      final row = (await _read(address, auth, certificate, cancellation, [
+        path,
+      ]))[path];
+      if (row is! Map) throw reuseInvalid;
+      permissions.addAll(Map<String, Object?>.from(row));
+    }
+    return {
+      'configuration': raw,
+      'selected': selected,
+      'feature': data[feature],
+      'freeId': data[freeId],
+      'nodes': data['nodes'],
+      'permissions': permissions,
+      'stores': stores,
+    };
+  }
+
+  @override
+  Future<Object?> cloneGuest(
+    ServerAddress address,
+    RequestAuthentication auth,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    CloneRequest request,
+    String description,
+  ) async {
+    request.validate();
+    _target(request.source);
+    if (description.isEmpty ||
+        description.length > 256 ||
+        RegExp(r'[\x00-\x1f\x7f]').hasMatch(description)) {
+      throw reuseInvalid;
+    }
+    final path = '${request.source.apiPath}/clone';
+    return (await _read(
+      address,
+      auth,
+      certificate,
+      cancellation,
+      [path],
+      method: 'POST',
+      body: request.payload(description),
+    ))[path];
+  }
+
+  @override
+  Future<Object?> configureClone(
+    ServerAddress address,
+    RequestAuthentication auth,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    GuestTarget target,
+    Map<String, Object?> body,
+  ) async {
+    _target(target);
+    if (body['onboot'] != 0 ||
+        body['digest'] is! String ||
+        !RegExp(r'^[a-fA-F0-9]{40}$').hasMatch(body['digest'] as String) ||
+        body.keys.any(
+          (k) => !{
+            'onboot',
+            'digest',
+            'delete',
+            ...CloudInitPreset.fields,
+          }.contains(k),
+        ) ||
+        (target.apiKind != 'qemu' &&
+            body.keys.any(CloudInitPreset.fields.contains)) ||
+        (body['delete'] != null &&
+            (body['delete'] is! String ||
+                !(body['delete'] as String)
+                    .split(',')
+                    .every(
+                      {'cipassword', 'nameserver', 'searchdomain'}.contains,
+                    )))) {
+      throw reuseInvalid;
+    }
+    if (body['sshkeys'] != null) {
+      if (body['sshkeys'] is! String) throw reuseInvalid;
+      try {
+        CloudInitPreset.publicKeys(
+          Uri.decodeComponent(body['sshkeys'] as String),
+        );
+      } catch (_) {
+        throw reuseInvalid;
+      }
+    }
+    final path = '${target.apiPath}/config';
+    return (await _read(
+      address,
+      auth,
+      certificate,
+      cancellation,
+      [path],
+      method: 'PUT',
+      body: body,
+    ))[path];
+  }
+
   @override
   Future<Object?> backupDestination(
     ServerAddress address,

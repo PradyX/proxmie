@@ -1,3 +1,5 @@
+import 'package:proxmie/features/guest_reuse/application/guest_reuse_controller.dart';
+import '../guest_reuse/fixtures.dart' show MemoryReuseStore;
 import 'dart:async';
 import 'dart:convert';
 
@@ -241,6 +243,7 @@ void main() {
     node = ConsoleTarget.node(saved.id, 'alpha');
     container = ProviderContainer(
       overrides: [
+        guestReuseStoreProvider.overrideWithValue(MemoryReuseStore()),
         platformCapabilitiesProvider.overrideWithValue(
           PlatformCapabilities.forOperatingSystem('android'),
         ),

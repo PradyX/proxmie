@@ -1,4 +1,5 @@
 import 'package:proxmie/features/guest_management/application/guest_management_controller.dart';
+import 'package:proxmie/features/guest_reuse/application/guest_reuse_controller.dart';
 import 'dart:async';
 import 'dart:math';
 import 'package:dio/dio.dart';
@@ -423,7 +424,19 @@ class ProvisioningController extends Notifier<ProvisioningState> {
     final inventory = ref.read(liveInventoryProvider),
         snapshot = inventory.snapshot;
     final now = ref.read(inventoryClockProvider)();
-    if ((ref.exists(guestManagementProvider) &&
+    if ((ref.exists(guestReuseProvider) &&
+            (!ref.read(guestReuseProvider).ready ||
+                ref.read(guestReuseProvider).busy ||
+                ref
+                    .read(guestReuseProvider)
+                    .data
+                    .records
+                    .any(
+                      (r) =>
+                          r.request.source.connectionId == connectionId &&
+                          r.blocks,
+                    ))) ||
+        (ref.exists(guestManagementProvider) &&
             ref.read(guestManagementProvider).busy) ||
         (ref.exists(guestManagementProvider) &&
             ref

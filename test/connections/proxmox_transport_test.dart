@@ -14,6 +14,7 @@ import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 import 'package:proxmie/features/inventory/domain/live_inventory.dart';
 import 'package:proxmie/features/brief/data/service_probe.dart';
+import 'package:proxmie/features/guest_reuse/domain/guest_clone.dart';
 
 void main() {
   late Directory temporary;
@@ -29,6 +30,7 @@ void main() {
   final requestUris = <Uri>[];
   final requestMethods = <String>[];
   final requestBodies = <String>[];
+  Object? Function(Uri, String)? customData;
   setUpAll(() async {
     temporary = await Directory.systemTemp.createTemp('proxmie-test-tls-');
     final result = await Process.run('openssl', [
@@ -61,6 +63,7 @@ void main() {
   tearDownAll(() => temporary.delete(recursive: true));
   setUp(() async {
     requests = 0;
+    customData = null;
     requestAuth.clear();
     loginPayload = {
       'username': fixturePassword().id,
@@ -99,7 +102,9 @@ void main() {
       }
       request.response.write(
         jsonEncode({
-          'data': request.uri.path.endsWith('/access/ticket')
+          'data': customData != null
+              ? customData!(request.uri, request.method)
+              : request.uri.path.endsWith('/access/ticket')
               ? loginPayload
               : request.method == 'POST'
               ? fixtureTask(
@@ -156,6 +161,152 @@ void main() {
     });
   });
   tearDown(() => server.close(force: true));
+  test(
+    'native cloning checks snapshot/storage/permissions and sends one bounded POST and PUT',
+    () async {
+      final sourceConfig = <String, Object?>{
+        'digest': 'a' * 40,
+        'hostname': 'original',
+        'rootfs': 'local:subvol-100-disk-0,size=2G',
+        'cores': 1,
+        'memory': 512,
+        'net0': 'name=eth0,bridge=vmbr0,ip=dhcp',
+      };
+      customData = (uri, method) {
+        final path = uri.path;
+        if (method == 'POST') {
+          return 'UPID:alpha:00000001:00000002:00000003:vzclone:100:fixture@pve:';
+        }
+        if (method == 'PUT') return null;
+        if (path.endsWith('/config')) return {...sourceConfig};
+        if (path.endsWith('/pending')) return <Object>[];
+        if (path.endsWith('/status/current')) {
+          return {'vmid': 100, 'status': 'running'};
+        }
+        if (path.endsWith('/feature')) return {'hasFeature': 1};
+        if (path.endsWith('/nextid')) return '900';
+        if (path.endsWith('/nodes')) {
+          return [
+            {'node': 'alpha', 'status': 'online'},
+          ];
+        }
+        if (path.endsWith('/access/permissions')) {
+          final scope = uri.queryParameters['path']!;
+          return {
+            scope: {
+              'VM.Clone': 0,
+              'VM.Allocate': 0,
+              'VM.Audit': 0,
+              'VM.Config.Options': 0,
+              'Datastore.AllocateSpace': 0,
+              'SDN.Use': 0,
+            },
+          };
+        }
+        if (path.endsWith('/storage/local')) {
+          return {'content': 'rootdir', 'shared': 0};
+        }
+        if (path.endsWith('/storage/local/status')) {
+          return {
+            'active': 1,
+            'enabled': 1,
+            'content': 'rootdir',
+            'avail': 20 * 1073741824,
+          };
+        }
+        throw StateError('Unexpected fixture path');
+      };
+      final transport = NativeProxmoxTransport(),
+          cert = await NativeProxmoxTransport().inspect(
+            address,
+            CancelToken(),
+            expectedFingerprint: pin,
+          );
+      final request = CloneRequest(
+        source: GuestTarget(
+          fixtureConnection().id,
+          'alpha',
+          GuestKind.container,
+          100,
+        ),
+        newId: 900,
+        name: 'new-copy',
+        node: 'alpha',
+        full: true,
+        storage: 'local',
+        snapshot: 'before-update',
+      );
+      final raw = await transport.inspectClone(
+        address,
+        fixtureToken(),
+        cert,
+        CancelToken(),
+        request,
+      );
+      expect(
+        CloneInspection.parse(request, raw).sizes['rootfs'],
+        2 * 1073741824,
+      );
+      expect(requestMethods.every((m) => m == 'GET'), true);
+      expect(
+        requestUris.any(
+          (u) => u.queryParameters['snapshot'] == 'before-update',
+        ),
+        true,
+      );
+      expect(
+        requestUris.any(
+          (u) =>
+              u.queryParameters['feature'] == 'copy' &&
+              u.queryParameters['snapname'] == 'before-update',
+        ),
+        true,
+      );
+      expect(requestUris.any((u) => u.queryParameters['vmid'] == '900'), true);
+      await transport.cloneGuest(
+        address,
+        fixtureToken(),
+        cert,
+        CancelToken(),
+        request,
+        'Reviewed copy',
+      );
+      expect(requestMethods.where((m) => m == 'POST'), hasLength(1));
+      expect(requestUris.last.path, '/api2/json/nodes/alpha/lxc/100/clone');
+      expect(Uri.splitQueryString(requestBodies.last), {
+        'newid': '900',
+        'hostname': 'new-copy',
+        'full': '1',
+        'description': 'Reviewed copy',
+        'storage': 'local',
+        'snapname': 'before-update',
+      });
+      await transport.configureClone(
+        address,
+        fixtureToken(),
+        cert,
+        CancelToken(),
+        request.destination,
+        {'digest': 'a' * 40, 'onboot': 0},
+      );
+      expect(requestUris.last.path, '/api2/json/nodes/alpha/lxc/900/config');
+      expect(requestMethods.last, 'PUT');
+      final count = requests;
+      await expectLater(
+        transport.configureClone(
+          address,
+          fixtureToken(),
+          cert,
+          CancelToken(),
+          request.destination,
+          {'digest': 'a' * 40, 'onboot': 0, 'skiplock': 1},
+        ),
+        throwsA(isA<ConnectionFailure>()),
+      );
+      expect(requests, count);
+      expect(authorizationMatches, true);
+    },
+  );
   test(
     'guest address discovery uses exact pinned read-only LXC and agent paths',
     () async {

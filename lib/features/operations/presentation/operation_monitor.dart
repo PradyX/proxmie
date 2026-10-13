@@ -1,4 +1,5 @@
 import 'package:proxmie/features/guest_management/application/guest_management_controller.dart';
+import 'package:proxmie/features/guest_reuse/application/guest_reuse_controller.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,17 +17,24 @@ class _OperationMonitorState extends ConsumerState<OperationMonitor>
   final lease = Object();
   late OperationController controller;
   late GuestManagementController management;
+  late GuestReuseController reuse;
   @override
   void initState() {
     super.initState();
     controller = ref.read(operationsProvider.notifier);
     management = ref.read(guestManagementProvider.notifier);
+    reuse = ref.read(guestReuseProvider.notifier);
     WidgetsBinding.instance.addObserver(this);
     _update(WidgetsBinding.instance.lifecycleState);
   }
 
   void _update(AppLifecycleState? state) => scheduleMicrotask(() {
     if (mounted) {
+      reuse.setVisible(
+        state == null ||
+            state == AppLifecycleState.resumed ||
+            state == AppLifecycleState.inactive,
+      );
       management.setVisible(
         state == null ||
             state == AppLifecycleState.resumed ||
@@ -48,6 +56,7 @@ class _OperationMonitorState extends ConsumerState<OperationMonitor>
     scheduleMicrotask(() {
       controller.setVisible(lease, false);
       management.setVisible(false);
+      reuse.setVisible(false);
     });
     super.dispose();
   }

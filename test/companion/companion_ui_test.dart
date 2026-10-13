@@ -1,3 +1,5 @@
+import 'package:proxmie/features/guest_reuse/application/guest_reuse_controller.dart';
+import '../guest_reuse/fixtures.dart' show MemoryReuseStore;
 import '../guest_management/fixtures.dart';
 import 'package:proxmie/features/guest_management/application/guest_management_controller.dart';
 import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
@@ -51,6 +53,7 @@ void main() {
     transport = InventoryFixtureTransport();
     container = ProviderContainer(
       overrides: [
+        guestReuseStoreProvider.overrideWithValue(MemoryReuseStore()),
         installationStoreProvider.overrideWithValue(MemoryInstallationStore()),
         catalogRepositoryProvider.overrideWithValue(FixtureCatalogRepository()),
         catalogStoreProvider.overrideWithValue(MemoryCatalogStore()),

@@ -45,6 +45,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final TranslationsHomeEn home = TranslationsHomeEn._(_root);
 	late final TranslationsCommonEn common = TranslationsCommonEn._(_root);
 	late final TranslationsAppearanceEn appearance = TranslationsAppearanceEn._(_root);
+	late final TranslationsGuestReuseEn guestReuse = TranslationsGuestReuseEn._(_root);
 	late final TranslationsGuestManagementEn guestManagement = TranslationsGuestManagementEn._(_root);
 }
 
@@ -313,6 +314,252 @@ class TranslationsAppearanceEn {
 
 	/// en: 'Retry'
 	String get retry => 'Retry';
+}
+
+// Path: guestReuse
+class TranslationsGuestReuseEn {
+	TranslationsGuestReuseEn._(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Reuse a guest or template'
+	String get title => 'Reuse a guest or template';
+
+	/// en: 'Create a stopped copy with its own ID, name and disk volumes. Review inherited network settings and credentials before starting it.'
+	String get description => 'Create a stopped copy with its own ID, name and disk volumes. Review inherited network settings and credentials before starting it.';
+
+	/// en: 'Clone guest'
+	String get clone => 'Clone guest';
+
+	/// en: 'Create from template'
+	String get fromTemplate => 'Create from template';
+
+	/// en: 'Source guest or template'
+	String get source => 'Source guest or template';
+
+	/// en: 'Template'
+	String get template => 'Template';
+
+	/// en: 'New guest ID'
+	String get newId => 'New guest ID';
+
+	/// en: 'New guest name'
+	String get name => 'New guest name';
+
+	/// en: 'Target node'
+	String get node => 'Target node';
+
+	/// en: 'Target storage'
+	String get storage => 'Target storage';
+
+	/// en: 'Copy type'
+	String get mode => 'Copy type';
+
+	/// en: 'Full copy'
+	String get full => 'Full copy';
+
+	/// en: 'Linked copy of template'
+	String get linked => 'Linked copy of template';
+
+	/// en: 'A linked copy has its own guest ID but depends on the template’s base disks. Keep the template and its base volumes. Storage stays with the source.'
+	String get linkedWarning => 'A linked copy has its own guest ID but depends on the template’s base disks. Keep the template and its base volumes. Storage stays with the source.';
+
+	/// en: 'Current configuration'
+	String get current => 'Current configuration';
+
+	/// en: 'Source snapshot'
+	String get snapshot => 'Source snapshot';
+
+	/// en: 'VM disk format'
+	String get format => 'VM disk format';
+
+	/// en: 'Storage default'
+	String get automatic => 'Storage default';
+
+	/// en: 'Proxmox uses the storage default if the chosen format is unavailable.'
+	String get formatWarning => 'Proxmox uses the storage default if the chosen format is unavailable.';
+
+	/// en: 'Read source and suggest ID'
+	String get load => 'Read source and suggest ID';
+
+	/// en: 'Reload clone records and presets'
+	String get reload => 'Reload clone records and presets';
+
+	/// en: 'Wait for the current copy check to finish, then retry removing this connection.'
+	String get removalWait => 'Wait for the current copy check to finish, then retry removing this connection.';
+
+	/// en: 'CPU cores'
+	String get cpu => 'CPU cores';
+
+	/// en: 'Memory (MiB)'
+	String get memory => 'Memory (MiB)';
+
+	/// en: 'Review copy'
+	String get review => 'Review copy';
+
+	/// en: 'Create this copy'
+	String get confirm => 'Create this copy';
+
+	/// en: 'Cancel'
+	String get cancel => 'Cancel';
+
+	/// en: 'The source is preserved. The copy stays stopped, and automatic start on host boot is disabled after cloning. Network addresses, OS data and credentials are inherited unless a reviewed cloud-init preset replaces them. Inspect the copy before starting services to avoid duplicate addresses or identities.'
+	String get consequence => 'The source is preserved. The copy stays stopped, and automatic start on host boot is disabled after cloning. Network addresses, OS data and credentials are inherited unless a reviewed cloud-init preset replaces them. Inspect the copy before starting services to avoid duplicate addresses or identities.';
+
+	/// en: 'Cloning and configuring the copy are separate steps. If either fails, a partial copy may remain. Activity records the outcome; requests are never automatically repeated.'
+	String get partial => 'Cloning and configuring the copy are separate steps. If either fails, a partial copy may remain. Activity records the outcome; requests are never automatically repeated.';
+
+	/// en: 'Cloud-init preset'
+	String get preset => 'Cloud-init preset';
+
+	/// en: 'Use inherited settings'
+	String get inherited => 'Use inherited settings';
+
+	/// en: 'Presets support Linux VM templates with a cloud-init drive and one net0 interface. The image must already include cloud-init. Settings apply inside the guest on first boot; Proxmie verifies the server configuration.'
+	String get presetHelp => 'Presets support Linux VM templates with a cloud-init drive and one net0 interface. The image must already include cloud-init. Settings apply inside the guest on first boot; Proxmie verifies the server configuration.';
+
+	/// en: 'New preset'
+	String get newPreset => 'New preset';
+
+	/// en: 'Edit preset'
+	String get editPreset => 'Edit preset';
+
+	/// en: 'Remove local preset'
+	String get deletePreset => 'Remove local preset';
+
+	/// en: 'Preset name'
+	String get presetName => 'Preset name';
+
+	/// en: 'Linux username'
+	String get user => 'Linux username';
+
+	/// en: 'SSH public keys'
+	String get keys => 'SSH public keys';
+
+	/// en: 'Use public SSH keys only. Passwords and private keys are not saved. Applying a preset clears an inherited cloud-init password.'
+	String get publicOnly => 'Use public SSH keys only. Passwords and private keys are not saved. Applying a preset clears an inherited cloud-init password.';
+
+	/// en: 'IPv4: dhcp or address/prefix'
+	String get ipv4 => 'IPv4: dhcp or address/prefix';
+
+	/// en: 'IPv4 gateway (static addresses only)'
+	String get gateway => 'IPv4 gateway (static addresses only)';
+
+	/// en: 'DNS IPv4 addresses (space-separated)'
+	String get dns => 'DNS IPv4 addresses (space-separated)';
+
+	/// en: 'DNS search domain'
+	String get searchDomain => 'DNS search domain';
+
+	/// en: 'Save preset on this device'
+	String get savePreset => 'Save preset on this device';
+
+	/// en: 'Preset saved in device secure storage for this server.'
+	String get savedPreset => 'Preset saved in device secure storage for this server.';
+
+	/// en: 'This preset uses a static IP. Give each copy a unique address before starting it.'
+	String get staticWarning => 'This preset uses a static IP. Give each copy a unique address before starting it.';
+
+	/// en: 'Reconnect and refresh to select a visible guest or template.'
+	String get empty => 'Reconnect and refresh to select a visible guest or template.';
+
+	/// en: 'Could not read the clone options. Reconnect, refresh and review again.'
+	String get failed => 'Could not read the clone options. Reconnect, refresh and review again.';
+
+	/// en: 'Activity'
+	String get activity => 'Activity';
+
+	/// en: 'Guest operations requested from Proxmie, and their outcomes.'
+	String get activitySubtitle => 'Guest operations requested from Proxmie, and their outcomes.';
+
+	/// en: 'Request acceptance and task completion are separate. Leaving a page or closing the app does not cancel a server task. Each operation journal keeps up to 50 local records in device secure storage; this is not the server’s complete task history.'
+	String get activityExplanation => 'Request acceptance and task completion are separate. Leaving a page or closing the app does not cancel a server task. Each operation journal keeps up to 50 local records in device secure storage; this is not the server’s complete task history.';
+
+	/// en: 'Guest copies'
+	String get copies => 'Guest copies';
+
+	/// en: 'New guest'
+	String get newGuest => 'New guest';
+
+	/// en: 'Cloning disks'
+	String get cloneStage => 'Cloning disks';
+
+	/// en: 'Configuring the stopped copy'
+	String get configurationStage => 'Configuring the stopped copy';
+
+	/// en: 'Verifying the new guest'
+	String get verifyStage => 'Verifying the new guest';
+
+	/// en: 'Copy and server configuration verified. Guest is stopped; automatic start is disabled.'
+	String get success => 'Copy and server configuration verified. Guest is stopped; automatic start is disabled.';
+
+	/// en: 'Cloud-init configuration is verified on the server. Guest first-boot behavior has not been verified.'
+	String get cloudSuccess => 'Cloud-init configuration is verified on the server. Guest first-boot behavior has not been verified.';
+
+	/// en: 'The outcome is unconfirmed. Inspect the exact source, new guest and task in Proxmox. This request will not be resent.'
+	String get uncertain => 'The outcome is unconfirmed. Inspect the exact source, new guest and task in Proxmox. This request will not be resent.';
+
+	/// en: 'Check outcome'
+	String get check => 'Check outcome';
+
+	/// en: 'I reviewed this in Proxmox'
+	String get resolve => 'I reviewed this in Proxmox';
+
+	/// en: 'Confirm that you inspected the exact task and new guest in Proxmox. This records your review and does not verify success or delete a partial copy.'
+	String get resolveWarning => 'Confirm that you inspected the exact task and new guest in Proxmox. This records your review and does not verify success or delete a partial copy.';
+
+	/// en: 'Reviewed by you; success unverified. No request was repeated.'
+	String get noReplay => 'Reviewed by you; success unverified. No request was repeated.';
+
+	/// en: 'The server task failed or rejected the request. A partial copy may remain; inspect Proxmox before another attempt.'
+	String get taskFailed => 'The server task failed or rejected the request. A partial copy may remain; inspect Proxmox before another attempt.';
+
+	/// en: 'Clone information changed or is incomplete. Refresh and review the source and destination again.'
+	String get invalidClone => 'Clone information changed or is incomplete. Refresh and review the source and destination again.';
+
+	/// en: 'Use a stopped LXC or a ready snapshot for a full copy. Linked copies require an existing template. Locked sources cannot be cloned.'
+	String get unsupportedSource => 'Use a stopped LXC or a ready snapshot for a full copy. Linked copies require an existing template. Locked sources cannot be cloned.';
+
+	/// en: 'The source storage does not support this clone option.'
+	String get unsupportedCopy => 'The source storage does not support this clone option.';
+
+	/// en: 'Cloning requires VM.Clone on the source, VM.Allocate, VM.Audit and VM.Config.Options on the new guest, plus VM.Config.Cloudinit for a preset.'
+	String get clonePermission => 'Cloning requires VM.Clone on the source, VM.Allocate, VM.Audit and VM.Config.Options on the new guest, plus VM.Config.Cloudinit for a preset.';
+
+	/// en: 'Presets require a Linux VM template with a cloud-init drive and one net0 interface, without custom cloud-init snippets. The guest image must already include cloud-init.'
+	String get unsupportedPreset => 'Presets require a Linux VM template with a cloud-init drive and one net0 interface, without custom cloud-init snippets. The guest image must already include cloud-init.';
+
+	/// en: 'SDN.Use is required on each copied bridge.'
+	String get bridgePermission => 'SDN.Use is required on each copied bridge.';
+
+	/// en: 'Choose active storage visible on both nodes. Cloning to another node requires shared source and destination storage.'
+	String get sharedStorageRequired => 'Choose active storage visible on both nodes. Cloning to another node requires shared source and destination storage.';
+
+	/// en: 'Choose guest storage with enough free space and Datastore.AllocateSpace permission. Full copies reserve the source disk capacities.'
+	String get capacityRequired => 'Choose guest storage with enough free space and Datastore.AllocateSpace permission. Full copies reserve the source disk capacities.';
+
+	/// en: 'Bind mounts and host device disks cannot be cloned here.'
+	String get unsupportedDisk => 'Bind mounts and host device disks cannot be cloned here.';
+
+	/// en: 'Use a Linux username, public SSH keys and valid IPv4/DNS settings for the cloud-init preset.'
+	String get invalidPreset => 'Use a Linux username, public SSH keys and valid IPv4/DNS settings for the cloud-init preset.';
+
+	/// en: 'Clone records and presets could not be verified in secure storage. Existing data is preserved. Reload before creating another copy.'
+	String get storeFailure => 'Clone records and presets could not be verified in secure storage. Existing data is preserved. Reload before creating another copy.';
+
+	/// en: 'Reconnect the selected server before cloning a guest.'
+	String get reconnect => 'Reconnect the selected server before cloning a guest.';
+
+	/// en: 'Guest cloning is unavailable on this platform.'
+	String get unsupportedPlatform => 'Guest cloning is unavailable on this platform.';
+
+	/// en: 'Refresh the inventory and finish or review existing operations in Activity before creating a copy.'
+	String get existingOperation => 'Refresh the inventory and finish or review existing operations in Activity before creating a copy.';
+
+	/// en: 'Finish or review the existing installation before creating a copy.'
+	String get existingInstallation => 'Finish or review the existing installation before creating a copy.';
 }
 
 // Path: guestManagement
@@ -598,6 +845,85 @@ extension on Translations {
 			'appearance.saveError' => 'Could not save appearance preferences. Check device storage and try again.',
 			'appearance.newerVersion' => 'These appearance preferences need a newer app version. Update the app to change them.',
 			'appearance.retry' => 'Retry',
+			'guestReuse.title' => 'Reuse a guest or template',
+			'guestReuse.description' => 'Create a stopped copy with its own ID, name and disk volumes. Review inherited network settings and credentials before starting it.',
+			'guestReuse.clone' => 'Clone guest',
+			'guestReuse.fromTemplate' => 'Create from template',
+			'guestReuse.source' => 'Source guest or template',
+			'guestReuse.template' => 'Template',
+			'guestReuse.newId' => 'New guest ID',
+			'guestReuse.name' => 'New guest name',
+			'guestReuse.node' => 'Target node',
+			'guestReuse.storage' => 'Target storage',
+			'guestReuse.mode' => 'Copy type',
+			'guestReuse.full' => 'Full copy',
+			'guestReuse.linked' => 'Linked copy of template',
+			'guestReuse.linkedWarning' => 'A linked copy has its own guest ID but depends on the template’s base disks. Keep the template and its base volumes. Storage stays with the source.',
+			'guestReuse.current' => 'Current configuration',
+			'guestReuse.snapshot' => 'Source snapshot',
+			'guestReuse.format' => 'VM disk format',
+			'guestReuse.automatic' => 'Storage default',
+			'guestReuse.formatWarning' => 'Proxmox uses the storage default if the chosen format is unavailable.',
+			'guestReuse.load' => 'Read source and suggest ID',
+			'guestReuse.reload' => 'Reload clone records and presets',
+			'guestReuse.removalWait' => 'Wait for the current copy check to finish, then retry removing this connection.',
+			'guestReuse.cpu' => 'CPU cores',
+			'guestReuse.memory' => 'Memory (MiB)',
+			'guestReuse.review' => 'Review copy',
+			'guestReuse.confirm' => 'Create this copy',
+			'guestReuse.cancel' => 'Cancel',
+			'guestReuse.consequence' => 'The source is preserved. The copy stays stopped, and automatic start on host boot is disabled after cloning. Network addresses, OS data and credentials are inherited unless a reviewed cloud-init preset replaces them. Inspect the copy before starting services to avoid duplicate addresses or identities.',
+			'guestReuse.partial' => 'Cloning and configuring the copy are separate steps. If either fails, a partial copy may remain. Activity records the outcome; requests are never automatically repeated.',
+			'guestReuse.preset' => 'Cloud-init preset',
+			'guestReuse.inherited' => 'Use inherited settings',
+			'guestReuse.presetHelp' => 'Presets support Linux VM templates with a cloud-init drive and one net0 interface. The image must already include cloud-init. Settings apply inside the guest on first boot; Proxmie verifies the server configuration.',
+			'guestReuse.newPreset' => 'New preset',
+			'guestReuse.editPreset' => 'Edit preset',
+			'guestReuse.deletePreset' => 'Remove local preset',
+			'guestReuse.presetName' => 'Preset name',
+			'guestReuse.user' => 'Linux username',
+			'guestReuse.keys' => 'SSH public keys',
+			'guestReuse.publicOnly' => 'Use public SSH keys only. Passwords and private keys are not saved. Applying a preset clears an inherited cloud-init password.',
+			'guestReuse.ipv4' => 'IPv4: dhcp or address/prefix',
+			'guestReuse.gateway' => 'IPv4 gateway (static addresses only)',
+			'guestReuse.dns' => 'DNS IPv4 addresses (space-separated)',
+			'guestReuse.searchDomain' => 'DNS search domain',
+			'guestReuse.savePreset' => 'Save preset on this device',
+			'guestReuse.savedPreset' => 'Preset saved in device secure storage for this server.',
+			'guestReuse.staticWarning' => 'This preset uses a static IP. Give each copy a unique address before starting it.',
+			'guestReuse.empty' => 'Reconnect and refresh to select a visible guest or template.',
+			'guestReuse.failed' => 'Could not read the clone options. Reconnect, refresh and review again.',
+			'guestReuse.activity' => 'Activity',
+			'guestReuse.activitySubtitle' => 'Guest operations requested from Proxmie, and their outcomes.',
+			'guestReuse.activityExplanation' => 'Request acceptance and task completion are separate. Leaving a page or closing the app does not cancel a server task. Each operation journal keeps up to 50 local records in device secure storage; this is not the server’s complete task history.',
+			'guestReuse.copies' => 'Guest copies',
+			'guestReuse.newGuest' => 'New guest',
+			'guestReuse.cloneStage' => 'Cloning disks',
+			'guestReuse.configurationStage' => 'Configuring the stopped copy',
+			'guestReuse.verifyStage' => 'Verifying the new guest',
+			'guestReuse.success' => 'Copy and server configuration verified. Guest is stopped; automatic start is disabled.',
+			'guestReuse.cloudSuccess' => 'Cloud-init configuration is verified on the server. Guest first-boot behavior has not been verified.',
+			'guestReuse.uncertain' => 'The outcome is unconfirmed. Inspect the exact source, new guest and task in Proxmox. This request will not be resent.',
+			'guestReuse.check' => 'Check outcome',
+			'guestReuse.resolve' => 'I reviewed this in Proxmox',
+			'guestReuse.resolveWarning' => 'Confirm that you inspected the exact task and new guest in Proxmox. This records your review and does not verify success or delete a partial copy.',
+			'guestReuse.noReplay' => 'Reviewed by you; success unverified. No request was repeated.',
+			'guestReuse.taskFailed' => 'The server task failed or rejected the request. A partial copy may remain; inspect Proxmox before another attempt.',
+			'guestReuse.invalidClone' => 'Clone information changed or is incomplete. Refresh and review the source and destination again.',
+			'guestReuse.unsupportedSource' => 'Use a stopped LXC or a ready snapshot for a full copy. Linked copies require an existing template. Locked sources cannot be cloned.',
+			'guestReuse.unsupportedCopy' => 'The source storage does not support this clone option.',
+			'guestReuse.clonePermission' => 'Cloning requires VM.Clone on the source, VM.Allocate, VM.Audit and VM.Config.Options on the new guest, plus VM.Config.Cloudinit for a preset.',
+			'guestReuse.unsupportedPreset' => 'Presets require a Linux VM template with a cloud-init drive and one net0 interface, without custom cloud-init snippets. The guest image must already include cloud-init.',
+			'guestReuse.bridgePermission' => 'SDN.Use is required on each copied bridge.',
+			'guestReuse.sharedStorageRequired' => 'Choose active storage visible on both nodes. Cloning to another node requires shared source and destination storage.',
+			'guestReuse.capacityRequired' => 'Choose guest storage with enough free space and Datastore.AllocateSpace permission. Full copies reserve the source disk capacities.',
+			'guestReuse.unsupportedDisk' => 'Bind mounts and host device disks cannot be cloned here.',
+			'guestReuse.invalidPreset' => 'Use a Linux username, public SSH keys and valid IPv4/DNS settings for the cloud-init preset.',
+			'guestReuse.storeFailure' => 'Clone records and presets could not be verified in secure storage. Existing data is preserved. Reload before creating another copy.',
+			'guestReuse.reconnect' => 'Reconnect the selected server before cloning a guest.',
+			'guestReuse.unsupportedPlatform' => 'Guest cloning is unavailable on this platform.',
+			'guestReuse.existingOperation' => 'Refresh the inventory and finish or review existing operations in Activity before creating a copy.',
+			'guestReuse.existingInstallation' => 'Finish or review the existing installation before creating a copy.',
 			'guestManagement.reboot' => 'Reboot',
 			'guestManagement.rebootWarning' => 'This asks the guest to reboot and can apply pending configuration changes. Its services will be interrupted while it restarts. Proxmie tracks the server task and refreshes its status; if it does not respond, no forced reset is sent.',
 			'guestManagement.powerDescription' => 'Start, request a clean shutdown or reboot. Proxmie checks this exact VM or LXC and waits for the server task result.',

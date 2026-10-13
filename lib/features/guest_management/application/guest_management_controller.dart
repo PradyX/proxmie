@@ -1,4 +1,5 @@
 import 'package:proxmie/features/storage/application/backup_controller.dart';
+import 'package:proxmie/features/guest_reuse/application/guest_reuse_controller.dart';
 import '../domain/backup_destination.dart';
 import 'package:proxmie/features/storage/domain/storage.dart';
 import '../domain/guest_snapshot.dart';
@@ -294,7 +295,20 @@ class GuestManagementController extends Notifier<GuestManagementState> {
   void _guard(GuestTarget target) {
     final power = ref.read(operationsProvider);
     final creation = ref.read(provisioningProvider);
-    if (!state.ready ||
+    if ((ref.exists(guestReuseProvider) &&
+            (!ref.read(guestReuseProvider).ready ||
+                ref.read(guestReuseProvider).busy ||
+                ref
+                    .read(guestReuseProvider)
+                    .data
+                    .records
+                    .any(
+                      (r) =>
+                          r.request.source.connectionId ==
+                              target.connectionId &&
+                          r.blocks,
+                    ))) ||
+        !state.ready ||
         state.busy ||
         state.entries.any(
           (e) => e.target.connectionId == target.connectionId && e.blocks,

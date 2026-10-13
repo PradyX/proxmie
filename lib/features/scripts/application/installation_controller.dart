@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:proxmie/features/guest_reuse/application/guest_reuse_controller.dart';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -321,6 +322,13 @@ class InstallationController extends StateNotifier<InstallationState> {
     String node,
   ) async {
     await checkUpstreamNode(ref, connectionId, node);
+    final reuse = await ref.read(guestReuseStoreProvider).load();
+    if (reuse.records.any(
+          (r) => r.request.source.connectionId == connectionId && r.blocks,
+        ) ||
+        (ref.exists(guestReuseProvider) && ref.read(guestReuseProvider).busy)) {
+      throw changed;
+    }
     final records = await ref.read(provisioningStoreProvider).load();
     if (records.any((r) => r.connectionId == connectionId && r.blocks)) {
       throw const ConnectionFailure(

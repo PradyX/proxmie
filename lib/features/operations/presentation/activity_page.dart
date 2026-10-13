@@ -1,4 +1,6 @@
 import 'package:proxmie/features/guest_management/presentation/guest_change_widgets.dart';
+import 'package:proxmie/features/guest_reuse/presentation/clone_records.dart';
+import 'package:proxmie/i18n/strings.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -34,18 +36,15 @@ class ActivityPage extends ConsumerWidget {
             label: const Text('VMs & LXCs'),
           ),
         ),
-        const PageHeading(
+        PageHeading(
           title: 'Following things through.',
-          subtitle:
-              'Power actions requested from Proxmie, and their server task results.',
+          subtitle: t.guestReuse.activitySubtitle,
         ),
         CompanionPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Request acceptance and task completion are separate. Leaving a page or closing the app does not cancel a server task. The latest 50 local records are stored in device secure storage; this is not the server’s complete task history.',
-              ),
+              Text(t.guestReuse.activityExplanation),
               if (profile == null)
                 const Text('Connect your server to follow its power actions.'),
               if (state.failure != null) Text(state.failure!.message),
@@ -64,6 +63,7 @@ class ActivityPage extends ConsumerWidget {
                 ),
               for (final entry in entries) OperationCard(entry: entry),
               const GuestChangeRecords(),
+              const CloneRecords(),
               if (creations.isNotEmpty) ...[
                 const SizedBox(height: 24),
                 Text(

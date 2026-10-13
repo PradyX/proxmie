@@ -10,6 +10,7 @@ import 'package:proxmie/features/companion/presentation/settings_page.dart';
 import 'package:proxmie/features/console/domain/console_session.dart';
 import 'package:proxmie/features/console/presentation/console_page.dart';
 import 'package:proxmie/features/provisioning/presentation/create_guest_page.dart';
+import 'package:proxmie/features/guest_reuse/presentation/clone_guest_page.dart';
 import 'package:proxmie/features/scripts/presentation/scripts_page.dart';
 import 'package:proxmie/features/scripts/presentation/script_details_page.dart';
 import 'package:proxmie/features/scripts/presentation/upstream_install_page.dart';
@@ -199,6 +200,15 @@ GoRouter appRouter(Ref ref) {
                 path: 'create',
                 pageBuilder: (context, state) =>
                     _companionPage(state, const CreateGuestPage()),
+              ),
+              GoRoute(
+                path: 'clone',
+                pageBuilder: (context, state) => _companionPage(
+                  state,
+                  CloneGuestPage(
+                    sourceKey: state.uri.queryParameters['source'],
+                  ),
+                ),
               ),
               GoRoute(
                 path: ':id',

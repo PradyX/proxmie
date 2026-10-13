@@ -8,6 +8,8 @@ import '../application/live_connection_controller.dart';
 import '../domain/live_connection.dart';
 import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
 import 'package:proxmie/features/provisioning/application/provisioning_controller.dart';
+import 'package:proxmie/features/guest_reuse/application/guest_reuse_controller.dart';
+import 'package:proxmie/i18n/strings.g.dart';
 import 'package:proxmie/features/scripts/application/installation_controller.dart';
 import 'package:proxmie/features/scripts/application/upstream_runs.dart';
 
@@ -186,6 +188,25 @@ class LiveConnectionPanel extends ConsumerWidget {
                                 .read(guestManagementProvider.notifier)
                                 .forgetConnection(saved.id);
                             if (!managementForgotten) {
+                              return;
+                            }
+                            final reuseForgotten = await ref
+                                .read(guestReuseProvider.notifier)
+                                .forgetConnection(saved.id);
+                            if (!reuseForgotten) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      ref
+                                              .read(guestReuseProvider)
+                                              .failure
+                                              ?.message ??
+                                          t.guestReuse.removalWait,
+                                    ),
+                                  ),
+                                );
+                              }
                               return;
                             }
                             final provisioningForgotten = await ref

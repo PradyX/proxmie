@@ -1,4 +1,6 @@
 import 'package:proxmie/features/guest_management/presentation/guest_editor_panel.dart';
+import 'package:proxmie/features/guest_reuse/presentation/clone_guest_page.dart';
+import 'package:proxmie/i18n/strings.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -920,6 +922,8 @@ class _LiveGuestsPageState extends ConsumerState<LiveGuestsPage> {
               fresh: fresh,
             ),
             const SizedBox(height: 20),
+            CloneEntryPanel(guest: guest, fresh: fresh),
+            const SizedBox(height: 20),
             ConsoleEntryPanel(
               key: ValueKey('consoles/${guest.key}'),
               guest: guest,
@@ -988,6 +992,15 @@ class _LiveGuestsPageState extends ConsumerState<LiveGuestsPage> {
               onPressed: () => context.push('/guests/create'),
               icon: const Icon(Icons.add),
               label: const Text('Create a VM or LXC'),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('reuse-guest'),
+              onPressed: () => context.push('/guests/clone'),
+              icon: const Icon(Icons.copy_all),
+              label: Text(t.guestReuse.title),
             ),
           ),
           const SizedBox(height: 8),

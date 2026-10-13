@@ -1,3 +1,5 @@
+import 'package:proxmie/features/guest_reuse/application/guest_reuse_controller.dart';
+import '../guest_reuse/fixtures.dart' show MemoryReuseStore;
 import 'package:proxmie/features/scripts/application/upstream_runs.dart';
 import 'package:proxmie/features/console/domain/console_session.dart';
 import 'package:proxmie/features/brief/application/guest_pins.dart';
@@ -102,6 +104,7 @@ void main() {
           });
     container = ProviderContainer(
       overrides: [
+        guestReuseStoreProvider.overrideWithValue(MemoryReuseStore()),
         companionPrefProvider.overrideWithValue(CatalogPrefStore()),
         connectionStoreProvider.overrideWithValue(
           MemoryConnectionStore()
