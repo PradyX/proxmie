@@ -51,7 +51,7 @@ class SecureNotificationStore implements NotificationStore {
   }
 
   static String encode(NotificationLedger ledger) => jsonEncode({
-    'schemaVersion': 2,
+    'schemaVersion': 3,
     'events': [
       for (final e in ledger.events)
         {
@@ -93,6 +93,7 @@ class SecureNotificationStore implements NotificationStore {
         entry.key: {
           'muted': entry.value.muted.map((c) => c.name).toList(),
           'minimum': entry.value.minimum.name,
+          'backupResults': entry.value.backupResults,
           'snoozedUntil': entry.value.snoozedUntil?.toUtc().toIso8601String(),
           'maintenanceUntil': entry.value.maintenanceUntil
               ?.toUtc()
@@ -124,7 +125,7 @@ class SecureNotificationStore implements NotificationStore {
       final decoded = jsonDecode(raw);
       if (decoded is Map &&
           decoded['schemaVersion'] is int &&
-          (decoded['schemaVersion'] as int) > 2) {
+          (decoded['schemaVersion'] as int) > 3) {
         throw const NotificationStorageFailure(
           NotificationStorageProblem.newer,
         );
@@ -137,7 +138,9 @@ class SecureNotificationStore implements NotificationStore {
         'operationBaselines',
       });
       final legacy = root['schemaVersion'] == 1;
-      if (!legacy && root['schemaVersion'] != 2) throw const FormatException();
+      if (!legacy && root['schemaVersion'] != 2 && root['schemaVersion'] != 3) {
+        throw const FormatException();
+      }
       final events = _list(root['events'], NotificationLedger.maxEvents).map((
         value,
       ) {
@@ -323,6 +326,7 @@ class SecureNotificationStore implements NotificationStore {
         final m = _map(entry.value, {
           'muted',
           'minimum',
+          if (root['schemaVersion'] == 3) 'backupResults',
           'snoozedUntil',
           'maintenanceUntil',
           'quietHours',
@@ -349,6 +353,9 @@ class SecureNotificationStore implements NotificationStore {
             4,
           ).map((e) => NoticeCategory.values.byName(e as String)).toSet(),
           minimum: NoticeSeverity.values.byName(m['minimum'] as String),
+          backupResults: root['schemaVersion'] == 3
+              ? m['backupResults'] as bool
+              : false,
           snoozedUntil: m['snoozedUntil'] == null
               ? null
               : _date(m['snoozedUntil']),

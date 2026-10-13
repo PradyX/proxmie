@@ -1,156 +1,135 @@
+import 'dart:async';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:workmanager_android/workmanager_android.dart';
-import 'package:workmanager_platform_interface/workmanager_platform_interface.dart';
 import 'package:proxmie/core/platform/platform_capabilities.dart';
 import 'package:proxmie/core/utils/logger.dart';
-
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:proxmie/features/connections/application/headless_mode.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
-import 'package:proxmie/features/notifications/application/local_delivery_controller.dart';
-import 'package:proxmie/features/notifications/application/notification_observations.dart';
 import 'package:proxmie/features/storage/application/backup_observer.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../data/android_task_dispatcher.dart';
+import '../data/background_check_store.dart';
+import '../data/background_scheduler.dart';
+import 'local_delivery_controller.dart';
+import 'notification_history_controller.dart';
 
 @pragma('vm:entry-point')
 void callbackDispatcher() {
-  if (!PlatformCapabilities.current.periodicWorker) return;
-  installAndroidTaskHandler(_runMonitoringTask);
+  if (PlatformCapabilities.current.periodicWorker) {
+    installAndroidTaskHandler(
+      (task) => task == monitoringTaskName
+          ? runBackgroundMonitoring()
+          : Future.value(true),
+    );
+  }
 }
 
-Future<bool> _runMonitoringTask(String task) async {
-  if (task != BackgroundWorker.periodicTaskName) return true;
-  if (!PlatformCapabilities.current.periodicWorker) return true;
+/// An unattended read-only check; only verified new history commits can alert.
+Future<bool> runBackgroundMonitoring({ProviderContainer? testContainer}) async {
+  final container =
+      testContainer ??
+      ProviderContainer(
+        overrides: [headlessModeProvider.overrideWithValue(true)],
+      );
+  String? owner;
+  BackgroundCheckOutcome outcome = BackgroundCheckOutcome.failed;
   try {
-    AppLogger.info('Background WorkManager executed task: $task');
-    try {
-      // .env is optional; background isolates may lack the asset bundle.
-      await dotenv.load(fileName: ".env");
-    } catch (_) {
-      // Continue without .env; secure storage holds the credentials.
-    }
-
-    final container = ProviderContainer(
-      overrides: [headlessModeProvider.overrideWithValue(true)],
-    );
-
-    // Give connection controller a moment to initialize and restore.
-    // The read initialises the provider; no handle is needed.
-    container.read(liveConnectionProvider.notifier);
-    // Wait for it to settle if it's restoring
-    await Future.delayed(const Duration(seconds: 1));
-
-    var state = container.read(liveConnectionProvider);
-    if (state.phase == LivePhase.restoring ||
-        state.phase == LivePhase.connecting) {
-      // Wait up to 10 seconds for connection to finish restoring/connecting
-      for (int i = 0; i < 20; i++) {
-        await Future.delayed(const Duration(milliseconds: 500));
-        state = container.read(liveConnectionProvider);
-        if (state.phase != LivePhase.restoring &&
-            state.phase != LivePhase.connecting) {
-          break;
-        }
-      }
-    }
-
-    if (!state.connected || state.saved == null) {
-      AppLogger.info('Background worker: No active connection found, exiting');
-      container.dispose();
+    final preferences = await container.read(localDeliveryStoreProvider).load();
+    owner = preferences.connectionId;
+    // Disabled work must not restore credentials or contact the server.
+    if (!preferences.backgroundEnabled || owner == null) return true;
+    final connection = container.read(liveConnectionProvider.notifier);
+    await connection.restore().timeout(const Duration(seconds: 25));
+    final live = container.read(liveConnectionProvider);
+    if (live.saved?.id != owner || !live.connected) {
+      outcome = live.failure?.problem == ConnectionProblem.unreachable
+          ? BackgroundCheckOutcome.unreachable
+          : BackgroundCheckOutcome.signIn;
       return true;
     }
-
-    // Check delivery preferences
-    var deliveryState = container.read(localDeliveryProvider);
-    for (int i = 0; i < 10; i++) {
-      if (deliveryState.ready) break;
-      await Future.delayed(const Duration(milliseconds: 200));
-      deliveryState = container.read(localDeliveryProvider);
+    final delivery = container.read(localDeliveryProvider.notifier);
+    await delivery.restore();
+    if (!container.read(localDeliveryProvider).ready) {
+      outcome = BackgroundCheckOutcome.settings;
+      return false;
     }
-
-    if (!deliveryState.preferences.backgroundEnabled) {
-      AppLogger.info('Background worker: Monitoring is disabled, exiting');
-      container.dispose();
-      return true;
+    final history = container.read(notificationHistoryProvider.notifier);
+    await history.restore();
+    if (!container.read(notificationHistoryProvider).ready) {
+      outcome = BackgroundCheckOutcome.settings;
+      return false;
     }
-
-    AppLogger.info('Background worker: Fetching live inventory');
-
-    // Request inventory snapshot
-    final inventoryController = container.read(liveInventoryProvider.notifier);
-    inventoryController.setMonitoring('background_worker', true);
-
-    // Request backup tasks
-    final backupController = container.read(backupObserverProvider.notifier);
-    backupController.setVisible(true);
-
-    // Wait for snapshots to populate
-    await Future.delayed(const Duration(seconds: 2));
-    for (int i = 0; i < 20; i++) {
-      final invState = container.read(liveInventoryProvider);
-      final bakState = container.read(backupObserverProvider);
-      if (invState.snapshot != null && bakState.fresh) {
-        break;
-      }
-      await Future.delayed(const Duration(milliseconds: 500));
+    history.setVisible(true);
+    final inventory = container.read(liveInventoryProvider.notifier);
+    final backups = container.read(backupObserverProvider.notifier);
+    inventory.setMonitoring('background_worker', true);
+    backups.setVisible(true);
+    await _waitUntil(() {
+      final state = container.read(liveInventoryProvider);
+      return !state.loading &&
+          (state.snapshot != null || state.failure != null);
+    });
+    if (!container.read(liveInventoryProvider).fresh) {
+      outcome = BackgroundCheckOutcome.unreachable;
+    } else {
+      await _waitUntil(() {
+        final state = container.read(backupObserverProvider);
+        return container.read(notificationHistoryProvider).failure ||
+            (!state.loading &&
+                (state.checkedAt != null || state.failure != null));
+      });
+      final state = container.read(backupObserverProvider);
+      outcome = state.fresh && state.coverage.every((c) => c.complete)
+          ? BackgroundCheckOutcome.checked
+          : BackgroundCheckOutcome.partial;
     }
-
-    // Allow observations to be generated
-    final observations = container.read(notificationObservationsProvider);
-    AppLogger.info(
-      'Background worker: Found ${observations?.observations.length ?? 0} observations',
-    );
-
-    // The background observation logic needs to commit these to history.
-    // But wait! `LocalDeliveryController` in the main app listens to commits and posts them.
-    // In the background, `LocalDeliveryController` is initialized but doesn't have a UI visible state.
-    // Actually, we must manually trigger delivery or initialize LocalDeliveryController.
-    // Await pending commits (the listener in LocalDeliveryController will do it)
-    await Future.delayed(const Duration(seconds: 2));
-
-    inventoryController.setMonitoring('background_worker', false);
-    backupController.setVisible(false);
-
-    container.dispose();
-    return true;
-  } catch (e, st) {
-    AppLogger.error('Background task failed', e, st);
+    await history.flush();
+    await delivery.flush();
+    if (container.read(notificationHistoryProvider).failure ||
+        container.read(localDeliveryProvider).problem != null) {
+      outcome = BackgroundCheckOutcome.settings;
+    }
+    AppLogger.info('Background notification check: ${outcome.name}');
+    return outcome == BackgroundCheckOutcome.checked ||
+        outcome == BackgroundCheckOutcome.partial;
+  } catch (_) {
+    // Native/API errors can carry private payloads; persist only a closed outcome.
     return false;
+  } finally {
+    if (owner != null) {
+      try {
+        final latest = await container.read(localDeliveryStoreProvider).load();
+        if (latest.backgroundEnabled && latest.connectionId == owner) {
+          await container
+              .read(backgroundCheckStoreProvider)
+              .save(BackgroundCheckReport(owner, DateTime.now(), outcome));
+        }
+      } catch (_) {}
+    }
+    if (testContainer == null) container.dispose();
+  }
+}
+
+Future<void> _waitUntil(bool Function() settled) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 30));
+  // Let the scheduled provider refresh start before testing its settled state.
+  await Future<void>.delayed(Duration.zero);
+  while (!settled()) {
+    if (DateTime.now().isAfter(deadline)) {
+      throw TimeoutException('Background read timed out');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
   }
 }
 
 class BackgroundWorker {
-  static const String periodicTaskName = "proxmie_background_monitoring";
-
+  static Future<void> schedulePeriodic(int minutes) =>
+      AndroidBackgroundScheduler().schedule(minutes);
+  static Future<void> cancel() => AndroidBackgroundScheduler().cancel();
   static Future<void> initialize() async {
-    if (!PlatformCapabilities.current.periodicWorker) return;
-    await WorkmanagerAndroid().initialize(callbackDispatcher);
-  }
-
-  static Future<void> schedulePeriodic(int intervalMinutes) async {
-    if (!PlatformCapabilities.current.periodicWorker) return;
-    // WorkManager enforces a 15-minute minimum; snap to a supported choice.
-    final minutes = intervalMinutes <= 15
-        ? 15
-        : intervalMinutes <= 30
-        ? 30
-        : 60;
-    await WorkmanagerAndroid().registerPeriodicTask(
-      periodicTaskName,
-      periodicTaskName,
-      frequency: Duration(minutes: minutes),
-      constraints: Constraints(networkType: NetworkType.connected),
-    );
-    AppLogger.info(
-      'Scheduled periodic background monitoring every $minutes minutes',
-    );
-  }
-
-  static Future<void> cancel() async {
-    if (!PlatformCapabilities.current.periodicWorker) return;
-    await WorkmanagerAndroid().cancelByUniqueName(periodicTaskName);
-    AppLogger.info('Canceled periodic background monitoring');
+    if (PlatformCapabilities.current.periodicWorker) {
+      await WorkmanagerAndroid().initialize(callbackDispatcher);
+    }
   }
 }

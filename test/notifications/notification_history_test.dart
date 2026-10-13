@@ -64,6 +64,77 @@ final observationDriverProvider =
     );
 
 void main() {
+  test(
+    'successful backup opt-in preserves the warning filter, mutes and quiet hours',
+    () {
+      const results = AlertPreferences(backupResults: true);
+      expect(
+        results.decide(EventCode.backupSucceeded, epoch),
+        AlertDecision.allowed,
+      );
+      expect(
+        results.decide(EventCode.connected, epoch),
+        AlertDecision.belowSeverity,
+      );
+      expect(
+        results.decide(EventCode.backupStarted, epoch),
+        AlertDecision.belowSeverity,
+      );
+      expect(
+        results.decide(EventCode.backupFailed, epoch),
+        AlertDecision.allowed,
+      );
+      expect(
+        results
+            .copyWith(muted: {NoticeCategory.backups})
+            .decide(EventCode.backupSucceeded, epoch),
+        AlertDecision.categoryMuted,
+      );
+      expect(
+        results
+            .copyWith(quietHours: true)
+            .decide(EventCode.backupSucceeded, DateTime(2026, 10, 3, 23)),
+        AlertDecision.quietHours,
+      );
+      expect(
+        results
+            .copyWith(snoozedUntil: epoch.add(const Duration(hours: 1)))
+            .decide(EventCode.backupSucceeded, epoch),
+        AlertDecision.snoozed,
+      );
+    },
+  );
+  test(
+    'schema 2 migrates without enabling backup results and schema 3 preserves the opt-in',
+    () {
+      final ledger = NotificationLedger(
+        preferences: {owner: const AlertPreferences(backupResults: true)},
+      );
+      final roundTrip = SecureNotificationStore.decode(
+        SecureNotificationStore.encode(ledger),
+      );
+      expect(roundTrip.preferences[owner]!.backupResults, true);
+      final old =
+          jsonDecode(SecureNotificationStore.encode(ledger))
+              as Map<String, dynamic>;
+      old['schemaVersion'] = 2;
+      (old['preferences'][owner] as Map).remove('backupResults');
+      expect(
+        SecureNotificationStore.decode(
+          jsonEncode(old),
+        ).preferences[owner]!.backupResults,
+        false,
+      );
+      final malformed =
+          jsonDecode(SecureNotificationStore.encode(ledger))
+              as Map<String, dynamic>;
+      malformed['preferences'][owner]['backupResults'] = 'true';
+      expect(
+        () => SecureNotificationStore.decode(jsonEncode(malformed)),
+        throwsA(isA<NotificationStorageFailure>()),
+      );
+    },
+  );
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
     'initial reads are silent; repeated, delayed and reordered observations converge',
@@ -304,7 +375,7 @@ void main() {
       );
       final raw = SecureNotificationStore.encode(ledger);
       for (final mutate in <void Function(Map<String, dynamic>)>[
-        (m) => m['schemaVersion'] = 3,
+        (m) => m['schemaVersion'] = 4,
         (m) => (m['events'][0]['scope'] as Map)['node'] = '../../secret',
         (m) =>
             (m['events'][0] as Map)['password'] = 'synthetic-sensitive-value',
@@ -604,7 +675,7 @@ void main() {
     );
     test('corrupt and newer records are preserved without reset', () async {
       final store = SecureNotificationStore();
-      for (final raw in ['broken', '{"schemaVersion":3}']) {
+      for (final raw in ['broken', '{"schemaVersion":4}']) {
         values[SecureNotificationStore.key] = raw;
         await expectLater(
           store.load(),

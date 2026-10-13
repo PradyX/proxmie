@@ -124,8 +124,12 @@ GoRouter appRouter(Ref ref) {
             routes: [
               GoRoute(
                 path: 'notifications',
-                pageBuilder: (context, state) =>
-                    _companionPage(state, const NotificationsPage()),
+                pageBuilder: (context, state) => _companionPage(
+                  state,
+                  NotificationsPage(
+                    showHistory: state.uri.queryParameters['view'] == 'history',
+                  ),
+                ),
               ),
               GoRoute(
                 path: 'services',

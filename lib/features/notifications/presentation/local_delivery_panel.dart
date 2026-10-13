@@ -5,6 +5,8 @@ import 'package:proxmie/features/connections/application/live_connection_control
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../application/local_delivery_controller.dart';
+import '../data/background_check_store.dart';
+import 'package:proxmie/i18n/strings.g.dart';
 
 class LocalDeliveryPanel extends ConsumerWidget {
   const LocalDeliveryPanel({super.key});
@@ -15,14 +17,14 @@ class LocalDeliveryPanel extends ConsumerWidget {
     final liveState = ref.watch(liveConnectionProvider);
     final saved = liveState.saved;
     final controller = ref.read(localDeliveryProvider.notifier);
+    final checkStatus = ref.watch(backgroundCheckReportProvider);
+    final report = checkStatus.asData?.value;
     return CompanionPanel(
       title: 'System notifications',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Choose whether new events from this server appear as system alerts while Proxmie is visible. Existing history is never replayed. Server names, addresses and resource details stay inside the app.',
-          ),
+          Text(t.notifications.deliveryExplanation),
           const SizedBox(height: 12),
           Text(
             saved == null
@@ -32,9 +34,7 @@ class LocalDeliveryPanel extends ConsumerWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              const Expanded(
-                child: Text('System alerts while the app is visible'),
-              ),
+              Expanded(child: Text(t.notifications.systemAlerts)),
               Switch(
                 key: const Key('system-alerts-switch'),
                 value: delivery.preferences.enabled,
@@ -59,7 +59,7 @@ class LocalDeliveryPanel extends ConsumerWidget {
                 ? 'Off. Your inbox still works.'
                 : !delivery.permission
                 ? 'Permission denied or disabled by the OS. Events stay in your inbox.'
-                : 'On for new foreground events. Quiet hours, severity and category rules below still apply.',
+                : t.notifications.alertsOn,
           ),
           if (delivery.problem != null) ...[
             const SizedBox(height: 8),
@@ -96,6 +96,14 @@ class LocalDeliveryPanel extends ConsumerWidget {
                     : null,
                 child: const Text('Check OS permission'),
               ),
+              if (capabilities.periodicWorker && !delivery.permission)
+                TextButton.icon(
+                  onPressed: delivery.ready
+                      ? controller.openSystemSettings
+                      : null,
+                  icon: const Icon(Icons.settings_outlined),
+                  label: Text(t.notifications.androidSettings),
+                ),
             ],
           ),
           const Text(
@@ -148,6 +156,58 @@ class LocalDeliveryPanel extends ConsumerWidget {
           ],
           const SizedBox(height: 8),
           Text(_getBackgroundStatus(delivery, liveState, capabilities)),
+          if (capabilities.periodicWorker) ...[
+            const SizedBox(height: 8),
+            Text(
+              checkStatus.hasError
+                  ? t.notifications.checkStatusUnavailable
+                  : report?.connectionId == saved?.id && report != null
+                  ? t.notifications.lastCheck(
+                      time: report.checkedAt
+                          .toLocal()
+                          .toString()
+                          .split('.')
+                          .first,
+                      result: _checkResult(report.outcome),
+                    )
+                  : t.notifications.noChecks,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  key: const Key('background-check-now'),
+                  onPressed:
+                      delivery.ready &&
+                          !delivery.busy &&
+                          delivery.preferences.backgroundEnabled
+                      ? () async {
+                          await controller.checkNow();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  ref.read(localDeliveryProvider).problem ??
+                                      t.notifications.checkRequested,
+                                ),
+                              ),
+                            );
+                          }
+                        }
+                      : null,
+                  icon: const Icon(Icons.refresh),
+                  label: Text(t.notifications.checkNow),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      ref.invalidate(backgroundCheckReportProvider),
+                  child: Text(t.notifications.refreshStatus),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 8),
           Text(
             !capabilities.backgroundReads
@@ -174,8 +234,23 @@ class LocalDeliveryPanel extends ConsumerWidget {
     if (liveState.failure?.problem == ConnectionProblem.authentication) {
       return 'Status: Sign-in needed';
     }
+    if (!delivery.permission && delivery.preferences.enabled) {
+      return t.notifications.permissionBlocked;
+    }
+    if (capabilities.periodicWorker && !delivery.backgroundScheduled) {
+      return t.notifications.schedulingUnavailable;
+    }
     return capabilities.periodicWorker
         ? 'Status: Scheduled by Android'
         : 'Status: While Proxmie is running';
   }
+
+  String _checkResult(BackgroundCheckOutcome outcome) => switch (outcome) {
+    BackgroundCheckOutcome.checked => t.notifications.checkSucceeded,
+    BackgroundCheckOutcome.partial => t.notifications.checkPartial,
+    BackgroundCheckOutcome.signIn => t.notifications.checkSignIn,
+    BackgroundCheckOutcome.unreachable => t.notifications.checkUnreachable,
+    BackgroundCheckOutcome.settings => t.notifications.checkSettings,
+    BackgroundCheckOutcome.failed => t.notifications.checkFailed,
+  };
 }

@@ -8,15 +8,18 @@ import '../domain/companion_notice.dart';
 import '../application/notification_history_controller.dart';
 import '../domain/notification_history.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
+import 'package:proxmie/i18n/strings.g.dart';
 
 class NotificationsPage extends ConsumerStatefulWidget {
-  const NotificationsPage({super.key});
+  const NotificationsPage({super.key, this.showHistory = false});
+  final bool showHistory;
   @override
   ConsumerState<NotificationsPage> createState() => _NotificationsPageState();
 }
 
 class _NotificationsPageState extends ConsumerState<NotificationsPage> {
-  bool history = false;
+  bool get history => widget.showHistory;
+
   NoticeCategory? category;
   NoticeSeverity? severity;
   @override
@@ -92,13 +95,14 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
               ChoiceChip(
                 label: const Text('Current attention'),
                 selected: !history,
-                onSelected: (_) => setState(() => history = false),
+                onSelected: (_) => context.go('/home/notifications'),
               ),
               ChoiceChip(
                 label: Text('History${unread == 0 ? '' : ' · $unread'}'),
                 tooltip: '$unread unread history events',
                 selected: history,
-                onSelected: (_) => setState(() => history = true),
+                onSelected: (_) =>
+                    context.go('/home/notifications?view=history'),
               ),
             ],
           ),
@@ -107,9 +111,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
             Text('$unread unread history ${unread == 1 ? 'event' : 'events'}'),
           ],
           const SizedBox(height: 20),
-          const Text(
-            'The bell counts current issues. Reading or removing history does not resolve a current issue. Filters only change this list.',
-          ),
+          Text(t.notifications.bellExplanation),
           const SizedBox(height: 20),
           Wrap(
             spacing: 8,
@@ -173,9 +175,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
             ),
           ),
         if (history && saved != null) ...[
-          const Text(
-            'Events observed by this device while Proxmie is open. This is not a complete server event log.',
-          ),
+          Text(t.notifications.historyExplanation),
           const SizedBox(height: 16),
           Wrap(
             spacing: 12,

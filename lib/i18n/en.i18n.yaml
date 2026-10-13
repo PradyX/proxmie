@@ -1,5 +1,32 @@
 # Proxmie English Strings
 # Generated via Slang: dart run slang
+notifications:
+  unreadTooltip: "Notifications · $count unread events"
+  bellExplanation: "The bell shows current issues, or unread history when nothing needs attention. Reading history does not resolve a current issue."
+  historyExplanation: "Events observed on this device during foreground or enabled background checks. Gaps between checks mean this is not a complete server event log."
+  deliveryExplanation: "Receive system alerts for new observed events. Enable background monitoring below to check while the app is closed. Existing history is not replayed; server names and resource details stay inside Proxmie."
+  systemAlerts: "System alerts"
+  alertsOn: "On for new events. Background checks, quiet hours, severity and category rules determine when alerts arrive."
+  androidSettings: "Open Android notification settings"
+  lastCheck: "Last background check: $time · $result"
+  noChecks: "No background check has been recorded yet."
+  checkNow: "Check now"
+  refreshStatus: "Refresh check status"
+  checkRequested: "Background check requested. Android will run it when network access is available; refresh the status to see the result."
+  permissionBlocked: "Monitoring enabled; Android notification permission is blocked."
+  checkSucceeded: "Server and backup tasks checked"
+  checkPartial: "Checked with limited backup visibility"
+  checkSignIn: "Sign-in needed; open the connection settings"
+  checkUnreachable: "Server unreachable from this device"
+  checkSettings: "Notification settings or history need attention"
+  checkFailed: "Check could not finish; try Check now"
+  checkStatusUnavailable: "The last check status could not be read. Refresh the status to try again."
+  schedulingUnavailable: "Status: Background scheduling needs attention. Try enabling monitoring again."
+  backupResults: "Successful backup results"
+  backupResultsHint: "Include completed successful backups even with a warning/failure filter. Category mutes and quiet hours still apply."
+  historyTitle: "Event history and delivery"
+  historyPreferencesExplanation: "Foreground reads and enabled background checks record new events using these rules. Events suppressed by quiet hours, severity or category remain in History. Healthy checks do not send routine alerts."
+
 login:
   welcome: "Welcome Back"
   subtitle: "Sign in to continue"

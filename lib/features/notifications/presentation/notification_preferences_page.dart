@@ -10,6 +10,7 @@ import '../application/notification_history_controller.dart';
 import '../application/notification_observations.dart';
 import '../domain/notification_history.dart';
 import 'notifications_page.dart';
+import 'package:proxmie/i18n/strings.g.dart';
 
 class NotificationPreferencesPage extends ConsumerWidget {
   const NotificationPreferencesPage({super.key});
@@ -94,10 +95,9 @@ class NotificationPreferencesPage extends ConsumerWidget {
                 child: const Text('Retry history'),
               ),
             ),
-          const MessagePanel(
-            title: 'History while the app is open.',
-            message:
-                'Proxmie records events while visible. Opt-in system alerts use these rules; background collection is not available yet. Current issues stay visible in the bell regardless of delivery settings.',
+          MessagePanel(
+            title: t.notifications.historyTitle,
+            message: t.notifications.historyPreferencesExplanation,
             icon: Icons.notifications_outlined,
           ),
           const SizedBox(height: 24),
@@ -121,6 +121,15 @@ class NotificationPreferencesPage extends ConsumerWidget {
                           )
                         : null,
                   ),
+                const SizedBox(height: 16),
+                _PreferenceSwitch(
+                  title: t.notifications.backupResults,
+                  subtitle: t.notifications.backupResultsHint,
+                  value: prefs.backupResults,
+                  onChanged: enabled
+                      ? (on) => set(prefs.copyWith(backupResults: on))
+                      : null,
+                ),
                 const SizedBox(height: 16),
                 const Text('Minimum alert severity'),
                 const SizedBox(height: 8),

@@ -8,6 +8,11 @@ abstract interface class SystemAlerts {
   Future<LocalAlertLink?> initialize(void Function(LocalAlertLink) onOpen);
   Future<bool> permission({bool request = false});
   Future<void> enable(bool enabled, int generation);
+  Future<void> configure(
+    LocalDeliveryPreferences preferences, {
+    required bool headless,
+  });
+  Future<void> openSettings();
   Future<void> show(NoticeEvent event, int generation);
   Future<void> preview();
   void dispose();
@@ -52,6 +57,28 @@ class NativeSystemAlerts implements SystemAlerts {
       'enabled': enabled,
       'generation': generation,
     });
+  }
+
+  @override
+  Future<void> configure(
+    LocalDeliveryPreferences preferences, {
+    required bool headless,
+  }) async {
+    if (!_capabilities.periodicWorker) return;
+    await channel.invokeMethod<void>('configure', {
+      'headless': headless,
+      'connectionId': preferences.connectionId,
+      'enabled': preferences.enabled,
+      'backgroundEnabled': preferences.backgroundEnabled,
+      'backgroundGeneration': preferences.backgroundGeneration,
+    });
+  }
+
+  @override
+  Future<void> openSettings() async {
+    if (_capabilities.periodicWorker) {
+      await channel.invokeMethod<void>('openSettings');
+    }
   }
 
   @override

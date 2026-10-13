@@ -344,6 +344,7 @@ class AlertPreferences {
   const AlertPreferences({
     this.muted = const {},
     this.minimum = NoticeSeverity.warning,
+    this.backupResults = false,
     this.snoozedUntil,
     this.maintenanceUntil,
     this.quietHours = false,
@@ -357,11 +358,14 @@ class AlertPreferences {
   final Set<NoticeCategory> muted;
   final NoticeSeverity minimum;
   final DateTime? snoozedUntil, maintenanceUntil;
-  final bool quietHours, criticalBypass;
+  final bool quietHours, criticalBypass, backupResults;
   final int quietStart, quietEnd, retentionDays;
   AlertDecision decide(EventCode code, DateTime now) {
     if (muted.contains(code.category)) return AlertDecision.categoryMuted;
-    if (code.severity.index < minimum.index) return AlertDecision.belowSeverity;
+    if (code.severity.index < minimum.index &&
+        !(backupResults && code == EventCode.backupSucceeded)) {
+      return AlertDecision.belowSeverity;
+    }
     if (code.severity == NoticeSeverity.critical && criticalBypass) {
       return AlertDecision.allowed;
     }
@@ -381,6 +385,7 @@ class AlertPreferences {
   AlertPreferences copyWith({
     Set<NoticeCategory>? muted,
     NoticeSeverity? minimum,
+    bool? backupResults,
     DateTime? snoozedUntil,
     DateTime? maintenanceUntil,
     bool clearSnooze = false,
@@ -395,6 +400,7 @@ class AlertPreferences {
     health: health ?? this.health,
     muted: muted ?? this.muted,
     minimum: minimum ?? this.minimum,
+    backupResults: backupResults ?? this.backupResults,
     snoozedUntil: clearSnooze ? null : snoozedUntil ?? this.snoozedUntil,
     maintenanceUntil: clearMaintenance
         ? null

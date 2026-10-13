@@ -92,7 +92,7 @@ Future<void> main() async {
       if (await storage.read(key: SecureOperationStore.key) != journal) {
         throw StateError('Journal changed');
       }
-      for (final raw in ['broken', '{"schemaVersion":3}']) {
+      for (final raw in ['broken', '{"schemaVersion":4}']) {
         await storage.write(key: SecureNotificationStore.key, value: raw);
         try {
           await store.load();

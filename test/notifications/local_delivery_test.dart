@@ -5,6 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
+import 'package:proxmie/core/platform/platform_capabilities.dart';
+import 'package:proxmie/features/connections/application/headless_mode.dart';
+import 'package:proxmie/features/notifications/data/background_scheduler.dart';
 import 'package:proxmie/features/notifications/application/local_delivery_controller.dart';
 import 'package:proxmie/features/notifications/application/notification_commits.dart';
 import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
@@ -76,6 +79,14 @@ class FakeAlerts implements SystemAlerts {
   }
 
   @override
+  Future<void> configure(
+    LocalDeliveryPreferences preferences, {
+    required bool headless,
+  }) async {}
+  @override
+  Future<void> openSettings() async {}
+
+  @override
   void dispose() {}
 }
 
@@ -90,6 +101,17 @@ class FixedConnection extends LiveConnectionController {
     phase: LivePhase.disconnected,
   );
   void removeFixture() => state = const LiveConnectionState();
+}
+
+class FakeScheduler implements BackgroundScheduler {
+  final intervals = <int>[];
+  int cancellations = 0, checks = 0;
+  @override
+  Future<void> schedule(int minutes) async => intervals.add(minutes);
+  @override
+  Future<void> checkNow() async => checks++;
+  @override
+  Future<void> cancel() async => cancellations++;
 }
 
 class FixedHistory extends NotificationHistoryController {
@@ -117,24 +139,35 @@ void main() {
   late ProviderContainer container;
   late FakeAlerts native;
   late MemoryDeliveryStore store;
+  late FakeScheduler scheduler;
   Future<LocalDeliveryController> boot({
     bool enabled = false,
     bool failLoad = false,
     bool granted = true,
+    bool background = false,
+    bool headless = false,
     LocalAlertLink? link,
     AlertPreferences? preferences,
   }) async {
     native = FakeAlerts()
       ..granted = granted
       ..launch = link;
+    scheduler = FakeScheduler();
     store = MemoryDeliveryStore()
       ..failLoad = failLoad
       ..preferences = LocalDeliveryPreferences(
         connectionId: owner,
         enabled: enabled,
+        backgroundEnabled: background,
+        backgroundGeneration: 2,
       );
     container = ProviderContainer(
       overrides: [
+        headlessModeProvider.overrideWithValue(headless),
+        platformCapabilitiesProvider.overrideWithValue(
+          PlatformCapabilities.forOperatingSystem('android'),
+        ),
+        backgroundSchedulerProvider.overrideWithValue(scheduler),
         systemAlertsProvider.overrideWithValue(native),
         localDeliveryStoreProvider.overrideWithValue(store),
         liveConnectionProvider.overrideWith(FixedConnection.new),
@@ -158,6 +191,58 @@ void main() {
   }
 
   void commit() => container.read(notificationCommitsProvider).add([event]);
+
+  test(
+    'restored background preference repairs its schedule without asking permission',
+    () async {
+      await boot(enabled: true, background: true);
+      expect(scheduler.intervals, [30]);
+      expect(native.requests, 0);
+    },
+  );
+  test('background engines do not reschedule themselves', () async {
+    await boot(enabled: true, background: true, headless: true);
+    expect(scheduler.intervals, isEmpty);
+    commit();
+    await flush();
+    expect(native.shown, [event]);
+  });
+  test(
+    'headless delivery rechecks opt-out before posting a queued commit',
+    () async {
+      await boot(enabled: true, background: true, headless: true);
+      store.preferences = LocalDeliveryPreferences(
+        connectionId: owner,
+        enabled: true,
+      );
+      commit();
+      await flush();
+      expect(native.shown, isEmpty);
+    },
+  );
+  test(
+    'enabling background monitoring also enables permission-controlled alerts',
+    () async {
+      final controller = await boot();
+      await controller.setBackgroundEnabled(true);
+      expect(store.preferences.enabled, true);
+      expect(store.preferences.backgroundEnabled, true);
+      expect(native.requests, 1);
+      expect(scheduler.intervals, [30]);
+      await controller.checkNow();
+      expect(scheduler.checks, 1);
+      await controller.setBackgroundEnabled(false);
+      expect(scheduler.cancellations, 1);
+    },
+  );
+  test(
+    'preview tap opens History without supplying a server or action',
+    () async {
+      final controller = await boot(link: const LocalAlertLink.preview());
+      expect(controller.takeRoute(), '/home/notifications?view=history');
+      expect(controller.takeRoute(), isNull);
+    },
+  );
 
   test('schema defaults, round trip and corrupt/newer preservation', () {
     expect(const LocalDeliveryPreferences().enabled, false);
@@ -327,7 +412,7 @@ void main() {
     'matching launch opens read-only inbox; wrong server never resolves',
     () async {
       final controller = await boot(link: LocalAlertLink(owner, event.id));
-      expect(controller.takeRoute(), '/home/notifications');
+      expect(controller.takeRoute(), '/home/notifications?view=history');
       expect(controller.takeRoute(), isNull);
       native.open(
         LocalAlertLink('server-${List.filled(32, 'b').join()}', event.id),

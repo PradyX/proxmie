@@ -163,6 +163,7 @@ void main() {
     }
     for (final prefs in legacyPopulated['preferences'].values) {
       prefs.remove('health');
+      prefs.remove('backupResults');
     }
     final migrated = SecureNotificationStore.decode(
       jsonEncode(legacyPopulated),
@@ -179,7 +180,7 @@ void main() {
       5,
     );
     final old = SecureNotificationStore.decode(jsonEncode(encoded));
-    expect(jsonDecode(SecureNotificationStore.encode(old))['schemaVersion'], 2);
+    expect(jsonDecode(SecureNotificationStore.encode(old))['schemaVersion'], 3);
     final ledger = NotificationLedger(
       preferences: {
         fixtureConnection().id: const AlertPreferences(

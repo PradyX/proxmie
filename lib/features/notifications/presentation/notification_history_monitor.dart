@@ -38,6 +38,11 @@ class _NotificationHistoryMonitorState
           state == AppLifecycleState.inactive;
       _delivery.setVisible(visible);
       _controller.setVisible(visible);
+      if (visible) {
+        // A worker may have committed new history while this engine was paused.
+        unawaited(_controller.restore());
+        unawaited(_delivery.refreshPermission());
+      }
       _observer.setVisible(visible);
     }
   });

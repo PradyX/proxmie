@@ -85,9 +85,18 @@ void main() {
 
   void expectBadge(WidgetTester tester, int count) {
     final button = find.byKey(const Key('notifications-button'));
+    final owner = container.read(liveConnectionProvider).saved?.id;
+    final unread = container
+        .read(notificationHistoryProvider)
+        .ledger
+        .events
+        .where((e) => e.connectionId == owner && !e.read)
+        .length;
     expect(
       tester.widget<IconButton>(button).tooltip,
-      count == 0
+      count == 0 && unread > 0
+          ? 'Notifications · $unread unread events'
+          : count == 0
           ? 'Notifications'
           : 'Notifications · $count item needs attention',
     );
@@ -97,7 +106,7 @@ void main() {
             find.descendant(of: button, matching: find.byType(Badge)),
           )
           .isLabelVisible,
-      count > 0,
+      count > 0 || unread > 0,
     );
     expect(
       container.read(notificationFeedProvider).attention,
@@ -161,6 +170,85 @@ void main() {
       expect(transport.posts, isEmpty);
     },
   );
+
+  check(
+    'unread history appears in the bell and opens History from every main route',
+    (tester) async {
+      await boot(tester, healthy: true, history: fixtureNotificationHistory());
+      final owner = fixtureConnection().id;
+      final unread = container
+          .read(notificationHistoryProvider)
+          .ledger
+          .events
+          .where((e) => e.connectionId == owner && !e.read)
+          .length;
+      expect(unread, greaterThan(0));
+      for (final route in ['/home', '/settings', '/connections']) {
+        container.read(appRouterProvider).go(route);
+        await tester.pumpAndSettle();
+        final bell = find.byKey(const Key('notifications-button'));
+        expect(
+          tester.widget<IconButton>(bell).tooltip,
+          'Notifications · $unread unread events',
+        );
+        expect(
+          find.descendant(of: bell, matching: find.text('$unread')),
+          findsOneWidget,
+        );
+        await tap(tester, bell);
+        expect(
+          container
+              .read(appRouterProvider)
+              .routeInformationProvider
+              .value
+              .uri
+              .queryParameters['view'],
+          'history',
+        );
+        final historyChip = tester.widget<ChoiceChip>(
+          find.widgetWithText(ChoiceChip, 'History · $unread'),
+        );
+        expect(historyChip.selected, true);
+        expect(find.text('Mark history read'), findsOneWidget);
+        await tap(tester, find.widgetWithText(ChoiceChip, 'Current attention'));
+        expect(
+          container
+              .read(appRouterProvider)
+              .routeInformationProvider
+              .value
+              .uri
+              .queryParameters['view'],
+          isNull,
+        );
+        await tap(tester, bell);
+        expect(find.text('Mark history read'), findsOneWidget);
+      }
+      expect(transport.posts, isEmpty);
+    },
+  );
+
+  check('resuming loads history committed by a background engine', (
+    tester,
+  ) async {
+    await boot(tester, healthy: true, history: const NotificationLedger());
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pumpAndSettle();
+    final store =
+        container.read(notificationStoreProvider) as MemoryNotificationStore;
+    store.ledger = fixtureNotificationHistory();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(notificationHistoryProvider).ledger.events.length,
+      store.ledger.events.length,
+    );
+    expect(
+      container.read(notificationHistoryProvider).ledger.events,
+      isNotEmpty,
+    );
+    await tap(tester, find.byKey(const Key('notifications-button')));
+    expect(find.text('Mark history read'), findsOneWidget);
+  });
 
   check(
     'fresh healthy data keeps the bell empty on Home, Settings, Servers and Notifications',

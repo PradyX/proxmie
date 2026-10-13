@@ -37,10 +37,18 @@ class LocalDeliveryPreferences {
         (value['enabled'] == true && value['connectionId'] == null)) {
       throw const FormatException('Unsupported system alert preferences');
     }
-    
-    final bgEnabled = value['backgroundEnabled'] as bool? ?? false;
-    final bgInterval = value['backgroundIntervalMinutes'] as int? ?? 30;
-    final bgGeneration = value['backgroundGeneration'] as int? ?? 0;
+
+    final bgEnabled = value['backgroundEnabled'] ?? false;
+    final bgInterval = value['backgroundIntervalMinutes'] ?? 30;
+    final bgGeneration = value['backgroundGeneration'] ?? 0;
+    if (bgEnabled is! bool ||
+        bgInterval is! int ||
+        ![15, 30, 60].contains(bgInterval) ||
+        bgGeneration is! int ||
+        bgGeneration < 0 ||
+        (bgEnabled && value['connectionId'] == null)) {
+      throw const FormatException('Unsupported background preferences');
+    }
 
     return LocalDeliveryPreferences(
       connectionId: value['connectionId'] as String?,
@@ -54,8 +62,13 @@ class LocalDeliveryPreferences {
 
 class LocalAlertLink {
   const LocalAlertLink(this.connectionId, this.eventId);
+  const LocalAlertLink.preview() : connectionId = '', eventId = '';
   final String connectionId, eventId;
+  bool get isPreview => connectionId.isEmpty && eventId.isEmpty;
   static LocalAlertLink? parse(Object? value) {
+    if (value is Map && value.length == 1 && value['preview'] == true) {
+      return const LocalAlertLink.preview();
+    }
     if (value is! Map ||
         value['connectionId'] is! String ||
         value['eventId'] is! String) {

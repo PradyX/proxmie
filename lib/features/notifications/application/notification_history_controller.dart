@@ -216,6 +216,13 @@ class NotificationHistoryController extends Notifier<NotificationHistoryState> {
     }
   }
 
+  /// Finish collection and verified commits before an unattended engine exits.
+  Future<void> flush() async {
+    await restore();
+    if (_alive && _visible && state.ready) _collect();
+    await _writes;
+  }
+
   Future<void> restore() => _restoring ??= _restore().whenComplete(() {
     _restoring = null;
     _schedule();

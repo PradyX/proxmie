@@ -10,7 +10,8 @@ import '../domain/notification_history.dart';
 import 'notification_commits.dart';
 import 'notification_history_controller.dart';
 import 'notification_observations.dart';
-import 'background_worker.dart';
+import '../data/background_scheduler.dart';
+import '../data/background_check_store.dart';
 
 final localDeliveryStoreProvider = Provider<LocalDeliveryStore>(
   (ref) => SecureLocalDeliveryStore(),
@@ -30,11 +31,13 @@ class LocalDeliveryState {
     this.supported = false,
     this.permission = false,
     this.busy = false,
+    this.backgroundScheduled = false,
     this.problem,
     this.link,
   });
   final LocalDeliveryPreferences preferences;
   final bool ready, supported, permission, busy;
+  final bool backgroundScheduled;
   final String? problem;
   final LocalAlertLink? link;
 }
@@ -44,6 +47,8 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
   int _generation = 0;
   Future<void> _tail = Future.value();
   late SystemAlerts _native;
+  Future<void>? _restoring;
+  bool get _headless => ref.read(headlessModeProvider);
   @override
   LocalDeliveryState build() {
     _native = ref.read(systemAlertsProvider);
@@ -56,12 +61,12 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
     ref.listen(liveConnectionProvider, (_, live) {
       final selected = state.preferences.connectionId;
       if (state.ready &&
-          state.preferences.enabled &&
+          (state.preferences.enabled || state.preferences.backgroundEnabled) &&
           !live.busy &&
           (live.saved == null ||
               live.saved!.id != selected ||
               !live.saved!.autoConnect)) {
-        unawaited(setEnabled(false));
+        unawaited(_stopForConnection());
       }
     });
     ref.onDispose(() {
@@ -73,7 +78,7 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
       }
       _native.dispose();
     });
-    unawaited(Future.microtask(_restore));
+    unawaited(Future.microtask(restore));
     return LocalDeliveryState(supported: _native.supported);
   }
 
@@ -90,6 +95,7 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
     bool? ready,
     bool? permission,
     bool? busy,
+    bool? backgroundScheduled,
     String? problem,
     LocalAlertLink? link,
     bool clearLink = false,
@@ -101,20 +107,25 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
       ready: ready ?? state.ready,
       permission: permission ?? state.permission,
       busy: busy ?? state.busy,
+      backgroundScheduled: backgroundScheduled ?? state.backgroundScheduled,
       problem: problem,
       link: clearLink ? null : link ?? state.link,
     );
   }
 
+  Future<void> restore() =>
+      _restoring ??= _restore().whenComplete(() => _restoring = null);
+
   Future<void> _restore() async {
     if (!_alive || !_native.supported) return;
     _update(busy: true);
     try {
+      final preferences = await ref.read(localDeliveryStoreProvider).load();
       final link = await _native.initialize((link) => _update(link: link));
       await _native.enable(false, _generation);
-      final preferences = await ref.read(localDeliveryStoreProvider).load();
       final permission = await _native.permission();
       if (!_alive) return;
+      await _native.configure(preferences, headless: _headless);
       // Restoration never asks for permission or imports old events for delivery.
       _update(
         preferences: preferences,
@@ -129,7 +140,15 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
           (live.saved == null ||
               live.saved!.id != preferences.connectionId ||
               !live.saved!.autoConnect)) {
+        if (preferences.backgroundEnabled && !_headless) {
+          await setBackgroundEnabled(false);
+        }
         if (preferences.enabled) await setEnabled(false);
+      } else if (!_headless && preferences.backgroundEnabled) {
+        await ref
+            .read(backgroundSchedulerProvider)
+            .schedule(preferences.backgroundIntervalMinutes);
+        _update(backgroundScheduled: true);
       }
     } catch (_) {
       _update(
@@ -142,7 +161,14 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
 
   Future<void> retryRestore() async {
     if (!_alive || state.busy || state.ready) return;
-    await _restore();
+    await restore();
+  }
+
+  Future<void> _stopForConnection() async {
+    if (state.preferences.backgroundEnabled && !_headless) {
+      await setBackgroundEnabled(false);
+    }
+    await setEnabled(false);
   }
 
   Future<void> setEnabled(bool enabled) async {
@@ -160,10 +186,12 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
     // In-memory and native opt-out happen before queued persistence/permission work.
     _update(preferences: preferences, busy: true);
     try {
+      if (!enabled) await _native.configure(preferences, headless: _headless);
       await _native.enable(false, generation);
       await _serial(() async {
         await ref.read(localDeliveryStoreProvider).save(preferences);
         if (!_alive || generation != _generation) return;
+        await _native.configure(preferences, headless: _headless);
         final permission = enabled
             ? await _native.permission(request: true)
             : state.permission;
@@ -196,28 +224,37 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
     final bgGeneration = state.preferences.backgroundGeneration + 1;
     final preferences = LocalDeliveryPreferences(
       connectionId: saved?.id ?? state.preferences.connectionId,
-      enabled: state.preferences.enabled,
+      enabled: enabled || state.preferences.enabled,
       backgroundEnabled: enabled,
       backgroundIntervalMinutes: state.preferences.backgroundIntervalMinutes,
       backgroundGeneration: bgGeneration,
     );
     _update(preferences: preferences, busy: true);
     try {
+      if (!enabled) await _native.configure(preferences, headless: _headless);
       await _serial(() async {
         await ref.read(localDeliveryStoreProvider).save(preferences);
         if (!_alive) return;
-        _update(busy: false);
+        await _native.configure(preferences, headless: _headless);
+        final permission = enabled
+            ? await _native.permission(request: true)
+            : state.permission;
+        await _native.enable(preferences.enabled, ++_generation);
+        _update(busy: false, permission: permission);
       });
       if (enabled) {
-        await BackgroundWorker.schedulePeriodic(
-          preferences.backgroundIntervalMinutes,
-        );
+        await ref
+            .read(backgroundSchedulerProvider)
+            .schedule(preferences.backgroundIntervalMinutes);
+        _update(backgroundScheduled: true);
       } else {
-        await BackgroundWorker.cancel();
+        await ref.read(backgroundSchedulerProvider).cancel();
+        _update(backgroundScheduled: false);
       }
     } catch (_) {
       _update(
         busy: false,
+        backgroundScheduled: false,
         problem: 'Failed to save background monitoring preference.',
       );
     }
@@ -242,11 +279,17 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
       await _serial(() async {
         await ref.read(localDeliveryStoreProvider).save(preferences);
         if (!_alive) return;
+        await _native.configure(preferences, headless: _headless);
         _update(busy: false);
       });
-      await BackgroundWorker.schedulePeriodic(minutes);
+      await ref.read(backgroundSchedulerProvider).schedule(minutes);
+      _update(backgroundScheduled: true);
     } catch (_) {
-      _update(busy: false, problem: 'Failed to save interval preference.');
+      _update(
+        busy: false,
+        backgroundScheduled: false,
+        problem: 'Failed to save interval preference.',
+      );
     }
   }
 
@@ -268,6 +311,7 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
   Future<void> refreshPermission() async {
     if (!_native.supported || !state.ready) return;
     try {
+      ref.invalidate(backgroundCheckReportProvider);
       _update(permission: await _native.permission(), problem: state.problem);
     } catch (_) {
       _update(
@@ -293,6 +337,27 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
     }
   }
 
+  Future<void> openSystemSettings() => _native.openSettings();
+
+  Future<void> checkNow() async {
+    if (!state.ready || state.busy || !state.preferences.backgroundEnabled) {
+      return;
+    }
+    _update(busy: true);
+    try {
+      await ref.read(backgroundSchedulerProvider).checkNow();
+      ref.invalidate(backgroundCheckReportProvider);
+      _update(busy: false);
+    } catch (_) {
+      _update(
+        busy: false,
+        problem: 'Android could not schedule a background check. Try again.',
+      );
+    }
+  }
+
+  Future<void> flush() => _tail;
+
   Future<void> _deliver(List<NoticeEvent> events, int generation) async {
     bool current() =>
         _alive &&
@@ -302,9 +367,20 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
                 _visible &&
                 state.preferences.enabled) ||
             (ref.read(headlessModeProvider) &&
-                state.preferences.backgroundEnabled));
+                state.preferences.backgroundEnabled &&
+                state.preferences.enabled));
     if (!current()) return;
     try {
+      if (_headless) {
+        final latest = await ref.read(localDeliveryStoreProvider).load();
+        if (!latest.backgroundEnabled ||
+            !latest.enabled ||
+            latest.backgroundGeneration !=
+                state.preferences.backgroundGeneration ||
+            latest.connectionId != state.preferences.connectionId) {
+          return;
+        }
+      }
       final permission = await _native.permission();
       if (!current()) return;
       _update(permission: permission);
@@ -345,13 +421,14 @@ class LocalDeliveryController extends Notifier<LocalDeliveryState> {
     final history = ref.read(notificationHistoryProvider);
     if (live.busy || !history.ready) return null;
     _update(clearLink: true);
+    if (link.isPreview) return '/home/notifications?view=history';
     if (live.saved?.id != link.connectionId) return null;
     for (final event in history.ledger.events) {
       if (event.id == link.eventId && event.connectionId == link.connectionId) {
         // The inbox retains evidence and offers the existing validated resource links.
-        return '/home/notifications';
+        return '/home/notifications?view=history';
       }
     }
-    return '/home/notifications';
+    return '/home/notifications?view=history';
   }
 }
