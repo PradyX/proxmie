@@ -45,6 +45,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final TranslationsHomeEn home = TranslationsHomeEn._(_root);
 	late final TranslationsCommonEn common = TranslationsCommonEn._(_root);
 	late final TranslationsAppearanceEn appearance = TranslationsAppearanceEn._(_root);
+	late final TranslationsGuestManagementEn guestManagement = TranslationsGuestManagementEn._(_root);
 }
 
 // Path: notifications
@@ -314,6 +315,111 @@ class TranslationsAppearanceEn {
 	String get retry => 'Retry';
 }
 
+// Path: guestManagement
+class TranslationsGuestManagementEn {
+	TranslationsGuestManagementEn._(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Guest configuration'
+	String get title => 'Guest configuration';
+
+	/// en: 'Read current configuration'
+	String get load => 'Read current configuration';
+
+	/// en: 'Refresh configuration'
+	String get refresh => 'Refresh configuration';
+
+	/// en: 'Reading guest configuration…'
+	String get loading => 'Reading guest configuration…';
+
+	/// en: 'Name'
+	String get name => 'Name';
+
+	/// en: 'CPU cores'
+	String get cores => 'CPU cores';
+
+	/// en: 'Memory (MiB)'
+	String get memory => 'Memory (MiB)';
+
+	/// en: 'Tags (separated by semicolons)'
+	String get tags => 'Tags (separated by semicolons)';
+
+	/// en: 'Startup settings (order, up and down delays)'
+	String get startup => 'Startup settings (order, up and down delays)';
+
+	/// en: 'Start at boot'
+	String get onboot => 'Start at boot';
+
+	/// en: 'Review changes'
+	String get save => 'Review changes';
+
+	/// en: 'Grow disk'
+	String get grow => 'Grow disk';
+
+	/// en: 'Disk'
+	String get disk => 'Disk';
+
+	/// en: 'New total size (GiB)'
+	String get size => 'New total size (GiB)';
+
+	/// en: 'Disk growth cannot be undone here. VM partitions and filesystems may need to be expanded inside the guest.'
+	String get growthWarning => 'Disk growth cannot be undone here. VM partitions and filesystems may need to be expanded inside the guest.';
+
+	/// en: 'Changes pending until a guest restart: $fields'
+	String pending({required Object fields}) => 'Changes pending until a guest restart: ${fields}';
+
+	/// en: 'Review $action'
+	String review({required Object action}) => 'Review ${action}';
+
+	/// en: '$name · $kind $id on $node'
+	String target({required Object name, required Object kind, required Object id, required Object node}) => '${name} · ${kind} ${id} on ${node}';
+
+	/// en: '$field: $before → $after'
+	String change({required Object field, required Object before, required Object after}) => '${field}: ${before} → ${after}';
+
+	/// en: 'Cancel'
+	String get cancel => 'Cancel';
+
+	/// en: 'Confirm once'
+	String get confirm => 'Confirm once';
+
+	/// en: 'Guest operations'
+	String get result => 'Guest operations';
+
+	/// en: 'Check outcome'
+	String get check => 'Check outcome';
+
+	/// en: 'Mark reviewed in Proxmox'
+	String get resolve => 'Mark reviewed in Proxmox';
+
+	/// en: 'Only continue after checking the guest and task in Proxmox. This releases the local operation reservation; it does not confirm success.'
+	String get resolveWarning => 'Only continue after checking the guest and task in Proxmox. This releases the local operation reservation; it does not confirm success.';
+
+	/// en: 'Your sign-in cannot change these guest settings.'
+	String get noPermission => 'Your sign-in cannot change these guest settings.';
+
+	/// en: 'Save configuration'
+	String get edit => 'Save configuration';
+
+	/// en: 'Grow guest disk'
+	String get growAction => 'Grow guest disk';
+
+	/// en: 'The operation could not be prepared. Refresh the guest and try again.'
+	String get failed => 'The operation could not be prepared. Refresh the guest and try again.';
+
+	/// en: '$action · $state'
+	String state({required Object action, required Object state}) => '${action} · ${state}';
+
+	/// en: 'Accepted by the server. Waiting for the task and configuration readback.'
+	String get applying => 'Accepted by the server. Waiting for the task and configuration readback.';
+
+	/// en: 'Verified by server readback.'
+	String get applied => 'Verified by server readback.';
+}
+
 /// The flat map containing all translations for locale <en>.
 /// Only for edge cases! For simple maps, use the map function of this library.
 ///
@@ -396,6 +502,38 @@ extension on Translations {
 			'appearance.saveError' => 'Could not save appearance preferences. Check device storage and try again.',
 			'appearance.newerVersion' => 'These appearance preferences need a newer app version. Update the app to change them.',
 			'appearance.retry' => 'Retry',
+			'guestManagement.title' => 'Guest configuration',
+			'guestManagement.load' => 'Read current configuration',
+			'guestManagement.refresh' => 'Refresh configuration',
+			'guestManagement.loading' => 'Reading guest configuration…',
+			'guestManagement.name' => 'Name',
+			'guestManagement.cores' => 'CPU cores',
+			'guestManagement.memory' => 'Memory (MiB)',
+			'guestManagement.tags' => 'Tags (separated by semicolons)',
+			'guestManagement.startup' => 'Startup settings (order, up and down delays)',
+			'guestManagement.onboot' => 'Start at boot',
+			'guestManagement.save' => 'Review changes',
+			'guestManagement.grow' => 'Grow disk',
+			'guestManagement.disk' => 'Disk',
+			'guestManagement.size' => 'New total size (GiB)',
+			'guestManagement.growthWarning' => 'Disk growth cannot be undone here. VM partitions and filesystems may need to be expanded inside the guest.',
+			'guestManagement.pending' => ({required Object fields}) => 'Changes pending until a guest restart: ${fields}',
+			'guestManagement.review' => ({required Object action}) => 'Review ${action}',
+			'guestManagement.target' => ({required Object name, required Object kind, required Object id, required Object node}) => '${name} · ${kind} ${id} on ${node}',
+			'guestManagement.change' => ({required Object field, required Object before, required Object after}) => '${field}: ${before} → ${after}',
+			'guestManagement.cancel' => 'Cancel',
+			'guestManagement.confirm' => 'Confirm once',
+			'guestManagement.result' => 'Guest operations',
+			'guestManagement.check' => 'Check outcome',
+			'guestManagement.resolve' => 'Mark reviewed in Proxmox',
+			'guestManagement.resolveWarning' => 'Only continue after checking the guest and task in Proxmox. This releases the local operation reservation; it does not confirm success.',
+			'guestManagement.noPermission' => 'Your sign-in cannot change these guest settings.',
+			'guestManagement.edit' => 'Save configuration',
+			'guestManagement.growAction' => 'Grow guest disk',
+			'guestManagement.failed' => 'The operation could not be prepared. Refresh the guest and try again.',
+			'guestManagement.state' => ({required Object action, required Object state}) => '${action} · ${state}',
+			'guestManagement.applying' => 'Accepted by the server. Waiting for the task and configuration readback.',
+			'guestManagement.applied' => 'Verified by server readback.',
 			_ => null,
 		};
 	}

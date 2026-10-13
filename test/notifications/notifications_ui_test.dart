@@ -1,3 +1,5 @@
+import '../guest_management/fixtures.dart';
+import 'package:proxmie/features/guest_management/application/guest_management_controller.dart';
 import 'package:proxmie/features/brief/application/guest_pins.dart';
 import '../scripts/fixtures.dart';
 import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
@@ -71,6 +73,7 @@ void main() {
         proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
         operationStoreProvider.overrideWithValue(journal),
         provisioningStoreProvider.overrideWithValue(MemoryProvisioningStore()),
+        guestChangeStoreProvider.overrideWithValue(MemoryChanges()),
         inventoryClockProvider.overrideWithValue(tester.binding.clock.now),
       ],
     );

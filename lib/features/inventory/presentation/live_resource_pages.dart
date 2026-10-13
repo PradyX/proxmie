@@ -1,3 +1,4 @@
+import 'package:proxmie/features/guest_management/presentation/guest_editor_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -909,6 +910,12 @@ class _LiveGuestsPageState extends ConsumerState<LiveGuestsPage> {
             const SizedBox(height: 20),
             GuestActionsPanel(
               key: ValueKey('actions/${guest.key}'),
+              guest: guest,
+              fresh: fresh,
+            ),
+            const SizedBox(height: 20),
+            GuestEditorPanel(
+              key: ValueKey('editor/${guest.key}'),
               guest: guest,
               fresh: fresh,
             ),

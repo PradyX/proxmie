@@ -1,3 +1,4 @@
+import 'package:proxmie/features/guest_management/presentation/guest_change_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -62,6 +63,7 @@ class ActivityPage extends ConsumerWidget {
                   ),
                 ),
               for (final entry in entries) OperationCard(entry: entry),
+              const GuestChangeRecords(),
               if (creations.isNotEmpty) ...[
                 const SizedBox(height: 24),
                 Text(

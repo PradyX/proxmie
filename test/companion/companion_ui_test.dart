@@ -1,3 +1,5 @@
+import '../guest_management/fixtures.dart';
+import 'package:proxmie/features/guest_management/application/guest_management_controller.dart';
 import 'package:proxmie/features/notifications/application/notification_history_controller.dart';
 import '../notifications/fixtures.dart';
 import 'package:flutter/material.dart';
@@ -59,6 +61,7 @@ void main() {
         proxmoxClientProvider.overrideWithValue(ProxmoxClient(transport)),
         operationStoreProvider.overrideWithValue(MemoryOperationStore()),
         provisioningStoreProvider.overrideWithValue(MemoryProvisioningStore()),
+        guestChangeStoreProvider.overrideWithValue(MemoryChanges()),
       ],
     );
     await tester.pumpWidget(

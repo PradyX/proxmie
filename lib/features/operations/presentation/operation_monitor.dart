@@ -1,3 +1,4 @@
+import 'package:proxmie/features/guest_management/application/guest_management_controller.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,16 +15,23 @@ class _OperationMonitorState extends ConsumerState<OperationMonitor>
     with WidgetsBindingObserver {
   final lease = Object();
   late OperationController controller;
+  late GuestManagementController management;
   @override
   void initState() {
     super.initState();
     controller = ref.read(operationsProvider.notifier);
+    management = ref.read(guestManagementProvider.notifier);
     WidgetsBinding.instance.addObserver(this);
     _update(WidgetsBinding.instance.lifecycleState);
   }
 
   void _update(AppLifecycleState? state) => scheduleMicrotask(() {
     if (mounted) {
+      management.setVisible(
+        state == null ||
+            state == AppLifecycleState.resumed ||
+            state == AppLifecycleState.inactive,
+      );
       controller.setVisible(
         lease,
         state == null ||
@@ -37,7 +45,10 @@ class _OperationMonitorState extends ConsumerState<OperationMonitor>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    scheduleMicrotask(() => controller.setVisible(lease, false));
+    scheduleMicrotask(() {
+      controller.setVisible(lease, false);
+      management.setVisible(false);
+    });
     super.dispose();
   }
 

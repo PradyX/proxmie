@@ -15,13 +15,85 @@ import 'package:proxmie/features/operations/data/operation_parser.dart';
 import 'package:proxmie/features/scripts/data/node_shell.dart';
 import 'package:proxmie/features/brief/data/guest_network_transport.dart';
 import 'package:proxmie/features/inventory/domain/live_inventory.dart';
+import 'package:proxmie/features/guest_management/data/guest_management_transport.dart';
+import 'package:proxmie/features/guest_management/domain/guest_configuration.dart';
 
 ProxmoxTransport createProxmoxTransport() => NativeProxmoxTransport();
 
 /// TLS is checked before credentials are sent. Every HTTP client is restricted
 /// to the exact leaf certificate established for its configured origin.
 class NativeProxmoxTransport
-    implements ProxmoxTransport, NodeShellTransport, GuestNetworkTransport {
+    implements
+        ProxmoxTransport,
+        NodeShellTransport,
+        GuestNetworkTransport,
+        GuestManagementTransport {
+  @override
+  Future<Object?> configuration(
+    ServerAddress address,
+    RequestAuthentication auth,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    GuestTarget target,
+  ) async {
+    _target(target);
+    final paths = [
+      '${target.apiPath}/config',
+      '${target.apiPath}/config?current=1',
+      '${target.apiPath}/pending',
+      '${target.apiPath}/status/current',
+      'access/permissions?path=${Uri.encodeQueryComponent('/vms/${target.id}')}',
+    ];
+    final data = await _read(address, auth, certificate, cancellation, paths);
+    return {
+      for (var i = 0; i < paths.length; i++)
+        ['config', 'currentConfig', 'pending', 'current', 'permissions'][i]:
+            data[paths[i]],
+    };
+  }
+
+  @override
+  Future<Object?> changeGuest(
+    ServerAddress address,
+    RequestAuthentication auth,
+    CertificateDetails certificate,
+    CancelToken cancellation,
+    GuestTarget target,
+    GuestChangeKind kind,
+    Map<String, Object?> body,
+  ) async {
+    _target(target);
+    final allowed = kind == GuestChangeKind.edit
+        ? {
+            'cores',
+            'memory',
+            'name',
+            'hostname',
+            'tags',
+            'startup',
+            'onboot',
+            'digest',
+          }
+        : {'disk', 'size', 'digest'};
+    if (body.isEmpty ||
+        body.keys.any((k) => !allowed.contains(k)) ||
+        body['digest'] is! String ||
+        !RegExp(r'^[a-fA-F0-9]{40}$').hasMatch(body['digest'] as String)) {
+      throw managementInvalid;
+    }
+    final path =
+        '${target.apiPath}/${kind == GuestChangeKind.edit ? 'config' : 'resize'}';
+    return (await _read(
+      address,
+      auth,
+      certificate,
+      cancellation,
+      [path],
+      method: 'PUT',
+      body: body,
+    ))[path];
+  }
+
   static const timeout = Duration(seconds: 10);
   @override
   Future<Object?> guestInterfaces(

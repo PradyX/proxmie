@@ -1,3 +1,4 @@
+import 'package:proxmie/features/guest_management/application/guest_management_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:proxmie/features/operations/application/operation_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -181,6 +182,12 @@ class LiveConnectionPanel extends ConsumerWidget {
                             }
                             // The provisioning journal is a separate store and is
                             // verified before the profile itself is deleted.
+                            final managementForgotten = await ref
+                                .read(guestManagementProvider.notifier)
+                                .forgetConnection(saved.id);
+                            if (!managementForgotten) {
+                              return;
+                            }
                             final provisioningForgotten = await ref
                                 .read(provisioningProvider.notifier)
                                 .forgetConnection(saved.id);
