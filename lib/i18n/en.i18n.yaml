@@ -232,3 +232,8 @@ guestManagement:
   state: "$action · $state"
   applying: "Accepted by the server. Waiting for the verified result."
   applied: "Verified by server readback."
+
+guestInventory:
+  create: "Create"
+  createGuest: "Create a VM or LXC"
+  reuse: "Reuse"

@@ -984,50 +984,8 @@ class _LiveGuestsPageState extends ConsumerState<LiveGuestsPage> {
                     ),
             ),
           ),
-          const SizedBox(height: 14),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final actions = [
-                FilledButton.icon(
-                  key: const Key('create-guest'),
-                  onPressed: () => context.push('/guests/create'),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Create a VM or LXC'),
-                ),
-                OutlinedButton.icon(
-                  key: const Key('reuse-guest'),
-                  onPressed: () => context.push('/guests/clone'),
-                  icon: const Icon(Icons.copy_all),
-                  label: Text(t.guestReuse.title),
-                ),
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(64, 52),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 14,
-                    ),
-                  ),
-                  onPressed: () => context.push('/guests/activity'),
-                  icon: const Icon(Icons.history),
-                  label: const Text('Activity'),
-                ),
-              ];
-              if (constraints.maxWidth < 600) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 8,
-                  children: actions,
-                );
-              }
-              return Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: actions,
-              );
-            },
-          ),
+          const SizedBox(height: 12),
+          const _GuestInventoryActions(),
           const SizedBox(height: 14),
           Wrap(
             spacing: 8,
@@ -1117,6 +1075,86 @@ class _LiveGuestsPageState extends ConsumerState<LiveGuestsPage> {
             ],
           ),
         ],
+      );
+    },
+  );
+}
+
+class _GuestInventoryActions extends StatelessWidget {
+  const _GuestInventoryActions();
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final labels = [
+        t.guestInventory.create,
+        t.guestInventory.reuse,
+        t.guestReuse.activity,
+      ];
+      final availableLabelWidth = (constraints.maxWidth - 16) / 3 - 24;
+      final showLabels = labels.every((label) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: Theme.of(
+              context,
+            ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout();
+        final fits = painter.width <= availableLabelWidth;
+        painter.dispose();
+        return fits;
+      });
+      final style = ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        ),
+      );
+      final icons = [Icons.add, Icons.copy_all, Icons.history];
+      final routes = ['/guests/create', '/guests/clone', '/guests/activity'];
+      final tooltips = [
+        t.guestInventory.createGuest,
+        t.guestReuse.title,
+        t.guestReuse.activity,
+      ];
+      Widget action(int index) {
+        final child = showLabels
+            ? Text(labels[index], maxLines: 1)
+            : Icon(icons[index], size: 20);
+        void onPressed() => context.push(routes[index]);
+        return Flexible(
+          child: Tooltip(
+            message: tooltips[index],
+            child: switch (index) {
+              0 => FilledButton(
+                key: const Key('create-guest'),
+                style: style,
+                onPressed: onPressed,
+                child: child,
+              ),
+              1 => OutlinedButton(
+                key: const Key('reuse-guest'),
+                style: style,
+                onPressed: onPressed,
+                child: child,
+              ),
+              _ => TextButton(
+                key: const Key('guest-activity'),
+                style: style,
+                onPressed: onPressed,
+                child: child,
+              ),
+            },
+          ),
+        );
+      }
+
+      return Row(
+        spacing: 8,
+        children: [for (var i = 0; i < labels.length; i++) action(i)],
       );
     },
   );

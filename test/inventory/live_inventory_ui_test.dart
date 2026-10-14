@@ -134,6 +134,17 @@ void main() {
       expect(find.text('3 visible VMs & LXCs on this node'), findsOneWidget);
       await go(tester, '/guests');
       expect(find.text('Active address'), findsNothing);
+      final actionButtons = [
+        find.byKey(const Key('create-guest')),
+        find.byKey(const Key('reuse-guest')),
+        find.byKey(const Key('guest-activity')),
+      ];
+      for (final action in actionButtons) {
+        expect(
+          tester.getTopLeft(action).dy,
+          tester.getTopLeft(actionButtons.first).dy,
+        );
+      }
       await tester.enterText(
         find.byKey(const Key('live-guest-search')),
         'gard',
@@ -385,6 +396,17 @@ void main() {
         ]) {
           await go(tester, route);
           expect(tester.takeException(), isNull, reason: '$brightness $route');
+          if (route == '/guests') {
+            final create = find.byKey(const Key('create-guest'));
+            for (final key in ['reuse-guest', 'guest-activity']) {
+              expect(
+                tester.getTopLeft(find.byKey(Key(key))).dy,
+                tester.getTopLeft(create).dy,
+              );
+            }
+            expect(find.widgetWithText(ChoiceChip, 'LXCs'), findsOneWidget);
+            expect(tester.takeException(), isNull);
+          }
           expect(
             find.text('Some information couldn’t be read.'),
             findsOneWidget,

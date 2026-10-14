@@ -47,6 +47,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final TranslationsAppearanceEn appearance = TranslationsAppearanceEn._(_root);
 	late final TranslationsGuestReuseEn guestReuse = TranslationsGuestReuseEn._(_root);
 	late final TranslationsGuestManagementEn guestManagement = TranslationsGuestManagementEn._(_root);
+	late final TranslationsGuestInventoryEn guestInventory = TranslationsGuestInventoryEn._(_root);
 }
 
 // Path: notifications
@@ -763,6 +764,24 @@ class TranslationsGuestManagementEn {
 	String get applied => 'Verified by server readback.';
 }
 
+// Path: guestInventory
+class TranslationsGuestInventoryEn {
+	TranslationsGuestInventoryEn._(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Create'
+	String get create => 'Create';
+
+	/// en: 'Create a VM or LXC'
+	String get createGuest => 'Create a VM or LXC';
+
+	/// en: 'Reuse'
+	String get reuse => 'Reuse';
+}
+
 /// The flat map containing all translations for locale <en>.
 /// Only for edge cases! For simple maps, use the map function of this library.
 ///
@@ -988,6 +1007,9 @@ extension on Translations {
 			'guestManagement.state' => ({required Object action, required Object state}) => '${action} · ${state}',
 			'guestManagement.applying' => 'Accepted by the server. Waiting for the verified result.',
 			'guestManagement.applied' => 'Verified by server readback.',
+			'guestInventory.create' => 'Create',
+			'guestInventory.createGuest' => 'Create a VM or LXC',
+			'guestInventory.reuse' => 'Reuse',
 			_ => null,
 		};
 	}
