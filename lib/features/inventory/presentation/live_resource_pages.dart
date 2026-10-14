@@ -985,32 +985,48 @@ class _LiveGuestsPageState extends ConsumerState<LiveGuestsPage> {
             ),
           ),
           const SizedBox(height: 14),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.icon(
-              key: const Key('create-guest'),
-              onPressed: () => context.push('/guests/create'),
-              icon: const Icon(Icons.add),
-              label: const Text('Create a VM or LXC'),
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              key: const Key('reuse-guest'),
-              onPressed: () => context.push('/guests/clone'),
-              icon: const Icon(Icons.copy_all),
-              label: Text(t.guestReuse.title),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => context.push('/guests/activity'),
-              icon: const Icon(Icons.history),
-              label: const Text('Activity'),
-            ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final actions = [
+                FilledButton.icon(
+                  key: const Key('create-guest'),
+                  onPressed: () => context.push('/guests/create'),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Create a VM or LXC'),
+                ),
+                OutlinedButton.icon(
+                  key: const Key('reuse-guest'),
+                  onPressed: () => context.push('/guests/clone'),
+                  icon: const Icon(Icons.copy_all),
+                  label: Text(t.guestReuse.title),
+                ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(64, 52),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 14,
+                    ),
+                  ),
+                  onPressed: () => context.push('/guests/activity'),
+                  icon: const Icon(Icons.history),
+                  label: const Text('Activity'),
+                ),
+              ];
+              if (constraints.maxWidth < 600) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 8,
+                  children: actions,
+                );
+              }
+              return Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: actions,
+              );
+            },
           ),
           const SizedBox(height: 14),
           Wrap(
