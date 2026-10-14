@@ -1084,80 +1084,55 @@ class _GuestInventoryActions extends StatelessWidget {
   const _GuestInventoryActions();
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final labels = [
-        t.guestInventory.create,
-        t.guestInventory.reuse,
-        t.guestReuse.activity,
-      ];
-      final availableLabelWidth = (constraints.maxWidth - 16) / 3 - 24;
-      final showLabels = labels.every((label) {
-        final painter = TextPainter(
-          text: TextSpan(
-            text: label,
-            style: Theme.of(
-              context,
-            ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
-          ),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout();
-        final fits = painter.width <= availableLabelWidth;
-        painter.dispose();
-        return fits;
-      });
-      final style = ButtonStyle(
-        minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
-        padding: const WidgetStatePropertyAll(
-          EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        ),
-      );
-      final icons = [Icons.add, Icons.copy_all, Icons.history];
-      final routes = ['/guests/create', '/guests/clone', '/guests/activity'];
-      final tooltips = [
-        t.guestInventory.createGuest,
-        t.guestReuse.title,
-        t.guestReuse.activity,
-      ];
-      Widget action(int index) {
-        final child = showLabels
-            ? Text(labels[index], maxLines: 1)
-            : Icon(icons[index], size: 20);
-        void onPressed() => context.push(routes[index]);
-        return Flexible(
-          child: Tooltip(
-            message: tooltips[index],
-            child: switch (index) {
-              0 => FilledButton(
-                key: const Key('create-guest'),
-                style: style,
-                onPressed: onPressed,
-                child: child,
-              ),
-              1 => OutlinedButton(
-                key: const Key('reuse-guest'),
-                style: style,
-                onPressed: onPressed,
-                child: child,
-              ),
-              _ => TextButton(
-                key: const Key('guest-activity'),
-                style: style,
-                onPressed: onPressed,
-                child: child,
-              ),
-            },
-          ),
-        );
-      }
-
-      return Row(
+  Widget build(BuildContext context) {
+    const style = ButtonStyle(
+      minimumSize: WidgetStatePropertyAll(Size(48, 48)),
+      padding: WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      ),
+    );
+    return IntrinsicHeight(
+      child: Row(
         spacing: 8,
-        children: [for (var i = 0; i < labels.length; i++) action(i)],
-      );
-    },
-  );
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: FilledButton.icon(
+              key: const Key('create-guest'),
+              style: style,
+              onPressed: () => context.push('/guests/create'),
+              icon: const Icon(Icons.add),
+              label: Text(
+                t.guestInventory.createGuest,
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const Key('reuse-guest'),
+              style: style,
+              onPressed: () => context.push('/guests/clone'),
+              icon: const Icon(Icons.copy_all),
+              label: Text(
+                t.guestInventory.reuseTemplate,
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+          Expanded(
+            child: TextButton.icon(
+              key: const Key('guest-activity'),
+              style: style,
+              onPressed: () => context.push('/guests/activity'),
+              icon: const Icon(Icons.history),
+              label: Text(t.guestReuse.activity, textAlign: TextAlign.center),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Pins this guest to the daily lab brief for the active connection. The pin

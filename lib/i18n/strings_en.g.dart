@@ -772,14 +772,11 @@ class TranslationsGuestInventoryEn {
 
 	// Translations
 
-	/// en: 'Create'
-	String get create => 'Create';
-
 	/// en: 'Create a VM or LXC'
 	String get createGuest => 'Create a VM or LXC';
 
-	/// en: 'Reuse'
-	String get reuse => 'Reuse';
+	/// en: 'Reuse Template'
+	String get reuseTemplate => 'Reuse Template';
 }
 
 /// The flat map containing all translations for locale <en>.
@@ -1007,9 +1004,8 @@ extension on Translations {
 			'guestManagement.state' => ({required Object action, required Object state}) => '${action} · ${state}',
 			'guestManagement.applying' => 'Accepted by the server. Waiting for the verified result.',
 			'guestManagement.applied' => 'Verified by server readback.',
-			'guestInventory.create' => 'Create',
 			'guestInventory.createGuest' => 'Create a VM or LXC',
-			'guestInventory.reuse' => 'Reuse',
+			'guestInventory.reuseTemplate' => 'Reuse Template',
 			_ => null,
 		};
 	}

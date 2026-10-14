@@ -144,7 +144,10 @@ void main() {
           tester.getTopLeft(action).dy,
           tester.getTopLeft(actionButtons.first).dy,
         );
+        expect(tester.getSize(action), tester.getSize(actionButtons.first));
       }
+      expect(find.text('Create a VM or LXC'), findsOneWidget);
+      expect(find.text('Reuse Template'), findsOneWidget);
       await tester.enterText(
         find.byKey(const Key('live-guest-search')),
         'gard',
@@ -403,7 +406,13 @@ void main() {
                 tester.getTopLeft(find.byKey(Key(key))).dy,
                 tester.getTopLeft(create).dy,
               );
+              expect(
+                tester.getSize(find.byKey(Key(key))),
+                tester.getSize(create),
+              );
             }
+            expect(find.text('Create a VM or LXC'), findsOneWidget);
+            expect(find.text('Reuse Template'), findsOneWidget);
             expect(find.widgetWithText(ChoiceChip, 'LXCs'), findsOneWidget);
             expect(tester.takeException(), isNull);
           }

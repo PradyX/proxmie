@@ -234,6 +234,5 @@ guestManagement:
   applied: "Verified by server readback."
 
 guestInventory:
-  create: "Create"
   createGuest: "Create a VM or LXC"
-  reuse: "Reuse"
+  reuseTemplate: "Reuse Template"
