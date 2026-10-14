@@ -1,7 +1,7 @@
 name: proxmie
 description: "A modern Proxmox companion app."
 publish_to: 'none'
-version: 0.16.3+31
+version: 0.16.4+32
 
 environment:
   sdk: ^3.10.8
@@ -54,6 +54,13 @@ dev_dependencies:
   json_serializable: ^6.8.0
   flutter_launcher_icons: ^0.14.4
   flutter_native_splash: ^2.4.7
+
+dependency_overrides:
+  # Patched 3.0.3 copy: the published Linux plugin registered every keyring item
+  # under a malformed xdg:schema and reported rejected stores as successful
+  # writes. See packages/flutter_secure_storage_linux/pubspec.yaml.
+  flutter_secure_storage_linux:
+    path: packages/flutter_secure_storage_linux
 
 flutter:
   uses-material-design: true

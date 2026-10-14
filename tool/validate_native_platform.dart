@@ -280,6 +280,11 @@ Future<void> main() async {
     // Keep failed records available for review; never clear an inaccessible vault.
     receipt['passed'] = false;
     receipt['errorType'] = error.runtimeType.toString();
+    // Sanitized failure code only: names the failing boundary without exposing
+    // stored values. ConnectionFailure.toString() carries its problem name.
+    receipt['errorDetail'] = error is ConnectionFailure
+        ? 'ConnectionFailure(${error.problem.name})'
+        : error.toString();
     message =
         'FAIL · ${error.runtimeType}. Existing records preserved. Check native secure storage and the validation sequence.';
   }
