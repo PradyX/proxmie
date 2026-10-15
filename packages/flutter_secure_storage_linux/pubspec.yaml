@@ -8,6 +8,8 @@ version: 3.0.3
 #    under the malformed attribute xdg:schema="&").
 #  * A rejected libsecret store/deleteAll is reported to Dart instead of being
 #    reported as a successful write.
+#  * Whole-map updates and verification are locked across app processes to
+#    prevent concurrent writers from dropping unrelated saved records.
 # See the vault note "Decisions and Open Questions" for the Linux evidence.
 
 environment:

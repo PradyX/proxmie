@@ -47,7 +47,7 @@ FlValue *read(const gchar *key)
 FlValue *readAll()
 {
   FlValue *result = fl_value_new_map();
-  nlohmann::json data = keyring.readFromKeyring();
+  nlohmann::json data = keyring.readAllItems();
   for (auto each : data.items())
   {
     fl_value_set_string_take(result, each.key().c_str(),
@@ -57,7 +57,7 @@ FlValue *readAll()
 }
 
 FlValue* containsKey(const gchar* key) {
-  nlohmann::json data = keyring.readFromKeyring();
+  nlohmann::json data = keyring.readAllItems();
   return fl_value_new_bool(data.contains(key));
 }
 

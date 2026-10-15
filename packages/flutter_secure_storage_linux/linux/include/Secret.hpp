@@ -2,9 +2,14 @@
 #include "json.hpp"
 #include <gio/gio.h>
 #include <libsecret/secret.h>
+#include <cerrno>
+#include <fcntl.h>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #define secret_autofree _GLIB_CLEANUP(secret_cleanup_free)
 static inline void secret_cleanup_free(gchar **p) { secret_password_free(*p); }
@@ -136,6 +141,67 @@ public:
   const char *code() const { return error_code.c_str(); }
 };
 
+// Linux stores all logical keys in one Secret Service item. A verified write
+// alone cannot protect a read/modify/write from another app process: each can
+// verify its own stale map before the other overwrites it. Hold the same
+// advisory lock for the entire transaction, including verification/retry.
+// The file contains no data; the kernel releases the lock if a process exits.
+class ScopedStorageLock {
+  int fd_ = -1;
+
+public:
+  static std::string pathFor(const std::string &label) {
+    const char *directory = g_get_user_runtime_dir();
+    struct stat info;
+    if (directory == nullptr || stat(directory, &info) != 0 ||
+        !S_ISDIR(info.st_mode) || info.st_uid != getuid() ||
+        (info.st_mode & 0022) != 0) {
+      throw LibsecretError("StorageLock",
+                           "Secure storage lock directory is unavailable");
+    }
+    g_autofree gchar *digest = g_compute_checksum_for_string(
+        G_CHECKSUM_SHA256, label.c_str(), label.size());
+    return std::string(directory) + "/proxmie-secure-storage-" + digest + ".lock";
+  }
+
+  explicit ScopedStorageLock(const std::string &label) {
+    const auto path = pathFor(label);
+    fd_ = open(path.c_str(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
+    struct stat info;
+    if (fd_ < 0 || fstat(fd_, &info) != 0 || !S_ISREG(info.st_mode) ||
+        info.st_uid != getuid() || (info.st_mode & 0077) != 0 ||
+        info.st_nlink != 1) {
+      if (fd_ >= 0) {
+        close(fd_);
+      }
+      fd_ = -1;
+      throw LibsecretError("StorageLock", "Secure storage lock is unavailable");
+    }
+    const auto deadline = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
+    while (flock(fd_, LOCK_EX | LOCK_NB) != 0) {
+      if ((errno != EWOULDBLOCK && errno != EAGAIN && errno != EINTR) ||
+          g_get_monotonic_time() >= deadline) {
+        close(fd_);
+        fd_ = -1;
+        throw LibsecretError("StorageLock", "Secure storage is busy; retry");
+      }
+      g_usleep(10000);
+    }
+  }
+
+  ScopedStorageLock(const ScopedStorageLock &) = delete;
+  ScopedStorageLock &operator=(const ScopedStorageLock &) = delete;
+
+  ~ScopedStorageLock() {
+    if (fd_ >= 0) {
+      flock(fd_, LOCK_UN);
+      close(fd_);
+    }
+    // Keep the inode: unlinking here would let a third process acquire a new
+    // file while an existing waiter still owns or waits on the old one.
+  }
+};
+
 class SecretStorage {
   FHashTable m_attributes;
   std::string label;
@@ -192,14 +258,20 @@ public:
   }
 
   bool addItem(const char *key, const char *value) {
+    const ScopedStorageLock lock(label);
     nlohmann::json root = readFromKeyring();
     root[key] = value;
     return storeVerified(root);
   }
 
+  nlohmann::json readAllItems() {
+    const ScopedStorageLock lock(label);
+    return readFromKeyring();
+  }
+
   std::string getItem(const char *key) {
     std::string result;
-    nlohmann::json root = readFromKeyring();
+    nlohmann::json root = readAllItems();
     nlohmann::json value = root[key];
     if(value.is_string()){
       result = value.get<std::string>();
@@ -209,6 +281,7 @@ public:
   }
 
   bool deleteItem(const char *key) {
+    const ScopedStorageLock lock(label);
     nlohmann::json root = readFromKeyring();
     if (!root.is_object() || !root.contains(key)) {
       return true;
@@ -218,6 +291,7 @@ public:
   }
 
   bool deleteKeyring() {
+    const ScopedStorageLock lock(label);
     if (!warmupKeyring()) {
       return true;
     }
