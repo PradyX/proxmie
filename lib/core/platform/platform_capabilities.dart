@@ -46,14 +46,29 @@ class PlatformCapabilities {
     _ => PlatformCapabilities._(operatingSystem: operatingSystem),
   };
 
-  static PlatformCapabilities get current =>
-      PlatformCapabilities.forOperatingSystem(
-        runtime.operatingSystem,
-        developmentConnections:
-            kDebugMode && const bool.fromEnvironment('PROXMIE_DEV_CONNECTIONS'),
-        developmentConsoles:
-            kDebugMode && const bool.fromEnvironment('PROXMIE_DEV_CONSOLES'),
-      );
+  /// Linux's verified debug connection path must survive an ordinary Run.
+  /// Explicit development flags still override the default, and unaccepted
+  /// ports and release/profile builds retain their existing gates.
+  factory PlatformCapabilities.forBuild(
+    String operatingSystem, {
+    required bool debugMode,
+    bool? developmentConnections,
+    bool developmentConsoles = false,
+  }) => PlatformCapabilities.forOperatingSystem(
+    operatingSystem,
+    developmentConnections:
+        debugMode && (developmentConnections ?? operatingSystem == 'linux'),
+    developmentConsoles: debugMode && developmentConsoles,
+  );
+
+  static PlatformCapabilities get current => PlatformCapabilities.forBuild(
+    runtime.operatingSystem,
+    debugMode: kDebugMode,
+    developmentConnections: const bool.hasEnvironment('PROXMIE_DEV_CONNECTIONS')
+        ? const bool.fromEnvironment('PROXMIE_DEV_CONNECTIONS')
+        : null,
+    developmentConsoles: const bool.fromEnvironment('PROXMIE_DEV_CONSOLES'),
+  );
 
   final String operatingSystem;
   final bool connections;
