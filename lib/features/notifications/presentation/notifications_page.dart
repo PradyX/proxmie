@@ -256,10 +256,10 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
           else if (!store.failure && filteredEvents.isEmpty)
             MessagePanel(
               title: events.isEmpty
-                  ? 'A fresh start for your lab’s story.'
+                  ? 'No notification history'
                   : 'No events match these filters.',
               message: events.isEmpty
-                  ? 'New changes will appear here. Initial resource reads establish a quiet baseline; existing power actions are imported as read history.'
+                  ? 'New events will appear here.'
                   : 'Try another category or severity.',
               icon: Icons.history,
             )
