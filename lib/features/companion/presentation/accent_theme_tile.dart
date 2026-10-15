@@ -10,11 +10,13 @@ class AccentThemeTile extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.contrast,
+    this.groupLabel,
     this.onSelected,
   });
 
   final AccentColor accent;
   final String label;
+  final String? groupLabel;
   final bool selected;
   final double contrast;
   final VoidCallback? onSelected;
@@ -29,7 +31,7 @@ class AccentThemeTile extends StatelessWidget {
     );
     final radius = BorderRadius.circular(16);
     return Semantics(
-      label: label,
+      label: groupLabel == null ? label : '$groupLabel · $label',
       button: true,
       selected: selected,
       enabled: onSelected != null,
@@ -49,6 +51,16 @@ class AccentThemeTile extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onSelected,
+            onFocusChange: (focused) {
+              if (focused) {
+                Scrollable.ensureVisible(
+                  context,
+                  duration: const Duration(milliseconds: 180),
+                  alignmentPolicy:
+                      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+                );
+              }
+            },
             borderRadius: radius,
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -69,6 +81,16 @@ class AccentThemeTile extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (groupLabel != null) ...[
+                    const SizedBox(height: 4),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        groupLabel!,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   Row(
                     children: [

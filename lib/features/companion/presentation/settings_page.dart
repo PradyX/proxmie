@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'appearance_settings_section.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import 'package:go_router/go_router.dart';
+import 'package:proxmie/i18n/strings.g.dart';
 
 class CompanionSettingsPage extends ConsumerWidget {
   const CompanionSettingsPage({super.key});
@@ -55,17 +56,22 @@ class CompanionSettingsPage extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 24),
-        const CompanionPanel(
+        CompanionPanel(
           title: 'About Proxmie',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              const Text(
                 'Your Proxmox companion. A calmer way to stay close to your lab.',
               ),
-              SizedBox(height: 12),
-              Text(
+              const SizedBox(height: 12),
+              const Text(
                 'Your server connection and token stay in secure storage on this device. No hosted account is needed.',
+              ),
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: () => showLicensePage(context: context),
+                child: Text(t.appearance.licenses),
               ),
             ],
           ),

@@ -25,14 +25,64 @@ class MaterialTheme {
   final SurfaceStyle surfaceStyle;
   final double contrast, glassOpacity;
 
+  // Paired palette previews and the app request the same immutable schemes.
+  // Bound the cache so exploring contrast settings cannot grow it indefinitely.
+  static final _schemes = <(AccentColor, Brightness, double), ColorScheme>{};
+
   ColorScheme scheme(Brightness brightness, {double contrastLevel = 0}) {
     final userContrast = (contrast - 1).clamp(0.0, 1.0);
     // System accessibility contrast is a floor, independent of the slider.
     final effectiveContrast = userContrast > contrastLevel
         ? userContrast
         : contrastLevel;
+    final key = (accent, brightness, effectiveContrast);
+    final cached = _schemes[key];
+    if (cached != null) return cached;
+    final result = _accentScheme(brightness, effectiveContrast);
+    if (_schemes.length >= 256) _schemes.remove(_schemes.keys.first);
+    _schemes[key] = result;
+    return result;
+  }
+
+  ColorScheme _accentScheme(Brightness brightness, double effectiveContrast) {
     if (accent == AccentColor.proxmie) {
       return _scheme(brightness, contrastLevel: effectiveContrast);
+    }
+    final palette = accent.palette;
+    if (palette != null) {
+      // Adapt only color roles. Typography, geometry, surface style and semantic
+      // statuses still use the shared app theme. Missing brightness variants
+      // are generated, never inferred from the host's desktop configuration.
+      final neutral = HSVColor.fromColor(palette.accent).saturation < 0.05;
+      ColorScheme tones(Color seed) => ColorScheme.fromSeed(
+        seedColor: seed,
+        brightness: brightness,
+        contrastLevel: effectiveContrast,
+        dynamicSchemeVariant: neutral
+            ? DynamicSchemeVariant.monochrome
+            : DynamicSchemeVariant.fidelity,
+      );
+      final primary = tones(palette.accent);
+      final secondary = tones(palette.colors['blue']!);
+      final tertiary = tones(palette.colors['magenta']!);
+      return primary.copyWith(
+        secondary: secondary.primary,
+        onSecondary: secondary.onPrimary,
+        secondaryContainer: secondary.primaryContainer,
+        onSecondaryContainer: secondary.onPrimaryContainer,
+        secondaryFixed: secondary.primaryFixed,
+        secondaryFixedDim: secondary.primaryFixedDim,
+        onSecondaryFixed: secondary.onPrimaryFixed,
+        onSecondaryFixedVariant: secondary.onPrimaryFixedVariant,
+        tertiary: tertiary.primary,
+        onTertiary: tertiary.onPrimary,
+        tertiaryContainer: tertiary.primaryContainer,
+        onTertiaryContainer: tertiary.onPrimaryContainer,
+        tertiaryFixed: tertiary.primaryFixed,
+        tertiaryFixedDim: tertiary.primaryFixedDim,
+        onTertiaryFixed: tertiary.onPrimaryFixed,
+        onTertiaryFixedVariant: tertiary.onPrimaryFixedVariant,
+      );
     }
     return ColorScheme.fromSeed(
       seedColor: accent.seed,

@@ -4,7 +4,7 @@ import 'package:proxmie/core/theme/appearance_preferences.dart';
 import 'package:proxmie/core/theme/appearance_provider.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import 'package:proxmie/core/theme/theme_provider.dart';
-import 'package:proxmie/features/companion/presentation/accent_theme_tile.dart';
+import 'accent_palette_grid.dart';
 import 'package:proxmie/i18n/strings.g.dart';
 
 class AppearanceSettingsSection extends ConsumerWidget {
@@ -101,41 +101,23 @@ class AppearanceSettingsSection extends ConsumerWidget {
           const Divider(height: 32),
           _AppearanceGroup(
             title: t.appearance.accentColor,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                const gap = 12.0;
-                final textScale =
-                    (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
-                      1.0,
-                      1.5,
-                    );
-                final columns =
-                    ((constraints.maxWidth + gap) / (220 * textScale + gap))
-                        .floor()
-                        .clamp(1, 3);
-                final width =
-                    (constraints.maxWidth - gap * (columns - 1)) / columns;
-                return Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
-                  children: [
-                    for (final accent in AccentColor.values)
-                      SizedBox(
-                        width: width,
-                        child: AccentThemeTile(
-                          key: ValueKey('accent-${accent.name}'),
-                          accent: accent,
-                          label: _accentLabel(accent),
-                          contrast: preferences.contrast,
-                          selected: preferences.accent == accent,
-                          onSelected: !editable
-                              ? null
-                              : () => notifier.setAccent(accent),
-                        ),
-                      ),
-                  ],
-                );
-              },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  t.appearance.selectedAccent(
+                    name: accentDescription(preferences.accent),
+                  ),
+                  key: const ValueKey('selected-accent-name'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                AccentPaletteGrid(
+                  preferences: preferences,
+                  ready: appearance.isReady,
+                  onSelected: !editable ? null : notifier.setAccent,
+                ),
+              ],
             ),
           ),
           const Divider(height: 32),
@@ -193,18 +175,6 @@ class AppearanceSettingsSection extends ConsumerWidget {
     );
   }
 }
-
-String _accentLabel(AccentColor accent) => switch (accent) {
-  AccentColor.proxmie => t.appearance.proxmie,
-  AccentColor.green => t.appearance.green,
-  AccentColor.blue => t.appearance.blue,
-  AccentColor.purple => t.appearance.purple,
-  AccentColor.teal => t.appearance.teal,
-  AccentColor.orange => t.appearance.orange,
-  AccentColor.pink => t.appearance.pink,
-  AccentColor.amber => t.appearance.amber,
-  AccentColor.grey => t.appearance.grey,
-};
 
 class _AppearanceGroup extends StatelessWidget {
   const _AppearanceGroup({required this.title, required this.child});

@@ -1,7 +1,7 @@
 name: proxmie
 description: "A modern Proxmox companion app."
 publish_to: 'none'
-version: 0.16.4+32
+version: 0.17.0+33
 
 environment:
   sdk: ^3.10.8
@@ -71,6 +71,7 @@ flutter:
     - assets/branding/mark.svg
     - assets/service_icons.json
     - assets/licenses/community_scripts.txt
+    - assets/licenses/omarchy.txt
 
 flutter_launcher_icons:
   android: true

@@ -104,7 +104,7 @@ void main() {
       await pump(tester);
       expect(find.text('Solid'), findsOneWidget);
       expect(find.text('Frosted'), findsOneWidget);
-      expect(find.byType(AccentThemeTile), findsNWidgets(9));
+      expect(find.byType(AccentThemeTile), findsNWidgets(32));
       expect(find.text('Pink'), findsOneWidget);
       expect(find.text('Red'), findsNothing);
       expect(find.text('Proxmie (default)'), findsOneWidget);
@@ -321,6 +321,104 @@ void main() {
           container.read(appearanceProvider).preferences.accent,
           AccentColor.blue,
         );
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'horizontal collection reaches every palette without changing selection',
+    (tester) async {
+      await pump(tester, size: const Size(360, 800));
+      final picker = find.byKey(const ValueKey('accent-palette-scroll'));
+      await tester.ensureVisible(picker);
+      await tester.pumpAndSettle();
+      final scroll = tester.widget<SingleChildScrollView>(picker).controller!;
+      expect(scroll.position.maxScrollExtent, greaterThan(0));
+      expect(find.textContaining('Show Omarchy'), findsNothing);
+      for (final accent in AccentColor.values) {
+        final tile = find.byKey(ValueKey('accent-${accent.name}'));
+        await tester.ensureVisible(tile);
+        await tester.pumpAndSettle();
+        expect(tile.hitTestable(), findsOneWidget);
+      }
+      expect(
+        container.read(appearanceProvider).preferences.accent,
+        AccentColor.proxmie,
+      );
+      expect(records, isEmpty);
+      await select(tester, 'Tokyo Night');
+      expect(
+        jsonDecode(records[SecureAppearanceStore.key]!)['accent'],
+        'omarchy.tokyo-night',
+      );
+      expect(
+        theme(tester).colorScheme,
+        const MaterialTheme(
+          TextTheme(),
+          accent: AccentColor.omarchyTokyoNight,
+        ).scheme(Brightness.light),
+      );
+      scroll.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(find.text('Selected: Omarchy · Tokyo Night'), findsOneWidget);
+      expect(
+        container.read(appearanceProvider).preferences.accent,
+        AccentColor.omarchyTokyoNight,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('saved Omarchy choice is visible after asynchronous restore', (
+    tester,
+  ) async {
+    records[SecureAppearanceStore.key] =
+        '{"schemaVersion":1,"accent":"omarchy.white","surfaceStyle":"frosted","contrast":1.35,"glassOpacity":0.9}';
+    await pump(tester, size: const Size(360, 800), textScale: 2);
+    final picker = find.byKey(const ValueKey('accent-palette-scroll'));
+    final scroll = tester.widget<SingleChildScrollView>(picker).controller!;
+    expect(scroll.offset, greaterThan(0));
+    final tile = find.byKey(const ValueKey('accent-omarchyWhite'));
+    await tester.ensureVisible(picker);
+    await tester.pumpAndSettle();
+    expect(tile.hitTestable(), findsOneWidget);
+    expect(find.text('Selected: Omarchy · White'), findsOneWidget);
+    expect(theme(tester).cardTheme.color!.a, closeTo(.9, .005));
+    expect(container.read(appearanceProvider).preferences.contrast, 1.35);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'offscreen Omarchy keyboard focus scrolls into view before activation',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await pump(tester, size: const Size(360, 800));
+        final tile = find.byKey(const ValueKey('accent-omarchyNord'));
+        Focus.of(tester.element(find.text('Nord'))).requestFocus();
+        await tester.pumpAndSettle();
+        expect(tile.hitTestable(), findsOneWidget);
+        expect(
+          tester.getSemantics(tile),
+          matchesSemantics(
+            label: 'Omarchy · Nord',
+            isButton: true,
+            hasEnabledState: true,
+            isEnabled: true,
+            hasSelectedState: true,
+            isSelected: false,
+            hasTapAction: true,
+          ),
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(
+          container.read(appearanceProvider).preferences.accent,
+          AccentColor.omarchyNord,
+        );
+        expect(tester.takeException(), isNull);
       } finally {
         semantics.dispose();
       }

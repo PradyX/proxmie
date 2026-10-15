@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'omarchy_palettes.dart';
+
 enum SurfaceStyle { solid, frosted }
 
 enum AccentColor {
@@ -11,10 +13,40 @@ enum AccentColor {
   pink(Color(0xffb74786)),
   orange(Color(0xffbd651c)),
   amber(Color(0xffa47716)),
-  grey(Color(0xff60636a));
+  grey(Color(0xff60636a)),
+  omarchyCatppuccin.omarchy(OmarchyPalettes.catppuccin),
+  omarchyCatppuccinLatte.omarchy(OmarchyPalettes.catppuccinLatte),
+  omarchyEthereal.omarchy(OmarchyPalettes.ethereal),
+  omarchyEverforest.omarchy(OmarchyPalettes.everforest),
+  omarchyFlexokiLight.omarchy(OmarchyPalettes.flexokiLight),
+  omarchyGruvbox.omarchy(OmarchyPalettes.gruvbox),
+  omarchyHackerman.omarchy(OmarchyPalettes.hackerman),
+  omarchyKanagawa.omarchy(OmarchyPalettes.kanagawa),
+  omarchyLastHorizon.omarchy(OmarchyPalettes.lastHorizon),
+  omarchyLumon.omarchy(OmarchyPalettes.lumon),
+  omarchyLupine.omarchy(OmarchyPalettes.lupine),
+  omarchyMatteBlack.omarchy(OmarchyPalettes.matteBlack),
+  omarchyMiasma.omarchy(OmarchyPalettes.miasma),
+  omarchyNord.omarchy(OmarchyPalettes.nord),
+  omarchyOsakaJade.omarchy(OmarchyPalettes.osakaJade),
+  omarchyRetro82.omarchy(OmarchyPalettes.retro82),
+  omarchyRistretto.omarchy(OmarchyPalettes.ristretto),
+  omarchyRosePine.omarchy(OmarchyPalettes.rosePine),
+  omarchySolitude.omarchy(OmarchyPalettes.solitude),
+  omarchyStarship.omarchy(OmarchyPalettes.starship),
+  omarchyTokyoNight.omarchy(OmarchyPalettes.tokyoNight),
+  omarchyVantablack.omarchy(OmarchyPalettes.vantablack),
+  omarchyWhite.omarchy(OmarchyPalettes.white);
 
-  const AccentColor(this.seed);
-  final Color seed;
+  const AccentColor(Color seed) : _seed = seed, palette = null;
+  const AccentColor.omarchy(this.palette) : _seed = null;
+
+  final Color? _seed;
+  final OmarchyPalette? palette;
+  Color get seed => _seed ?? palette!.accent;
+
+  /// Legacy identifiers remain byte-for-byte compatible with schema 1.
+  String get storageId => palette == null ? name : 'omarchy.${palette!.slug}';
 }
 
 /// Cosmetic preferences are independent of the existing theme-mode setting.
@@ -62,7 +94,7 @@ class AppearancePreferences {
 
   Map<String, dynamic> toJson() => {
     'surfaceStyle': surfaceStyle.name,
-    'accent': accent.name,
+    'accent': accent.storageId,
     'contrast': contrast,
     'glassOpacity': glassOpacity,
   };
@@ -75,7 +107,7 @@ class AppearancePreferences {
         ),
         accent: AccentColor.values.firstWhere(
           (accent) =>
-              accent.name ==
+              accent.storageId ==
               (json['accent'] == 'red' ? 'pink' : json['accent']),
           orElse: () => AccentColor.proxmie,
         ),

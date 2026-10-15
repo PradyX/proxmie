@@ -1,4 +1,4 @@
-// Opt-in Android/macOS appearance check using the production app, shell,
+// Opt-in native appearance check using the production app, shell,
 // settings, themes and native stores. Only isolated cosmetic keys are written.
 import 'dart:async';
 import 'dart:convert';
@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -26,9 +27,17 @@ import 'package:proxmie/features/connections/data/connection_store.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/storage/platform_secure_storage.dart';
 
-const _appearanceKey = 'proxmie.appearance-native.preferences.v1';
-const _modeKey = 'proxmie.appearance-native.mode.v1';
+const _runId = String.fromEnvironment('APPEARANCE_RUN_ID');
+const _automatedPhase = String.fromEnvironment('APPEARANCE_PHASE');
+const _outputDirectory = String.fromEnvironment('APPEARANCE_OUTPUT_DIRECTORY');
+const _appearanceKey = _runId == ''
+    ? 'proxmie.appearance-native.preferences.v1'
+    : 'proxmie.appearance-native.$_runId.preferences.v1';
+const _modeKey = _runId == ''
+    ? 'proxmie.appearance-native.mode.v1'
+    : 'proxmie.appearance-native.$_runId.mode.v1';
 final _previewKey = GlobalKey();
+final _checkPageKey = GlobalKey<_NativeCheckPageState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,9 +47,10 @@ Future<void> main() async {
     routes: [
       GoRoute(
         path: '/settings',
-        builder: (_, _) => const CompanionShell(
+        builder: (_, _) => CompanionShell(
           location: '/settings',
-          child: _NativeCheckPage(),
+          // Preserve the checker when a tiling WM changes the shell breakpoint.
+          child: _NativeCheckPage(key: _checkPageKey),
         ),
       ),
     ],
@@ -50,9 +60,7 @@ Future<void> main() async {
       overrides: [
         appRouterProvider.overrideWithValue(router),
         connectionStoreProvider.overrideWithValue(_NoConnectionStore()),
-        appearanceStoreProvider.overrideWithValue(
-          SecureAppearanceStore(storageKey: _appearanceKey),
-        ),
+        appearanceStoreProvider.overrideWithValue(_ReportedAppearanceStore()),
         themeModeStoreProvider.overrideWithValue(
           SecureThemeModeStore(storageKey: _modeKey, readLegacyMode: false),
         ),
@@ -60,6 +68,25 @@ Future<void> main() async {
       child: RepaintBoundary(key: _previewKey, child: const ProxmieApp()),
     ),
   );
+}
+
+class _ReportedAppearanceStore implements AppearanceStore {
+  final _store = SecureAppearanceStore(storageKey: _appearanceKey);
+  @override
+  Future<AppearancePreferences> load() => _store.load();
+  @override
+  Future<void> save(AppearancePreferences preferences) async {
+    try {
+      await _store.save(preferences);
+    } catch (error) {
+      // Log only fixed error types/codes, never platform messages or values.
+      debugPrint(
+        'PROXMIE_APPEARANCE_NATIVE storeError=${error.runtimeType}'
+        ' code=${error is PlatformException ? error.code : 'readback'}',
+      );
+      rethrow;
+    }
+  }
 }
 
 class _NoConnectionStore implements ConnectionStore {
@@ -80,7 +107,7 @@ class _NoConnectionStore implements ConnectionStore {
 }
 
 class _NativeCheckPage extends ConsumerStatefulWidget {
-  const _NativeCheckPage();
+  const _NativeCheckPage({super.key});
   @override
   ConsumerState<_NativeCheckPage> createState() => _NativeCheckPageState();
 }
@@ -88,6 +115,7 @@ class _NativeCheckPage extends ConsumerStatefulWidget {
 class _NativeCheckPageState extends ConsumerState<_NativeCheckPage> {
   String _status = 'Native appearance check';
   bool _checking = false;
+  int _cosmeticRetries = 0;
   @override
   void initState() {
     super.initState();
@@ -109,6 +137,32 @@ class _NativeCheckPageState extends ConsumerState<_NativeCheckPage> {
           'PROXMIE_APPEARANCE_NATIVE restoredChoices=${jsonEncode(preferences.toJson()) == jsonEncode(restored.toJson()) && mode == ref.read(themeModeNotifierProvider)}',
         );
       }
+      if (_automatedPhase.isNotEmpty) {
+        if (_runId.isEmpty || !RegExp(r'^[a-z0-9-]+$').hasMatch(_runId)) {
+          throw StateError('Automated checks require an isolated run ID');
+        }
+        if (_automatedPhase == 'matrix') {
+          if (saved != null) throw StateError('Run ID already owns records');
+          await _exercise();
+        } else if (_automatedPhase == 'restore') {
+          final restored = ref.read(appearanceProvider).preferences;
+          if (saved == null ||
+              restored.accent != AccentColor.omarchyNord ||
+              restored.surfaceStyle != SurfaceStyle.frosted ||
+              restored.contrast != 1.35 ||
+              restored.glassOpacity != .9 ||
+              await ref.read(themeModeStoreProvider).load() != ThemeMode.dark) {
+            throw StateError('Automated restoration mismatch');
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          await _capture('restored');
+          await _finish();
+        } else if (_automatedPhase == 'cleanup') {
+          await _finish();
+        } else {
+          throw StateError('Unknown automated phase');
+        }
+      }
     });
   }
 
@@ -121,22 +175,18 @@ class _NativeCheckPageState extends ConsumerState<_NativeCheckPage> {
       for (final mode in [ThemeMode.light, ThemeMode.dark]) {
         await ref.read(themeModeNotifierProvider.notifier).setThemeMode(mode);
         for (final style in SurfaceStyle.values) {
-          if (!await notifier.setSurfaceStyle(style)) {
-            throw StateError('Style save failed');
-          }
-          for (final accent in [
-            AccentColor.proxmie,
-            AccentColor.pink,
-            AccentColor.blue,
-            AccentColor.grey,
-          ]) {
-            if (!await notifier.setAccent(accent)) {
-              throw StateError('Accent save failed');
-            }
-            await Future<void>.delayed(const Duration(milliseconds: 350));
-            await WidgetsBinding.instance.endOfFrame;
+          await _saveChoice(() => notifier.setSurfaceStyle(style));
+          for (final accent
+              in _automatedPhase == 'matrix'
+                  ? AccentColor.values
+                  : [
+                      AccentColor.proxmie,
+                      AccentColor.pink,
+                      AccentColor.blue,
+                      AccentColor.grey,
+                    ]) {
+            await _saveChoice(() => notifier.setAccent(accent));
             if (!mounted) return;
-            final theme = Theme.of(context);
             final preferences = ref.read(appearanceProvider).preferences;
             final expected =
                 MaterialTheme(
@@ -147,50 +197,101 @@ class _NativeCheckPageState extends ConsumerState<_NativeCheckPage> {
                   mode == ThemeMode.light ? Brightness.light : Brightness.dark,
                   contrastLevel: MediaQuery.highContrastOf(context) ? 1 : 0,
                 );
+            var settled = false;
+            for (var attempt = 0; attempt < 40; attempt++) {
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+              await WidgetsBinding.instance.endOfFrame;
+              if (!mounted) return;
+              final theme = Theme.of(context);
+              settled =
+                  theme.colorScheme == expected &&
+                  (style == SurfaceStyle.solid
+                      ? theme.cardTheme.color!.a == 1
+                      : (theme.cardTheme.color!.a - preferences.glassOpacity)
+                                .abs() <
+                            .005);
+              if (settled) break;
+            }
             final restored = await ref.read(appearanceStoreProvider).load();
-            if (theme.colorScheme != expected ||
+            if (!settled ||
                 restored.accent != accent ||
                 restored.surfaceStyle != style ||
-                (style == SurfaceStyle.solid &&
-                    theme.cardTheme.color!.a != 1) ||
-                (style == SurfaceStyle.frosted &&
-                    (theme.cardTheme.color!.a - preferences.glassOpacity)
-                            .abs() >
-                        .005)) {
+                restored.contrast != preferences.contrast) {
               throw StateError('Native theme mismatch');
             }
             cases++;
           }
         }
       }
-      if (!await notifier.setAccent(AccentColor.proxmie) ||
-          !await notifier.setContrast(1.35) ||
-          !await notifier.setGlassOpacity(.9)) {
-        throw StateError('Slider save failed');
-      }
+      await _saveChoice(
+        () => notifier.setAccent(
+          _automatedPhase == 'matrix'
+              ? AccentColor.omarchyNord
+              : AccentColor.proxmie,
+        ),
+      );
+      await _saveChoice(() => notifier.setContrast(1.35));
+      await _saveChoice(() => notifier.setGlassOpacity(.9));
       await Future<void>.delayed(const Duration(milliseconds: 350));
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
       setState(() => _status = 'PASS: $cases native appearance cases');
       await WidgetsBinding.instance.endOfFrame;
-      final directory = await getTemporaryDirectory();
-      final boundary =
-          _previewKey.currentContext!.findRenderObject()!
-              as RenderRepaintBoundary;
-      final image = await boundary.toImage(pixelRatio: 1.5);
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
-      final file = File('${directory.path}/proxmie-appearance-native.png');
-      await file.writeAsBytes(data!.buffer.asUint8List());
+      await _capture('matrix');
       debugPrint(
-        'PROXMIE_APPEARANCE_NATIVE matrix=true cases=$cases preview=${file.path}',
+        'PROXMIE_APPEARANCE_NATIVE matrix=true cases=$cases cosmeticRetries=$_cosmeticRetries',
       );
-    } catch (_) {
+    } catch (error) {
       if (mounted) setState(() => _status = 'FAIL: native appearance check');
-      debugPrint('PROXMIE_APPEARANCE_NATIVE matrix=false cases=$cases');
+      debugPrint(
+        'PROXMIE_APPEARANCE_NATIVE matrix=false cases=$cases error=$error',
+      );
     } finally {
       if (mounted) setState(() => _checking = false);
     }
+  }
+
+  Future<void> _saveChoice(Future<bool> Function() save) async {
+    if (await save()) return;
+    // Reversible isolated cosmetic records only. Exercise the same explicit
+    // retry a user can make after the app reports a failed preference write.
+    // Count/report every retry rather than treating the first attempt as a pass.
+    _cosmeticRetries++;
+    debugPrint('PROXMIE_APPEARANCE_NATIVE cosmeticRetry=$_cosmeticRetries');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (!mounted || !await save()) {
+      throw StateError('Cosmetic save retry failed');
+    }
+  }
+
+  Future<void> _capture(String phase) async {
+    // Scroll only the isolated check's own widgets, never another app window.
+    Element? palette;
+    void findPalette(Element element) {
+      if (element.widget.key == const ValueKey('accent-omarchyNord')) {
+        palette = element;
+      }
+      element.visitChildElements(findPalette);
+    }
+
+    _previewKey.currentContext!.visitChildElements(findPalette);
+    if (palette != null && _automatedPhase.isNotEmpty) {
+      await Scrollable.ensureVisible(palette!, alignment: .2);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    final directory = _outputDirectory.isEmpty
+        ? await getTemporaryDirectory()
+        : Directory(_outputDirectory);
+    final boundary =
+        _previewKey.currentContext!.findRenderObject()!
+            as RenderRepaintBoundary;
+    final image = await boundary.toImage(pixelRatio: 1.5);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    final file = File('${directory.path}/proxmie-appearance-native-$phase.png');
+    await file.writeAsBytes(data!.buffer.asUint8List());
+    debugPrint('PROXMIE_APPEARANCE_NATIVE preview=${file.path}');
   }
 
   Future<void> _finish() async {

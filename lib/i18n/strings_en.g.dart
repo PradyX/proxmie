@@ -256,6 +256,18 @@ class TranslationsAppearanceEn {
 	/// en: 'Accent colour'
 	String get accentColor => 'Accent colour';
 
+	/// en: 'Selected: $name'
+	String selectedAccent({required Object name}) => 'Selected: ${name}';
+
+	/// en: 'Omarchy'
+	String get omarchy => 'Omarchy';
+
+	/// en: 'Omarchy · $name'
+	String omarchyPalette({required Object name}) => 'Omarchy · ${name}';
+
+	/// en: 'Open-source licences'
+	String get licenses => 'Open-source licences';
+
 	/// en: 'Interface'
 	String get interface => 'Interface';
 
@@ -841,6 +853,10 @@ extension on Translations {
 			'appearance.solid' => 'Solid',
 			'appearance.frosted' => 'Frosted',
 			'appearance.accentColor' => 'Accent colour',
+			'appearance.selectedAccent' => ({required Object name}) => 'Selected: ${name}',
+			'appearance.omarchy' => 'Omarchy',
+			'appearance.omarchyPalette' => ({required Object name}) => 'Omarchy · ${name}',
+			'appearance.licenses' => 'Open-source licences',
 			'appearance.interface' => 'Interface',
 			'appearance.contrast' => 'Contrast',
 			'appearance.contrastHint' => 'Increase the contrast of colours, text and borders.',
