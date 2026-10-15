@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:proxmie/core/theme/theme.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/i18n/strings.g.dart';
 
@@ -29,42 +28,20 @@ class ServiceCanvasHeading extends ConsumerWidget {
               letterSpacing: -1,
             ),
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 16,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    live.connected ? Icons.circle : Icons.circle_outlined,
-                    size: 9,
-                    color: live.connected
-                        ? theme.colorScheme.connectionOnline
-                        : theme.colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 7),
-                  Flexible(
-                    child: Text(live.label, style: theme.textTheme.bodyMedium),
-                  ),
-                ],
-              ),
-              if (checked != null)
-                Text(
-                  t.serviceCanvas.inventoryRead(
-                    date: localizations.formatShortDate(checked),
-                    time: localizations.formatTimeOfDay(
-                      TimeOfDay.fromDateTime(checked),
-                    ),
-                  ),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+          if (checked != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              t.serviceCanvas.inventoryRead(
+                date: localizations.formatShortDate(checked),
+                time: localizations.formatTimeOfDay(
+                  TimeOfDay.fromDateTime(checked),
                 ),
-            ],
-          ),
+              ),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ],
       ),
     );

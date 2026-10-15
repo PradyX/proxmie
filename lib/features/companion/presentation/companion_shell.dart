@@ -1,4 +1,5 @@
 import 'package:proxmie/features/inventory/presentation/resource_monitor.dart';
+import 'package:proxmie/features/inventory/presentation/service_canvas_background.dart';
 import 'package:proxmie/features/notifications/presentation/notification_button.dart';
 import 'package:flutter/material.dart';
 import 'package:proxmie/core/theme/appearance_surfaces.dart';
@@ -74,29 +75,9 @@ class CompanionShell extends ConsumerWidget {
           (index <= 2 ||
               (location.startsWith('/scripts/') &&
                   location.endsWith('/install'))),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: location == '/home'
-              ? LinearGradient(
-                  begin: Alignment.topRight,
-                  end: Alignment.bottomLeft,
-                  stops: const [0, .4, 1],
-                  colors: [
-                    Color.alphaBlend(
-                      colors.primaryContainer.withValues(alpha: .28),
-                      colors.surface,
-                    ),
-                    colors.surface,
-                    Color.alphaBlend(
-                      colors.secondaryContainer.withValues(alpha: .12),
-                      colors.surface,
-                    ),
-                  ],
-                )
-              : null,
-        ),
-        child: SafeArea(child: child),
-      ),
+      child: location == '/home'
+          ? ServiceCanvasBackground(child: SafeArea(child: child))
+          : SafeArea(child: child),
     );
     return Scaffold(
       appBar: PreferredSize(

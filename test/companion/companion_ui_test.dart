@@ -209,6 +209,11 @@ void main() {
         isFalse,
       );
       final status = find.byKey(const Key('connection-status'));
+      expect(find.text('Connected'), findsOneWidget);
+      expect(
+        find.descendant(of: status, matching: find.text('Connected')),
+        findsOneWidget,
+      );
       await tester.tap(status);
       await tester.pumpAndSettle();
       expect(find.text('Active · primary'), findsOneWidget);
@@ -231,6 +236,7 @@ void main() {
         find.descendant(of: status, matching: find.text('Disconnected')),
         findsOneWidget,
       );
+      expect(find.text('Disconnected'), findsOneWidget);
     },
   );
 
