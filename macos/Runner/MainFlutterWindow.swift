@@ -14,9 +14,17 @@ class MainFlutterWindow: NSWindow, UNUserNotificationCenterDelegate {
     // Update the Dock before engine/plugin startup can wait for Keychain access.
     AppDelegate.refreshApplicationIcon()
     let flutterViewController = FlutterViewController()
-    let windowFrame = self.frame
     self.contentViewController = flutterViewController
-    self.setFrame(windowFrame, display: true)
+    var windowFrame = frameRect(forContentRect: NSRect(x: 0, y: 0, width: 1280, height: 800))
+    if let screen = screen ?? NSScreen.main {
+      let available = screen.visibleFrame.insetBy(dx: 16, dy: 16)
+      // Fit the decorated window inside the usable screen, including its title bar.
+      windowFrame.size.width = min(windowFrame.width, available.width)
+      windowFrame.size.height = min(windowFrame.height, available.height)
+      windowFrame.origin = NSPoint(x: available.midX - windowFrame.width / 2,
+                                   y: available.midY - windowFrame.height / 2)
+    }
+    setFrame(windowFrame, display: true)
     RegisterGeneratedPlugins(registry: flutterViewController)
     let center = UNUserNotificationCenter.current()
     center.delegate = self

@@ -52,7 +52,22 @@ static void my_application_activate(GApplication* application) {
     gtk_window_set_title(window, "Proxmie");
   }
 
-  gtk_window_set_default_size(window, 1280, 720);
+  gint width = 1280;
+  gint height = 800;
+  GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
+  GdkMonitor* monitor = gdk_display_get_primary_monitor(display);
+  if (monitor == nullptr && gdk_display_get_n_monitors(display) > 0) {
+    monitor = gdk_display_get_monitor(display, 0);
+  }
+  if (monitor != nullptr) {
+    GdkRectangle workarea;
+    gdk_monitor_get_workarea(monitor, &workarea);
+    width = MIN(width, MAX(1, workarea.width - 32));
+    // Leave room for the desktop's native title bar and window borders.
+    height = MIN(height, MAX(1, workarea.height - 64));
+  }
+  gtk_window_set_default_size(window, width, height);
+  gtk_window_set_position(window, GTK_WIN_POS_CENTER);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
