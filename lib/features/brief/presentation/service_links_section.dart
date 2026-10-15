@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../shared/widgets/companion_widgets.dart';
+import '../../../shared/widgets/home_canvas_section.dart';
+import '../../../i18n/strings.g.dart';
 import '../application/service_links.dart';
 import '../application/service_icons.dart';
 import 'service_icon_badge.dart';
@@ -21,11 +22,11 @@ class ServiceLinksSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final links = ref.watch(serviceLinksProvider);
     final library = ref.watch(serviceIconLibraryProvider);
-    return CompanionPanel(
-      title: 'Your services',
+    return HomeCanvasSection(
+      title: t.serviceCanvas.yourServices,
       action: IconButton(
         key: const Key('service-links-edit'),
-        tooltip: 'Edit services',
+        tooltip: t.serviceCanvas.editServices,
         icon: const Icon(Icons.edit_outlined),
         onPressed: () => context.go('/home/services'),
       ),
@@ -34,21 +35,39 @@ class ServiceLinksSection extends ConsumerWidget {
               'No services yet. Use the pencil to add or discover services. '
               'Each tile opens the exact address you choose.',
             )
-          : TileGrid(
-              maxColumns: 8,
-              // Tiles only as wide as a launcher needs, so the space between
-              // them stays small: the grid packs more per row instead of
-              // spreading a few items across the panel.
-              minTileWidth: 72,
-              columnGap: 8,
-              children: [
-                for (final link in links)
-                  _ServiceTile(
-                    link: link,
-                    icon: library.bytesFor(link.icon, link.iconVariant),
-                    onOpen: () => _open(context, ref, link),
+          : LayoutBuilder(
+              builder: (context, box) {
+                // Content width accounts for the sidebar and split windows.
+                // Column count is independent of the number of saved services.
+                final columns = box.maxWidth >= 960
+                    ? 8
+                    : box.maxWidth >= 600
+                    ? 6
+                    : 4;
+                final labelHeight =
+                    MediaQuery.textScalerOf(context).scale(12) * 1.5 * 2;
+                return GridView.builder(
+                  key: const Key('home-service-grid'),
+                  shrinkWrap: true,
+                  primary: false,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: links.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 12,
+                    mainAxisExtent: 40 + 10 + labelHeight + 16,
                   ),
-              ],
+                  itemBuilder: (context, index) {
+                    final link = links[index];
+                    return _ServiceTile(
+                      link: link,
+                      icon: library.bytesFor(link.icon, link.iconVariant),
+                      onOpen: () => _open(context, ref, link),
+                    );
+                  },
+                );
+              },
             ),
     );
   }
@@ -86,30 +105,36 @@ class _ServiceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
-      key: Key('service-tile-${link.id}'),
-      onTap: onOpen,
-      borderRadius: _tileRadius,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            ServiceIconBadge(
-              bytes: icon,
-              label: link.label,
-              variant: link.iconVariant,
-              size: 40,
+    return Tooltip(
+      message: link.label,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: Key('service-tile-${link.id}'),
+          onTap: onOpen,
+          borderRadius: _tileRadius,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.start,
+              children: [
+                ServiceIconBadge(
+                  bytes: icon,
+                  label: link.label,
+                  variant: link.iconVariant,
+                  size: 40,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  link.label,
+                  style: theme.textTheme.labelMedium?.copyWith(height: 1.5),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
-            const SizedBox(height: 10),
-            Text(
-              link.label,
-              style: theme.textTheme.titleSmall,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
+          ),
         ),
       ),
     );

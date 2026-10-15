@@ -21,6 +21,7 @@ import 'package:proxmie/features/brief/application/guest_pins.dart';
 import 'package:proxmie/features/brief/presentation/lab_brief_panel.dart';
 import 'package:proxmie/features/journal/application/node_journal_controller.dart';
 import 'package:proxmie/features/maintenance/presentation/maintenance_panel.dart';
+import 'service_canvas_overview.dart';
 
 String percent(double? value) =>
     value == null ? 'Unavailable' : '${(value * 100).toStringAsFixed(1)}%';
@@ -57,9 +58,11 @@ class LiveInventoryFrame extends ConsumerWidget {
     required this.subtitle,
     required this.builder,
     this.back,
+    this.heading,
   });
   final String title, subtitle;
   final String? back;
+  final Widget? heading;
   final Widget Function(LiveInventory data, bool fresh) builder;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -95,7 +98,7 @@ class LiveInventoryFrame extends ConsumerWidget {
               }),
             ),
           ),
-        PageHeading(title: title, subtitle: subtitle),
+        heading ?? PageHeading(title: title, subtitle: subtitle),
         if (live.connected && missingAudit.isNotEmpty) ...[
           MessagePanel(
             title: 'Your account’s access is limited.',
@@ -186,9 +189,9 @@ class LiveHomePage extends StatelessWidget {
   const LiveHomePage({super.key});
   @override
   Widget build(BuildContext context) => LiveInventoryFrame(
-    title: 'Hey, welcome home.',
-    subtitle:
-        'A little perspective on your lab. And a hand with what comes next.',
+    title: t.home.title,
+    subtitle: '',
+    heading: const ServiceCanvasHeading(),
     builder: (data, fresh) {
       final online = data.nodes
           .where((n) => n.status == NodeStatus.online)
@@ -200,110 +203,77 @@ class LiveHomePage extends StatelessWidget {
           .where((n) => n.status == NodeStatus.unknown)
           .length;
       final totals = data.onlineTotals;
-      final attention = data.guests
-          .where(
-            (g) =>
-                !g.template &&
-                g.status == GuestStatus.running &&
-                g.metrics.memoryFraction != null &&
-                g.metrics.memoryFraction! >= .85,
-          )
-          .toList();
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TileGrid(
+          ServiceCanvasResourceStrip(
             children: [
-              MetricTile(
-                label: 'Visible nodes',
+              ServiceCanvasMetric(
+                label: t.serviceCanvas.visibleNodes,
                 value: '$online / ${data.nodes.length} online',
                 detail: '$offline offline · $unknown unknown',
-                icon: Icons.dns_outlined,
+                onTap: () => context.go('/nodes'),
               ),
-              MetricTile(
-                label: 'VMs & LXCs',
+              ServiceCanvasMetric(
+                label: t.serviceCanvas.guests,
                 value: '${data.running} running',
                 detail:
                     '${data.stopped} stopped · ${data.unknown} unknown · ${data.guests.where((g) => g.template).length} templates',
-                icon: Icons.widgets_outlined,
+                onTap: () => context.go('/guests'),
               ),
-              MetricTile(
-                label: 'Node CPU',
+              ServiceCanvasMetric(
+                label: t.serviceCanvas.nodeCpu,
                 value: percent(totals.cpu),
                 detail: 'Online nodes · weighted by CPU count',
-                icon: Icons.speed,
+                onTap: () => context.go('/nodes'),
                 fraction: totals.cpu,
+                showDetail: false,
               ),
-              MetricTile(
-                label: 'Node memory',
-                value: memory(totals),
+              ServiceCanvasMetric(
+                label: t.serviceCanvas.nodeMemory,
+                value: _canvasMemory(totals),
                 detail: 'Online nodes with complete memory data',
-                icon: Icons.memory,
+                onTap: () => context.go('/nodes'),
                 fraction: totals.memoryFraction,
+                showDetail: false,
               ),
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 32),
           const LabBriefPanel(),
+          const SizedBox(height: 28),
+          const Divider(),
           const SizedBox(height: 20),
-          const MaintenancePanel(),
-          const SizedBox(height: 24),
-          CompanionPanel(
-            title: fresh
-                ? 'A hand with what comes next.'
-                : 'Pick up where you left off.',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (fresh && offline > 0)
-                  Text(
-                    '$offline visible ${offline == 1 ? 'node is' : 'nodes are'} reporting offline. Open Nodes to inspect the affected hosts.',
-                  ),
-                if (fresh && unknown > 0)
-                  Text(
-                    '$unknown visible ${unknown == 1 ? 'node has' : 'nodes have'} an unknown status. Their health is unconfirmed.',
-                  ),
-                if (fresh && attention.isNotEmpty) ...[
-                  Text(
-                    '${attention.first.name} is using ${percent(attention.first.metrics.memoryFraction)} of its configured memory.',
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Proxmie flags reported memory at 85% or above as a heads-up. This alone does not diagnose a problem.',
-                  ),
-                  TextButton(
-                    onPressed: () =>
-                        context.push('/guests/${attention.first.routeId}'),
-                    child: const Text('Take a closer look'),
-                  ),
-                ] else if (offline == 0 && unknown == 0)
-                  const Text(
-                    'Find a VM or LXC, inspect a host, or check the details behind a metric.',
-                  ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: () => context.go('/nodes'),
-                      icon: const Icon(Icons.dns_outlined),
-                      label: const Text('Explore nodes'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => context.go('/guests'),
-                      icon: const Icon(Icons.search),
-                      label: const Text('Find a VM or LXC'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => context.go('/home/storage'),
-                      icon: const Icon(Icons.storage_outlined),
-                      label: const Text('Storage and backups'),
-                    ),
-                  ],
+          LayoutBuilder(
+            builder: (context, box) {
+              final storage = Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => context.go('/home/storage'),
+                  icon: const Icon(Icons.storage_outlined),
+                  label: Text(t.serviceCanvas.storageAndBackups),
                 ),
-              ],
-            ),
+              );
+              const maintenance = MaintenancePanel(compact: true);
+              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+              return box.maxWidth >= 640 * scale
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: storage),
+                        const SizedBox(width: 32),
+                        const Expanded(child: maintenance),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        storage,
+                        const SizedBox(height: 20),
+                        maintenance,
+                      ],
+                    );
+            },
           ),
           if (data.nodes.isEmpty && data.guests.isEmpty) ...[
             const SizedBox(height: 16),
@@ -317,6 +287,17 @@ class LiveHomePage extends StatelessWidget {
       );
     },
   );
+}
+
+String _canvasMemory(ResourceMetrics metrics) {
+  if (metrics.memory == null || metrics.maxMemory == null) {
+    return memory(metrics);
+  }
+  final used = bytes(metrics.memory).split(' ');
+  final limit = bytes(metrics.maxMemory).split(' ');
+  return used.length == 2 && limit.length == 2 && used.last == limit.last
+      ? '${used.first} / ${limit.join(' ')}'
+      : memory(metrics);
 }
 
 class _ResourceStatus extends StatelessWidget {

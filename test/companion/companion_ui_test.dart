@@ -168,7 +168,7 @@ void main() {
       expect(session.activeProfile!.localBackup, isNull);
       expect(session.activeProfile!.primary.url, 'https://pve.lab.ts.net:8006');
       expect(container.read(liveConnectionProvider).connected, isTrue);
-      expect(find.text('Hey, welcome home.'), findsOneWidget);
+      expect(find.byKey(const Key('service-canvas-heading')), findsOneWidget);
       expect(find.text('Logout'), findsNothing);
     },
   );
@@ -227,7 +227,10 @@ void main() {
       await container.read(liveConnectionProvider.notifier).disconnect();
       await tester.pumpAndSettle();
       expect(find.text('Connected'), findsNothing);
-      expect(find.text('Disconnected'), findsOneWidget);
+      expect(
+        find.descendant(of: status, matching: find.text('Disconnected')),
+        findsOneWidget,
+      );
     },
   );
 
@@ -243,7 +246,7 @@ void main() {
     bar.onDestinationSelected!(1);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
-    expect(find.text('Hey, welcome home.'), findsNothing);
+    expect(find.byKey(const Key('service-canvas-heading')), findsNothing);
     expect(find.text('Your VMs & LXCs.'), findsOneWidget);
     bar.onDestinationSelected!(2);
     await tester.pump();

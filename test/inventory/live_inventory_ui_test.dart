@@ -12,6 +12,7 @@ import 'package:proxmie/features/connections/data/proxmox_client.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
+import 'package:proxmie/features/inventory/presentation/service_canvas_overview.dart';
 import '../connections/helpers.dart';
 import 'fixtures.dart';
 
@@ -99,9 +100,10 @@ void main() {
     'live overview, node and guest details share one read with search and type/status filters',
     (tester) async {
       await boot(tester);
-      expect(find.text('Hey, welcome home.'), findsOneWidget);
+      expect(find.byKey(const Key('service-canvas-heading')), findsOneWidget);
       expect(find.text('1 / 2 online'), findsOneWidget);
-      expectMatchingMetricHeights(tester);
+      expect(find.byType(ServiceCanvasMetric), findsNWidgets(4));
+      expect(find.byType(MetricTile), findsNothing);
       expect(find.byKey(const Key('resource-refresh')), findsNothing);
       final bell = find.byKey(const Key('notifications-button'));
       expect(

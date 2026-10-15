@@ -74,7 +74,29 @@ class CompanionShell extends ConsumerWidget {
           (index <= 2 ||
               (location.startsWith('/scripts/') &&
                   location.endsWith('/install'))),
-      child: SafeArea(child: child),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: location == '/home'
+              ? LinearGradient(
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                  stops: const [0, .4, 1],
+                  colors: [
+                    Color.alphaBlend(
+                      colors.primaryContainer.withValues(alpha: .28),
+                      colors.surface,
+                    ),
+                    colors.surface,
+                    Color.alphaBlend(
+                      colors.secondaryContainer.withValues(alpha: .12),
+                      colors.surface,
+                    ),
+                  ],
+                )
+              : null,
+        ),
+        child: SafeArea(child: child),
+      ),
     );
     return Scaffold(
       appBar: PreferredSize(

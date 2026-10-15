@@ -43,6 +43,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final TranslationsNotificationsEn notifications = TranslationsNotificationsEn._(_root);
 	late final TranslationsLoginEn login = TranslationsLoginEn._(_root);
 	late final TranslationsHomeEn home = TranslationsHomeEn._(_root);
+	late final TranslationsServiceCanvasEn serviceCanvas = TranslationsServiceCanvasEn._(_root);
 	late final TranslationsCommonEn common = TranslationsCommonEn._(_root);
 	late final TranslationsAppearanceEn appearance = TranslationsAppearanceEn._(_root);
 	late final TranslationsGuestReuseEn guestReuse = TranslationsGuestReuseEn._(_root);
@@ -192,6 +193,54 @@ class TranslationsHomeEn {
 
 	/// en: 'Logout'
 	String get logout => 'Logout';
+}
+
+// Path: serviceCanvas
+class TranslationsServiceCanvasEn {
+	TranslationsServiceCanvasEn._(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Inventory read $date · $time'
+	String inventoryRead({required Object date, required Object time}) => 'Inventory read ${date} · ${time}';
+
+	/// en: 'No maintenance window is planned or running.'
+	String get noMaintenanceWindow => 'No maintenance window is planned or running.';
+
+	/// en: 'Plan maintenance'
+	String get planMaintenance => 'Plan maintenance';
+
+	/// en: 'Storage and backups'
+	String get storageAndBackups => 'Storage and backups';
+
+	/// en: 'Visible nodes'
+	String get visibleNodes => 'Visible nodes';
+
+	/// en: 'VMs & LXCs'
+	String get guests => 'VMs & LXCs';
+
+	/// en: 'Node CPU'
+	String get nodeCpu => 'Node CPU';
+
+	/// en: 'Node memory'
+	String get nodeMemory => 'Node memory';
+
+	/// en: 'Your services'
+	String get yourServices => 'Your services';
+
+	/// en: 'Edit services'
+	String get editServices => 'Edit services';
+
+	/// en: 'Pinned guests'
+	String get pinnedGuests => 'Pinned guests';
+
+	/// en: 'Your lab at a glance'
+	String get labBrief => 'Your lab at a glance';
+
+	/// en: 'Maintenance'
+	String get maintenance => 'Maintenance';
 }
 
 // Path: common
@@ -838,6 +887,19 @@ extension on Translations {
 			'home.title' => 'Home',
 			'home.settings' => 'Settings',
 			'home.logout' => 'Logout',
+			'serviceCanvas.inventoryRead' => ({required Object date, required Object time}) => 'Inventory read ${date} · ${time}',
+			'serviceCanvas.noMaintenanceWindow' => 'No maintenance window is planned or running.',
+			'serviceCanvas.planMaintenance' => 'Plan maintenance',
+			'serviceCanvas.storageAndBackups' => 'Storage and backups',
+			'serviceCanvas.visibleNodes' => 'Visible nodes',
+			'serviceCanvas.guests' => 'VMs & LXCs',
+			'serviceCanvas.nodeCpu' => 'Node CPU',
+			'serviceCanvas.nodeMemory' => 'Node memory',
+			'serviceCanvas.yourServices' => 'Your services',
+			'serviceCanvas.editServices' => 'Edit services',
+			'serviceCanvas.pinnedGuests' => 'Pinned guests',
+			'serviceCanvas.labBrief' => 'Your lab at a glance',
+			'serviceCanvas.maintenance' => 'Maintenance',
 			'common.error' => 'Error',
 			'common.success' => 'Success',
 			'common.close' => 'Close',

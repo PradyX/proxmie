@@ -12,6 +12,7 @@ import 'package:proxmie/features/brief/data/companion_pref_store.dart';
 import 'package:proxmie/features/brief/data/service_icon_store.dart';
 import 'package:proxmie/features/brief/presentation/lab_brief_panel.dart';
 import 'package:proxmie/features/brief/presentation/service_links_page.dart';
+import 'package:proxmie/features/brief/presentation/service_icon_badge.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/companion/domain/server_address.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
@@ -483,6 +484,71 @@ void main() {
   });
 
   group('lab brief companion sections', () {
+    for (final (width, columns) in [
+      (320.0, 4),
+      (390.0, 4),
+      (600.0, 6),
+      (800.0, 6),
+      (960.0, 8),
+      (1280.0, 8),
+    ]) {
+      for (final scale in [1.0, 2.0]) {
+        testWidgets(
+          'service canvas wraps 19 services into $columns columns at $width, text $scale',
+          (tester) async {
+            tester.view.devicePixelRatio = 1;
+            tester.view.physicalSize = Size(width, 1200);
+            tester.platformDispatcher.textScaleFactorTestValue = scale;
+            addTearDown(() {
+              tester.view.resetPhysicalSize();
+              tester.view.resetDevicePixelRatio();
+              tester.platformDispatcher.clearTextScaleFactorTestValue();
+            });
+            final store = MemoryPrefStore({
+              linksPrefKey(saved.id): listPayload([
+                for (var i = 0; i < 19; i++)
+                  jsonEncode(
+                    ServiceLink(
+                      id: 'grid-$i',
+                      label: i.isEven
+                          ? 'Home Assistant service $i'
+                          : 'AdGuard $i',
+                      url: 'https://service-$i.lan',
+                    ).toMap(),
+                  ),
+              ]),
+            });
+            await tester.pumpWidget(_harness(store));
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+            Rect tile(int index) =>
+                tester.getRect(find.byKey(Key('service-tile-grid-$index')));
+            expect(tile(0).top, tile(columns - 1).top);
+            expect(tile(columns).top, greaterThan(tile(0).bottom));
+            expect(tile(columns).left, tile(0).left);
+            expect(tile(0).width, greaterThanOrEqualTo(48));
+            expect(tile(columns - 1).right, lessThanOrEqualTo(width + .01));
+            final badge = find.byType(ServiceIconBadge).first;
+            expect(tester.getSize(badge), const Size(40, 40));
+            for (var i = 1; i < columns; i++) {
+              expect(
+                tester.getTopLeft(find.byType(ServiceIconBadge).at(i)).dy,
+                tester.getTopLeft(badge).dy,
+                reason: 'artwork aligns even when labels wrap differently',
+              );
+            }
+            expect(find.byTooltip('Home Assistant service 0'), findsOneWidget);
+            // The last row is reachable even beyond a nominal 4x4 grid.
+            final last = find.byKey(const Key('service-tile-grid-18'));
+            await tester.ensureVisible(last);
+            await tester.pumpAndSettle();
+            expect(last.hitTestable(), findsOneWidget);
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+    }
+
     testWidgets('renders pinned guests and service tiles from stored prefs', (
       tester,
     ) async {

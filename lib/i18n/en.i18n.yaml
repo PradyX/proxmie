@@ -45,6 +45,21 @@ home:
   settings: "Settings"
   logout: "Logout"
 
+serviceCanvas:
+  inventoryRead: "Inventory read $date · $time"
+  noMaintenanceWindow: "No maintenance window is planned or running."
+  planMaintenance: "Plan maintenance"
+  storageAndBackups: "Storage and backups"
+  visibleNodes: "Visible nodes"
+  guests: "VMs & LXCs"
+  nodeCpu: "Node CPU"
+  nodeMemory: "Node memory"
+  yourServices: "Your services"
+  editServices: "Edit services"
+  pinnedGuests: "Pinned guests"
+  labBrief: "Your lab at a glance"
+  maintenance: "Maintenance"
+
 common:
   error: "Error"
   success: "Success"

@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
-import 'package:proxmie/shared/widgets/companion_widgets.dart';
+import 'package:proxmie/core/theme/appearance_surfaces.dart';
+import 'package:proxmie/shared/widgets/home_canvas_section.dart';
+import 'package:proxmie/i18n/strings.g.dart';
 
 import '../../connections/application/live_connection_controller.dart';
 import '../../inventory/application/live_inventory_controller.dart';
@@ -80,8 +82,10 @@ class LabBriefPanel extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        CompanionPanel(
-          title: 'Your lab at a glance',
+        const ServiceLinksSection(),
+        const SizedBox(height: 24),
+        HomeCanvasSection(
+          title: t.serviceCanvas.labBrief,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -95,10 +99,8 @@ class LabBriefPanel extends ConsumerWidget {
             ],
           ),
         ),
-        const SizedBox(height: 20),
-        const ServiceLinksSection(),
         if (pins.isNotEmpty) ...[
-          const SizedBox(height: 20),
+          const SizedBox(height: 28),
           _PinnedGuestsSection(
             connectionId: saved.id,
             inventory: inventory.snapshot,
@@ -151,55 +153,70 @@ class _BriefRow extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Icon, headline and actions share one centered row so the icon
-          // sits on the headline's line instead of above it.
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Icon(_icon, size: 20, color: theme.colorScheme.primary),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(entry.headline, style: theme.textTheme.titleSmall),
-              ),
-              if (entry.lastKnown) ...[
-                const SizedBox(width: 8),
-                Tooltip(
-                  message: 'Last-known, not fresh',
-                  child: Icon(
-                    Icons.history,
-                    size: 16,
-                    color: theme.colorScheme.onSurfaceVariant,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: appearanceSurfaceColor(
+            context,
+            entry.kind == BriefKind.attention
+                ? theme.colorScheme.secondaryContainer
+                : theme.colorScheme.surfaceContainerLowest,
+          ),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Icon, headline and actions share one centered row so the icon
+            // sits on the headline's line instead of above it.
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Icon(_icon, size: 20, color: theme.colorScheme.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    entry.headline,
+                    style: theme.textTheme.titleSmall,
                   ),
                 ),
-              ],
-              _rowIconButton(
-                tooltip: 'Why am I seeing this?',
-                icon: Icons.help_outline,
-                onPressed: () => _explain(context),
-              ),
-            ],
-          ),
-          const SizedBox(height: 2),
-          // Detail and action share the headline's left edge (icon 20 + gap 10).
-          Padding(
-            padding: const EdgeInsets.only(left: 30),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(entry.detail, style: theme.textTheme.bodySmall),
-                if (entry.route != null)
-                  TextButton(
-                    style: _rowActionStyle(),
-                    onPressed: () => context.push(entry.route!),
-                    child: const Text('See details'),
+                if (entry.lastKnown) ...[
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: 'Last-known, not fresh',
+                    child: Icon(
+                      Icons.history,
+                      size: 16,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
+                ],
+                _rowIconButton(
+                  tooltip: 'Why am I seeing this?',
+                  icon: Icons.help_outline,
+                  onPressed: () => _explain(context),
+                ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 2),
+            // Detail and action share the headline's left edge (icon 20 + gap 10).
+            Padding(
+              padding: const EdgeInsets.only(left: 30),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(entry.detail, style: theme.textTheme.bodySmall),
+                  if (entry.route != null)
+                    TextButton(
+                      style: _rowActionStyle(),
+                      onPressed: () => context.push(entry.route!),
+                      child: const Text('See details'),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -262,43 +279,63 @@ class _PinnedGuestsSection extends ConsumerWidget {
         resolved.add((match, parsed.routeId));
       }
     }
-    return CompanionPanel(
-      title: 'Pinned guests',
+    return HomeCanvasSection(
+      title: t.serviceCanvas.pinnedGuests,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final (guest, routeId) in resolved)
-            Padding(
-              padding: _rowPadding,
-              child: Row(
+          LayoutBuilder(
+            builder: (context, box) {
+              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+              final columns = box.maxWidth >= 760 * scale ? 2 : 1;
+              return Wrap(
+                spacing: 16,
+                runSpacing: 12,
                 children: [
-                  Icon(
-                    Icons.push_pin,
-                    size: 20,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '${guest.name} · ${guest.kind.shortLabel} ${guest.id}'
-                      ' on ${guest.node}',
+                  for (final (guest, routeId) in resolved)
+                    Container(
+                      width: (box.maxWidth - 16 * (columns - 1)) / columns,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: appearanceSurfaceColor(
+                          context,
+                          Theme.of(context).colorScheme.surfaceContainerLowest,
+                        ),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.push_pin,
+                            size: 20,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              '${guest.name} · ${guest.kind.shortLabel} ${guest.id}'
+                              ' on ${guest.node}',
+                            ),
+                          ),
+                          TextButton(
+                            style: _rowActionStyle(),
+                            onPressed: () => context.push('/guests/$routeId'),
+                            child: const Text('Open'),
+                          ),
+                          _rowIconButton(
+                            tooltip: 'Unpin ${guest.name}',
+                            icon: Icons.close,
+                            onPressed: () => ref
+                                .read(guestPinsProvider.notifier)
+                                .toggle(connectionId, routeId),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  TextButton(
-                    style: _rowActionStyle(),
-                    onPressed: () => context.push('/guests/$routeId'),
-                    child: const Text('Open'),
-                  ),
-                  _rowIconButton(
-                    tooltip: 'Unpin ${guest.name}',
-                    icon: Icons.close,
-                    onPressed: () => ref
-                        .read(guestPinsProvider.notifier)
-                        .toggle(connectionId, routeId),
-                  ),
                 ],
-              ),
-            ),
+              );
+            },
+          ),
           for (final parsed in stale)
             Padding(
               padding: _rowPadding,

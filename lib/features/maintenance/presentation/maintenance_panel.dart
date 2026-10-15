@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
+import 'package:proxmie/shared/widgets/home_canvas_section.dart';
+import 'package:proxmie/i18n/strings.g.dart';
 
 import '../application/maintenance_controller.dart';
 import '../domain/maintenance_window.dart';
@@ -8,41 +10,53 @@ import '../domain/maintenance_window.dart';
 /// Maintenance windows on Home. Everything here is user-authored and lives on
 /// this device; an expired window is never hidden — it says it expired.
 class MaintenancePanel extends ConsumerWidget {
-  const MaintenancePanel({super.key});
+  const MaintenancePanel({super.key, this.compact = false});
+  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final windows = ref.watch(maintenanceProvider);
     final now = DateTime.now();
-    return CompanionPanel(
-      title: 'Maintenance',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (windows.isEmpty)
-            const Text(
-              'No maintenance window is planned or running. A window carries '
-              'its own expiry and a small recovery checklist, and lives on '
-              'this device, for this connection only.',
+    final child = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (windows.isEmpty && compact)
+          Text(
+            t.serviceCanvas.noMaintenanceWindow,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
-          for (final window in windows) ...[
-            _WindowRow(window: window, now: now),
-            const SizedBox(height: 8),
-          ],
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) => const _AddWindowDialog(),
-            ),
-            icon: const Icon(Icons.build_outlined),
-            label: Text(
-              windows.isEmpty ? 'Plan a maintenance window' : 'Add another',
-            ),
+          )
+        else if (windows.isEmpty)
+          const Text(
+            'No maintenance window is planned or running. A window carries '
+            'its own expiry and a small recovery checklist, and lives on '
+            'this device, for this connection only.',
           ),
+        for (final window in windows) ...[
+          _WindowRow(window: window, now: now),
+          const SizedBox(height: 8),
         ],
-      ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (_) => const _AddWindowDialog(),
+          ),
+          icon: const Icon(Icons.build_outlined),
+          label: Text(
+            windows.isEmpty
+                ? compact
+                      ? t.serviceCanvas.planMaintenance
+                      : 'Plan a maintenance window'
+                : 'Add another',
+          ),
+        ),
+      ],
     );
+    return compact
+        ? HomeCanvasSection(title: t.serviceCanvas.maintenance, child: child)
+        : CompanionPanel(title: 'Maintenance', child: child);
   }
 }
 
