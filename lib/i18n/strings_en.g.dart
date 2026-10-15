@@ -43,6 +43,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final TranslationsNotificationsEn notifications = TranslationsNotificationsEn._(_root);
 	late final TranslationsLoginEn login = TranslationsLoginEn._(_root);
 	late final TranslationsHomeEn home = TranslationsHomeEn._(_root);
+	late final TranslationsServiceDiscoveryEn serviceDiscovery = TranslationsServiceDiscoveryEn._(_root);
 	late final TranslationsServiceCanvasEn serviceCanvas = TranslationsServiceCanvasEn._(_root);
 	late final TranslationsCommonEn common = TranslationsCommonEn._(_root);
 	late final TranslationsAppearanceEn appearance = TranslationsAppearanceEn._(_root);
@@ -193,6 +194,30 @@ class TranslationsHomeEn {
 
 	/// en: 'Logout'
 	String get logout => 'Logout';
+}
+
+// Path: serviceDiscovery
+class TranslationsServiceDiscoveryEn {
+	TranslationsServiceDiscoveryEn._(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Other addresses: $count'
+	String otherAddresses({required Object count}) => 'Other addresses: ${count}';
+
+	/// en: 'Discovered address'
+	String get discoveredAddress => 'Discovered address';
+
+	/// en: 'Choose the address to save for this service.'
+	String get chooseAddress => 'Choose the address to save for this service.';
+
+	/// en: 'TLS could not be verified for this address. Check it before saving.'
+	String get unverifiedAddress => 'TLS could not be verified for this address. Check it before saving.';
+
+	/// en: 'Edit this address if needed.'
+	String get addressHint => 'Edit this address if needed.';
 }
 
 // Path: serviceCanvas
@@ -917,6 +942,11 @@ extension on Translations {
 			'home.title' => 'Home',
 			'home.settings' => 'Settings',
 			'home.logout' => 'Logout',
+			'serviceDiscovery.otherAddresses' => ({required Object count}) => 'Other addresses: ${count}',
+			'serviceDiscovery.discoveredAddress' => 'Discovered address',
+			'serviceDiscovery.chooseAddress' => 'Choose the address to save for this service.',
+			'serviceDiscovery.unverifiedAddress' => 'TLS could not be verified for this address. Check it before saving.',
+			'serviceDiscovery.addressHint' => 'Edit this address if needed.',
 			'serviceCanvas.inventoryRead' => ({required Object date, required Object time}) => 'Inventory read ${date} · ${time}',
 			'serviceCanvas.noMaintenanceWindow' => 'No maintenance window is planned or running.',
 			'serviceCanvas.planMaintenance' => 'Plan maintenance',

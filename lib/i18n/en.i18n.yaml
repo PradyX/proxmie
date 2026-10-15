@@ -45,6 +45,13 @@ home:
   settings: "Settings"
   logout: "Logout"
 
+serviceDiscovery:
+  otherAddresses: "Other addresses: $count"
+  discoveredAddress: "Discovered address"
+  chooseAddress: "Choose the address to save for this service."
+  unverifiedAddress: "TLS could not be verified for this address. Check it before saving."
+  addressHint: "Edit this address if needed."
+
 serviceCanvas:
   inventoryRead: "Inventory read $date · $time"
   noMaintenanceWindow: "No maintenance window is planned or running."

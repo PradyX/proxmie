@@ -58,7 +58,10 @@ class ServiceIconBadge extends StatelessWidget {
           ? Center(
               child: Text(
                 initial(label),
-                style: theme.textTheme.titleMedium?.copyWith(color: foreground),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: foreground,
+                  fontSize: size * .4,
+                ),
               ),
             )
           : Padding(
@@ -73,6 +76,7 @@ class ServiceIconBadge extends StatelessWidget {
                     initial(label),
                     style: theme.textTheme.titleMedium?.copyWith(
                       color: foreground,
+                      fontSize: size * .4,
                     ),
                   ),
                 ),

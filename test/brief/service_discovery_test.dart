@@ -37,6 +37,7 @@ class NetworkFixture extends InventoryFixtureTransport
     ];
   }
   final requested = <int>[];
+  final interfaces = <int, Object?>{};
   bool agentMissing = false;
   @override
   Future<Object?> guestInterfaces(
@@ -47,6 +48,7 @@ class NetworkFixture extends InventoryFixtureTransport
     LiveGuest guest,
   ) async {
     requested.add(guest.id);
+    if (interfaces.containsKey(guest.id)) return interfaces[guest.id];
     if (guest.id == 100) {
       if (agentMissing) {
         throw const ConnectionFailure(
@@ -73,6 +75,10 @@ class NetworkFixture extends InventoryFixtureTransport
 
 class ProbeFixture implements ServiceProbe {
   final calls = <(String, int)>[];
+  final openPorts = {8096};
+  final unverifiedHosts = <String>{};
+  final schemes = <String, String>{};
+  String scheme = 'http';
   Completer<void>? gate;
   int active = 0, maxActive = 0;
   @override
@@ -87,7 +93,14 @@ class ProbeFixture implements ServiceProbe {
     try {
       if (gate != null) await gate!.future;
       if (cancellation.isCancelled) return null;
-      return port == 8096 ? ServiceEndpoint(host, port, 'http') : null;
+      return openPorts.contains(port)
+          ? ServiceEndpoint(
+              host,
+              port,
+              schemes[host] ?? scheme,
+              verified: !unverifiedHosts.contains(host),
+            )
+          : null;
     } finally {
       active--;
     }
@@ -227,6 +240,134 @@ void main() {
     expect(state.notes.single, contains('Guest agent unavailable'));
     expect(state.results.single.guest.id, 101);
   });
+
+  void multipleAddresses() {
+    transport.interfaces[100] = {
+      'result': [
+        {
+          'name': 'eth0',
+          'ip-addresses': [
+            {'ip-address': '100.109.94.127'},
+            {'ip-address': '192.168.1.78'},
+            {'ip-address': 'fd7a:115c:a1e0::3c01:5e7f'},
+          ],
+        },
+      ],
+    };
+  }
+
+  check('one guest service groups its IPv4 and IPv6 addresses', (tester) async {
+    multipleAddresses();
+    await container.read(serviceDiscoveryProvider.notifier).start();
+    final results = container.read(serviceDiscoveryProvider).results;
+    expect(results, hasLength(2));
+    final service = results.singleWhere((result) => result.guest.id == 100);
+    expect(service.endpoints.map((endpoint) => endpoint.host), [
+      '100.109.94.127',
+      '192.168.1.78',
+      'fd7a:115c:a1e0::3c01:5e7f',
+    ]);
+  });
+
+  check('different guest ports remain separate services', (tester) async {
+    multipleAddresses();
+    probe.openPorts.add(8080);
+    await container.read(serviceDiscoveryProvider.notifier).start();
+    final results = container.read(serviceDiscoveryProvider).results;
+    expect(results, hasLength(4));
+    final services = results.where((result) => result.guest.id == 100);
+    expect(services.map((service) => service.endpoint.port).toSet(), {
+      8080,
+      8096,
+    });
+    expect(services.every((service) => service.endpoints.length == 3), true);
+  });
+
+  check('different schemes on one guest port remain separate', (tester) async {
+    multipleAddresses();
+    probe.schemes['192.168.1.78'] = 'https';
+    await container.read(serviceDiscoveryProvider.notifier).start();
+    final services = container
+        .read(serviceDiscoveryProvider)
+        .results
+        .where((result) => result.guest.id == 100);
+    expect(services, hasLength(2));
+    expect(services.map((service) => service.endpoint.scheme).toSet(), {
+      'http',
+      'https',
+    });
+  });
+
+  for (final (host, scheme, unverified) in [
+    ('fd7a:115c:a1e0::3c01:5e7f', 'http', false),
+    ('100.109.94.127', 'https', true),
+  ]) {
+    check('grouped result reviews and saves $host with its TLS status', (
+      tester,
+    ) async {
+      multipleAddresses();
+      probe.scheme = scheme;
+      if (unverified) probe.unverifiedHosts.add(host);
+      await container.read(serviceDiscoveryProvider.notifier).start();
+      final service = container
+          .read(serviceDiscoveryProvider)
+          .results
+          .singleWhere((result) => result.guest.id == 100);
+      expect(service.endpoint.verified, true);
+      if (unverified) expect(service.endpoint.host, '192.168.1.78');
+      tester.view.physicalSize = const Size(320, 900);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(child: ServiceDiscoverySection()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('AdGuard Home'), findsOneWidget);
+      expect(find.byTooltip('Review service'), findsNWidgets(2));
+      expect(find.textContaining('Other addresses: 2'), findsOneWidget);
+      await tester.ensureVisible(find.byTooltip('Review service').first);
+      await tester.tap(find.byTooltip('Review service').first);
+      await tester.pumpAndSettle();
+      final selector = find.byKey(const Key('service-discovered-address'));
+      await tester.ensureVisible(selector);
+      await tester.tap(selector);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(host).last);
+      await tester.pumpAndSettle();
+      final location = host.contains(':') ? '[$host]' : host;
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('service-link-url')))
+            .controller!
+            .text,
+        location,
+      );
+      expect(find.text('$scheme://$location:8096'), findsOneWidget);
+      expect(
+        find.byKey(const Key('service-discovered-address-warning')),
+        unverified ? findsOneWidget : findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.byKey(const Key('service-link-submit')));
+      await tester.tap(find.byKey(const Key('service-link-submit')));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(serviceLinksProvider).single.url,
+        '$scheme://$location:8096',
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   check('disconnect cancels bounded probes and discards late results', (
     tester,

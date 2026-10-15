@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../shared/widgets/companion_widgets.dart';
+import '../../../i18n/strings.g.dart';
 import '../../companion/domain/companion_models.dart';
 import '../application/service_discovery.dart';
 import 'service_link_dialog.dart';
@@ -83,7 +84,7 @@ class _ServiceDiscoverySectionState
               contentPadding: EdgeInsets.zero,
               title: Text(result.label),
               subtitle: Text(
-                '${result.guest.kind.shortLabel} ${result.guest.id} · ${result.guest.name}\n${result.endpoint.uri}\n${result.endpoint.verified ? 'Web endpoint responded; confirm the app name.' : 'TLS could not be verified; check this endpoint before saving.'}',
+                '${result.guest.kind.shortLabel} ${result.guest.id} · ${result.guest.name}\n${result.endpoint.uri}\n${result.endpoints.length > 1 ? '${t.serviceDiscovery.otherAddresses(count: result.endpoints.length - 1)}\n' : ''}${result.endpoint.verified ? 'Web endpoint responded; confirm the app name.' : 'TLS could not be verified; check this endpoint before saving.'}',
               ),
               trailing: IconButton(
                 tooltip: 'Review service',

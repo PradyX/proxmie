@@ -529,7 +529,12 @@ void main() {
             expect(tile(0).width, greaterThanOrEqualTo(48));
             expect(tile(columns - 1).right, lessThanOrEqualTo(width + .01));
             final badge = find.byType(ServiceIconBadge).first;
-            expect(tester.getSize(badge), const Size(40, 40));
+            final badgeSize = tester.getSize(badge);
+            expect(badgeSize.width, greaterThanOrEqualTo(58));
+            expect(badgeSize.width, lessThanOrEqualTo(64));
+            expect(badgeSize.height, badgeSize.width);
+            expect(badgeSize.width, lessThanOrEqualTo(tile(0).width - 8));
+            if (width >= 390) expect(badgeSize, const Size(64, 64));
             for (var i = 1; i < columns; i++) {
               expect(
                 tester.getTopLeft(find.byType(ServiceIconBadge).at(i)).dy,

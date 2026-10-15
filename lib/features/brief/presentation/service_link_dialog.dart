@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../i18n/strings.g.dart';
 import '../../connections/application/live_connection_controller.dart';
 import '../application/service_links.dart';
 import '../application/service_icons.dart';
@@ -36,6 +37,7 @@ class _ServiceLinkDialogState extends ConsumerState<ServiceLinkDialog> {
   final _location = TextEditingController();
   final _port = TextEditingController();
   String _scheme = 'https';
+  ServiceEndpoint? _discoveredEndpoint;
 
   /// The connection's port, opening the add dialog's address while its port
   /// box is empty. Editing pre-fills the box with the stored port instead.
@@ -84,6 +86,7 @@ class _ServiceLinkDialogState extends ConsumerState<ServiceLinkDialog> {
       }
     }
     if (widget.discovered != null && link == null) {
+      _discoveredEndpoint = widget.discovered!.endpoint;
       _port.text = '${widget.discovered!.endpoint.port}';
       _name.text = widget.discovered!.label;
       _iconQuery = _name.text;
@@ -104,6 +107,18 @@ class _ServiceLinkDialogState extends ConsumerState<ServiceLinkDialog> {
   ServiceAddress? _connectionAddress() {
     final saved = ref.read(liveConnectionProvider).saved;
     return saved == null ? null : ServiceAddress.fromUrl(saved.primary.url);
+  }
+
+  void _selectDiscoveredEndpoint(ServiceEndpoint? endpoint) {
+    if (endpoint == null) return;
+    final address = ServiceAddress.fromUrl(endpoint.uri.toString())!;
+    setState(() {
+      _discoveredEndpoint = endpoint;
+      _scheme = endpoint.scheme;
+      _location.text = address.location;
+      _port.text = '${endpoint.port}';
+      _addressTouched = true;
+    });
   }
 
   /// Shows the icon the edited service already stores. The catalog loads
@@ -353,16 +368,56 @@ class _ServiceLinkDialogState extends ConsumerState<ServiceLinkDialog> {
               const SizedBox(height: 8),
               _schemeRow(theme),
               const SizedBox(height: 12),
+              if (!_editing &&
+                  (widget.discovered?.endpoints.length ?? 0) > 1) ...[
+                DropdownButtonFormField<ServiceEndpoint>(
+                  key: const Key('service-discovered-address'),
+                  initialValue: _discoveredEndpoint,
+                  isExpanded: true,
+                  itemHeight: null,
+                  decoration: InputDecoration(
+                    labelText: t.serviceDiscovery.discoveredAddress,
+                    helperText: t.serviceDiscovery.chooseAddress,
+                    helperMaxLines: 3,
+                  ),
+                  selectedItemBuilder: (context) => [
+                    for (final endpoint in widget.discovered!.endpoints)
+                      Text(
+                        endpoint.host,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
+                  items: [
+                    for (final endpoint in widget.discovered!.endpoints)
+                      DropdownMenuItem(
+                        value: endpoint,
+                        child: Text(endpoint.host),
+                      ),
+                  ],
+                  onChanged: _selectDiscoveredEndpoint,
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (_discoveredEndpoint?.verified == false) ...[
+                Text(
+                  t.serviceDiscovery.unverifiedAddress,
+                  key: const Key('service-discovered-address-warning'),
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+                const SizedBox(height: 12),
+              ],
               TextField(
                 key: const Key('service-link-url'),
                 controller: _location,
                 keyboardType: TextInputType.url,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Address',
                   hintText: 'media.lan',
-                  helperText:
-                      'Starts as your connection address. Edit it if the '
-                      'service runs elsewhere.',
+                  helperText: widget.discovered != null
+                      ? t.serviceDiscovery.addressHint
+                      : 'Starts as your connection address. Edit it if the '
+                            'service runs elsewhere.',
                   helperMaxLines: 2,
                 ),
               ),

@@ -183,7 +183,8 @@ class ServiceDiscoveryController extends StateNotifier<ServiceDiscoveryState> {
         !cancellation.isCancelled &&
         identical(_cancel, cancellation) &&
         identical(ref.read(liveConnectionProvider).verification, verification);
-    final found = <DiscoveredService>[];
+    final found = <(String, int, String), DiscoveredService>{};
+    var endpointsFound = 0;
     final notes = <String>[];
     void publish({
       int checked = 0,
@@ -196,7 +197,7 @@ class ServiceDiscoveryController extends StateNotifier<ServiceDiscoveryState> {
           busy: busy,
           checked: checked,
           total: total,
-          results: List.unmodifiable(found),
+          results: List.unmodifiable(found.values),
           notes: List.unmodifiable(notes),
           message: message,
         );
@@ -296,9 +297,21 @@ class ServiceDiscoveryController extends StateNotifier<ServiceDiscoveryState> {
           /* A nonresponding port is not a server error. */
         }
         if (!current()) return;
-        if (endpoint != null && found.length < 512) {
-          found.add(
-            DiscoveredService(guest, endpoint, suggestedName(guest, catalog)),
+        if (endpoint != null && endpointsFound < 512) {
+          endpointsFound++;
+          final key = (guest.key, endpoint.port, endpoint.scheme);
+          final endpoints = [...?found[key]?.endpoints, endpoint]
+            ..sort((a, b) {
+              if (a.verified != b.verified) return a.verified ? -1 : 1;
+              final aIPv6 = a.host.contains(':');
+              final bIPv6 = b.host.contains(':');
+              if (aIPv6 != bIPv6) return aIPv6 ? 1 : -1;
+              return a.host.compareTo(b.host);
+            });
+          found[key] = DiscoveredService(
+            guest,
+            endpoints,
+            suggestedName(guest, catalog),
           );
         }
         publish(

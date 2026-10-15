@@ -46,6 +46,11 @@ class ServiceLinksSection extends ConsumerWidget {
                     : 4;
                 final labelHeight =
                     MediaQuery.textScalerOf(context).scale(12) * 1.5 * 2;
+                final iconSize =
+                    ((box.maxWidth - (columns - 1) * 8) / columns - 8).clamp(
+                      0.0,
+                      64.0,
+                    );
                 return GridView.builder(
                   key: const Key('home-service-grid'),
                   shrinkWrap: true,
@@ -56,13 +61,14 @@ class ServiceLinksSection extends ConsumerWidget {
                     crossAxisCount: columns,
                     crossAxisSpacing: 8,
                     mainAxisSpacing: 12,
-                    mainAxisExtent: 40 + 10 + labelHeight + 16,
+                    mainAxisExtent: iconSize + 10 + labelHeight + 16,
                   ),
                   itemBuilder: (context, index) {
                     final link = links[index];
                     return _ServiceTile(
                       link: link,
                       icon: library.bytesFor(link.icon, link.iconVariant),
+                      iconSize: iconSize,
                       onOpen: () => _open(context, ref, link),
                     );
                   },
@@ -95,11 +101,13 @@ class _ServiceTile extends StatelessWidget {
   const _ServiceTile({
     required this.link,
     required this.icon,
+    required this.iconSize,
     required this.onOpen,
   });
 
   final ServiceLink link;
   final Uint8List? icon;
+  final double iconSize;
   final VoidCallback onOpen;
 
   @override
@@ -122,7 +130,7 @@ class _ServiceTile extends StatelessWidget {
                   bytes: icon,
                   label: link.label,
                   variant: link.iconVariant,
-                  size: 40,
+                  size: iconSize,
                 ),
                 const SizedBox(height: 10),
                 Text(

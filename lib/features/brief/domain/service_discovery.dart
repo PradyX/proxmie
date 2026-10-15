@@ -14,8 +14,10 @@ class ServiceEndpoint {
 }
 
 class DiscoveredService {
-  const DiscoveredService(this.guest, this.endpoint, this.label);
+  DiscoveredService(this.guest, Iterable<ServiceEndpoint> endpoints, this.label)
+    : endpoints = List.unmodifiable(endpoints);
   final LiveGuest guest;
-  final ServiceEndpoint endpoint;
+  final List<ServiceEndpoint> endpoints;
+  ServiceEndpoint get endpoint => endpoints.first;
   final String label;
 }
