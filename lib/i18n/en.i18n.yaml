@@ -253,5 +253,15 @@ guestManagement:
   applied: "Verified by server readback."
 
 guestInventory:
+  title: "VMs & LXCs"
+  nameColumn: "VM / LXC"
+  stateColumn: "State"
+  cpu: "CPU"
+  memory: "Memory"
+  rootDisk: "Root disk"
+  configured: "Configured"
+  allocated: "Allocated"
+  expand: "Expand $name"
+  collapse: "Collapse $name"
   createGuest: "Create a VM or LXC"
   reuseTemplate: "Reuse Template"

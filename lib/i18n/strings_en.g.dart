@@ -833,6 +833,36 @@ class TranslationsGuestInventoryEn {
 
 	// Translations
 
+	/// en: 'VMs & LXCs'
+	String get title => 'VMs & LXCs';
+
+	/// en: 'VM / LXC'
+	String get nameColumn => 'VM / LXC';
+
+	/// en: 'State'
+	String get stateColumn => 'State';
+
+	/// en: 'CPU'
+	String get cpu => 'CPU';
+
+	/// en: 'Memory'
+	String get memory => 'Memory';
+
+	/// en: 'Root disk'
+	String get rootDisk => 'Root disk';
+
+	/// en: 'Configured'
+	String get configured => 'Configured';
+
+	/// en: 'Allocated'
+	String get allocated => 'Allocated';
+
+	/// en: 'Expand $name'
+	String expand({required Object name}) => 'Expand ${name}';
+
+	/// en: 'Collapse $name'
+	String collapse({required Object name}) => 'Collapse ${name}';
+
 	/// en: 'Create a VM or LXC'
 	String get createGuest => 'Create a VM or LXC';
 
@@ -1082,6 +1112,16 @@ extension on Translations {
 			'guestManagement.state' => ({required Object action, required Object state}) => '${action} · ${state}',
 			'guestManagement.applying' => 'Accepted by the server. Waiting for the verified result.',
 			'guestManagement.applied' => 'Verified by server readback.',
+			'guestInventory.title' => 'VMs & LXCs',
+			'guestInventory.nameColumn' => 'VM / LXC',
+			'guestInventory.stateColumn' => 'State',
+			'guestInventory.cpu' => 'CPU',
+			'guestInventory.memory' => 'Memory',
+			'guestInventory.rootDisk' => 'Root disk',
+			'guestInventory.configured' => 'Configured',
+			'guestInventory.allocated' => 'Allocated',
+			'guestInventory.expand' => ({required Object name}) => 'Expand ${name}',
+			'guestInventory.collapse' => ({required Object name}) => 'Collapse ${name}',
 			'guestInventory.createGuest' => 'Create a VM or LXC',
 			'guestInventory.reuseTemplate' => 'Reuse Template',
 			_ => null,

@@ -23,6 +23,7 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(1280, 1000),
     double scale = 1,
+    RefreshPolicy policy = const RefreshPolicy(),
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
@@ -35,6 +36,7 @@ void main() {
     transport = InventoryFixtureTransport();
     container = ProviderContainer(
       overrides: [
+        inventoryRefreshPolicyProvider.overrideWithValue(policy),
         notificationStoreProvider.overrideWithValue(MemoryNotificationStore()),
         liveConnectionsSupportedProvider.overrideWithValue(true),
         connectionStoreProvider.overrideWithValue(
@@ -160,6 +162,11 @@ void main() {
       await tap(tester, find.widgetWithText(ChoiceChip, 'Stopped'));
       expect(find.text('Garden'), findsOneWidget);
       expect(find.text('Atlas'), findsNothing);
+      final id = container.read(liveInventoryProvider).snapshot!.connectionId;
+      await tap(
+        tester,
+        find.byKey(ValueKey('guest-disclosure/$id/container-101')),
+      );
       await tap(tester, find.text('LXC details'));
       expect(find.text('LXC container 101'), findsOneWidget);
       expect(find.text('Active address'), findsNothing);
@@ -174,19 +181,22 @@ void main() {
     },
   );
   resourceTest(
-    'VM/LXC cards fill two desktop columns with API metrics and distinct status dots',
+    'inventory rows expand one at a time with API resources and distinct status dots',
     (tester) async {
       await boot(tester, size: const Size(1600, 1400));
       await go(tester, '/guests');
       final id = container.read(liveInventoryProvider).snapshot!.connectionId;
       final running = find.byKey(ValueKey('$id/vm-100'));
       final stopped = find.byKey(ValueKey('$id/container-101'));
-      expect(tester.getTopLeft(running).dy, tester.getTopLeft(stopped).dy);
       expect(
-        tester.getTopLeft(stopped).dx,
-        greaterThan(tester.getTopLeft(running).dx),
+        tester.getTopLeft(stopped).dy,
+        greaterThan(tester.getTopLeft(running).dy),
       );
-      expect(tester.getSize(running), tester.getSize(stopped));
+      expect(tester.getTopLeft(running).dx, tester.getTopLeft(stopped).dx);
+      expect(tester.getSize(running).width, tester.getSize(stopped).width);
+      expect(find.byKey(const Key('guest-inventory-columns')), findsOneWidget);
+      expect(find.text('12.0 MiB'), findsNothing);
+      expect(find.text('VM details'), findsNothing);
       for (final brightness in Brightness.values) {
         tester.platformDispatcher.platformBrightnessTestValue = brightness;
         await tester.pumpAndSettle();
@@ -201,28 +211,41 @@ void main() {
         expect(red.color, colors.resourceStopped);
         expect(green.color, isNot(red.color));
       }
+      await tap(tester, find.byKey(ValueKey('guest-disclosure/$id/vm-100')));
+      final runningDetails = find.byKey(ValueKey('guest-expanded/$id/vm-100'));
       expect(
-        find.descendant(of: running, matching: find.text('12.0 MiB')),
+        find.descendant(of: runningDetails, matching: find.text('12.0 MiB')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: running, matching: find.text('2 configured CPUs')),
+        find.descendant(
+          of: runningDetails,
+          matching: find.text('2 configured CPUs'),
+        ),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: running, matching: find.text('1h 0m')),
+        find.descendant(of: runningDetails, matching: find.text('1h 0m')),
+        findsOneWidget,
+      );
+      await tap(
+        tester,
+        find.byKey(ValueKey('guest-disclosure/$id/container-101')),
+      );
+      expect(runningDetails, findsNothing);
+      final stoppedDetails = find.byKey(
+        ValueKey('guest-expanded/$id/container-101'),
+      );
+      expect(
+        find.descendant(of: stoppedDetails, matching: find.text('1 CPU')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: stopped, matching: find.text('1 CPU')),
+        find.descendant(of: stoppedDetails, matching: find.text('1.0 GiB')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: stopped, matching: find.text('1.0 GiB')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: stopped, matching: find.text('8.0 GiB')),
+        find.descendant(of: stoppedDetails, matching: find.text('8.0 GiB')),
         findsOneWidget,
       );
       await tester.enterText(
@@ -232,6 +255,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Atlas'), findsOneWidget);
       expect(find.text('Garden'), findsNothing);
+      await tap(tester, find.byKey(ValueKey('guest-disclosure/$id/vm-100')));
       await tap(tester, find.text('VM details'));
       expect(find.text('Network & disk activity'), findsOneWidget);
       expect(find.text('32.0 MiB'), findsOneWidget);
@@ -248,18 +272,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('These are last-known values.'), findsOneWidget);
       expect(find.text('Last-known running'), findsOneWidget);
+      final id = fixtureConnection().id;
+      final running = find.byKey(ValueKey('$id/vm-100'));
       expect(
-        find.descendant(
-          of: find.widgetWithText(StatusTag, 'Last-known running'),
-          matching: find.byIcon(Icons.history),
-        ),
+        find.descendant(of: running, matching: find.byIcon(Icons.history)),
         findsOneWidget,
       );
       expect(
-        find.descendant(
-          of: find.widgetWithText(StatusTag, 'Last-known running'),
-          matching: find.byIcon(Icons.circle),
-        ),
+        find.descendant(of: running, matching: find.byIcon(Icons.circle)),
         findsNothing,
       );
       expect(find.text('Connected'), findsNothing);
@@ -377,6 +397,62 @@ void main() {
         greaterThan(tester.getTopLeft(find.text('Type and ID')).dy),
       );
       expect(tester.takeException(), isNull);
+    },
+  );
+  resourceTest(
+    'expandable inventory stays on the list across responsive widths and large text',
+    (tester) async {
+      await boot(
+        tester,
+        policy: const RefreshPolicy(
+          interval: Duration(hours: 1),
+          freshFor: Duration(hours: 2),
+        ),
+      );
+      await go(tester, '/guests');
+      final id = fixtureConnection().id;
+      final disclosure = find.byKey(ValueKey('guest-disclosure/$id/vm-100'));
+      final expanded = find.byKey(ValueKey('guest-expanded/$id/vm-100'));
+      for (final (size, scale) in [
+        (const Size(320, 900), 2.0),
+        (const Size(390, 844), 1.0),
+        (const Size(800, 1100), 1.0),
+        (const Size(1600, 1200), 1.0),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        for (final brightness in Brightness.values) {
+          tester.platformDispatcher.platformBrightnessTestValue = brightness;
+          await tester.pumpAndSettle();
+          expect(expanded, findsNothing);
+          final reads = transport.resourceReads.length;
+          await tap(tester, disclosure);
+          expect(expanded, findsOneWidget);
+          expect(find.text('Network received'), findsOneWidget);
+          expect(find.text('Network sent'), findsOneWidget);
+          expect(find.text('Root disk'), findsWidgets);
+          expect(find.text('Uptime'), findsOneWidget);
+          expect(
+            container
+                .read(appRouterProvider)
+                .routeInformationProvider
+                .value
+                .uri
+                .path,
+            '/guests',
+          );
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: '$size $scale $brightness',
+          );
+          await tap(tester, disclosure);
+          expect(expanded, findsNothing);
+          expect(find.text('Network received'), findsNothing);
+          expect(transport.resourceReads, hasLength(reads));
+          expect(tester.takeException(), isNull);
+        }
+      }
     },
   );
   resourceTest(

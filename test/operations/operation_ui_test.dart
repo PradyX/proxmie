@@ -59,6 +59,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> expandGuest(WidgetTester tester, String routeId) async {
+    final id = fixtureConnection().id;
+    await tap(tester, find.byKey(ValueKey('guest-disclosure/$id/$routeId')));
+  }
+
   void check(String name, Future<void> Function(WidgetTester) body) =>
       testWidgets(name, (tester) async {
         try {
@@ -106,13 +111,11 @@ void main() {
       container.read(appRouterProvider).go('/guests');
       await tester.pumpAndSettle();
       final id = fixtureConnection().id;
+      await expandGuest(tester, 'vm-100');
       final stop = find.byKey(ValueKey('guest-card-shutdown/$id/vm-100'));
       final start = find.byKey(ValueKey('guest-card-start/$id/vm-100'));
       expect(tester.widget<IconButton>(start).onPressed, isNull);
-      expect(
-        find.widgetWithText(OutlinedButton, 'VM details'),
-        findsNWidgets(2),
-      );
+      expect(find.widgetWithText(OutlinedButton, 'VM details'), findsOneWidget);
       expect(transport.posts, isEmpty);
       await tap(tester, stop);
       expect(find.text('Graceful shutdown Atlas?'), findsOneWidget);
@@ -141,6 +144,7 @@ void main() {
       container.read(appRouterProvider).go('/guests');
       await tester.pumpAndSettle();
       final id = fixtureConnection().id;
+      await expandGuest(tester, 'container-101');
       final start = find.byKey(ValueKey('guest-card-start/$id/container-101'));
       await tap(tester, start);
       expect(find.text('Start Garden?'), findsOneWidget);
@@ -156,6 +160,7 @@ void main() {
         contains('VM.PowerMgmt'),
       );
       transport.power = false;
+      await expandGuest(tester, 'vm-100');
       await tap(tester, find.byKey(ValueKey('guest-card-shutdown/$id/vm-100')));
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.textContaining('This sign-in cannot change'), findsOneWidget);
@@ -170,6 +175,8 @@ void main() {
       rows[2]['name'] = 'heimdall-dashboard-with-a-long-name';
       await container.read(liveInventoryProvider.notifier).refresh();
       container.read(appRouterProvider).go('/guests');
+      await tester.pumpAndSettle();
+      await expandGuest(tester, 'vm-100');
       final stop = find.byKey(
         ValueKey('guest-card-shutdown/${fixtureConnection().id}/vm-100'),
       );
@@ -216,6 +223,7 @@ void main() {
       container.read(appRouterProvider).go('/guests');
       await tester.pumpAndSettle();
       final id = fixtureConnection().id;
+      await expandGuest(tester, 'container-101');
       expect(
         tester
             .widget<IconButton>(
@@ -224,6 +232,7 @@ void main() {
             .onPressed,
         isNull,
       );
+      await expandGuest(tester, 'vm-100');
       await tap(tester, find.byKey(ValueKey('guest-card-reboot/$id/vm-100')));
       await tap(tester, find.byKey(const Key('confirm-guest-action')));
       expect(transport.posts.single.$3, GuestAction.reboot);
