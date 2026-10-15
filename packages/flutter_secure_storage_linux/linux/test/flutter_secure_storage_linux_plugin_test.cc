@@ -15,6 +15,50 @@ extern char **environ;
 namespace flutter_secure_storage_linux {
 namespace test {
 
+TEST(StoragePayloadTest, NestedJsonSurvivesGnomeTextKeyringReload) {
+  const nlohmann::json original = {
+      {"catalog", R"({"schemaVersion":2,"profile":{"name":"Synthetic lab"}})"},
+      {"credential", "synthetic\\secret\nwith a newline"},
+      {"unicode", "日本語"}};
+  // Match GNOME's textual secret writer/reader, including a disk-format parse.
+  g_autoptr(GKeyFile) before = g_key_file_new();
+  const auto encoded = SecretStorage::encodePayload(original);
+  g_key_file_set_value(before, "synthetic-item", "secret", encoded.c_str());
+  gsize size = 0;
+  g_autofree gchar *disk = g_key_file_to_data(before, &size, nullptr);
+  g_autoptr(GKeyFile) after = g_key_file_new();
+  g_autoptr(GError) error = nullptr;
+  ASSERT_TRUE(
+      g_key_file_load_from_data(after, disk, size, G_KEY_FILE_NONE, &error));
+  ASSERT_EQ(error, nullptr);
+  g_autofree gchar *reloaded =
+      g_key_file_get_string(after, "synthetic-item", "secret", &error);
+  ASSERT_EQ(error, nullptr);
+  ASSERT_NE(reloaded, nullptr);
+  EXPECT_EQ(SecretStorage::decodePayload(reloaded), original);
+}
+
+TEST(StoragePayloadTest, ExistingJsonRecordsRemainReadable) {
+  const nlohmann::json original = {{"catalog", R"({"schemaVersion":2})"},
+                                   {"credential", "synthetic"}};
+  EXPECT_EQ(SecretStorage::decodePayload(original.dump()), original);
+}
+
+TEST(StoragePayloadTest, CorruptAndUnknownFormatsFailWithoutQuotingSecrets) {
+  for (const auto *value :
+       {"proxmie-fss-json:v1:!!!",
+        "proxmie-fss-json:v2:e30=", "proxmie-fss-json:v1:e30=\n", "[]",
+        "{synthetic-secret-that-must-not-be-reported"}) {
+    try {
+      SecretStorage::decodePayload(value);
+      FAIL() << "invalid payload accepted";
+    } catch (const LibsecretError &error) {
+      EXPECT_STREQ(error.what(),
+                   "Secure storage contains invalid data; preserved");
+    }
+  }
+}
+
 class SecretStorageTest : public ::testing::Test {
 protected:
   void SetUp() override {
@@ -280,6 +324,36 @@ static bool isValidUtf8(const std::string &s) {
 TEST_F(SecretStorageTest, WriteAndReadRoundTrip) {
   ASSERT_TRUE(storage_->addItem("key1", "value1"));
   EXPECT_EQ(storage_->getItem("key1"), "value1");
+}
+
+TEST_F(SecretStorageTest,
+       LegacyPayloadMigratesOnlyOnWriteAndKeepsExistingKeys) {
+  const SecretSchema schema = {label_.c_str(),
+                               SECRET_SCHEMA_NONE,
+                               {{"account", SECRET_SCHEMA_ATTRIBUTE_STRING}}};
+  g_autoptr(GHashTable) attributes = g_hash_table_new(g_str_hash, g_str_equal);
+  g_hash_table_insert(attributes, (gpointer) "account",
+                      (gpointer)account_.c_str());
+  const std::string legacy = R"({"existing":"synthetic-preserved"})";
+  g_autoptr(GError) error = nullptr;
+  ASSERT_TRUE(secret_password_storev_sync(&schema, attributes, nullptr,
+                                          label_.c_str(), legacy.c_str(),
+                                          nullptr, &error));
+  ASSERT_EQ(error, nullptr);
+  EXPECT_EQ(storage_->getItem("existing"), "synthetic-preserved");
+  secret_autofree gchar *before =
+      secret_password_lookupv_sync(&schema, attributes, nullptr, &error);
+  ASSERT_EQ(error, nullptr);
+  ASSERT_NE(before, nullptr);
+  EXPECT_EQ(std::string(before), legacy);
+  ASSERT_TRUE(storage_->addItem("new", R"({"nested":"synthetic"})"));
+  secret_autofree gchar *after =
+      secret_password_lookupv_sync(&schema, attributes, nullptr, &error);
+  ASSERT_EQ(error, nullptr);
+  ASSERT_NE(after, nullptr);
+  EXPECT_EQ(std::string(after).rfind("proxmie-fss-json:v1:", 0), 0u);
+  EXPECT_EQ(storage_->getItem("existing"), "synthetic-preserved");
+  EXPECT_EQ(storage_->getItem("new"), R"({"nested":"synthetic"})");
 }
 
 TEST_F(SecretStorageTest, ReadMissingKeyReturnsEmpty) {

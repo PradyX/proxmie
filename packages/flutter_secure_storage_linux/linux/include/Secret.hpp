@@ -235,6 +235,42 @@ public:
     m_attributes.insert(key, value);
   }
 
+  // GNOME's passwordless keyring writes secret bytes with GKeyFile.set_value
+  // but reads them with get_string. Escapes in nested JSON (for example \"),
+  // even without raw newlines, are therefore rejected on file reload. Keep the
+  // payload ASCII-safe inside Secret Service; this is encoding, not encryption.
+  static std::string encodePayload(const nlohmann::json &root) {
+    const auto json = root.dump();
+    g_autofree gchar *encoded = g_base64_encode(
+        reinterpret_cast<const guchar *>(json.data()), json.size());
+    return std::string("proxmie-fss-json:v1:") + encoded;
+  }
+
+  static nlohmann::json decodePayload(const std::string &payload) {
+    try {
+      const std::string prefix = "proxmie-fss-json:v1:";
+      std::string json = payload;
+      if (payload.compare(0, prefix.size(), prefix) == 0) {
+        const auto encoded = payload.substr(prefix.size());
+        gsize length = 0;
+        g_autofree guchar *decoded = g_base64_decode(encoded.c_str(), &length);
+        if (length == 0) throw std::runtime_error("Invalid payload");
+        // GLib's decoder ignores invalid bytes; require canonical Base64 so
+        // corrupt or future records fail closed rather than being rewritten.
+        g_autofree gchar *canonical = g_base64_encode(decoded, length);
+        if (encoded != canonical) throw std::runtime_error("Invalid payload");
+        json.assign(reinterpret_cast<const char *>(decoded), length);
+      }
+      auto root = nlohmann::json::parse(json);
+      if (!root.is_object()) throw std::runtime_error("Invalid payload");
+      return root;
+    } catch (const std::exception &) {
+      // JSON parse errors can quote their input. Never send secrets in errors.
+      throw LibsecretError("StorageError",
+                           "Secure storage contains invalid data; preserved");
+    }
+  }
+
   // The Secret Service replaces an item by removing the previous one and
   // creating a new one. On this backend that create is occasionally dropped
   // while still reporting success, which leaves the item empty or partial and
@@ -299,7 +335,7 @@ public:
   }
 
   bool storeToKeyring(nlohmann::json value) {
-    const std::string output = value.dump();
+    const std::string output = encodePayload(value);
     g_autoptr(GError) err = nullptr;
     bool result = secret_password_storev_sync(
         &the_schema, m_attributes.getGHashTable(), nullptr, label.c_str(),
@@ -327,7 +363,7 @@ public:
       throw LibsecretError("secret_password_lookupv_sync", err);
     }
     if(result != NULL && strcmp(result, "") != 0){
-      value = nlohmann::json::parse(result);
+      value = decodePayload(result);
     }
     return value;
   }

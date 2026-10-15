@@ -10,6 +10,8 @@ version: 3.0.3
 #    reported as a successful write.
 #  * Whole-map updates and verification are locked across app processes to
 #    prevent concurrent writers from dropping unrelated saved records.
+#  * Versioned Base64 payloads survive GNOME's textual keyring escaping;
+#    existing raw-JSON records remain readable and migrate on the next write.
 # See the vault note "Decisions and Open Questions" for the Linux evidence.
 
 environment:
