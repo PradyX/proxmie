@@ -6,9 +6,12 @@ import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../application/notification_feed.dart';
 import '../domain/companion_notice.dart';
 import '../application/notification_history_controller.dart';
+import '../application/notification_observations.dart';
 import '../domain/notification_history.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/i18n/strings.g.dart';
+import 'notification_labels.dart';
+import 'notification_timeline.dart';
 
 class NotificationsPage extends ConsumerStatefulWidget {
   const NotificationsPage({super.key, this.showHistory = false});
@@ -20,6 +23,7 @@ class NotificationsPage extends ConsumerStatefulWidget {
 class _NotificationsPageState extends ConsumerState<NotificationsPage> {
   bool get history => widget.showHistory;
 
+  bool showFilters = false;
   NoticeCategory? category;
   NoticeSeverity? severity;
   @override
@@ -29,6 +33,13 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     final store = ref.watch(notificationHistoryProvider);
     final events = store.ledger.events
         .where((e) => e.connectionId == saved?.id)
+        .toList();
+    final filteredEvents = events
+        .where(
+          (event) =>
+              (category == null || event.code.category == category) &&
+              (severity == null || event.code.severity == severity),
+        )
         .toList();
     final backup = ref.watch(backupObserverProvider);
     final unread = events.where((e) => !e.read).length;
@@ -49,7 +60,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.only(bottom: 28),
+          padding: const EdgeInsets.only(bottom: 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -79,7 +90,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
               Text(
                 feed.serverName == null
                     ? 'A place for updates from your lab.'
-                    : 'Connection, resource, backup and power-action updates for ${feed.serverName}.',
+                    : 'Updates from ${feed.serverName}.',
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -89,65 +100,130 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
         ),
         if (saved != null) ...[
           Wrap(
-            spacing: 12,
-            runSpacing: 12,
+            spacing: 20,
             children: [
-              ChoiceChip(
-                label: const Text('Current attention'),
+              _ViewTab(
+                key: const Key('notification-view-current'),
+                label: 'Current attention',
+                count: feed.attention.length,
                 selected: !history,
-                onSelected: (_) => context.go('/home/notifications'),
+                onPressed: () => context.go('/home/notifications'),
               ),
-              ChoiceChip(
-                label: Text('History${unread == 0 ? '' : ' · $unread'}'),
+              _ViewTab(
+                key: const Key('notification-view-history'),
+                label: 'History${unread == 0 ? '' : ' · $unread'}',
                 tooltip: '$unread unread history events',
                 selected: history,
-                onSelected: (_) =>
-                    context.go('/home/notifications?view=history'),
+                onPressed: () => context.go('/home/notifications?view=history'),
               ),
             ],
           ),
-          if (unread > 0) ...[
-            const SizedBox(height: 12),
-            Text('$unread unread history ${unread == 1 ? 'event' : 'events'}'),
-          ],
-          const SizedBox(height: 20),
-          Text(t.notifications.bellExplanation),
-          const SizedBox(height: 20),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ChoiceChip(
-                label: const Text('All categories'),
-                selected: category == null,
-                onSelected: (_) => setState(() => category = null),
-              ),
-              for (final c in NoticeCategory.values)
-                ChoiceChip(
-                  label: Text(categoryLabel(c)),
-                  selected: category == c,
-                  onSelected: (_) => setState(() => category = c),
-                ),
-            ],
-          ),
+          const Divider(height: 1),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ChoiceChip(
-                label: const Text('All severities'),
-                selected: severity == null,
-                onSelected: (_) => setState(() => severity = null),
-              ),
-              for (final s in NoticeSeverity.values)
-                ChoiceChip(
-                  label: Text(severityLabel(s)),
-                  selected: severity == s,
-                  onSelected: (_) => setState(() => severity = s),
-                ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact =
+                  constraints.maxWidth < 500 ||
+                  MediaQuery.textScalerOf(context).scale(14) > 21;
+              final markRead = store.ready && unread > 0
+                  ? () => ref
+                        .read(notificationHistoryProvider.notifier)
+                        .markRead(saved.id)
+                  : null;
+              return Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (history)
+                    Text(
+                      '$unread unread',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  Semantics(
+                    expanded: showFilters,
+                    child: TextButton.icon(
+                      key: const Key('notification-filters'),
+                      onPressed: () =>
+                          setState(() => showFilters = !showFilters),
+                      icon: const Icon(Icons.filter_list, size: 18),
+                      label: Text(
+                        category != null || severity != null
+                            ? 'Filters · active'
+                            : 'Filters',
+                      ),
+                    ),
+                  ),
+                  if (history)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (compact)
+                          IconButton(
+                            tooltip: 'Mark all read',
+                            onPressed: markRead,
+                            icon: const Icon(Icons.done_all),
+                          )
+                        else
+                          Tooltip(
+                            message: 'Mark all read',
+                            child: TextButton.icon(
+                              onPressed: markRead,
+                              icon: const Icon(Icons.done_all, size: 18),
+                              label: const Text('Mark all read'),
+                            ),
+                          ),
+                        IconButton(
+                          tooltip: 'Clear history',
+                          onPressed: store.ready && events.isNotEmpty
+                              ? () => _clear(context, saved.id, saved.name)
+                              : null,
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      ],
+                    ),
+                ],
+              );
+            },
           ),
+          if (showFilters) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('All categories'),
+                  selected: category == null,
+                  onSelected: (_) => setState(() => category = null),
+                ),
+                for (final value in NoticeCategory.values)
+                  ChoiceChip(
+                    label: Text(categoryLabel(value)),
+                    selected: category == value,
+                    onSelected: (_) => setState(() => category = value),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('All severities'),
+                  selected: severity == null,
+                  onSelected: (_) => setState(() => severity = null),
+                ),
+                for (final value in NoticeSeverity.values)
+                  ChoiceChip(
+                    label: Text(severityLabel(value)),
+                    selected: severity == value,
+                    onSelected: (_) => setState(() => severity = value),
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: 16),
         ],
         if (saved != null && !history) ...[
@@ -175,38 +251,9 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
             ),
           ),
         if (history && saved != null) ...[
-          Text(t.notifications.historyExplanation),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              OutlinedButton(
-                onPressed: store.ready && unread > 0
-                    ? () => ref
-                          .read(notificationHistoryProvider.notifier)
-                          .markRead(saved.id)
-                    : null,
-                child: const Text('Mark history read'),
-              ),
-              TextButton(
-                onPressed: store.ready && events.isNotEmpty
-                    ? () => _clear(context, saved.id, saved.name)
-                    : null,
-                child: const Text('Clear history'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
           if (!store.ready && !store.failure)
             const Text('Loading saved notification history…')
-          else if (events
-              .where(
-                (e) =>
-                    (category == null || e.code.category == category) &&
-                    (severity == null || e.code.severity == severity),
-              )
-              .isEmpty)
+          else if (!store.failure && filteredEvents.isEmpty)
             MessagePanel(
               title: events.isEmpty
                   ? 'A fresh start for your lab’s story.'
@@ -216,13 +263,12 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
                   : 'Try another category or severity.',
               icon: Icons.history,
             )
-          else
-            for (final e in events.where(
-              (e) =>
-                  (category == null || e.code.category == category) &&
-                  (severity == null || e.code.severity == severity),
-            ))
-              _HistoryCard(e, enabled: store.ready),
+          else if (!store.failure)
+            NotificationTimeline(
+              events: filteredEvents,
+              now: ref.read(notificationClockProvider)(),
+              enabled: store.ready,
+            ),
         ] else if (feed.serverName == null && feed.attention.isEmpty)
           MessagePanel(
             title: 'Your lab’s updates will appear here.',
@@ -271,6 +317,26 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
             const Text('Loading saved power-action history…'),
           ],
         ],
+        if (saved != null) ...[
+          const SizedBox(height: 16),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            shape: const Border(),
+            collapsedShape: const Border(),
+            title: Text(
+              history
+                  ? 'Observed on this device · history can have gaps'
+                  : 'About notifications',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            childrenPadding: const EdgeInsets.only(bottom: 16),
+            children: [
+              Text(t.notifications.bellExplanation),
+              const SizedBox(height: 12),
+              Text(t.notifications.historyExplanation),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -301,124 +367,51 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
   }
 }
 
-String categoryLabel(NoticeCategory c) => switch (c) {
-  NoticeCategory.connection => 'Connection',
-  NoticeCategory.resources => 'Resources',
-  NoticeCategory.operations => 'Power actions',
-  NoticeCategory.backups => 'Backups',
-};
-String severityLabel(NoticeSeverity s) => switch (s) {
-  NoticeSeverity.information => 'Information',
-  NoticeSeverity.warning => 'Warning',
-  NoticeSeverity.critical => 'Critical',
-};
-String localTime(DateTime d) => d.toLocal().toString().split('.').first;
+class _ViewTab extends StatelessWidget {
+  const _ViewTab({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+    this.count,
+    this.tooltip,
+  });
+  final String label;
+  final int? count;
+  final String? tooltip;
+  final bool selected;
+  final VoidCallback onPressed;
 
-class _HistoryCard extends ConsumerWidget {
-  const _HistoryCard(this.event, {required this.enabled});
-  final NoticeEvent event;
-  final bool enabled;
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Padding(
-    key: ValueKey('event-${event.id}'),
-    padding: const EdgeInsets.only(bottom: 16),
-    child: CompanionPanel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            event.code.title,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              Text(categoryLabel(event.code.category)),
-              Text(severityLabel(event.code.severity)),
-              if (!event.read) const Text('Unread'),
-            ],
-          ),
-          if (event.scope.detail != null) ...[
-            const SizedBox(height: 10),
-            Text(event.scope.detail!),
-          ],
-          const SizedBox(height: 12),
-          Text(event.code.message),
-          const SizedBox(height: 12),
-          Text(switch (event.evidence) {
-            EventEvidence.appObservation => 'Change between app observations',
-            EventEvidence.inventoryObservation =>
-              'Change between server inventory reads',
-            EventEvidence.taskResult => 'Confirmed task result',
-            EventEvidence.userReview => 'Explicit user review',
-            EventEvidence.backupTask => 'External backup task observation',
-          }),
-          Text('Observed ${localTime(event.observedAt)}'),
-          if (event.occurredAt != null)
-            Text('Task state recorded ${localTime(event.occurredAt!)}'),
-          if (event.gap)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text(
-                'Monitoring gap: changes between observations may have been missed.',
-              ),
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final button = Semantics(
+      selected: selected,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: selected ? colors.primary : Colors.transparent,
+              width: 2,
             ),
-          const SizedBox(height: 8),
-          Text(switch (event.decision) {
-            AlertDecision.allowed => 'Allowed by alert preferences',
-            AlertDecision.baseline => 'Existing record · quietly imported',
-            AlertDecision.categoryMuted => 'Category muted when observed',
-            AlertDecision.belowSeverity => 'Below selected alert severity',
-            AlertDecision.snoozed => 'Alerts snoozed when observed',
-            AlertDecision.quietHours => 'Observed during quiet hours',
-            AlertDecision.maintenance => 'Observed during maintenance',
-            AlertDecision.cooldown => 'Repeat alert held during cooldown',
-          }),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              OutlinedButton(
-                onPressed: () => context.go(event.scope.route(event.code)),
-                child: Text(switch (event.code.category) {
-                  NoticeCategory.connection => 'View server',
-                  NoticeCategory.resources =>
-                    event.scope.storage != null
-                        ? 'View storage'
-                        : event.scope.guestRoute != null
-                        ? 'View VM/LXC'
-                        : event.scope.node != null
-                        ? 'View node'
-                        : 'View overview',
-                  NoticeCategory.operations => 'View activity',
-                  NoticeCategory.backups =>
-                    event.scope.guestRoute != null
-                        ? 'View VM/LXC'
-                        : 'View storage & backups',
-                }),
-              ),
-              if (event.scope.guestRoute != null)
-                OutlinedButton(
-                  onPressed: () => context.go(event.scope.guestRoute!),
-                  child: Text('View ${event.scope.guestLabel}'),
-                ),
-              TextButton(
-                onPressed: enabled
-                    ? () => ref
-                          .read(notificationHistoryProvider.notifier)
-                          .dismiss(event.id)
-                    : null,
-                child: const Text('Remove from history'),
-              ),
-            ],
           ),
-        ],
+        ),
+        child: TextButton(
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+            foregroundColor: selected
+                ? colors.primary
+                : colors.onSurfaceVariant,
+            shape: const RoundedRectangleBorder(),
+          ),
+          child: Text(
+            '$label${count == null || count == 0 ? '' : ' · $count'}',
+          ),
+        ),
       ),
-    ),
-  );
+    );
+    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
+  }
 }
 
 class _NoticeCard extends StatelessWidget {

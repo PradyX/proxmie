@@ -22,6 +22,7 @@ import 'package:proxmie/features/notifications/application/notification_observat
 import 'package:proxmie/features/notifications/domain/notification_history.dart';
 import 'package:proxmie/features/notifications/data/notification_store.dart';
 import 'package:proxmie/features/notifications/presentation/notification_preferences_page.dart';
+import 'package:proxmie/features/notifications/presentation/notification_timeline.dart';
 import 'package:proxmie/features/operations/application/operation_controller.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 import 'package:proxmie/features/provisioning/application/provisioning_controller.dart';
@@ -211,12 +212,20 @@ void main() {
               .queryParameters['view'],
           'history',
         );
-        final historyChip = tester.widget<ChoiceChip>(
-          find.widgetWithText(ChoiceChip, 'History · $unread'),
+        final historyTab = tester.widget<Semantics>(
+          find
+              .descendant(
+                of: find.byKey(const Key('notification-view-history')),
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is Semantics && widget.properties.selected != null,
+                ),
+              )
+              .first,
         );
-        expect(historyChip.selected, true);
-        expect(find.text('Mark history read'), findsOneWidget);
-        await tap(tester, find.widgetWithText(ChoiceChip, 'Current attention'));
+        expect(historyTab.properties.selected, true);
+        expect(find.byTooltip('Mark all read'), findsOneWidget);
+        await tap(tester, find.byKey(const Key('notification-view-current')));
         expect(
           container
               .read(appRouterProvider)
@@ -227,7 +236,7 @@ void main() {
           isNull,
         );
         await tap(tester, bell);
-        expect(find.text('Mark history read'), findsOneWidget);
+        expect(find.byTooltip('Mark all read'), findsOneWidget);
       }
       expect(transport.posts, isEmpty);
     },
@@ -253,7 +262,7 @@ void main() {
       isNotEmpty,
     );
     await tap(tester, find.byKey(const Key('notifications-button')));
-    expect(find.text('Mark history read'), findsOneWidget);
+    expect(find.byTooltip('Mark all read'), findsOneWidget);
   });
 
   check(
@@ -407,6 +416,7 @@ void main() {
       container.read(appRouterProvider).go(AppRoutes.notifications);
       await tester.pumpAndSettle();
       expectBadge(tester, 1);
+      await tap(tester, find.byKey(const Key('notification-filters')));
       await tap(tester, find.widgetWithText(ChoiceChip, 'Critical'));
       expect(
         find.text('No current issues match these filters.'),
@@ -415,6 +425,8 @@ void main() {
       expectBadge(tester, 1);
       await tap(tester, find.text('All severities'));
       await tap(tester, find.textContaining('History ·'));
+      await tap(tester, find.text('Resources couldn’t refresh'));
+      await tap(tester, find.text('Task & observation details'));
       expect(
         find.text(
           'Monitoring gap: changes between observations may have been missed.',
@@ -422,7 +434,7 @@ void main() {
         findsWidgets,
       );
       expect(find.text('Category muted when observed'), findsOneWidget);
-      await tap(tester, find.text('Mark history read'));
+      await tap(tester, find.byTooltip('Mark all read'));
       expect(
         container
             .read(notificationHistoryProvider)
@@ -437,6 +449,7 @@ void main() {
       expect(find.text('Power task completed successfully'), findsNothing);
       await tap(tester, find.text('All categories'));
       await tap(tester, find.text('Power actions').first);
+      await tap(tester, find.text('Power task completed successfully'));
       await tap(tester, find.text('View VM'));
       expect(
         container
@@ -450,13 +463,22 @@ void main() {
       container.read(appRouterProvider).go(AppRoutes.notifications);
       await tester.pumpAndSettle();
       await tap(tester, find.text('History'));
+      await tap(
+        tester,
+        find
+            .descendant(
+              of: find.byType(NotificationTimeline),
+              matching: find.byType(ExpansionTile),
+            )
+            .first,
+      );
       await tap(tester, find.text('Remove from history').first);
       expect(
         container.read(notificationHistoryProvider).ledger.events,
         hasLength(4),
       );
       expectBadge(tester, 1);
-      await tap(tester, find.text('Clear history'));
+      await tap(tester, find.byTooltip('Clear history'));
       await tap(
         tester,
         find.descendant(
@@ -474,7 +496,7 @@ void main() {
       );
       expect(container.read(operationsProvider).entries, originalJournal);
       expectBadge(tester, 1);
-      await tap(tester, find.text('Current attention'));
+      await tap(tester, find.byKey(const Key('notification-view-current')));
       expect(find.text('1 node is offline.'), findsOneWidget);
       expect(transport.posts, isEmpty);
     },
@@ -638,6 +660,7 @@ void main() {
       container.read(appRouterProvider).go('/home/notifications');
       await tester.pumpAndSettle();
       await tap(tester, find.textContaining('History ·'));
+      await tap(tester, find.byKey(const Key('notification-filters')));
       await tap(
         tester,
         find

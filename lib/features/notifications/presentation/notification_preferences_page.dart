@@ -9,7 +9,7 @@ import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../application/notification_history_controller.dart';
 import '../application/notification_observations.dart';
 import '../domain/notification_history.dart';
-import 'notifications_page.dart';
+import 'notification_labels.dart';
 import 'package:proxmie/i18n/strings.g.dart';
 
 class NotificationPreferencesPage extends ConsumerWidget {
