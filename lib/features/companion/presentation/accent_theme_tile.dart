@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:proxmie/core/theme/appearance_preferences.dart';
 import 'package:proxmie/core/theme/theme.dart';
 
-/// One accent choice with decorative previews of its actual light/dark palette.
+/// A compact named strip from the accent's actual light and dark schemes.
 class AccentThemeTile extends StatelessWidget {
   const AccentThemeTile({
     super.key,
@@ -23,13 +23,29 @@ class AccentThemeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final palette = MaterialTheme(
       const TextTheme(),
       accent: accent,
       contrast: contrast,
     );
-    final radius = BorderRadius.circular(16);
+    final contrastLevel = MediaQuery.highContrastOf(context) ? 1.0 : 0.0;
+    final light = palette.scheme(
+      Brightness.light,
+      contrastLevel: contrastLevel,
+    );
+    final dark = palette.scheme(Brightness.dark, contrastLevel: contrastLevel);
+    // Fidelity palettes can place a source color in either container role.
+    // Order the real scheme samples by lightness to keep a tonal progression.
+    final tones = [
+      light.primaryContainer,
+      dark.primary,
+      light.primary,
+      dark.primaryContainer,
+      dark.surfaceContainerHighest,
+    ]..sort((a, b) => b.computeLuminance().compareTo(a.computeLuminance()));
+    final radius = BorderRadius.circular(12);
     return Semantics(
       label: groupLabel == null ? label : '$groupLabel · $label',
       button: true,
@@ -45,7 +61,7 @@ class AccentThemeTile extends StatelessWidget {
             borderRadius: radius,
             side: BorderSide(
               color: selected ? colors.primary : colors.outlineVariant,
-              width: 1.5,
+              width: selected ? 2 : 1,
             ),
           ),
           clipBehavior: Clip.antiAlias,
@@ -62,148 +78,51 @@ class AccentThemeTile extends StatelessWidget {
               }
             },
             borderRadius: radius,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: 18,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _PaletteOrb(
-                        scheme: palette.scheme(Brightness.light),
-                        selected: selected,
-                      ),
-                      const SizedBox(width: 12),
-                      _PaletteOrb(
-                        scheme: palette.scheme(Brightness.dark),
-                        selected: selected,
-                      ),
+                      for (final tone in tones)
+                        Expanded(child: ColoredBox(color: tone)),
                     ],
                   ),
-                  if (groupLabel != null) ...[
-                    const SizedBox(height: 4),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Text(
-                        groupLabel!,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 10,
                     ),
-                  ],
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          label,
-                          style: Theme.of(context).textTheme.titleSmall,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(label, style: theme.textTheme.bodySmall),
                         ),
-                      ),
-                      if (selected) ...[
-                        const SizedBox(width: 8),
-                        Icon(
-                          Icons.check_circle_rounded,
-                          color: colors.primary,
-                          size: 18,
+                        const SizedBox(width: 6),
+                        SizedBox.square(
+                          dimension: 18,
+                          child: selected
+                              ? Icon(
+                                  Icons.check_circle_rounded,
+                                  color: colors.primary,
+                                  size: 18,
+                                )
+                              : null,
                         ),
                       ],
-                    ],
+                    ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _PaletteOrb extends StatelessWidget {
-  const _PaletteOrb({required this.scheme, required this.selected});
-  final ColorScheme scheme;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final light = scheme.brightness == Brightness.light;
-    return SizedBox.square(
-      dimension: 72,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: selected ? colors.primary : Colors.transparent,
-                  width: 2,
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(6),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      center: const Alignment(0.5, -0.4),
-                      radius: 1.1,
-                      colors: [
-                        Color.lerp(
-                          scheme.primaryContainer,
-                          scheme.primary,
-                          0.5,
-                        )!,
-                        scheme.surfaceContainerLow,
-                        scheme.surfaceContainerHighest,
-                      ],
-                      stops: const [0, 0.75, 1],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.16),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        center: const Alignment(-0.7, -0.6),
-                        radius: 1.1,
-                        colors: [
-                          Colors.white.withValues(alpha: light ? 0.85 : 0.12),
-                          Colors.white.withValues(alpha: 0),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainer,
-                shape: BoxShape.circle,
-                border: Border.all(color: colors.outlineVariant),
-              ),
-              child: Icon(
-                light ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-                size: 14,
-                color: colors.onSurface,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

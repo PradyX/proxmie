@@ -99,12 +99,20 @@ void main() {
   );
 
   testWidgets(
-    'default settings show both styles and every real light/dark palette preview',
+    'compact tonal strips retain both surface styles and interface controls',
     (tester) async {
       await pump(tester);
       expect(find.text('Solid'), findsOneWidget);
       expect(find.text('Frosted'), findsOneWidget);
       expect(find.byType(AccentThemeTile), findsNWidgets(32));
+      final tileSize = tester.getSize(
+        find.byKey(const ValueKey('accent-proxmie')),
+      );
+      expect(tileSize.width, lessThanOrEqualTo(160));
+      expect(tileSize.height, inInclusiveRange(48, 100));
+      expect(find.text('Interface'), findsOneWidget);
+      expect(find.text('Contrast'), findsOneWidget);
+      expect(find.text('Glass opacity'), findsOneWidget);
       expect(find.text('Pink'), findsOneWidget);
       expect(find.text('Red'), findsNothing);
       expect(find.text('Proxmie (default)'), findsOneWidget);
@@ -222,6 +230,24 @@ void main() {
       expect(container.read(appearanceProvider).preferences.glassOpacity, 1);
       expect(theme(tester).scaffoldBackgroundColor.a, 1);
       expect(find.byType(BackdropFilter), findsNothing);
+      await select(tester, 'Tokyo Night');
+      expect(container.read(appearanceProvider).preferences.contrast, 2);
+      expect(container.read(appearanceProvider).preferences.glassOpacity, 1);
+      expect(
+        jsonDecode(records[SecureAppearanceStore.key]!)['accent'],
+        'omarchy.tokyo-night',
+      );
+      await select(tester, 'Solid');
+      expect(
+        tester.widget<Slider>(slider('appearance-glass-opacity')).onChanged,
+        isNull,
+      );
+      await select(tester, 'Frosted');
+      expect(
+        tester.widget<Slider>(slider('appearance-glass-opacity')).onChanged,
+        isNotNull,
+      );
+      expect(container.read(appearanceProvider).preferences.glassOpacity, 1);
     },
   );
 
@@ -275,7 +301,11 @@ void main() {
     },
   );
 
-  for (final size in [const Size(360, 800), const Size(1200, 900)]) {
+  for (final size in [
+    const Size(320, 800),
+    const Size(360, 800),
+    const Size(1200, 900),
+  ]) {
     testWidgets(
       'appearance controls fit $size at 200 percent text in light and dark',
       (tester) async {

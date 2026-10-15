@@ -40,6 +40,7 @@ class AccentPaletteGrid extends StatefulWidget {
 }
 
 class _AccentPaletteGridState extends State<AccentPaletteGrid> {
+  static const _gap = 8.0;
   final _controller = ScrollController();
   bool _revealPending = true;
   double? _tileWidth;
@@ -63,7 +64,7 @@ class _AccentPaletteGridState extends State<AccentPaletteGrid> {
       if (!mounted || !_controller.hasClients) return;
       final column = AccentColor.values.indexOf(widget.preferences.accent) ~/ 2;
       _controller.jumpTo(
-        (column * (width + 12)).clamp(
+        (column * (width + _gap)).clamp(
           0.0,
           _controller.position.maxScrollExtent,
         ),
@@ -76,7 +77,7 @@ class _AccentPaletteGridState extends State<AccentPaletteGrid> {
     builder: (context, constraints) {
       // One complete tile fits narrow phones. Natural row heights measure the
       // full labels, rather than assuming text remains at its default scale.
-      final width = constraints.maxWidth.clamp(208.0, 260.0);
+      final width = constraints.maxWidth.clamp(144.0, 160.0);
       if (_tileWidth != width) {
         _tileWidth = width;
         _revealPending = true;
@@ -98,7 +99,7 @@ class _AccentPaletteGridState extends State<AccentPaletteGrid> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (var row = 0; row < 2; row++) ...[
-                  if (row > 0) const SizedBox(height: 12),
+                  if (row > 0) const SizedBox(height: _gap),
                   IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -108,7 +109,7 @@ class _AccentPaletteGridState extends State<AccentPaletteGrid> {
                           index < AccentColor.values.length;
                           index += 2
                         ) ...[
-                          if (index > row) const SizedBox(width: 12),
+                          if (index > row) const SizedBox(width: _gap),
                           SizedBox(
                             width: width,
                             child: FocusTraversalOrder(
