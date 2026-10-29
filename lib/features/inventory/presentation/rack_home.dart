@@ -138,7 +138,10 @@ class _GuestRack extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '${data.running} RUNNING · ${data.stopped} STOPPED',
+                  '${data.running} RUN · ${data.stopped} STOP',
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
                   style: design.label.copyWith(fontSize: 9),
                 ),
               ),
@@ -150,7 +153,10 @@ class _GuestRack extends StatelessWidget {
                 ),
                 onPressed: () => context.go('/guests'),
                 child: Text(
-                  hidden > 0 ? 'ALL GUESTS · $hidden MORE' : 'ALL GUESTS',
+                  hidden > 0 ? 'ALL ${guests.length} GUESTS' : 'ALL GUESTS',
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
                   style: design.label.copyWith(
                     fontSize: 9,
                     color: design.signal,
