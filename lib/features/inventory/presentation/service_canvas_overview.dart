@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:proxmie/core/theme/appearance_preferences.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/i18n/strings.g.dart';
+import 'package:proxmie/shared/widgets/home_style_scope.dart';
 
 import '../application/live_inventory_controller.dart';
 
@@ -15,6 +17,15 @@ class ServiceCanvasHeading extends ConsumerWidget {
     final theme = Theme.of(context);
     final checked = inventory.snapshot?.checkedAt.toLocal();
     final localizations = MaterialLocalizations.of(context);
+    final rack = HomeStyleScope.of(context) == HomeStyle.rack;
+    final read = checked == null
+        ? null
+        : t.serviceCanvas.inventoryRead(
+            date: localizations.formatShortDate(checked),
+            time: localizations.formatTimeOfDay(
+              TimeOfDay.fromDateTime(checked),
+            ),
+          );
     return Padding(
       padding: const EdgeInsets.only(bottom: 28),
       child: Column(
@@ -23,23 +34,27 @@ class ServiceCanvasHeading extends ConsumerWidget {
           Text(
             live.saved?.name ?? t.home.title,
             key: const Key('service-canvas-heading'),
-            style: theme.textTheme.headlineLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-              letterSpacing: -1,
-            ),
+            style:
+                (rack
+                        ? theme.textTheme.headlineMedium
+                        : theme.textTheme.headlineLarge)
+                    ?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: rack ? -.6 : -1,
+                    ),
           ),
-          if (checked != null) ...[
+          if (read != null) ...[
             const SizedBox(height: 10),
             Text(
-              t.serviceCanvas.inventoryRead(
-                date: localizations.formatShortDate(checked),
-                time: localizations.formatTimeOfDay(
-                  TimeOfDay.fromDateTime(checked),
-                ),
-              ),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              rack ? read.toUpperCase() : read,
+              style: rack
+                  ? theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      letterSpacing: 1.1,
+                    )
+                  : theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
             ),
           ],
         ],

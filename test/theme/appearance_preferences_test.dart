@@ -72,6 +72,7 @@ void main() {
     final preferences = container.read(appearanceProvider).preferences;
     expect(preferences.accent, AccentColor.proxmie);
     expect(preferences.surfaceStyle, SurfaceStyle.solid);
+    expect(preferences.homeStyle, HomeStyle.bento);
     expect(preferences.contrast, 1);
     expect(preferences.glassOpacity, 0.78);
     const theme = MaterialTheme(TextTheme());
@@ -105,6 +106,7 @@ void main() {
       final preferences = container.read(appearanceProvider).preferences;
       expect(preferences.accent, AccentColor.pink);
       expect(preferences.surfaceStyle, SurfaceStyle.frosted);
+      expect(preferences.homeStyle, HomeStyle.bento);
       expect(preferences.contrast, 1.35);
       expect(preferences.glassOpacity, .9);
       expect(records[SecureAppearanceStore.key], raw);
@@ -159,12 +161,14 @@ void main() {
       final first = await loaded();
       final notifier = first.read(appearanceProvider.notifier);
       expect(await notifier.setSurfaceStyle(SurfaceStyle.frosted), isTrue);
+      expect(await notifier.setHomeStyle(HomeStyle.rack), isTrue);
       expect(await notifier.setAccent(AccentColor.grey), isTrue);
       expect(await notifier.setContrast(1.5), isTrue);
       expect(await notifier.setGlassOpacity(0.9), isTrue);
       expect(jsonDecode(records[SecureAppearanceStore.key]!), {
         'schemaVersion': 1,
         'surfaceStyle': 'frosted',
+        'homeStyle': 'rack',
         'accent': 'grey',
         'contrast': 1.5,
         'glassOpacity': 0.9,
@@ -173,6 +177,7 @@ void main() {
       final restored = second.read(appearanceProvider).preferences;
       expect(restored.accent, AccentColor.grey);
       expect(restored.surfaceStyle, SurfaceStyle.frosted);
+      expect(restored.homeStyle, HomeStyle.rack);
       expect(restored.contrast, 1.5);
       expect(restored.glassOpacity, 0.9);
       expect(records['app_theme_mode'], '{"mode":"dark"}');
@@ -202,6 +207,7 @@ void main() {
       expect(await Future.wait(choices), everyElement(isTrue));
       expect(store.preferences.toJson(), {
         'surfaceStyle': 'frosted',
+        'homeStyle': 'bento',
         'accent': 'blue',
         'contrast': 1.4,
         'glassOpacity': 0.7,
@@ -248,10 +254,11 @@ void main() {
     'partial known payloads preserve valid fields and bound invalid numbers',
     () async {
       records[SecureAppearanceStore.key] =
-          '{"schemaVersion":1,"accent":"teal","surfaceStyle":"unknown","contrast":99,"glassOpacity":-1}';
+          '{"schemaVersion":1,"accent":"teal","surfaceStyle":"unknown","homeStyle":"future","contrast":99,"glassOpacity":-1}';
       final preferences = await SecureAppearanceStore().load();
       expect(preferences.accent, AccentColor.teal);
       expect(preferences.surfaceStyle, SurfaceStyle.solid);
+      expect(preferences.homeStyle, HomeStyle.bento);
       expect(preferences.contrast, 2);
       expect(preferences.glassOpacity, 0.5);
       expect(

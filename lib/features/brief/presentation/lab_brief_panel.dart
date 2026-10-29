@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:proxmie/core/theme/appearance_preferences.dart';
+import 'package:proxmie/core/theme/theme.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
-import 'package:proxmie/core/theme/appearance_surfaces.dart';
+import 'package:proxmie/shared/widgets/bento_layout.dart';
 import 'package:proxmie/shared/widgets/home_canvas_section.dart';
+import 'package:proxmie/shared/widgets/home_style_scope.dart';
+import 'package:proxmie/shared/widgets/rack_layout.dart';
 import 'package:proxmie/i18n/strings.g.dart';
 
 import '../../connections/application/live_connection_controller.dart';
@@ -79,33 +83,45 @@ class LabBriefPanel extends ConsumerWidget {
       currentVisit: currentVisit,
       now: now,
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const ServiceLinksSection(),
-        const SizedBox(height: 24),
-        HomeCanvasSection(
-          title: t.serviceCanvas.labBrief,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (brief.isEmpty)
-                const Text(
-                  'Open a node or a guest to start collecting evidence the '
-                  'brief can summarize.',
-                ),
-              for (final entry in brief.entries)
-                _BriefRow(entry: entry, connectionName: saved.name),
-            ],
-          ),
-        ),
-        if (pins.isNotEmpty) ...[
-          const SizedBox(height: 28),
-          _PinnedGuestsSection(
+    final briefSection = HomeCanvasSection(
+      title: t.serviceCanvas.labBrief,
+      meta: brief.isEmpty ? null : '${brief.entries.length}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (brief.isEmpty)
+            const Text(
+              'Open a node or a guest to start collecting evidence the '
+              'brief can summarize.',
+            ),
+          for (final entry in brief.entries)
+            _BriefRow(entry: entry, connectionName: saved.name),
+        ],
+      ),
+    );
+    final pinsSection = pins.isEmpty
+        ? null
+        : _PinnedGuestsSection(
             connectionId: saved.id,
             inventory: inventory.snapshot,
-          ),
+          );
+    // Rack stacks the same sections as bands; bento keeps its two-column grid.
+    if (HomeStyleScope.of(context) == HomeStyle.rack) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const ServiceLinksSection(),
+          const SizedBox(height: 12),
+          briefSection,
+          if (pinsSection != null) ...[const SizedBox(height: 12), pinsSection],
         ],
+      );
+    }
+    return BentoGrid(
+      children: [
+        const BentoSlot(span: 2, child: ServiceLinksSection()),
+        briefSection,
+        if (pinsSection != null) BentoSlot(span: 1, child: pinsSection),
       ],
     );
   }
@@ -151,72 +167,106 @@ class _BriefRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: appearanceSurfaceColor(
-            context,
-            entry.kind == BriefKind.attention
-                ? theme.colorScheme.secondaryContainer
-                : theme.colorScheme.surfaceContainerLowest,
-          ),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Icon, headline and actions share one centered row so the icon
-            // sits on the headline's line instead of above it.
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Icon(_icon, size: 20, color: theme.colorScheme.primary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    entry.headline,
-                    style: theme.textTheme.titleSmall,
+    final colors = theme.colorScheme;
+    final rack = HomeStyleScope.of(context) == HomeStyle.rack;
+    // Rack gives the one alert-shaped entry an annunciator block in the
+    // accent's container colour; everything else stays a hairline row.
+    final alert = rack && entry.kind == BriefKind.attention;
+    final ink = alert ? colors.onSecondaryContainer : null;
+    final detailInk = alert
+        ? colors.onSecondaryContainer.withValues(alpha: .82)
+        : null;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        vertical: rack ? 8 : 10,
+        horizontal: alert ? 12 : 0,
+      ),
+      margin: alert ? const EdgeInsets.only(bottom: 6) : EdgeInsets.zero,
+      decoration: alert
+          ? BoxDecoration(
+              color: colors.secondaryContainer,
+              borderRadius: BorderRadius.circular(3),
+            )
+          : BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: colors.outlineVariant.withValues(alpha: .5),
+                ),
+              ),
+            ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Icon, headline and actions share one centered row so the icon
+          // sits on the headline's line instead of above it.
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Icon(
+                _icon,
+                size: 20,
+                color:
+                    ink ??
+                    switch (entry.kind) {
+                      BriefKind.attention => colors.error,
+                      BriefKind.changes => colors.primary,
+                      BriefKind.backup => colors.tertiary,
+                      BriefKind.journal => colors.secondary,
+                    },
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  entry.headline,
+                  style: theme.textTheme.titleSmall?.copyWith(color: ink),
+                ),
+              ),
+              if (entry.lastKnown) ...[
+                const SizedBox(width: 8),
+                Tooltip(
+                  message: 'Last-known, not fresh',
+                  child: Icon(
+                    Icons.history,
+                    size: 16,
+                    color: ink ?? colors.onSurfaceVariant,
                   ),
                 ),
-                if (entry.lastKnown) ...[
-                  const SizedBox(width: 8),
-                  Tooltip(
-                    message: 'Last-known, not fresh',
-                    child: Icon(
-                      Icons.history,
-                      size: 16,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                _rowIconButton(
+              ],
+              IconTheme(
+                data: IconThemeData(color: ink),
+                child: _rowIconButton(
                   tooltip: 'Why am I seeing this?',
                   icon: Icons.help_outline,
                   onPressed: () => _explain(context),
                 ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          // Detail and action share the headline's left edge (icon 20 + gap 10).
+          Padding(
+            padding: const EdgeInsets.only(left: 30),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  entry.detail,
+                  style: theme.textTheme.bodySmall?.copyWith(color: detailInk),
+                ),
+                if (entry.route != null)
+                  TextButton(
+                    style: alert
+                        ? _rowActionStyle().copyWith(
+                            foregroundColor: WidgetStatePropertyAll(ink),
+                          )
+                        : _rowActionStyle(),
+                    onPressed: () => context.push(entry.route!),
+                    child: const Text('See details'),
+                  ),
               ],
             ),
-            const SizedBox(height: 2),
-            // Detail and action share the headline's left edge (icon 20 + gap 10).
-            Padding(
-              padding: const EdgeInsets.only(left: 30),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(entry.detail, style: theme.textTheme.bodySmall),
-                  if (entry.route != null)
-                    TextButton(
-                      style: _rowActionStyle(),
-                      onPressed: () => context.push(entry.route!),
-                      child: const Text('See details'),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -244,6 +294,15 @@ class _BriefRow extends StatelessWidget {
       ),
     );
   }
+}
+
+Color _guestStatusColor(BuildContext context, GuestStatus status) {
+  final colors = Theme.of(context).colorScheme;
+  return switch (status) {
+    GuestStatus.running => colors.connectionOnline,
+    GuestStatus.stopped => colors.resourceStopped,
+    GuestStatus.unknown => colors.onSurfaceVariant,
+  };
 }
 
 /// Pinned guests for the active connection, resolved against the current
@@ -279,63 +338,95 @@ class _PinnedGuestsSection extends ConsumerWidget {
         resolved.add((match, parsed.routeId));
       }
     }
+    final rack = HomeStyleScope.of(context) == HomeStyle.rack;
     return HomeCanvasSection(
       title: t.serviceCanvas.pinnedGuests,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LayoutBuilder(
-            builder: (context, box) {
-              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-              final columns = box.maxWidth >= 760 * scale ? 2 : 1;
-              return Wrap(
-                spacing: 16,
-                runSpacing: 12,
-                children: [
-                  for (final (guest, routeId) in resolved)
-                    Container(
-                      width: (box.maxWidth - 16 * (columns - 1)) / columns,
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: appearanceSurfaceColor(
-                          context,
-                          Theme.of(context).colorScheme.surfaceContainerLowest,
-                        ),
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.push_pin,
-                            size: 20,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              '${guest.name} · ${guest.kind.shortLabel} ${guest.id}'
-                              ' on ${guest.node}',
+          if (rack)
+            for (final (guest, routeId) in resolved)
+              RackRow(
+                leading: RackLed(
+                  color: _guestStatusColor(context, guest.status),
+                ),
+                title: guest.name,
+                meta: '${guest.kind.shortLabel} ${guest.id} · ${guest.node}',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton(
+                      style: _rowActionStyle(),
+                      onPressed: () => context.push('/guests/$routeId'),
+                      child: const Text('Open'),
+                    ),
+                    _rowIconButton(
+                      tooltip: 'Unpin ${guest.name}',
+                      icon: Icons.close,
+                      onPressed: () => ref
+                          .read(guestPinsProvider.notifier)
+                          .toggle(connectionId, routeId),
+                    ),
+                  ],
+                ),
+                onTap: () => context.push('/guests/$routeId'),
+              )
+          else
+            LayoutBuilder(
+              builder: (context, box) {
+                final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+                final columns = box.maxWidth >= 760 * scale ? 2 : 1;
+                return Wrap(
+                  spacing: 16,
+                  runSpacing: 12,
+                  children: [
+                    for (final (guest, routeId) in resolved)
+                      Container(
+                        width: (box.maxWidth - 16 * (columns - 1)) / columns,
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .outlineVariant
+                                  .withValues(alpha: .5),
                             ),
                           ),
-                          TextButton(
-                            style: _rowActionStyle(),
-                            onPressed: () => context.push('/guests/$routeId'),
-                            child: const Text('Open'),
-                          ),
-                          _rowIconButton(
-                            tooltip: 'Unpin ${guest.name}',
-                            icon: Icons.close,
-                            onPressed: () => ref
-                                .read(guestPinsProvider.notifier)
-                                .toggle(connectionId, routeId),
-                          ),
-                        ],
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.push_pin,
+                              size: 20,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                '${guest.name} · ${guest.kind.shortLabel} ${guest.id}'
+                                ' on ${guest.node}',
+                              ),
+                            ),
+                            TextButton(
+                              style: _rowActionStyle(),
+                              onPressed: () => context.push('/guests/$routeId'),
+                              child: const Text('Open'),
+                            ),
+                            _rowIconButton(
+                              tooltip: 'Unpin ${guest.name}',
+                              icon: Icons.close,
+                              onPressed: () => ref
+                                  .read(guestPinsProvider.notifier)
+                                  .toggle(connectionId, routeId),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                ],
-              );
-            },
-          ),
+                  ],
+                );
+              },
+            ),
           for (final parsed in stale)
             Padding(
               padding: _rowPadding,

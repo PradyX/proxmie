@@ -5,7 +5,7 @@ import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 import 'package:proxmie/features/inventory/domain/live_inventory.dart';
-import 'package:proxmie/features/inventory/presentation/live_resource_pages.dart';
+import 'package:proxmie/features/inventory/domain/inventory_format.dart';
 import 'package:proxmie/features/operations/domain/guest_operation.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../application/restore_controller.dart';

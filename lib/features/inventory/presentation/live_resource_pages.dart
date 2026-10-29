@@ -4,14 +4,19 @@ import 'package:proxmie/i18n/strings.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:proxmie/core/theme/appearance_preferences.dart';
+import 'package:proxmie/core/theme/appearance_provider.dart';
 import 'package:proxmie/core/theme/theme.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/connections/presentation/api_connection_help_dialog.dart';
+import 'package:proxmie/shared/widgets/bento_layout.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
+import 'package:proxmie/shared/widgets/home_style_scope.dart';
 import '../application/guest_filters.dart';
 import '../application/live_inventory_controller.dart';
+import '../domain/inventory_format.dart';
 import '../domain/live_inventory.dart';
 import '../domain/saved_guest_filter.dart';
 import 'package:proxmie/features/console/presentation/console_entry_panel.dart';
@@ -21,35 +26,8 @@ import 'package:proxmie/features/brief/application/guest_pins.dart';
 import 'package:proxmie/features/brief/presentation/lab_brief_panel.dart';
 import 'package:proxmie/features/journal/application/node_journal_controller.dart';
 import 'package:proxmie/features/maintenance/presentation/maintenance_panel.dart';
+import 'rack_home.dart';
 import 'service_canvas_overview.dart';
-
-String percent(double? value) =>
-    value == null ? 'Unavailable' : '${(value * 100).toStringAsFixed(1)}%';
-String bytes(int? value) {
-  if (value == null) return 'Unavailable';
-  if (value < 1024) return '$value B';
-  const units = ['KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
-  var amount = value / 1024;
-  var unit = 0;
-  while (amount >= 1024 && unit < units.length - 1) {
-    amount /= 1024;
-    unit++;
-  }
-  return '${amount.toStringAsFixed(1)} ${units[unit]}';
-}
-
-String uptime(int? seconds) {
-  if (seconds == null) return 'Unavailable';
-  final days = seconds ~/ 86400,
-      hours = seconds % 86400 ~/ 3600,
-      minutes = seconds % 3600 ~/ 60;
-  return '${days > 0 ? '${days}d ' : ''}${hours}h ${minutes}m';
-}
-
-String memory(ResourceMetrics metrics) =>
-    metrics.memory == null || metrics.maxMemory == null
-    ? 'Unavailable'
-    : '${bytes(metrics.memory)} / ${bytes(metrics.maxMemory)}';
 
 class LiveInventoryFrame extends ConsumerWidget {
   const LiveInventoryFrame({
@@ -185,28 +163,54 @@ class LiveInventoryFrame extends ConsumerWidget {
   }
 }
 
-class LiveHomePage extends StatelessWidget {
+class LiveHomePage extends ConsumerWidget {
   const LiveHomePage({super.key});
+
   @override
-  Widget build(BuildContext context) => LiveInventoryFrame(
-    title: t.home.title,
-    subtitle: '',
-    heading: const ServiceCanvasHeading(),
-    builder: (data, fresh) {
-      final online = data.nodes
-          .where((n) => n.status == NodeStatus.online)
-          .length;
-      final offline = data.nodes
-          .where((n) => n.status == NodeStatus.offline)
-          .length;
-      final unknown = data.nodes
-          .where((n) => n.status == NodeStatus.unknown)
-          .length;
-      final totals = data.onlineTotals;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ServiceCanvasResourceStrip(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final style = ref.watch(
+      appearanceProvider.select((state) => state.preferences.homeStyle),
+    );
+    return HomeStyleScope(
+      style: style,
+      child: LiveInventoryFrame(
+        title: t.home.title,
+        subtitle: '',
+        heading: const ServiceCanvasHeading(),
+        builder: (data, fresh) => style == HomeStyle.rack
+            ? RackHome(data: data)
+            : _BentoHome(data: data),
+      ),
+    );
+  }
+}
+
+class _BentoHome extends StatelessWidget {
+  const _BentoHome({required this.data});
+
+  final LiveInventory data;
+
+  @override
+  Widget build(BuildContext context) {
+    final online = data.nodes
+        .where((n) => n.status == NodeStatus.online)
+        .length;
+    final offline = data.nodes
+        .where((n) => n.status == NodeStatus.offline)
+        .length;
+    final unknown = data.nodes
+        .where((n) => n.status == NodeStatus.unknown)
+        .length;
+    final totals = data.onlineTotals;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Home is a bento grid: one tile per concern, a single surface and
+        // radius, and every readout keeps its existing tap target and route.
+        BentoTile(
+          span: 2,
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+          child: ServiceCanvasResourceStrip(
             children: [
               ServiceCanvasMetric(
                 label: t.serviceCanvas.visibleNodes,
@@ -239,54 +243,36 @@ class LiveHomePage extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 32),
-          const LabBriefPanel(),
-          const SizedBox(height: 28),
-          const Divider(),
-          const SizedBox(height: 20),
-          LayoutBuilder(
-            builder: (context, box) {
-              final storage = Align(
+        ),
+        const SizedBox(height: 12),
+        const LabBriefPanel(),
+        const SizedBox(height: 12),
+        BentoGrid(
+          children: [
+            BentoTile(
+              child: Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
                   onPressed: () => context.go('/home/storage'),
                   icon: const Icon(Icons.storage_outlined),
                   label: Text(t.serviceCanvas.storageAndBackups),
                 ),
-              );
-              const maintenance = MaintenancePanel(compact: true);
-              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-              return box.maxWidth >= 640 * scale
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: storage),
-                        const SizedBox(width: 32),
-                        const Expanded(child: maintenance),
-                      ],
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        storage,
-                        const SizedBox(height: 20),
-                        maintenance,
-                      ],
-                    );
-            },
-          ),
-          if (data.nodes.isEmpty && data.guests.isEmpty) ...[
-            const SizedBox(height: 16),
-            const MessagePanel(
-              title: 'No resources are visible yet.',
-              message:
-                  'A successful empty read does not prove the cluster is empty. Check VM.Audit and Sys.Audit for your sign-in using Connection help.',
+              ),
             ),
+            const MaintenancePanel(compact: true),
           ],
+        ),
+        if (data.nodes.isEmpty && data.guests.isEmpty) ...[
+          const SizedBox(height: 16),
+          const MessagePanel(
+            title: 'No resources are visible yet.',
+            message:
+                'A successful empty read does not prove the cluster is empty. Check VM.Audit and Sys.Audit for your sign-in using Connection help.',
+          ),
         ],
-      );
-    },
-  );
+      ],
+    );
+  }
 }
 
 String _canvasMemory(ResourceMetrics metrics) {

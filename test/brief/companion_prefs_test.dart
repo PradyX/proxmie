@@ -10,7 +10,11 @@ import 'package:proxmie/features/brief/application/service_icons.dart';
 import 'package:proxmie/features/brief/application/service_links.dart';
 import 'package:proxmie/features/brief/data/companion_pref_store.dart';
 import 'package:proxmie/features/brief/data/service_icon_store.dart';
+import 'package:proxmie/core/theme/appearance_preferences.dart';
 import 'package:proxmie/features/brief/presentation/lab_brief_panel.dart';
+import 'package:proxmie/shared/widgets/bento_layout.dart';
+import 'package:proxmie/shared/widgets/home_style_scope.dart';
+import 'package:proxmie/shared/widgets/rack_layout.dart';
 import 'package:proxmie/features/brief/presentation/service_links_page.dart';
 import 'package:proxmie/features/brief/presentation/service_icon_badge.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
@@ -19,6 +23,7 @@ import 'package:proxmie/features/connections/application/live_connection_control
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/inventory/application/live_inventory_controller.dart';
 import 'package:proxmie/features/inventory/domain/live_inventory.dart';
+import 'package:proxmie/features/inventory/presentation/rack_home.dart';
 import 'package:proxmie/features/journal/application/node_journal_controller.dart';
 import 'package:proxmie/features/storage/application/backup_observer.dart';
 
@@ -1171,7 +1176,161 @@ void main() {
       },
     );
   });
+
+  group('rack home style', () {
+    testWidgets('renders Home sections as bands instead of bento tiles', (
+      tester,
+    ) async {
+      final store = MemoryPrefStore({
+        linksPrefKey(saved.id): listPayload([
+          jsonEncode(
+            ServiceLink(
+              id: 'rack-1',
+              label: 'Home Assistant',
+              url: 'https://home.lan:8123',
+            ).toMap(),
+          ),
+        ]),
+        pinPrefKey(saved.id): listPayload([pinKey(saved.id, 'vm-100')]),
+      });
+      await tester.pumpWidget(
+        _harness(
+          store,
+          inventory: inventoryFixture(saved.id),
+          style: HomeStyle.rack,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(BentoGrid), findsNothing);
+      expect(find.byType(BentoTile), findsNothing);
+      expect(find.byType(RackBand), findsWidgets);
+      expect(find.byType(RackRow), findsWidgets);
+      expect(find.byType(RackLed), findsWidgets);
+      expect(find.text('YOUR SERVICES'), findsOneWidget);
+      expect(find.text('home.lan:8123'), findsOneWidget);
+      expect(find.byKey(const Key('service-tile-rack-1')), findsOneWidget);
+    });
+
+    testWidgets('holds at 360px and 200 percent text', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 900);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+      });
+      final store = MemoryPrefStore({
+        linksPrefKey(saved.id): listPayload([
+          for (var i = 0; i < 5; i++)
+            jsonEncode(
+              ServiceLink(
+                id: 'rack-$i',
+                label: 'Service $i',
+                url: 'https://service-$i.lan:8080',
+              ).toMap(),
+            ),
+        ]),
+        pinPrefKey(saved.id): listPayload([pinKey(saved.id, 'vm-100')]),
+      });
+      await tester.pumpWidget(
+        _harness(
+          store,
+          inventory: inventoryFixture(saved.id),
+          style: HomeStyle.rack,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('service-tile-rack-0')), findsOneWidget);
+    });
+  });
+
+  group('rack home composition', () {
+    testWidgets('renders the guest rail, vitals and the same sections', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 1600);
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final store = MemoryPrefStore({
+        linksPrefKey(saved.id): listPayload([
+          jsonEncode(
+            ServiceLink(
+              id: 'rack-1',
+              label: 'Home Assistant',
+              url: 'https://home.lan:8123',
+            ).toMap(),
+          ),
+        ]),
+      });
+      await tester.pumpWidget(_rackHarness(store, inventoryFixture(saved.id)));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('NODES'), findsOneWidget);
+      expect(find.text('GUESTS'), findsWidgets);
+      expect(find.text('alpha'), findsOneWidget);
+      expect(find.text('beta'), findsOneWidget);
+      expect(find.text('STORAGE'), findsOneWidget);
+      expect(find.text('YOUR SERVICES'), findsOneWidget);
+      expect(find.text('home.lan:8123'), findsOneWidget);
+    });
+
+    testWidgets('fits a phone at 200 percent text', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 900);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+      });
+      await tester.pumpWidget(
+        _rackHarness(MemoryPrefStore(), inventoryFixture(saved.id)),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('alpha'), findsOneWidget);
+      expect(find.text('NODES'), findsOneWidget);
+    });
+  });
 }
+
+Widget _rackHarness(MemoryPrefStore store, LiveInventory inventory) =>
+    ProviderScope(
+      overrides: [
+        companionPrefProvider.overrideWithValue(store),
+        liveConnectionProvider.overrideWith(
+          () => FixedConnection(
+            LiveConnectionState(saved: saved, phase: LivePhase.connected),
+          ),
+        ),
+        ..._iconOverrides(FakeIconStore()),
+        liveInventoryProvider.overrideWith(
+          () => FixedInventory(
+            LiveInventoryState(snapshot: inventory, fresh: true),
+          ),
+        ),
+        backupObserverProvider.overrideWith(
+          () => FixedBackup(BackupObserverState(connectionId: saved.id)),
+        ),
+        nodeJournalProvider.overrideWith(
+          () => FixedJournal(JournalState(connectionId: saved.id)),
+        ),
+      ],
+      child: MaterialApp(
+        home: HomeStyleScope(
+          style: HomeStyle.rack,
+          child: Scaffold(
+            body: SingleChildScrollView(child: RackHome(data: inventory)),
+          ),
+        ),
+      ),
+    );
 
 ProviderContainer _linksContainer(
   MemoryPrefStore store, {
@@ -1201,6 +1360,7 @@ Widget _harness(
   MemoryPrefStore store, {
   LiveInventory? inventory,
   FakeIconStore? icons,
+  HomeStyle style = HomeStyle.bento,
 }) {
   return ProviderScope(
     overrides: [
@@ -1223,25 +1383,28 @@ Widget _harness(
         () => FixedJournal(JournalState(connectionId: saved.id)),
       ),
     ],
-    child: MaterialApp.router(
-      routerConfig: GoRouter(
-        initialLocation: '/home',
-        routes: [
-          GoRoute(
-            path: '/home',
-            builder: (context, state) => const Scaffold(
-              body: SingleChildScrollView(child: LabBriefPanel()),
-            ),
-            routes: [
-              GoRoute(
-                path: 'services',
-                builder: (context, state) => const Scaffold(
-                  body: SingleChildScrollView(child: ServiceLinksPage()),
-                ),
+    child: HomeStyleScope(
+      style: style,
+      child: MaterialApp.router(
+        routerConfig: GoRouter(
+          initialLocation: '/home',
+          routes: [
+            GoRoute(
+              path: '/home',
+              builder: (context, state) => const Scaffold(
+                body: SingleChildScrollView(child: LabBriefPanel()),
               ),
-            ],
-          ),
-        ],
+              routes: [
+                GoRoute(
+                  path: 'services',
+                  builder: (context, state) => const Scaffold(
+                    body: SingleChildScrollView(child: ServiceLinksPage()),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     ),
   );

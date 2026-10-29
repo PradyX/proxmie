@@ -100,6 +100,47 @@ class AppearanceSettingsSection extends ConsumerWidget {
           ),
           const Divider(height: 32),
           _AppearanceGroup(
+            title: t.appearance.homeLayout,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final (value, label, icon) in [
+                      (
+                        HomeStyle.bento,
+                        t.appearance.bento,
+                        Icons.grid_view_rounded,
+                      ),
+                      (HomeStyle.rack, t.appearance.rack, Icons.dns_outlined),
+                    ])
+                      ChoiceChip(
+                        key: ValueKey('home-style-${value.name}'),
+                        label: Text(label),
+                        avatar: Icon(icon, size: 18),
+                        selected: preferences.homeStyle == value,
+                        onSelected: !editable
+                            ? null
+                            : (selected) {
+                                if (selected) {
+                                  notifier.setHomeStyle(value);
+                                }
+                              },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  t.appearance.homeLayoutHint,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 32),
+          _AppearanceGroup(
             title: t.appearance.accentColor,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:proxmie/features/connections/presentation/api_connection_help_dialog.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/inventory/domain/live_inventory.dart';
+import 'package:proxmie/features/inventory/domain/inventory_format.dart';
 import 'package:proxmie/features/inventory/presentation/live_resource_pages.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../application/backup_controller.dart';

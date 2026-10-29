@@ -327,6 +327,18 @@ class TranslationsAppearanceEn {
 	/// en: 'Frosted'
 	String get frosted => 'Frosted';
 
+	/// en: 'Home layout'
+	String get homeLayout => 'Home layout';
+
+	/// en: 'Bento groups Home into tiles. Rack arranges it as an instrument panel. Both use your accent colour.'
+	String get homeLayoutHint => 'Bento groups Home into tiles. Rack arranges it as an instrument panel. Both use your accent colour.';
+
+	/// en: 'Bento'
+	String get bento => 'Bento';
+
+	/// en: 'Rack'
+	String get rack => 'Rack';
+
 	/// en: 'Accent colour'
 	String get accentColor => 'Accent colour';
 
@@ -974,6 +986,10 @@ extension on Translations {
 			'appearance.surfaceStyle' => 'Surface style',
 			'appearance.solid' => 'Solid',
 			'appearance.frosted' => 'Frosted',
+			'appearance.homeLayout' => 'Home layout',
+			'appearance.homeLayoutHint' => 'Bento groups Home into tiles. Rack arranges it as an instrument panel. Both use your accent colour.',
+			'appearance.bento' => 'Bento',
+			'appearance.rack' => 'Rack',
 			'appearance.accentColor' => 'Accent colour',
 			'appearance.selectedAccent' => ({required Object name}) => 'Selected: ${name}',
 			'appearance.omarchy' => 'Omarchy',

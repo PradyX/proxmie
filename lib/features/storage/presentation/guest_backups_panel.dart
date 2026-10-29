@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:proxmie/features/inventory/domain/live_inventory.dart';
-import 'package:proxmie/features/inventory/presentation/live_resource_pages.dart';
+import 'package:proxmie/features/inventory/domain/inventory_format.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import '../application/backup_jobs_controller.dart';
 import '../application/guest_backups_controller.dart';

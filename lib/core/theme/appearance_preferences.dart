@@ -4,6 +4,11 @@ import 'omarchy_palettes.dart';
 
 enum SurfaceStyle { solid, frosted }
 
+/// Home's composition. Purely presentational: both styles render the same
+/// sections, actions and destinations, and take every colour from the active
+/// accent scheme.
+enum HomeStyle { bento, rack }
+
 enum AccentColor {
   proxmie(Color(0xffbb3a29)),
   green(Color(0xff4c662b)),
@@ -53,6 +58,7 @@ enum AccentColor {
 class AppearancePreferences {
   const AppearancePreferences({
     this.surfaceStyle = SurfaceStyle.solid,
+    this.homeStyle = HomeStyle.bento,
     this.accent = AccentColor.proxmie,
     this.contrast = defaultContrast,
     this.glassOpacity = defaultGlassOpacity,
@@ -66,17 +72,20 @@ class AppearancePreferences {
   static const maxGlassOpacity = 1.0;
 
   final SurfaceStyle surfaceStyle;
+  final HomeStyle homeStyle;
   final AccentColor accent;
   final double contrast;
   final double glassOpacity;
 
   AppearancePreferences copyWith({
     SurfaceStyle? surfaceStyle,
+    HomeStyle? homeStyle,
     AccentColor? accent,
     double? contrast,
     double? glassOpacity,
   }) => AppearancePreferences(
     surfaceStyle: surfaceStyle ?? this.surfaceStyle,
+    homeStyle: homeStyle ?? this.homeStyle,
     accent: accent ?? this.accent,
     contrast: _boundedNumber(
       contrast ?? this.contrast,
@@ -94,6 +103,7 @@ class AppearancePreferences {
 
   Map<String, dynamic> toJson() => {
     'surfaceStyle': surfaceStyle.name,
+    'homeStyle': homeStyle.name,
     'accent': accent.storageId,
     'contrast': contrast,
     'glassOpacity': glassOpacity,
@@ -104,6 +114,10 @@ class AppearancePreferences {
         surfaceStyle: SurfaceStyle.values.firstWhere(
           (style) => style.name == json['surfaceStyle'],
           orElse: () => SurfaceStyle.solid,
+        ),
+        homeStyle: HomeStyle.values.firstWhere(
+          (style) => style.name == json['homeStyle'],
+          orElse: () => HomeStyle.bento,
         ),
         accent: AccentColor.values.firstWhere(
           (accent) =>

@@ -65,6 +65,8 @@ class AppearanceNotifier extends StateNotifier<AppearanceState> {
 
   Future<bool> setSurfaceStyle(SurfaceStyle style) =>
       _update((preferences) => preferences.copyWith(surfaceStyle: style));
+  Future<bool> setHomeStyle(HomeStyle style) =>
+      _update((preferences) => preferences.copyWith(homeStyle: style));
   Future<bool> setAccent(AccentColor accent) =>
       _update((preferences) => preferences.copyWith(accent: accent));
   Future<bool> setContrast(double contrast) =>

@@ -194,6 +194,26 @@ void main() {
       expect(find.byType(BackdropFilter), findsWidgets);
       expect(theme(tester).scaffoldBackgroundColor.a, lessThan(1));
       expect(theme(tester).cardTheme.color!.a, closeTo(.78, .01));
+      await select(tester, 'Rack');
+      expect(
+        container.read(appearanceProvider).preferences.homeStyle,
+        HomeStyle.rack,
+      );
+      expect(
+        jsonDecode(records[SecureAppearanceStore.key]!)['homeStyle'],
+        'rack',
+      );
+      expect(
+        tester
+            .widget<ChoiceChip>(find.byKey(const ValueKey('home-style-rack')))
+            .selected,
+        isTrue,
+      );
+      await select(tester, 'Bento');
+      expect(
+        container.read(appearanceProvider).preferences.homeStyle,
+        HomeStyle.bento,
+      );
       await select(tester, 'Dark');
       expect(theme(tester).brightness, Brightness.dark);
       expect(
@@ -311,6 +331,8 @@ void main() {
       (tester) async {
         await pump(tester, size: size, textScale: 2);
         await select(tester, 'Frosted');
+        await select(tester, 'Rack');
+        await select(tester, 'Bento');
         await select(tester, 'Proxmie (default)');
         await select(tester, 'Grey');
         await select(tester, 'Dark');

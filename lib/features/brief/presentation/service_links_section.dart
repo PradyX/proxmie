@@ -4,7 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:proxmie/core/theme/appearance_preferences.dart';
+import 'package:proxmie/core/theme/appearance_surfaces.dart';
+
 import '../../../shared/widgets/home_canvas_section.dart';
+import '../../../shared/widgets/home_style_scope.dart';
 import '../../../i18n/strings.g.dart';
 import '../application/service_links.dart';
 import '../application/service_icons.dart';
@@ -22,6 +26,7 @@ class ServiceLinksSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final links = ref.watch(serviceLinksProvider);
     final library = ref.watch(serviceIconLibraryProvider);
+    final rack = HomeStyleScope.of(context) == HomeStyle.rack;
     return HomeCanvasSection(
       title: t.serviceCanvas.yourServices,
       action: IconButton(
@@ -35,13 +40,20 @@ class ServiceLinksSection extends ConsumerWidget {
               'No services yet. Use the pencil to add or discover services. '
               'Each tile opens the exact address you choose.',
             )
+          : rack
+          ? _RackPatchBay(
+              links: links,
+              library: library,
+              onOpen: (link) => _open(context, ref, link),
+            )
           : LayoutBuilder(
               builder: (context, box) {
-                // Content width accounts for the sidebar and split windows.
-                // Column count is independent of the number of saved services.
-                final columns = box.maxWidth >= 960
+                // Content width accounts for the sidebar, split windows and
+                // the 16px tile padding Home wraps this section in. Column
+                // count is independent of the number of saved services.
+                final columns = box.maxWidth >= 928
                     ? 8
-                    : box.maxWidth >= 600
+                    : box.maxWidth >= 568
                     ? 6
                     : 4;
                 final labelHeight =
@@ -88,6 +100,137 @@ class ServiceLinksSection extends ConsumerWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('No app on this device can open ${link.url}.')),
     );
+  }
+}
+
+/// Services as a patch bay: one port per service, its host and port printed
+/// underneath. Tapping a port opens exactly the stored address, like a tile.
+class _RackPatchBay extends StatelessWidget {
+  const _RackPatchBay({
+    required this.links,
+    required this.library,
+    required this.onOpen,
+  });
+
+  final List<ServiceLink> links;
+  final ServiceIconLibrary library;
+  final void Function(ServiceLink) onOpen;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+      final columns = box.maxWidth >= 820 * scale
+          ? 4
+          : box.maxWidth >= 520 * scale
+          ? 3
+          : 2;
+      // One name line and one address line; both grow with accessibility text.
+      final extent = 80 + (scale - 1) * 44;
+      return GridView.builder(
+        key: const Key('home-service-grid'),
+        shrinkWrap: true,
+        primary: false,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: links.length,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          crossAxisSpacing: 8,
+          mainAxisSpacing: 8,
+          mainAxisExtent: extent,
+        ),
+        itemBuilder: (context, index) {
+          final link = links[index];
+          return _ServicePort(
+            link: link,
+            icon: library.bytesFor(link.icon, link.iconVariant),
+            onOpen: () => onOpen(link),
+          );
+        },
+      );
+    },
+  );
+}
+
+class _ServicePort extends StatelessWidget {
+  const _ServicePort({
+    required this.link,
+    required this.icon,
+    required this.onOpen,
+  });
+
+  final ServiceLink link;
+  final Uint8List? icon;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final radius = BorderRadius.circular(3);
+    return Tooltip(
+      message: link.url,
+      child: Material(
+        color: appearanceSurfaceColor(context, colors.surfaceContainerLowest),
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: colors.outlineVariant.withValues(alpha: .7)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: Key('service-tile-${link.id}'),
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.all(11),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    ServiceIconBadge(
+                      bytes: icon,
+                      label: link.label,
+                      variant: link.iconVariant,
+                      size: 26,
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        link.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          height: 1.2,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const Spacer(),
+                Text(
+                  _rackAddress(link),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    letterSpacing: .3,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Display only: the configured address is still opened verbatim.
+  static String _rackAddress(ServiceLink link) {
+    final uri = Uri.tryParse(link.url);
+    if (uri == null || uri.host.isEmpty) return link.url;
+    return uri.hasPort ? '${uri.host}:${uri.port}' : uri.host;
   }
 }
 
