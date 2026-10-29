@@ -1,60 +1,73 @@
 import 'package:flutter/material.dart';
 
 import 'appearance_preferences.dart';
-import 'theme.dart';
 
-/// Home's two worlds, each with its own palette.
-///
-/// A style is not a recolour of the app theme: Bento keeps the warm light brand
-/// palette, and Rack is a graphite instrument panel with an amber signal. The
-/// rest of the app keeps the selected accent and light/dark mode; only Home —
-/// including its app bar, rail and bottom navigation while Home is open — uses
-/// its style's world.
+/// Home's two worlds. A style owns its neutral treatment — Bento's warm
+/// blush/ink field, Rack's graphite/steel panel — while brightness and the
+/// accent's primary/secondary roles keep following Settings. Switching
+/// light/dark or accent therefore changes Home too, and both styles are still
+/// visually distinct from each other and from the rest of the app.
 ThemeData homeStyleTheme(ThemeData base, HomeStyle style) => switch (style) {
-  HomeStyle.bento => _withScheme(base, _bentoScheme),
-  HomeStyle.rack => _withScheme(base, _rackScheme),
+  HomeStyle.bento => _withScheme(base, _bento(base.colorScheme)),
+  HomeStyle.rack => _withScheme(base, _rack(base.colorScheme)),
 };
 
-/// The comp's warm blush field, white tiles and brick/ink signal.
-final ColorScheme _bentoScheme = MaterialTheme.lightScheme();
+/// Warm brand field: blush in light, deep ink in dark. Accent roles are kept.
+ColorScheme _bento(ColorScheme base) {
+  final dark = base.brightness == Brightness.dark;
+  return base.copyWith(
+    surface: dark ? const Color(0xFF1B1216) : const Color(0xFFFFF8F7),
+    onSurface: dark ? const Color(0xFFF6E6E9) : const Color(0xFF302326),
+    onSurfaceVariant: dark ? const Color(0xFFD5BCC5) : const Color(0xFF6D555D),
+    surfaceDim: dark ? const Color(0xFF140D10) : const Color(0xFFE9D9DE),
+    surfaceBright: dark ? const Color(0xFF49373F) : const Color(0xFFFFF8F7),
+    surfaceContainerLowest: dark ? const Color(0xFF160F12) : Colors.white,
+    surfaceContainerLow: dark
+        ? const Color(0xFF241B1F)
+        : const Color(0xFFFFF0F2),
+    surfaceContainer: dark ? const Color(0xFF2B2024) : const Color(0xFFF8ECEF),
+    surfaceContainerHigh: dark
+        ? const Color(0xFF35282E)
+        : const Color(0xFFF2E2E7),
+    surfaceContainerHighest: dark
+        ? const Color(0xFF423238)
+        : const Color(0xFFEDDAE1),
+    outline: dark ? const Color(0xFFA58A95) : const Color(0xFF8D727B),
+    outlineVariant: dark ? const Color(0xFF614B55) : const Color(0xFFE3CDD5),
+    inverseSurface: dark ? const Color(0xFFF6E6E9) : const Color(0xFF35282E),
+    onInverseSurface: dark ? const Color(0xFF302326) : const Color(0xFFF6E6E9),
+  );
+}
 
-/// The comp's graphite rack: near-black field, hairline steel, amber signal.
-const ColorScheme _rackScheme = ColorScheme(
-  brightness: Brightness.dark,
-  primary: Color(0xFFE9A63C),
-  onPrimary: Color(0xFF17130A),
-  primaryContainer: Color(0xFF3A2B10),
-  onPrimaryContainer: Color(0xFFFFDCA8),
-  secondary: Color(0xFFBFD0E2),
-  onSecondary: Color(0xFF101820),
-  secondaryContainer: Color(0xFFE9A63C),
-  onSecondaryContainer: Color(0xFF17130A),
-  tertiary: Color(0xFFCFD8E2),
-  onTertiary: Color(0xFF14181D),
-  tertiaryContainer: Color(0xFF2F3841),
-  onTertiaryContainer: Color(0xFFE8EDF2),
-  error: Color(0xFFFF8A80),
-  onError: Color(0xFF2B0A08),
-  errorContainer: Color(0xFF4A1512),
-  onErrorContainer: Color(0xFFFFDAD6),
-  surface: Color(0xFF11151A),
-  onSurface: Color(0xFFE8EDF2),
-  onSurfaceVariant: Color(0xFF9AA4AE),
-  surfaceDim: Color(0xFF0B0D10),
-  surfaceBright: Color(0xFF2F3841),
-  surfaceContainerLowest: Color(0xFF0C1014),
-  surfaceContainerLow: Color(0xFF151A20),
-  surfaceContainer: Color(0xFF1A2028),
-  surfaceContainerHigh: Color(0xFF20272F),
-  surfaceContainerHighest: Color(0xFF28313A),
-  outline: Color(0xFF5A6672),
-  outlineVariant: Color(0xFF2F3841),
-  shadow: Color(0xFF000000),
-  scrim: Color(0xFF000000),
-  inverseSurface: Color(0xFFE8EDF2),
-  onInverseSurface: Color(0xFF17130A),
-  inversePrimary: Color(0xFF8A5B00),
-);
+/// Instrument panel: graphite in dark, cool paper in light. Accent roles are
+/// kept, so the signal colour is whatever accent Settings selected.
+ColorScheme _rack(ColorScheme base) {
+  final dark = base.brightness == Brightness.dark;
+  return base.copyWith(
+    surface: dark ? const Color(0xFF11151A) : const Color(0xFFF3F4F6),
+    onSurface: dark ? const Color(0xFFE8EDF2) : const Color(0xFF1B1F24),
+    onSurfaceVariant: dark ? const Color(0xFF9AA4AE) : const Color(0xFF57616B),
+    surfaceDim: dark ? const Color(0xFF0B0D10) : const Color(0xFFE4E7EB),
+    surfaceBright: dark ? const Color(0xFF2F3841) : const Color(0xFFFFFFFF),
+    surfaceContainerLowest: dark
+        ? const Color(0xFF0C1014)
+        : const Color(0xFFFFFFFF),
+    surfaceContainerLow: dark
+        ? const Color(0xFF151A20)
+        : const Color(0xFFEAEDF1),
+    surfaceContainer: dark ? const Color(0xFF1A2028) : const Color(0xFFEFF1F4),
+    surfaceContainerHigh: dark
+        ? const Color(0xFF20272F)
+        : const Color(0xFFE6E9ED),
+    surfaceContainerHighest: dark
+        ? const Color(0xFF28313A)
+        : const Color(0xFFDDE1E6),
+    outline: dark ? const Color(0xFF5A6672) : const Color(0xFF6F7A85),
+    outlineVariant: dark ? const Color(0xFF2F3841) : const Color(0xFFCDD3DA),
+    inverseSurface: dark ? const Color(0xFFE8EDF2) : const Color(0xFF2A2E34),
+    onInverseSurface: dark ? const Color(0xFF17130A) : const Color(0xFFF3F4F6),
+  );
+}
 
 /// Replace a theme's colour roles while keeping its geometry and text scale.
 /// Text colours are re-applied because [ThemeData.textTheme] bakes the previous
