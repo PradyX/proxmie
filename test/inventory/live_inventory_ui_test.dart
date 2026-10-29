@@ -103,7 +103,8 @@ void main() {
     (tester) async {
       await boot(tester);
       expect(find.byKey(const Key('service-canvas-heading')), findsOneWidget);
-      expect(find.text('1 / 2 online'), findsOneWidget);
+      expect(find.text('1 / 2'), findsOneWidget);
+      expect(find.text('online'), findsOneWidget);
       expect(find.byType(ServiceCanvasMetric), findsNWidgets(4));
       expect(find.byType(MetricTile), findsNothing);
       expect(find.byKey(const Key('resource-refresh')), findsNothing);
@@ -334,7 +335,7 @@ void main() {
       await tap(tester, find.byKey(const Key('resource-refresh')));
       expect(transport.reads.length, verifications + 1);
       expect(find.text('Your account’s access is limited.'), findsNothing);
-      expect(find.text('1 running'), findsOneWidget);
+      expect(find.text('running'), findsOneWidget);
     },
   );
   resourceTest(

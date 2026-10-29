@@ -50,6 +50,7 @@ class ProxmieApp extends ConsumerWidget {
       surfaceStyle: appearance.surfaceStyle,
       contrast: appearance.contrast,
       glassOpacity: appearance.glassOpacity,
+      homeStyle: appearance.homeStyle,
     );
 
     return MaterialApp.router(

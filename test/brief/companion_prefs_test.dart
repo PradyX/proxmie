@@ -1271,13 +1271,14 @@ void main() {
       await tester.pumpWidget(_rackHarness(store, inventoryFixture(saved.id)));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('NODES'), findsOneWidget);
+      expect(find.text('LOAD'), findsOneWidget);
+      expect(find.text('MEMORY'), findsOneWidget);
       expect(find.text('GUESTS'), findsWidgets);
       expect(find.text('alpha'), findsOneWidget);
       expect(find.text('beta'), findsOneWidget);
-      expect(find.text('STORAGE'), findsOneWidget);
+      expect(find.text('STORAGE'), findsWidgets);
       expect(find.text('YOUR SERVICES'), findsOneWidget);
-      expect(find.text('home.lan:8123'), findsOneWidget);
+      expect(find.text(':8123'), findsOneWidget);
     });
 
     testWidgets('fits a phone at 200 percent text', (tester) async {
@@ -1295,7 +1296,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('alpha'), findsOneWidget);
-      expect(find.text('NODES'), findsOneWidget);
+      expect(find.text('LOAD'), findsOneWidget);
     });
   });
 }

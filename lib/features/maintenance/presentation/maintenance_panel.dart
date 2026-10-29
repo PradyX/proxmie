@@ -7,6 +7,12 @@ import 'package:proxmie/i18n/strings.g.dart';
 import '../application/maintenance_controller.dart';
 import '../domain/maintenance_window.dart';
 
+/// Opens the same add-window dialog Home's compact maintenance tile uses.
+Future<void> showAddMaintenanceWindow(BuildContext context) => showDialog<void>(
+  context: context,
+  builder: (_) => const _AddWindowDialog(),
+);
+
 /// Maintenance windows on Home. Everything here is user-authored and lives on
 /// this device; an expired window is never hidden — it says it expired.
 class MaintenancePanel extends ConsumerWidget {

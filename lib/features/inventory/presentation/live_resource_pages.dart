@@ -11,10 +11,11 @@ import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/domain/live_connection.dart';
 import 'package:proxmie/features/connections/presentation/api_connection_help_dialog.dart';
-import 'package:proxmie/shared/widgets/bento_layout.dart';
 import 'package:proxmie/shared/widgets/companion_widgets.dart';
 import 'package:proxmie/shared/widgets/home_style_scope.dart';
 import '../application/guest_filters.dart';
+import 'bento_home.dart';
+import 'home_widgets.dart';
 import '../application/live_inventory_controller.dart';
 import '../domain/inventory_format.dart';
 import '../domain/live_inventory.dart';
@@ -23,11 +24,8 @@ import 'package:proxmie/features/console/presentation/console_entry_panel.dart';
 import 'package:proxmie/features/storage/presentation/guest_backups_panel.dart';
 import 'package:proxmie/features/operations/presentation/guest_actions_panel.dart';
 import 'package:proxmie/features/brief/application/guest_pins.dart';
-import 'package:proxmie/features/brief/presentation/lab_brief_panel.dart';
 import 'package:proxmie/features/journal/application/node_journal_controller.dart';
-import 'package:proxmie/features/maintenance/presentation/maintenance_panel.dart';
 import 'rack_home.dart';
-import 'service_canvas_overview.dart';
 
 class LiveInventoryFrame extends ConsumerWidget {
   const LiveInventoryFrame({
@@ -176,114 +174,15 @@ class LiveHomePage extends ConsumerWidget {
       child: LiveInventoryFrame(
         title: t.home.title,
         subtitle: '',
-        heading: const ServiceCanvasHeading(),
+        heading: style == HomeStyle.rack
+            ? const SizedBox.shrink()
+            : const HomeHeadingBar(),
         builder: (data, fresh) => style == HomeStyle.rack
             ? RackHome(data: data)
-            : _BentoHome(data: data),
+            : BentoHome(data: data),
       ),
     );
   }
-}
-
-class _BentoHome extends StatelessWidget {
-  const _BentoHome({required this.data});
-
-  final LiveInventory data;
-
-  @override
-  Widget build(BuildContext context) {
-    final online = data.nodes
-        .where((n) => n.status == NodeStatus.online)
-        .length;
-    final offline = data.nodes
-        .where((n) => n.status == NodeStatus.offline)
-        .length;
-    final unknown = data.nodes
-        .where((n) => n.status == NodeStatus.unknown)
-        .length;
-    final totals = data.onlineTotals;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Home is a bento grid: one tile per concern, a single surface and
-        // radius, and every readout keeps its existing tap target and route.
-        BentoTile(
-          span: 2,
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
-          child: ServiceCanvasResourceStrip(
-            children: [
-              ServiceCanvasMetric(
-                label: t.serviceCanvas.visibleNodes,
-                value: '$online / ${data.nodes.length} online',
-                detail: '$offline offline · $unknown unknown',
-                onTap: () => context.go('/nodes'),
-              ),
-              ServiceCanvasMetric(
-                label: t.serviceCanvas.guests,
-                value: '${data.running} running',
-                detail:
-                    '${data.stopped} stopped · ${data.unknown} unknown · ${data.guests.where((g) => g.template).length} templates',
-                onTap: () => context.go('/guests'),
-              ),
-              ServiceCanvasMetric(
-                label: t.serviceCanvas.nodeCpu,
-                value: percent(totals.cpu),
-                detail: 'Online nodes · weighted by CPU count',
-                onTap: () => context.go('/nodes'),
-                fraction: totals.cpu,
-                showDetail: false,
-              ),
-              ServiceCanvasMetric(
-                label: t.serviceCanvas.nodeMemory,
-                value: _canvasMemory(totals),
-                detail: 'Online nodes with complete memory data',
-                onTap: () => context.go('/nodes'),
-                fraction: totals.memoryFraction,
-                showDetail: false,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        const LabBriefPanel(),
-        const SizedBox(height: 12),
-        BentoGrid(
-          children: [
-            BentoTile(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => context.go('/home/storage'),
-                  icon: const Icon(Icons.storage_outlined),
-                  label: Text(t.serviceCanvas.storageAndBackups),
-                ),
-              ),
-            ),
-            const MaintenancePanel(compact: true),
-          ],
-        ),
-        if (data.nodes.isEmpty && data.guests.isEmpty) ...[
-          const SizedBox(height: 16),
-          const MessagePanel(
-            title: 'No resources are visible yet.',
-            message:
-                'A successful empty read does not prove the cluster is empty. Check VM.Audit and Sys.Audit for your sign-in using Connection help.',
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-String _canvasMemory(ResourceMetrics metrics) {
-  if (metrics.memory == null || metrics.maxMemory == null) {
-    return memory(metrics);
-  }
-  final used = bytes(metrics.memory).split(' ');
-  final limit = bytes(metrics.maxMemory).split(' ');
-  return used.length == 2 && limit.length == 2 && used.last == limit.last
-      ? '${used.first} / ${limit.join(' ')}'
-      : memory(metrics);
 }
 
 class _ResourceStatus extends StatelessWidget {

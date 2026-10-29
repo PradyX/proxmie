@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:proxmie/core/theme/appearance_preferences.dart';
+import 'package:proxmie/core/theme/home_design.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/i18n/strings.g.dart';
 import 'package:proxmie/shared/widgets/home_style_scope.dart';
@@ -102,16 +103,27 @@ class ServiceCanvasMetric extends StatelessWidget {
     required this.onTap,
     this.fraction,
     this.showDetail = true,
+    this.suffix,
+    this.utilization = true,
   });
 
   final String label, value, detail;
   final double? fraction;
   final bool showDetail;
+
+  /// Small unit printed after the number, e.g. `%`, `online`, `of 32 GiB`.
+  final String? suffix;
+
+  /// Whether a high fraction is a problem. Counts like online nodes are not
+  /// utilization, so their full meter stays in the accent colour.
+  final bool utilization;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final design = HomeDesign.of(context);
+    final rack = design.isRack;
+    final hot = utilization && (fraction ?? 0) >= .85;
     return Tooltip(
       message: detail,
       child: Semantics(
@@ -120,44 +132,63 @@ class ServiceCanvasMetric extends StatelessWidget {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(rack ? 3 : 12),
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: EdgeInsets.symmetric(vertical: rack ? 4 : 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    label,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+                  Text(label.toUpperCase(), style: design.label),
                   const SizedBox(height: 7),
-                  Text(
-                    value,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -.5,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(value, style: design.numeral),
+                        if (suffix != null) ...[
+                          const SizedBox(width: 5),
+                          Text(suffix!, style: design.unit),
+                        ],
+                      ],
                     ),
                   ),
                   if (showDetail) ...[
                     const SizedBox(height: 6),
                     Text(
                       detail,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: design.mono.copyWith(
+                        fontSize: 10,
+                        color: design.inkMuted,
                       ),
                     ),
                   ],
                   if (fraction != null) ...[
-                    const SizedBox(height: 12),
-                    LinearProgressIndicator(
-                      value: fraction!.clamp(0, 1),
-                      minHeight: 5,
-                      borderRadius: BorderRadius.circular(6),
-                      semanticsLabel: label,
-                      semanticsValue: '${(fraction! * 100).round()}%',
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(rack ? 1 : 99),
+                      child: SizedBox(
+                        height: rack ? 3 : 6,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ColoredBox(color: design.track),
+                            FractionallySizedBox(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: fraction!.clamp(0.0, 1.0),
+                              child: ColoredBox(
+                                color: hot ? design.negative : design.signal,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ],

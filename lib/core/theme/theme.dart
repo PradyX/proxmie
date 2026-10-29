@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'appearance_preferences.dart';
 import 'appearance_surfaces.dart';
+import 'home_design.dart';
 
 /// Source colors from the supplied SVG and its rose background reference.
 abstract final class ProxmieColors {
@@ -19,15 +20,18 @@ class MaterialTheme {
     this.surfaceStyle = SurfaceStyle.solid,
     this.contrast = AppearancePreferences.defaultContrast,
     this.glassOpacity = AppearancePreferences.defaultGlassOpacity,
+    this.homeStyle = HomeStyle.bento,
   });
   final TextTheme textTheme;
   final AccentColor accent;
   final SurfaceStyle surfaceStyle;
+  final HomeStyle homeStyle;
   final double contrast, glassOpacity;
 
   // Paired palette previews and the app request the same immutable schemes.
   // Bound the cache so exploring contrast settings cannot grow it indefinitely.
-  static final _schemes = <(AccentColor, Brightness, double), ColorScheme>{};
+  static final _schemes =
+      <(AccentColor, Brightness, double, HomeStyle), ColorScheme>{};
 
   ColorScheme scheme(Brightness brightness, {double contrastLevel = 0}) {
     final userContrast = (contrast - 1).clamp(0.0, 1.0);
@@ -35,7 +39,7 @@ class MaterialTheme {
     final effectiveContrast = userContrast > contrastLevel
         ? userContrast
         : contrastLevel;
-    final key = (accent, brightness, effectiveContrast);
+    final key = (accent, brightness, effectiveContrast, homeStyle);
     final cached = _schemes[key];
     if (cached != null) return cached;
     final result = _accentScheme(brightness, effectiveContrast);
@@ -45,6 +49,15 @@ class MaterialTheme {
   }
 
   ColorScheme _accentScheme(Brightness brightness, double effectiveContrast) {
+    // Only neutral roles are style-owned; the accent keeps every chromatic
+    // role, so switching Home style never repaints the accent.
+    return homeStyleScheme(
+      _accentRoles(brightness, effectiveContrast),
+      homeStyle,
+    );
+  }
+
+  ColorScheme _accentRoles(Brightness brightness, double effectiveContrast) {
     if (accent == AccentColor.proxmie) {
       return _scheme(brightness, contrastLevel: effectiveContrast);
     }
@@ -94,16 +107,22 @@ class MaterialTheme {
     );
   }
 
-  static ColorScheme lightScheme() => _scheme(Brightness.light);
-  static ColorScheme darkScheme() => _scheme(Brightness.dark);
-  static ColorScheme lightMediumContrastScheme() =>
-      _scheme(Brightness.light, contrastLevel: 0.5);
-  static ColorScheme lightHighContrastScheme() =>
-      _scheme(Brightness.light, contrastLevel: 1);
-  static ColorScheme darkMediumContrastScheme() =>
-      _scheme(Brightness.dark, contrastLevel: 0.5);
-  static ColorScheme darkHighContrastScheme() =>
-      _scheme(Brightness.dark, contrastLevel: 1);
+  static ColorScheme lightScheme() =>
+      const MaterialTheme(TextTheme()).scheme(Brightness.light);
+  static ColorScheme darkScheme() =>
+      const MaterialTheme(TextTheme()).scheme(Brightness.dark);
+  static ColorScheme lightMediumContrastScheme() => const MaterialTheme(
+    TextTheme(),
+  ).scheme(Brightness.light, contrastLevel: .5);
+  static ColorScheme lightHighContrastScheme() => const MaterialTheme(
+    TextTheme(),
+  ).scheme(Brightness.light, contrastLevel: 1);
+  static ColorScheme darkMediumContrastScheme() => const MaterialTheme(
+    TextTheme(),
+  ).scheme(Brightness.dark, contrastLevel: .5);
+  static ColorScheme darkHighContrastScheme() => const MaterialTheme(
+    TextTheme(),
+  ).scheme(Brightness.dark, contrastLevel: 1);
 
   ThemeData light() => theme(scheme(Brightness.light));
   ThemeData dark() => theme(scheme(Brightness.dark));
@@ -213,24 +232,69 @@ class MaterialTheme {
   }
 
   ThemeData theme(ColorScheme colors) {
-    const controlRadius = BorderRadius.all(Radius.circular(14));
-    const panelRadius = BorderRadius.all(Radius.circular(24));
+    final rack = homeStyle == HomeStyle.rack;
+    final controlRadius = BorderRadius.circular(rack ? 6 : 14);
+    final panelRadius = BorderRadius.circular(rack ? 8 : 24);
+    final bodyFamily = rack ? 'Archivo' : 'Hanken Grotesk';
+    final displayFamily = rack ? 'Archivo' : 'Bricolage Grotesque';
     final typography = textTheme
-        .apply(bodyColor: colors.onSurface, displayColor: colors.onSurface)
+        .apply(
+          fontFamily: bodyFamily,
+          bodyColor: colors.onSurface,
+          displayColor: colors.onSurface,
+        )
         .copyWith(
-          headlineMedium: textTheme.headlineMedium?.copyWith(
+          displayLarge: textTheme.displayLarge?.copyWith(
+            fontFamily: displayFamily,
             color: colors.onSurface,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.8,
+            fontWeight: FontWeight.w600,
+            letterSpacing: rack ? -1.2 : -2.2,
+          ),
+          displayMedium: textTheme.displayMedium?.copyWith(
+            fontFamily: displayFamily,
+            color: colors.onSurface,
+            fontWeight: FontWeight.w600,
+            letterSpacing: rack ? -1 : -1.8,
+          ),
+          displaySmall: textTheme.displaySmall?.copyWith(
+            fontFamily: displayFamily,
+            color: colors.onSurface,
+            fontWeight: FontWeight.w600,
+            letterSpacing: rack ? -.8 : -1.4,
+          ),
+          headlineLarge: textTheme.headlineLarge?.copyWith(
+            fontFamily: displayFamily,
+            color: colors.onSurface,
+            fontWeight: FontWeight.w600,
+            letterSpacing: rack ? -.6 : -1.2,
+          ),
+          headlineMedium: textTheme.headlineMedium?.copyWith(
+            fontFamily: displayFamily,
+            color: colors.onSurface,
+            fontWeight: FontWeight.w600,
+            letterSpacing: rack ? -.5 : -1,
+          ),
+          headlineSmall: textTheme.headlineSmall?.copyWith(
+            fontFamily: displayFamily,
+            color: colors.onSurface,
+            fontWeight: FontWeight.w600,
           ),
           titleLarge: textTheme.titleLarge?.copyWith(
+            fontFamily: displayFamily,
             color: colors.onSurface,
             fontWeight: FontWeight.w600,
-            letterSpacing: -0.3,
+            letterSpacing: -.3,
           ),
           titleMedium: textTheme.titleMedium?.copyWith(
+            fontFamily: displayFamily,
             color: colors.onSurface,
             fontWeight: FontWeight.w600,
+          ),
+          labelSmall: textTheme.labelSmall?.copyWith(
+            fontFamily: rack ? 'IBM Plex Mono' : bodyFamily,
+            color: colors.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+            letterSpacing: rack ? 1.1 : .9,
           ),
         );
     final buttonShape = RoundedRectangleBorder(borderRadius: controlRadius);
@@ -241,7 +305,10 @@ class MaterialTheme {
       textTheme: typography,
       scaffoldBackgroundColor: colors.surface,
       canvasColor: colors.surface,
-      extensions: [SurfaceAppearance(surfaceStyle, glassOpacity: glassOpacity)],
+      extensions: [
+        SurfaceAppearance(surfaceStyle, glassOpacity: glassOpacity),
+        HomeDesign.resolve(colors, homeStyle),
+      ],
       appBarTheme: AppBarThemeData(
         backgroundColor: colors.surface,
         foregroundColor: colors.onSurface,
@@ -269,7 +336,7 @@ class MaterialTheme {
           horizontal: 18,
           vertical: 18,
         ),
-        border: const OutlineInputBorder(borderRadius: controlRadius),
+        border: OutlineInputBorder(borderRadius: controlRadius),
         enabledBorder: OutlineInputBorder(
           borderRadius: controlRadius,
           borderSide: BorderSide(color: colors.outline),
@@ -321,7 +388,7 @@ class MaterialTheme {
       chipTheme: ChipThemeData(
         backgroundColor: colors.surfaceContainerLow,
         selectedColor: colors.secondaryContainer,
-        shape: const RoundedRectangleBorder(borderRadius: controlRadius),
+        shape: RoundedRectangleBorder(borderRadius: controlRadius),
         side: BorderSide(color: colors.outlineVariant),
         labelStyle: typography.labelLarge?.copyWith(
           color: WidgetStateColor.resolveWith(
@@ -335,7 +402,7 @@ class MaterialTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: colors.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(borderRadius: panelRadius),
+        shape: RoundedRectangleBorder(borderRadius: panelRadius),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: colors.surfaceContainerLow,

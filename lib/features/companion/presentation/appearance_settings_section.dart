@@ -98,6 +98,11 @@ class AppearanceSettingsSection extends ConsumerWidget {
               ],
             ),
           ),
+          const SizedBox(height: 8),
+          Text(
+            t.appearance.surfaceStyleHint,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           const Divider(height: 32),
           _AppearanceGroup(
             title: t.appearance.homeLayout,

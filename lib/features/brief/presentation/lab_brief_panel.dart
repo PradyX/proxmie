@@ -25,7 +25,11 @@ import 'service_links_section.dart';
 /// visit — no new reads, no background work — and every line explains where
 /// its claims come from and navigates to the evidence.
 class LabBriefPanel extends ConsumerWidget {
-  const LabBriefPanel({super.key});
+  const LabBriefPanel({super.key, this.bare = false});
+
+  /// Renders only the evidence rows, without section chrome. Home's activity
+  /// tile supplies its own panel; the standalone section keeps the chrome.
+  final bool bare;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -83,21 +87,23 @@ class LabBriefPanel extends ConsumerWidget {
       currentVisit: currentVisit,
       now: now,
     );
+    final briefBody = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (brief.isEmpty)
+          const Text(
+            'Open a node or a guest to start collecting evidence the '
+            'brief can summarize.',
+          ),
+        for (final entry in brief.entries)
+          _BriefRow(entry: entry, connectionName: saved.name),
+      ],
+    );
+    if (bare) return briefBody;
     final briefSection = HomeCanvasSection(
       title: t.serviceCanvas.labBrief,
       meta: brief.isEmpty ? null : '${brief.entries.length}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (brief.isEmpty)
-            const Text(
-              'Open a node or a guest to start collecting evidence the '
-              'brief can summarize.',
-            ),
-          for (final entry in brief.entries)
-            _BriefRow(entry: entry, connectionName: saved.name),
-        ],
-      ),
+      child: briefBody,
     );
     final pinsSection = pins.isEmpty
         ? null
