@@ -1,5 +1,6 @@
+import 'package:proxmie/core/theme/appearance_provider.dart';
+import 'package:proxmie/core/theme/home_style_theme.dart';
 import 'package:proxmie/features/inventory/presentation/resource_monitor.dart';
-import 'package:proxmie/features/inventory/presentation/service_canvas_background.dart';
 import 'package:proxmie/features/notifications/presentation/notification_button.dart';
 import 'package:flutter/material.dart';
 import 'package:proxmie/core/theme/appearance_surfaces.dart';
@@ -65,7 +66,17 @@ class CompanionShell extends ConsumerWidget {
       (item) => location.startsWith(item.path),
     );
     final index = selected < 0 ? 0 : selected;
-    final colors = Theme.of(context).colorScheme;
+    final style = ref.watch(
+      appearanceProvider.select((state) => state.preferences.homeStyle),
+    );
+    // Home is a world of its own: its style theme reaches the app bar, rail,
+    // bottom navigation and icons while Home is open. Every other route keeps
+    // the app's accent theme.
+    final onHome = location == '/home';
+    final themed = onHome
+        ? homeStyleTheme(Theme.of(context), style)
+        : Theme.of(context);
+    final colors = themed.colorScheme;
     final desktop = MediaQuery.sizeOf(context).width >= 960;
     // ShellRoute's child is a Navigator and must have bounded height. Each
     // route scrolls its own page rather than putting the Navigator in a scroll.
@@ -75,11 +86,9 @@ class CompanionShell extends ConsumerWidget {
           (index <= 2 ||
               (location.startsWith('/scripts/') &&
                   location.endsWith('/install'))),
-      child: location == '/home'
-          ? ServiceCanvasBackground(child: SafeArea(child: child))
-          : SafeArea(child: child),
+      child: SafeArea(child: child),
     );
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(kToolbarHeight),
         child: FrostedPanel(
@@ -206,6 +215,9 @@ class CompanionShell extends ConsumerWidget {
               ),
             ),
     );
+    // Always keep the same element depth: adding or removing this wrapper when
+    // Home opens would rebuild — and remount — the whole route subtree.
+    return Theme(data: themed, child: scaffold);
   }
 }
 
