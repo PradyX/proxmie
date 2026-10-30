@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:proxmie/core/theme/home_design.dart';
 import 'package:proxmie/core/theme/theme.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
-import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/i18n/strings.g.dart';
 
 import '../application/live_inventory_controller.dart';
@@ -21,14 +20,7 @@ class GuestInventoryHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final design = HomeDesign.of(context);
     final inventory = ref.watch(liveInventoryProvider);
-    final live = ref.watch(liveConnectionProvider);
     final data = inventory.snapshot;
-    final fresh = inventory.fresh && live.connected;
-    final local = data?.checkedAt.toLocal();
-    final time = local == null
-        ? null
-        : '${local.hour.toString().padLeft(2, '0')}:'
-              '${local.minute.toString().padLeft(2, '0')}';
     return LayoutBuilder(
       builder: (context, constraints) {
         final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
@@ -71,8 +63,6 @@ class GuestInventoryHeader extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _GuestTopLine(data: data, fresh: fresh, time: time),
-              SizedBox(height: design.isRack ? 12 : 10),
               if (wide)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -92,120 +82,6 @@ class GuestInventoryHeader extends ConsumerWidget {
           ),
         );
       },
-    );
-  }
-}
-
-class _GuestTopLine extends StatelessWidget {
-  const _GuestTopLine({
-    required this.data,
-    required this.fresh,
-    required this.time,
-  });
-
-  final LiveInventory? data;
-  final bool fresh;
-  final String? time;
-
-  @override
-  Widget build(BuildContext context) {
-    final design = HomeDesign.of(context);
-    if (design.isRack) {
-      final eyebrow = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(width: 24, height: 1, color: design.hairline),
-          const SizedBox(width: 8),
-          Text(
-            'INVENTORY',
-            style: design.label.copyWith(
-              fontSize: 9.5,
-              letterSpacing: 1.5,
-              color: design.inkMuted,
-            ),
-          ),
-        ],
-      );
-      final stamp = data == null
-          ? null
-          : Text(
-              '${fresh ? 'FRESH' : 'LAST-KNOWN'} · '
-              '${data!.nodes.length} '
-              '${data!.nodes.length == 1 ? 'NODE' : 'NODES'} · '
-              '${data!.guests.length} VISIBLE',
-              style: design.mono.copyWith(
-                fontSize: 9.5,
-                letterSpacing: .8,
-                color: design.inkMuted,
-              ),
-            );
-      return Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 12,
-        runSpacing: 4,
-        children: [eyebrow, if (stamp != null) stamp],
-      );
-    }
-    final crumb = Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 8,
-      children: [
-        Text(
-          'Inventory',
-          style: design.body.copyWith(fontSize: 12.5, color: design.inkMuted),
-        ),
-        Text(
-          '/',
-          style: design.body.copyWith(fontSize: 12.5, color: design.hairline),
-        ),
-        Text(
-          t.guestInventory.title,
-          style: design.body.copyWith(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: design.ink,
-          ),
-        ),
-      ],
-    );
-    final pill = data == null
-        ? null
-        : Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: design.tileFill(context),
-              border: Border.all(color: design.hairline),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  fresh ? Icons.circle : Icons.history,
-                  size: fresh ? 6 : 10,
-                  color: fresh ? design.positive : design.inkMuted,
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    '${fresh ? 'Fresh' : 'Last-known'}'
-                    '${time == null ? '' : ' · read $time'}',
-                    style: design.body.copyWith(
-                      fontSize: 10.5,
-                      color: design.inkMuted,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 12,
-      runSpacing: 6,
-      children: [crumb, if (pill != null) pill],
     );
   }
 }

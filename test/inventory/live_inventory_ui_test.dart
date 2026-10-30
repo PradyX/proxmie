@@ -233,6 +233,8 @@ void main() {
         await container.read(appearanceProvider.notifier).setHomeStyle(style);
         await go(tester, '/guests');
         expect(find.text('VMs & LXCs'), findsWidgets);
+        expect(find.text('Inventory'), findsNothing);
+        expect(find.textContaining('Fresh'), findsNothing);
         expect(
           find.byKey(const Key('guest-inventory-columns')),
           findsOneWidget,
