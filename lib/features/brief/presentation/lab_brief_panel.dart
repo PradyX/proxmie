@@ -216,7 +216,9 @@ class _BriefRow extends StatelessWidget {
                     switch (entry.kind) {
                       BriefKind.attention => colors.error,
                       BriefKind.changes => colors.primary,
-                      BriefKind.backup => colors.tertiary,
+                      // Accent, never the palette's fixed magenta: backup
+                      // evidence has to read as part of the chosen accent.
+                      BriefKind.backup => colors.primary,
                       BriefKind.journal => colors.secondary,
                     },
               ),
