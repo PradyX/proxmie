@@ -397,6 +397,24 @@ void main() {
     },
   );
   resourceTest(
+    'expanded guest facts span the roster width instead of a fixed column',
+    (tester) async {
+      await boot(tester, size: const Size(1600, 1200));
+      await go(tester, '/guests');
+      final id = fixtureConnection().id;
+      await tap(tester, find.byKey(ValueKey('guest-disclosure/$id/vm-100')));
+      final card = find.byKey(ValueKey('guest-expanded/$id/vm-100'));
+      final cpu = find.byKey(const Key('guest-expanded-stat-cpu'));
+      final sent = find.byKey(const Key('guest-expanded-stat-network-sent'));
+      expect(tester.getTopLeft(cpu).dy, tester.getTopLeft(sent).dy);
+      expect(
+        tester.getTopRight(sent).dx,
+        closeTo(tester.getTopRight(card).dx - 16, 1.5),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+  resourceTest(
     'failure shows stale data and disconnected toolbar; refresh recovers',
     (tester) async {
       await boot(tester);

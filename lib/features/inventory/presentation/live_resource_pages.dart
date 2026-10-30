@@ -1318,11 +1318,10 @@ class _GuestLink extends StatelessWidget {
           const SizedBox(height: 8),
           const Divider(),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 16,
-            runSpacing: 18,
+          _GuestStatGrid(
             children: [
               _GuestStat(
+                key: const Key('guest-expanded-stat-cpu'),
                 label: 'CPU',
                 value: active
                     ? percent(metrics.cpu)
@@ -1333,12 +1332,14 @@ class _GuestLink extends StatelessWidget {
                 fraction: active ? metrics.cpu : null,
               ),
               _GuestStat(
+                key: const Key('guest-expanded-stat-memory'),
                 label: 'Memory',
                 value: bytes(active ? metrics.memory : metrics.maxMemory),
                 detail: active ? 'of ${bytes(metrics.maxMemory)}' : 'Allocated',
                 fraction: active ? metrics.memoryFraction : null,
               ),
               _GuestStat(
+                key: const Key('guest-expanded-stat-disk'),
                 label: 'Root disk',
                 value: bytes(metrics.maxDisk),
                 detail:
@@ -1347,16 +1348,19 @@ class _GuestLink extends StatelessWidget {
                     : 'Capacity · root image only',
               ),
               _GuestStat(
+                key: const Key('guest-expanded-stat-uptime'),
                 label: 'Uptime',
                 value: uptime(metrics.uptime),
                 detail: 'Since start',
               ),
               _GuestStat(
+                key: const Key('guest-expanded-stat-network-received'),
                 label: 'Network received',
                 value: bytes(metrics.netIn),
                 detail: 'Total since start',
               ),
               _GuestStat(
+                key: const Key('guest-expanded-stat-network-sent'),
                 label: 'Network sent',
                 value: bytes(metrics.netOut),
                 detail: 'Total since start',
@@ -1406,6 +1410,7 @@ class _GuestLink extends StatelessWidget {
 
 class _GuestStat extends StatelessWidget {
   const _GuestStat({
+    super.key,
     required this.label,
     required this.value,
     required this.detail,
@@ -1414,42 +1419,84 @@ class _GuestStat extends StatelessWidget {
   final String label, value, detail;
   final double? fraction;
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) => SizedBox(
-      width: (136 * MediaQuery.textScalerOf(context).scale(16) / 16)
-          .clamp(0.0, constraints.maxWidth)
-          .toDouble(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.labelMedium),
-          const SizedBox(height: 6),
-          Text(value, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Text(
-            detail,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: Theme.of(context).textTheme.labelMedium),
+      const SizedBox(height: 6),
+      Text(value, style: Theme.of(context).textTheme.titleMedium),
+      const SizedBox(height: 4),
+      Text(
+        detail,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+      if (fraction != null) ...[
+        const SizedBox(height: 8),
+        Semantics(
+          label: '$label usage',
+          value: '${(fraction! * 100).round()} percent',
+          child: ExcludeSemantics(
+            child: LinearProgressIndicator(
+              value: fraction!.clamp(0, 1),
+              minHeight: 4,
+              borderRadius: BorderRadius.circular(8),
             ),
           ),
-          if (fraction != null) ...[
-            const SizedBox(height: 8),
-            Semantics(
-              label: '$label usage',
-              value: '${(fraction! * 100).round()} percent',
-              child: ExcludeSemantics(
-                child: LinearProgressIndicator(
-                  value: fraction!.clamp(0, 1),
-                  minHeight: 4,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    ),
+        ),
+      ],
+    ],
   );
+}
+
+/// Six facts share the expanded card's width instead of stopping at a fixed
+/// column and leaving the right half of a wide page empty. Columns step down
+/// to three, two, then one as the available width or text scale grows.
+class _GuestStatGrid extends StatelessWidget {
+  const _GuestStatGrid({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final columns = width >= (136 * 6 + 16 * 5) * scale
+            ? 6
+            : width >= (136 * 3 + 16 * 2) * scale
+            ? 3
+            : width >= (136 * 2 + 16) * scale
+            ? 2
+            : 1;
+        final gap = 16.0 * scale;
+        final rows = <Widget>[];
+        for (var start = 0; start < children.length; start += columns) {
+          final cells = children.skip(start).take(columns).toList();
+          rows.add(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < columns; i++) ...[
+                  if (i > 0) SizedBox(width: gap),
+                  Expanded(
+                    child: i < cells.length ? cells[i] : const SizedBox(),
+                  ),
+                ],
+              ],
+            ),
+          );
+          if (start + columns < children.length) SizedBox(height: 18 * scale);
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: rows,
+        );
+      },
+    );
+  }
 }
 
 class LiveGuestsPage extends ConsumerStatefulWidget {

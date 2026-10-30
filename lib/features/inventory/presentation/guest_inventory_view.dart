@@ -1214,7 +1214,9 @@ class _GuestRosterRow extends StatelessWidget {
               decoration: BoxDecoration(
                 color: design.tileFill(context, design.tileMuted),
                 borderRadius: BorderRadius.circular(rack ? 3 : 14),
-                border: rack ? Border.all(color: design.hairline) : null,
+                border: Border.all(
+                  color: design.hairline.withValues(alpha: rack ? 1 : .7),
+                ),
               ),
               child: expandedBuilder(guest),
             ),
