@@ -117,7 +117,7 @@ class _ShellAppBar extends StatelessWidget implements PreferredSizeWidget {
       scrolledUnderElevation: 0,
       automaticallyImplyLeading: false,
       titleSpacing: compact ? 12 : (rack ? 18 : 20),
-      title: ProxmieLogo(compact: true, width: compact ? 24 : (rack ? 26 : 30)),
+      title: ProxmieLogo(width: compact ? 78 : (rack ? 92 : 116)),
       actions: [
         const NotificationButton(),
         const SizedBox(width: 2),
