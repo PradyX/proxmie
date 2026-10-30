@@ -14,7 +14,6 @@ import 'package:proxmie/features/guest_reuse/presentation/clone_guest_page.dart'
 import 'package:proxmie/features/scripts/presentation/scripts_page.dart';
 import 'package:proxmie/features/scripts/presentation/script_details_page.dart';
 import 'package:proxmie/features/scripts/presentation/upstream_install_page.dart';
-import 'package:proxmie/features/connections/presentation/connections_page.dart';
 import 'package:proxmie/features/connections/presentation/server_setup_page.dart';
 import 'package:proxmie/features/journal/presentation/node_journal_page.dart';
 import 'package:proxmie/features/monitoring/presentation/observer_monitoring_page.dart';
@@ -257,10 +256,11 @@ GoRouter appRouter(Ref ref) {
               ),
             ],
           ),
+          // The saved connection now lives in Settings; old links and
+          // notification routes still land on it.
           GoRoute(
             path: AppRoutes.connections,
-            pageBuilder: (context, state) =>
-                _companionPage(state, const ConnectionsPage()),
+            redirect: (context, state) => AppRoutes.settings,
           ),
           GoRoute(
             path: AppRoutes.settings,

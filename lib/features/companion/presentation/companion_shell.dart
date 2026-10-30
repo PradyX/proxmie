@@ -35,11 +35,6 @@ class CompanionShell extends ConsumerWidget {
     (path: '/nodes', label: 'Nodes', asset: 'assets/icons/nav-nodes.svg'),
     (path: '/scripts', label: 'Scripts', asset: 'assets/icons/nav-scripts.svg'),
     (
-      path: '/connections',
-      label: 'Servers',
-      asset: 'assets/icons/nav-servers.svg',
-    ),
-    (
       path: '/settings',
       label: 'Settings',
       asset: 'assets/icons/nav-settings.svg',

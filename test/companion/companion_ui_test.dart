@@ -248,7 +248,7 @@ void main() {
     final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
     expect(
       bar.destinations.cast<NavigationDestination>().map((item) => item.label),
-      ['Home', 'VMs & LXCs', 'Nodes', 'Scripts', 'Servers', 'Settings'],
+      ['Home', 'VMs & LXCs', 'Nodes', 'Scripts', 'Settings'],
     );
     bar.onDestinationSelected!(1);
     await tester.pump();
@@ -428,5 +428,24 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.next);
     await tester.pumpAndSettle();
     expect(find.text('Want an optional backup address?'), findsOneWidget);
+  });
+
+  check('settings holds the saved connection card', (tester) async {
+    await start(tester, size: const Size(1200, 1000));
+    await go(tester, '/settings');
+    // The old Servers destination is gone; its route now lands here.
+    expect(find.text('Make yourself at home.'), findsOneWidget);
+    expect(find.text('Edit connection'), findsOneWidget);
+    expect(find.text('Remove connection'), findsOneWidget);
+    // Wide cards put the connection facts in two columns, not one thin strip.
+    final addressLabel = container.read(liveConnectionProvider).connected
+        ? 'Active address'
+        : 'Saved primary';
+    final address = tester.getTopLeft(find.text(addressLabel));
+    final authentication = tester.getTopLeft(find.text('Authentication'));
+    expect(authentication.dy, address.dy);
+    expect(authentication.dx, greaterThan(address.dx));
+    await go(tester, '/connections');
+    expect(find.text('Make yourself at home.'), findsOneWidget);
   });
 }

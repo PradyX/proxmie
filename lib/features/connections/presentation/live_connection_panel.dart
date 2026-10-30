@@ -26,6 +26,8 @@ class LiveConnectionPanel extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Its own line: at 200% text the chip is wider than a title row can
+          // share, and a scale-safe layout beats a clever one.
           Align(
             alignment: Alignment.centerLeft,
             child: StatusTag(
@@ -41,28 +43,40 @@ class LiveConnectionPanel extends ConsumerWidget {
             const SizedBox(height: 12),
           ],
           if (saved != null) ...[
-            DetailLine(
-              live.connected ? 'Active address' : 'Saved primary',
-              verification?.activeUrl ?? saved.primary.url,
-            ),
-            DetailLine(
-              'Authentication',
-              saved.authenticationMethod == AuthenticationMethod.apiToken
-                  ? 'API token'
-                  : 'Username & password',
-            ),
-            DetailLine(
-              saved.authenticationMethod == AuthenticationMethod.apiToken
-                  ? 'API token ID'
-                  : 'Username',
-              saved.credentialId,
+            _DetailGrid(
+              details: [
+                DetailLine(
+                  live.connected ? 'Active address' : 'Saved primary',
+                  verification?.activeUrl ?? saved.primary.url,
+                ),
+                DetailLine(
+                  'Authentication',
+                  saved.authenticationMethod == AuthenticationMethod.apiToken
+                      ? 'API token'
+                      : 'Username & password',
+                ),
+                DetailLine(
+                  saved.authenticationMethod == AuthenticationMethod.apiToken
+                      ? 'API token ID'
+                      : 'Username',
+                  saved.credentialId,
+                ),
+                if (verification != null && live.connected) ...[
+                  DetailLine('Proxmox VE version', verification.version),
+                  DetailLine(
+                    'Last verified',
+                    verification.checkedAt
+                        .toLocal()
+                        .toString()
+                        .split('.')
+                        .first,
+                  ),
+                ],
+                if (saved.localBackup != null)
+                  DetailLine('Local backup', saved.localBackup!.url),
+              ],
             ),
             if (verification != null && live.connected) ...[
-              DetailLine('Proxmox VE version', verification.version),
-              DetailLine(
-                'Last verified',
-                verification.checkedAt.toLocal().toString().split('.').first,
-              ),
               Text(
                 verification.privilegeCount == 0
                     ? 'Signed in, but no resource privileges were reported. Review permissions in Proxmox.'
@@ -71,7 +85,6 @@ class LiveConnectionPanel extends ConsumerWidget {
             ],
             const SizedBox(height: 12),
             if (saved.localBackup != null) ...[
-              DetailLine('Local backup', saved.localBackup!.url),
               Text(
                 saved.backupVerified
                     ? 'Backup certificate matches the primary. It can be tried once on a network failure.'
@@ -270,4 +283,33 @@ class LiveConnectionPanel extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Connection facts read as one column while the card is narrow and as two
+/// even columns once there is width to spare, so a desktop card doesn't run a
+/// single thin column down the left with an empty right half.
+class _DetailGrid extends StatelessWidget {
+  const _DetailGrid({required this.details});
+
+  final List<Widget> details;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      if (box.maxWidth < 620) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: details,
+        );
+      }
+      const gap = 32.0;
+      final width = (box.maxWidth - gap) / 2;
+      return Wrap(
+        spacing: gap,
+        children: [
+          for (final detail in details) SizedBox(width: width, child: detail),
+        ],
+      );
+    },
+  );
 }

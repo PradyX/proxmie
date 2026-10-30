@@ -1,7 +1,7 @@
 name: proxmie
 description: "A modern Proxmox companion app."
 publish_to: 'none'
-version: 0.22.10+58
+version: 0.22.11+59
 
 environment:
   sdk: ^3.10.8

@@ -72,7 +72,7 @@ void main() {
       try {
         await start(tester);
         final nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
-        expect(nav.destinations.length, 6);
+        expect(nav.destinations.length, 5);
         expect(nav.selectedIndex, 3);
         expect(find.text('Scripts'), findsOneWidget);
         expect(find.text('AdGuard Home'), findsOneWidget);
