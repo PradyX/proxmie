@@ -10,6 +10,10 @@ import 'home_widgets.dart';
 /// Home in the Rack style: a guest elevation on the left, then hairline
 /// instrument strips for vitals, services, alerts, tasks, storage and
 /// maintenance. Every row keeps its existing destination.
+///
+/// Wide layouts drop the page heading — the rail card already names the saved
+/// server — and fold its facts into one caption above the vitals band. Narrow
+/// layouts keep the full heading, where that card is out of sight.
 class RackHome extends StatelessWidget {
   const RackHome({super.key, required this.data});
 
@@ -36,18 +40,23 @@ class RackHome extends StatelessWidget {
             ],
           );
         }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const HomeHeadingBar(),
-            SizedBox(height: design.gap),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(width: 292, child: rail),
-                SizedBox(width: design.gap),
-                Expanded(child: main),
-              ],
+            SizedBox(width: 292, child: rail),
+            SizedBox(width: design.gap),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  RackStatusLine(
+                    key: const Key('rack-status-line'),
+                    checkedAt: data.checkedAt,
+                  ),
+                  const SizedBox(height: 8),
+                  main,
+                ],
+              ),
             ),
           ],
         );

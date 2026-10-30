@@ -1280,13 +1280,11 @@ void main() {
       expect(find.text('YOUR SERVICES'), findsOneWidget);
       expect(find.text(':8123'), findsOneWidget);
 
-      // The Home lab heading leads the page; the guest rail sits below it.
-      final heading = tester.getTopLeft(
-        find.byKey(const Key('service-canvas-heading')),
-      );
-      final rail = tester.getTopLeft(find.text('GUESTS').first);
-      expect(heading.dx, lessThan(rail.dx));
-      expect(heading.dy, lessThan(rail.dy));
+      // Wide Rack drops the page heading: the rail card already names the
+      // server, so its facts become one caption above the vitals band.
+      expect(find.byKey(const Key('service-canvas-heading')), findsNothing);
+      expect(find.byKey(const Key('rack-status-line')), findsOneWidget);
+      expect(find.textContaining('READ '), findsOneWidget);
     });
 
     testWidgets('fits a phone at 200 percent text', (tester) async {
@@ -1305,6 +1303,8 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('alpha'), findsOneWidget);
       expect(find.text('LOAD'), findsOneWidget);
+      // Narrow layouts keep the full heading; the rail card is out of sight.
+      expect(find.byKey(const Key('service-canvas-heading')), findsOneWidget);
     });
   });
 }

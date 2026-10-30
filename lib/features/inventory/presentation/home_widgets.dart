@@ -317,6 +317,55 @@ class HomeHeading extends StatelessWidget {
   }
 }
 
+/// One thin caption for Rack's wide layout: the saved server, its connection
+/// state and the time of this read, sitting on the vitals band's top rule.
+class RackStatusLine extends ConsumerWidget {
+  const RackStatusLine({super.key, required this.checkedAt});
+
+  final DateTime? checkedAt;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final live = ref.watch(liveConnectionProvider);
+    final design = HomeDesign.of(context);
+    final local = checkedAt?.toLocal();
+    final time = local == null
+        ? null
+        : '${local.hour.toString().padLeft(2, '0')}:'
+              '${local.minute.toString().padLeft(2, '0')}';
+    final label = design.label.copyWith(fontSize: 9.5, color: design.inkMuted);
+    return Row(
+      children: [
+        Flexible(
+          child: Text(
+            live.saved?.name ?? 'Proxmie',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: design.title.copyWith(fontSize: 12.5),
+          ),
+        ),
+        _dot(design),
+        Container(
+          width: 5,
+          height: 5,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: live.connected ? design.positive : design.negative,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(live.connected ? 'Online' : 'Offline', style: label),
+        if (time != null) ...[_dot(design), Text('READ $time', style: label)],
+      ],
+    );
+  }
+
+  Widget _dot(HomeDesign design) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 8),
+    child: Text('\u00b7', style: design.mono.copyWith(fontSize: 12)),
+  );
+}
+
 class _StatusChip extends StatelessWidget {
   const _StatusChip({required this.label, required this.dot});
   final String label;
