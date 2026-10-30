@@ -14,9 +14,9 @@ import 'companion_controller.dart';
 import 'connection_status_button.dart';
 
 /// The app shell. Its geometry and type follow the selected Home style
-/// everywhere: Rack is a narrow instrument rail with a mono title bar, Bento is
-/// a labelled editorial sidebar on the accent's field. Brightness, accent and the
-/// solid/frosted surface setting all keep coming from Settings.
+/// everywhere: both styles share an expanded, labelled navigation rail, with
+/// Rack's square geometry and Bento's soft editorial treatment. Brightness,
+/// accent and the solid/frosted surface setting all keep coming from Settings.
 class CompanionShell extends ConsumerWidget {
   const CompanionShell({
     super.key,
@@ -147,64 +147,12 @@ class _SideRail extends StatelessWidget {
   final String? sessionName;
 
   @override
-  Widget build(BuildContext context) => design.isRack
-      ? _RackRail(design: design, index: index)
-      : _BentoRail(design: design, index: index, sessionName: sessionName);
+  Widget build(BuildContext context) =>
+      _NavRail(design: design, index: index, sessionName: sessionName);
 }
 
-class _RackRail extends StatelessWidget {
-  const _RackRail({required this.design, required this.index});
-  final HomeDesign design;
-  final int index;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 74,
-    decoration: BoxDecoration(
-      color: design.chrome,
-      border: Border(right: BorderSide(color: design.hairline)),
-    ),
-    child: SafeArea(
-      top: false,
-      child: Column(
-        children: [
-          const SizedBox(height: 16),
-          for (var i = 0; i < CompanionShell._items.length; i++)
-            _RailItem(
-              design: design,
-              item: CompanionShell._items[i],
-              selected: i == index,
-              rack: true,
-            ),
-          const Spacer(),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 18),
-            child: Container(
-              width: 26,
-              height: 26,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: design.hairline),
-              ),
-              child: Text(
-                'PX',
-                style: design.label.copyWith(
-                  fontSize: 8,
-                  letterSpacing: .3,
-                  color: design.chromeMuted,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _BentoRail extends StatelessWidget {
-  const _BentoRail({
+class _NavRail extends StatelessWidget {
+  const _NavRail({
     required this.design,
     required this.index,
     required this.sessionName,
@@ -238,7 +186,7 @@ class _BentoRail extends StatelessWidget {
                         design: design,
                         item: CompanionShell._items[i],
                         selected: i == index,
-                        rack: false,
+                        rack: design.isRack,
                       ),
                   ],
                 ),
@@ -249,7 +197,7 @@ class _BentoRail extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: design.tile,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(design.isRack ? 6 : 14),
                 border: Border.all(color: design.hairline),
               ),
               child: Column(
@@ -324,62 +272,45 @@ class _RailItem extends StatelessWidget {
       color: selected
           ? design.signal.withValues(alpha: design.isDark ? .18 : .10)
           : Colors.transparent,
-      borderRadius: BorderRadius.circular(rack ? 8 : 11),
+      borderRadius: BorderRadius.circular(rack ? 6 : 11),
       child: InkWell(
         key: ValueKey('nav-${item.path}'),
-        borderRadius: BorderRadius.circular(rack ? 8 : 11),
+        borderRadius: BorderRadius.circular(rack ? 6 : 11),
         onTap: () => context.go(item.path),
-        child: rack
-            ? Container(
-                height: 44,
-                margin: const EdgeInsets.symmetric(vertical: 3),
-                alignment: Alignment.center,
-                child: Tooltip(
-                  message: item.label,
-                  child: _NavIcon(asset: item.asset, size: 20, color: ink),
-                ),
-              )
-            : Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 10,
-                ),
-                child: Row(
-                  children: [
-                    _NavIcon(asset: item.asset, size: 18, color: ink),
-                    const SizedBox(width: 11),
-                    Expanded(
-                      child: Text(
-                        item.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: design.body.copyWith(
-                          fontSize: 13,
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                          color: selected
-                              ? design.chromeInk
-                              : design.chromeMuted,
-                        ),
-                      ),
-                    ),
-                    if (selected)
-                      Container(
-                        width: 5,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          color: design.signal,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                  ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          child: Row(
+            children: [
+              _NavIcon(asset: item.asset, size: rack ? 20 : 18, color: ink),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Text(
+                  item.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: design.body.copyWith(
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: selected ? design.chromeInk : design.chromeMuted,
+                  ),
                 ),
               ),
+              if (selected)
+                Container(
+                  width: 5,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: design.signal,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: rack ? 0 : 2),
+      padding: const EdgeInsets.symmetric(vertical: 2),
       child: tile,
     );
   }
