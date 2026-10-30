@@ -81,6 +81,20 @@ class PageHeading extends StatelessWidget {
   );
 }
 
+/// Lets a page that already draws its own section chrome keep a panel's
+/// content without a second card and title inside it. Detail pages use one
+/// visual system for every section, so a panel that hard-codes a
+/// [CompanionPanel] can still be composed into a rack band or bento tile.
+class BareCompanionPanels extends InheritedWidget {
+  const BareCompanionPanels({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<BareCompanionPanels>() != null;
+
+  @override
+  bool updateShouldNotify(BareCompanionPanels oldWidget) => false;
+}
+
 class CompanionPanel extends StatelessWidget {
   const CompanionPanel({
     super.key,
@@ -98,36 +112,40 @@ class CompanionPanel extends StatelessWidget {
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) => FrostedPanel(
-    borderRadius: BorderRadius.circular(24),
-    child: Card(
-      color: color == null ? null : appearanceSurfaceColor(context, color!),
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (title != null) ...[
-              Row(
+  Widget build(BuildContext context) => BareCompanionPanels.of(context)
+      ? child
+      : FrostedPanel(
+          borderRadius: BorderRadius.circular(24),
+          child: Card(
+            color: color == null
+                ? null
+                : appearanceSurfaceColor(context, color!),
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Text(
-                      title!,
-                      style: Theme.of(context).textTheme.titleLarge,
+                  if (title != null) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title!,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ),
+                        if (action != null) action!,
+                      ],
                     ),
-                  ),
-                  if (action != null) action!,
+                    const SizedBox(height: 18),
+                  ],
+                  child,
                 ],
               ),
-              const SizedBox(height: 18),
-            ],
-            child,
-          ],
-        ),
-      ),
-    ),
-  );
+            ),
+          ),
+        );
 }
 
 class TileGrid extends StatelessWidget {

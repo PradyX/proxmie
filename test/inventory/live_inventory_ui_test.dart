@@ -6,6 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:proxmie/app.dart';
 import 'package:proxmie/core/navigation/app_router.dart';
+import 'package:proxmie/core/theme/appearance_preferences.dart';
+import 'package:proxmie/core/theme/appearance_provider.dart';
+import 'package:proxmie/core/theme/appearance_store.dart';
 import 'package:proxmie/core/theme/theme.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
 import 'package:proxmie/features/connections/data/proxmox_client.dart';
@@ -16,9 +19,22 @@ import 'package:proxmie/features/inventory/presentation/service_canvas_overview.
 import '../connections/helpers.dart';
 import 'fixtures.dart';
 
+class _TestAppearanceStore implements AppearanceStore {
+  AppearancePreferences preferences = const AppearancePreferences();
+
+  @override
+  Future<AppearancePreferences> load() async => preferences;
+
+  @override
+  Future<void> save(AppearancePreferences preferences) async {
+    this.preferences = preferences;
+  }
+}
+
 void main() {
   late ProviderContainer container;
   late InventoryFixtureTransport transport;
+  late _TestAppearanceStore appearance;
   Future<void> boot(
     WidgetTester tester, {
     Size size = const Size(1280, 1000),
@@ -34,8 +50,10 @@ void main() {
           (_) async => null,
         );
     transport = InventoryFixtureTransport();
+    appearance = _TestAppearanceStore();
     container = ProviderContainer(
       overrides: [
+        appearanceStoreProvider.overrideWithValue(appearance),
         inventoryRefreshPolicyProvider.overrideWithValue(policy),
         notificationStoreProvider.overrideWithValue(MemoryNotificationStore()),
         liveConnectionsSupportedProvider.overrideWithValue(true),
@@ -73,6 +91,22 @@ void main() {
         tester.getSize(cards.at(i)).height,
         tester.getSize(cards.at(i + 1)).height,
       );
+    }
+  }
+
+  void expectUsageRow(WidgetTester tester) {
+    final metrics = [
+      find.byKey(const Key('guest-usage-cpu')),
+      find.byKey(const Key('guest-usage-memory')),
+      find.byKey(const Key('guest-usage-disk')),
+      find.byKey(const Key('guest-usage-uptime')),
+    ];
+    for (final metric in metrics) {
+      expect(metric, findsOneWidget);
+    }
+    final top = tester.getTopLeft(metrics.first).dy;
+    for (final metric in metrics.skip(1)) {
+      expect(tester.getTopLeft(metric).dy, top);
     }
   }
 
@@ -171,10 +205,13 @@ void main() {
       await tap(tester, find.text('LXC details'));
       expect(find.text('LXC container 101'), findsOneWidget);
       expect(find.text('Active address'), findsNothing);
-      expectMatchingMetricHeights(tester);
-      expect(find.text('Root disk capacity'), findsOneWidget);
+      expectUsageRow(tester);
+      expect(find.text('Root disk'), findsOneWidget);
       expect(find.text('Unavailable'), findsWidgets);
-      expect(find.text('8.0 GiB'), findsOneWidget);
+      expect(
+        find.textContaining('8.0 GiB', findRichText: true),
+        findsOneWidget,
+      );
       await tap(tester, find.text('Explore its node'));
       expect(find.text('3 visible VMs & LXCs on this node'), findsOneWidget);
       expect(transport.resourceReads, hasLength(1));
@@ -368,24 +405,27 @@ void main() {
     },
   );
   resourceTest(
-    'VM/LXC details facts are a grid on a wide card and one per row on a phone',
+    'VM/LXC details keep their facts in a grid on a wide page and one per row on a phone',
     (tester) async {
       await boot(tester, size: const Size(1600, 1400));
       await go(tester, '/guests/container-101');
-      final type = tester.getTopLeft(find.text('Type and ID'));
-      final node = tester.getTopLeft(find.text('Node'));
+      final type = tester.getTopLeft(find.byKey(const Key('guest-fact-type')));
+      final node = tester.getTopLeft(find.byKey(const Key('guest-fact-node')));
       // Side by side: the second fact starts on the same line, to the right of
       // the first, instead of owning a full-width row of its own under it.
       expect(node.dy, type.dy);
       expect(node.dx, greaterThan(type.dx));
-      // Status, the pin and the node link share the line above that grid
-      // rather than each taking a row of the card.
+      // The identity and its controls lead the fact grid rather than appearing
+      // below it.
+      final id = container.read(liveInventoryProvider).snapshot!.connectionId;
+      final pin = find.byKey(ValueKey('pin/$id/container-101'));
+      expect(pin, findsOneWidget);
+      expect(tester.getTopLeft(pin).dy, lessThan(type.dy));
       expect(
-        (tester.getTopLeft(find.textContaining('Home brief')).dy -
-                tester.getTopLeft(find.text('Explore its node')).dy)
-            .abs(),
-        lessThan(12),
+        tester.getTopLeft(find.text('Explore its node')).dy,
+        lessThan(type.dy),
       );
+      expectUsageRow(tester);
       expect(tester.takeException(), isNull);
 
       // A phone at 200% text has no room for columns, so the same facts go
@@ -394,8 +434,10 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       await tester.pumpAndSettle();
       expect(
-        tester.getTopLeft(find.text('Node')).dy,
-        greaterThan(tester.getTopLeft(find.text('Type and ID')).dy),
+        tester.getTopLeft(find.byKey(const Key('guest-fact-node'))).dy,
+        greaterThan(
+          tester.getTopLeft(find.byKey(const Key('guest-fact-type'))).dy,
+        ),
       );
       expect(tester.takeException(), isNull);
     },
@@ -453,6 +495,69 @@ void main() {
           expect(transport.resourceReads, hasLength(reads));
           expect(tester.takeException(), isNull);
         }
+      }
+    },
+  );
+  resourceTest(
+    'guest details keeps configuration and backups behind compact management tiles',
+    (tester) async {
+      await boot(tester, size: const Size(1600, 1400));
+      await go(tester, '/guests/vm-100');
+      await tap(tester, find.byKey(const Key('guest-config-edit')));
+      expect(find.text('Read current configuration'), findsOneWidget);
+      await tap(tester, find.byTooltip('Close'));
+      expect(find.text('Read current configuration'), findsNothing);
+      await tap(tester, find.byKey(const Key('guest-backups-open')));
+      expect(find.text('Snapshots and rollback'), findsOneWidget);
+      await tap(tester, find.byTooltip('Close'));
+      expect(find.text('Snapshots and rollback'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      tester.view.physicalSize = const Size(320, 900);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(const Key('guest-config-edit')));
+      expect(find.text('Read current configuration'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tap(tester, find.byTooltip('Close'));
+      await tap(tester, find.byKey(const Key('guest-backups-open')));
+      expect(find.text('Snapshots and rollback'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tap(tester, find.byTooltip('Close'));
+    },
+  );
+  resourceTest(
+    'guest details takes both Home styles and stays whole on a phone',
+    (tester) async {
+      await boot(tester, size: const Size(1600, 1400));
+      await go(tester, '/guests/vm-100');
+      for (final (style, brightness) in [
+        (HomeStyle.rack, Brightness.dark),
+        (HomeStyle.bento, Brightness.light),
+      ]) {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        await container.read(appearanceProvider.notifier).setHomeStyle(style);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('guest-usage-cpu')), findsOneWidget);
+        expect(
+          find.text(
+            style == HomeStyle.rack
+                ? 'NETWORK & DISK ACTIVITY'
+                : 'Network & disk activity',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Edit configuration'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+      tester.view.physicalSize = const Size(320, 900);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      for (final style in HomeStyle.values) {
+        await container.read(appearanceProvider.notifier).setHomeStyle(style);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('guest-usage-cpu')), findsOneWidget);
+        expect(find.text('Edit configuration'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       }
     },
   );

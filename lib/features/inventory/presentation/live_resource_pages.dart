@@ -1,5 +1,3 @@
-import 'package:proxmie/features/guest_management/presentation/guest_editor_panel.dart';
-import 'package:proxmie/features/guest_reuse/presentation/clone_guest_page.dart';
 import 'package:proxmie/i18n/strings.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,11 +18,9 @@ import '../application/live_inventory_controller.dart';
 import '../domain/inventory_format.dart';
 import '../domain/live_inventory.dart';
 import '../domain/saved_guest_filter.dart';
-import 'package:proxmie/features/console/presentation/console_entry_panel.dart';
-import 'package:proxmie/features/storage/presentation/guest_backups_panel.dart';
 import 'package:proxmie/features/operations/presentation/guest_actions_panel.dart';
-import 'package:proxmie/features/brief/application/guest_pins.dart';
 import 'package:proxmie/features/journal/application/node_journal_controller.dart';
+import 'guest_detail_view.dart';
 import 'rack_home.dart';
 
 class LiveInventoryFrame extends ConsumerWidget {
@@ -1007,7 +1003,9 @@ class _LiveGuestsPageState extends ConsumerState<LiveGuestsPage> {
   Widget build(BuildContext context) => LiveInventoryFrame(
     title: widget.guestId == null ? t.guestInventory.title : 'VM / LXC details',
     subtitle: 'Your VMs and LXCs, a little easier to find.',
-    heading: widget.guestId == null ? const _GuestInventoryHeading() : null,
+    heading: widget.guestId == null
+        ? const _GuestInventoryHeading()
+        : const SizedBox.shrink(),
     back: widget.guestId == null ? null : '/guests',
     builder: (data, fresh) {
       if (widget.guestId != null) {
@@ -1022,132 +1020,7 @@ class _LiveGuestsPageState extends ConsumerState<LiveGuestsPage> {
           );
         }
         final guest = matches.first;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            CompanionPanel(
-              title: guest.name,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Status, the pin and the node link are three short
-                  // controls: one line holds all of them on any card that has
-                  // room, and they wrap rather than squeeze on a narrow one.
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      _ResourceStatus(
-                        guest.template ? 'template' : guest.status.name,
-                        fresh,
-                        warning:
-                            !guest.template &&
-                            guest.status == GuestStatus.unknown,
-                      ),
-                      _PinToggle(
-                        connectionId: guest.connectionId,
-                        routeId: guest.routeId,
-                      ),
-                      TextButton(
-                        onPressed: () => context.push(
-                          '/nodes/${Uri.encodeComponent(guest.node)}',
-                        ),
-                        child: const Text('Explore its node'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  // The facts are a grid, not one full-width row each: stacked,
-                  // they left most of a wide card empty to the right of every
-                  // value. Same label-above-value shape, several per row, and
-                  // still a single column on a phone at 200% text.
-                  TileGrid(
-                    maxColumns: 4,
-                    // Three per row on a tablet-width card, up to four on a
-                    // desktop, one on a phone: a 180 minimum left the third
-                    // fact alone on a half-empty second row.
-                    minTileWidth: 150,
-                    children: [
-                      DetailLine(
-                        'Type and ID',
-                        '${guest.kind.label} ${guest.id}',
-                      ),
-                      DetailLine('Node', guest.node),
-                      if (guest.pool != null) DetailLine('Pool', guest.pool!),
-                      if (guest.tags.isNotEmpty)
-                        DetailLine('Tags', guest.tags.join(', ')),
-                      if (guest.lock != null)
-                        DetailLine('Server lock', guest.lock!),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            ResourceMetricTiles(metrics: guest.metrics),
-            const SizedBox(height: 20),
-            CompanionPanel(
-              title: 'Network & disk activity',
-              child: Wrap(
-                spacing: 24,
-                runSpacing: 20,
-                children: [
-                  _GuestStat(
-                    label: 'Network received',
-                    value: bytes(guest.metrics.netIn),
-                    detail: 'Total since start',
-                  ),
-                  _GuestStat(
-                    label: 'Network sent',
-                    value: bytes(guest.metrics.netOut),
-                    detail: 'Total since start',
-                  ),
-                  _GuestStat(
-                    label: 'Disk read',
-                    value: bytes(guest.metrics.diskRead),
-                    detail: 'Total since start',
-                  ),
-                  _GuestStat(
-                    label: 'Disk written',
-                    value: bytes(guest.metrics.diskWrite),
-                    detail: 'Total since start',
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            GuestActionsPanel(
-              key: ValueKey('actions/${guest.key}'),
-              guest: guest,
-              fresh: fresh,
-            ),
-            const SizedBox(height: 20),
-            GuestEditorPanel(
-              key: ValueKey('editor/${guest.key}'),
-              guest: guest,
-              fresh: fresh,
-            ),
-            const SizedBox(height: 20),
-            CloneEntryPanel(guest: guest, fresh: fresh),
-            const SizedBox(height: 20),
-            ConsoleEntryPanel(
-              key: ValueKey('consoles/${guest.key}'),
-              guest: guest,
-              fresh: fresh,
-            ),
-            const SizedBox(height: 20),
-            GuestBackupsPanel(
-              key: ValueKey('backups/${guest.key}'),
-              guest: guest,
-              fresh: fresh,
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              'This read-only inventory does not provide IP addresses, QEMU agent health or all disk allocations. Stopped, unknown and template entries have no current usage metrics.',
-            ),
-          ],
-        );
+        return GuestDetailView(guest: guest, fresh: fresh, data: data);
       }
       final query = _search.text.trim().toLowerCase();
       final filtered = data.guests
@@ -1402,32 +1275,6 @@ class _GuestInventoryActions extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Pins this guest to the daily lab brief for the active connection. The pin
-/// lives only under this connection's key: it never appears while another
-/// server is selected or after the connection is removed.
-class _PinToggle extends ConsumerWidget {
-  const _PinToggle({required this.connectionId, required this.routeId});
-
-  final String connectionId;
-  final String routeId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final pinned = ref
-        .watch(guestPinsProvider)
-        .contains(pinKey(connectionId, routeId));
-    return ActionChip(
-      key: ValueKey('pin/$connectionId/$routeId'),
-      avatar: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 18),
-      label: Text(
-        pinned ? 'Pinned to your Home brief' : 'Pin to your Home brief',
-      ),
-      onPressed: () =>
-          ref.read(guestPinsProvider.notifier).toggle(connectionId, routeId),
     );
   }
 }

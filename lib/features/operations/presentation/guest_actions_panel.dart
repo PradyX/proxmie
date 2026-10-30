@@ -16,9 +16,17 @@ class GuestActionsPanel extends ConsumerStatefulWidget {
     required this.guest,
     required this.fresh,
     this.compact = false,
+    this.header = false,
+    this.details = false,
   });
   final LiveGuest guest;
   final bool fresh, compact;
+
+  /// A compact, titled action row for a details page's identity header.
+  /// [details] renders the same guidance and history without the power
+  /// buttons, so a page can put the actions where they belong without
+  /// duplicating them.
+  final bool header, details;
   @override
   ConsumerState<GuestActionsPanel> createState() => _GuestActionsPanelState();
 }
@@ -54,28 +62,28 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
               e.phase == OperationPhase.submitting ||
               (e.target.key == target.key && e.blocksTarget),
         );
-    if (widget.compact) {
-      String hint(GuestAction action) {
-        final reason = !widget.fresh
-            ? 'Refresh the VM or LXC first.'
-            : guest.template
-            ? 'Templates cannot use power actions.'
-            : guest.lock != null
-            ? 'Locked by the server.'
-            : guest.status == GuestStatus.unknown
-            ? 'Current state is unknown.'
-            : !hasPower
-            ? 'VM.PowerMgmt is required for this VM or LXC.'
-            : !available
-            ? 'Wait for the current check or review Activity.'
-            : guest.status != action.requiredStatus
-            ? action == GuestAction.start
-                  ? 'Already running.'
-                  : 'Already stopped.'
-            : null;
-        return '${action.label}${reason == null ? '' : ' · $reason'}';
-      }
+    String hint(GuestAction action) {
+      final reason = !widget.fresh
+          ? 'Refresh the VM or LXC first.'
+          : guest.template
+          ? 'Templates cannot use power actions.'
+          : guest.lock != null
+          ? 'Locked by the server.'
+          : guest.status == GuestStatus.unknown
+          ? 'Current state is unknown.'
+          : !hasPower
+          ? 'VM.PowerMgmt is required for this VM or LXC.'
+          : !available
+          ? 'Wait for the current check or review Activity.'
+          : guest.status != action.requiredStatus
+          ? action == GuestAction.start
+                ? 'Already running.'
+                : 'Already stopped.'
+          : null;
+      return '${action.label}${reason == null ? '' : ' · $reason'}';
+    }
 
+    if (widget.compact) {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -103,6 +111,134 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
         ],
       );
     }
+
+    final issues = <Widget>[
+      if (!widget.fresh)
+        const Text('Refresh the VM or LXC before a power action.'),
+      if (guest.template)
+        const Text('Templates cannot use these power actions.'),
+      if (guest.lock != null)
+        const Text(
+          'This VM or LXC is locked by the server. Power actions are unavailable.',
+        ),
+      if (!hasPower) ...[
+        const Text(
+          'Your sign-in is read-only. Power actions require VM.PowerMgmt on this VM or LXC’s path for the user, and its token if using one. Keep read-only access unless you want to allow power changes.',
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: live.busy
+                ? null
+                : () => ref.read(liveConnectionProvider.notifier).reconnect(),
+            child: const Text('Recheck permissions'),
+          ),
+        ),
+      ],
+      if (history.failure != null) ...[
+        Text(history.failure!.message),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => ref.read(operationsProvider.notifier).restore(),
+            child: const Text('Reload operation journal'),
+          ),
+        ),
+      ],
+    ];
+    final records = <Widget>[
+      for (final entry
+          in history.entries.where((e) => e.target.key == target.key).take(3))
+        OperationCard(entry: entry),
+    ];
+    // A running guest only offers interruption; a stopped one only offers
+    // start. The full panel keeps all three so its disabled states stay
+    // explainable, but the details header stays quiet.
+    final showStart = !widget.header || guest.status != GuestStatus.running;
+    final showStop = !widget.header || guest.status == GuestStatus.running;
+    final powerButtons = <Widget>[
+      if (showStart)
+        FilledButton.icon(
+          key: const Key('guest-start'),
+          onPressed:
+              available && hasPower && guest.status == GuestStatus.stopped
+              ? () => _action(GuestAction.start)
+              : null,
+          icon: const Icon(Icons.play_arrow),
+          label: const Text('Start'),
+        ),
+      if (showStop) ...[
+        OutlinedButton.icon(
+          key: const Key('guest-shutdown'),
+          onPressed:
+              available && hasPower && guest.status == GuestStatus.running
+              ? () => _action(GuestAction.shutdown)
+              : null,
+          icon: const Icon(Icons.power_settings_new),
+          label: Text(widget.header ? 'Shut down' : 'Graceful shutdown'),
+        ),
+        OutlinedButton.icon(
+          key: const Key('guest-reboot'),
+          onPressed:
+              available && hasPower && guest.status == GuestStatus.running
+              ? () => _action(GuestAction.reboot)
+              : null,
+          icon: const Icon(Icons.restart_alt),
+          label: Text(t.guestManagement.reboot),
+        ),
+      ],
+    ];
+
+    if (widget.details) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (issues.isNotEmpty) ...[...issues, const SizedBox(height: 8)],
+          ...records,
+          if (issues.isEmpty && records.isEmpty && history.ready)
+            const Text(
+              'No power operation has been recorded for this guest yet.',
+            ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => context.push('/guests/activity'),
+              child: const Text('Activity'),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (widget.header) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ...powerButtons,
+              if (checking)
+                const SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+            ],
+          ),
+          if (message != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(message!, textAlign: TextAlign.end),
+            ),
+        ],
+      );
+    }
+
     return CompanionPanel(
       title: 'A hand with this ${guest.kind.shortLabel}',
       child: Column(
@@ -110,72 +246,13 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
         children: [
           Text(t.guestManagement.powerDescription),
           const SizedBox(height: 12),
-          if (!widget.fresh)
-            const Text('Refresh the VM or LXC before a power action.'),
-          if (guest.template)
-            const Text('Templates cannot use these power actions.'),
-          if (guest.lock != null)
-            const Text(
-              'This VM or LXC is locked by the server. Power actions are unavailable.',
-            ),
-          if (!hasPower) ...[
-            const Text(
-              'Your sign-in is read-only. Power actions require VM.PowerMgmt on this VM or LXC’s path for the user, and its token if using one. Keep read-only access unless you want to allow power changes.',
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: live.busy
-                    ? null
-                    : () =>
-                          ref.read(liveConnectionProvider.notifier).reconnect(),
-                child: const Text('Recheck permissions'),
-              ),
-            ),
-          ],
-          if (history.failure != null) ...[
-            Text(history.failure!.message),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: () =>
-                    ref.read(operationsProvider.notifier).restore(),
-                child: const Text('Reload operation journal'),
-              ),
-            ),
-          ],
+          ...issues,
           const SizedBox(height: 14),
           Wrap(
             spacing: 10,
             runSpacing: 10,
             children: [
-              FilledButton.icon(
-                key: const Key('guest-start'),
-                onPressed:
-                    available && hasPower && guest.status == GuestStatus.stopped
-                    ? () => _action(GuestAction.start)
-                    : null,
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('Start'),
-              ),
-              OutlinedButton.icon(
-                key: const Key('guest-shutdown'),
-                onPressed:
-                    available && hasPower && guest.status == GuestStatus.running
-                    ? () => _action(GuestAction.shutdown)
-                    : null,
-                icon: const Icon(Icons.power_settings_new),
-                label: const Text('Graceful shutdown'),
-              ),
-              OutlinedButton.icon(
-                key: const Key('guest-reboot'),
-                onPressed:
-                    available && hasPower && guest.status == GuestStatus.running
-                    ? () => _action(GuestAction.reboot)
-                    : null,
-                icon: const Icon(Icons.restart_alt),
-                label: Text(t.guestManagement.reboot),
-              ),
+              ...powerButtons,
               TextButton(
                 onPressed: () => context.push('/guests/activity'),
                 child: const Text('Activity'),
@@ -192,11 +269,7 @@ class _GuestActionsPanelState extends ConsumerState<GuestActionsPanel> {
               padding: const EdgeInsets.only(top: 12),
               child: Text(message!),
             ),
-          for (final entry
-              in history.entries
-                  .where((e) => e.target.key == target.key)
-                  .take(3))
-            OperationCard(entry: entry),
+          ...records,
         ],
       ),
     );
