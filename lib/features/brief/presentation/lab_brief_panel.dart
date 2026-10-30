@@ -149,12 +149,13 @@ IconButton _rowIconButton({
   required String tooltip,
   required IconData icon,
   required VoidCallback onPressed,
+  Color? color,
 }) => IconButton(
   tooltip: tooltip,
   padding: EdgeInsets.zero,
   constraints: const BoxConstraints.tightFor(width: 40, height: 40),
   iconSize: 18,
-  icon: Icon(icon),
+  icon: Icon(icon, color: color),
   onPressed: onPressed,
 );
 
@@ -240,13 +241,14 @@ class _BriefRow extends StatelessWidget {
                   ),
                 ),
               ],
-              IconTheme(
-                data: IconThemeData(color: ink),
-                child: _rowIconButton(
-                  tooltip: 'Why am I seeing this?',
-                  icon: Icons.help_outline,
-                  onPressed: () => _explain(context),
-                ),
+              _rowIconButton(
+                tooltip: 'Why am I seeing this?',
+                icon: Icons.help_outline,
+                // An IconButton does not take its colour from an IconTheme, so
+                // the glyph needs the row's own ink explicitly: left to the
+                // default it disappeared into dark panels.
+                color: ink ?? colors.onSurfaceVariant,
+                onPressed: () => _explain(context),
               ),
             ],
           ),

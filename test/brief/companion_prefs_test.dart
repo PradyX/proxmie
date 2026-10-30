@@ -1175,6 +1175,19 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'the help glyph carries the row ink, not an invisible default',
+      (tester) async {
+        await tester.pumpWidget(
+          _harness(MemoryPrefStore(), inventory: inventoryFixture(saved.id)),
+        );
+        await tester.pumpAndSettle();
+        final glyph = find.byIcon(Icons.help_outline).first;
+        final scheme = Theme.of(tester.element(glyph)).colorScheme;
+        expect(tester.widget<Icon>(glyph).color, scheme.onSurfaceVariant);
+      },
+    );
   });
 
   group('rack home style', () {
