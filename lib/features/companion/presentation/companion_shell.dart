@@ -26,41 +26,23 @@ class CompanionShell extends ConsumerWidget {
   final String location;
   final Widget child;
   static const _items = [
-    (
-      path: '/home',
-      label: 'Home',
-      icon: Icons.home_outlined,
-      selected: Icons.home_rounded,
-    ),
+    (path: '/home', label: 'Home', asset: 'assets/icons/nav-home.svg'),
     (
       path: '/guests',
       label: 'VMs & LXCs',
-      icon: Icons.widgets_outlined,
-      selected: Icons.widgets_rounded,
+      asset: 'assets/icons/nav-guests.svg',
     ),
-    (
-      path: '/nodes',
-      label: 'Nodes',
-      icon: Icons.dns_outlined,
-      selected: Icons.dns_rounded,
-    ),
-    (
-      path: '/scripts',
-      label: 'Scripts',
-      icon: Icons.apps_outlined,
-      selected: Icons.apps_rounded,
-    ),
+    (path: '/nodes', label: 'Nodes', asset: 'assets/icons/nav-nodes.svg'),
+    (path: '/scripts', label: 'Scripts', asset: 'assets/icons/nav-scripts.svg'),
     (
       path: '/connections',
       label: 'Servers',
-      icon: Icons.hub_outlined,
-      selected: Icons.hub_rounded,
+      asset: 'assets/icons/nav-servers.svg',
     ),
     (
       path: '/settings',
       label: 'Settings',
-      icon: Icons.tune_outlined,
-      selected: Icons.tune_rounded,
+      asset: 'assets/icons/nav-settings.svg',
     ),
   ];
 
@@ -92,7 +74,7 @@ class CompanionShell extends ConsumerWidget {
       backgroundColor: design.field,
       appBar: PreferredSize(
         preferredSize: Size.fromHeight(design.isRack ? 52 : 64),
-        child: _ShellAppBar(design: design, session: session),
+        child: _ShellAppBar(design: design),
       ),
       body: desktop
           ? Row(
@@ -116,9 +98,8 @@ class CompanionShell extends ConsumerWidget {
 }
 
 class _ShellAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const _ShellAppBar({required this.design, required this.session});
+  const _ShellAppBar({required this.design});
   final HomeDesign design;
-  final CompanionSession session;
 
   @override
   Size get preferredSize => Size.fromHeight((design.isRack ? 51 : 63) + 1);
@@ -136,10 +117,7 @@ class _ShellAppBar extends StatelessWidget implements PreferredSizeWidget {
       scrolledUnderElevation: 0,
       automaticallyImplyLeading: false,
       titleSpacing: compact ? 12 : (rack ? 18 : 20),
-      title: ColorFiltered(
-        colorFilter: ColorFilter.mode(design.chromeInk, BlendMode.srcIn),
-        child: ProxmieLogo(width: compact ? 78 : (rack ? 92 : 116)),
-      ),
+      title: ProxmieLogo(compact: true, width: compact ? 24 : (rack ? 26 : 30)),
       actions: [
         const NotificationButton(),
         const SizedBox(width: 2),
@@ -147,22 +125,6 @@ class _ShellAppBar extends StatelessWidget implements PreferredSizeWidget {
           constraints: BoxConstraints(maxWidth: compact ? 128 : 200),
           child: const ConnectionStatusButton(),
         ),
-        if (!rack && !compact) ...[
-          const SizedBox(width: 8),
-          session.activeProfile == null
-              ? _Avatar(design: design, label: 'PX')
-              : Tooltip(
-                  message: session.activeProfile!.name,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(999),
-                    onTap: () => context.go('/settings'),
-                    child: _Avatar(
-                      design: design,
-                      label: _initials(session.activeProfile!.name),
-                    ),
-                  ),
-                ),
-        ],
         SizedBox(width: compact ? 6 : 14),
       ],
       bottom: PreferredSize(
@@ -171,40 +133,6 @@ class _ShellAppBar extends StatelessWidget implements PreferredSizeWidget {
       ),
     );
   }
-
-  static String _initials(String name) {
-    final words = name.trim().split(RegExp(r'\s+'));
-    if (words.isEmpty || words.first.isEmpty) return 'PX';
-    if (words.length == 1) return words.first.substring(0, 1).toUpperCase();
-    return (words.first.substring(0, 1) + words[1].substring(0, 1))
-        .toUpperCase();
-  }
-}
-
-class _Avatar extends StatelessWidget {
-  const _Avatar({required this.design, required this.label});
-  final HomeDesign design;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: design.isRack ? 26 : 32,
-    height: design.isRack ? 26 : 32,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: design.isRack ? design.tile : design.signal.withValues(alpha: .14),
-      shape: BoxShape.circle,
-      border: Border.all(color: design.hairline),
-    ),
-    child: Text(
-      label,
-      style: design.label.copyWith(
-        fontSize: design.isRack ? 9 : 10,
-        color: design.isRack ? design.chromeMuted : design.signal,
-        letterSpacing: .4,
-      ),
-    ),
-  );
 }
 
 class _SideRail extends StatelessWidget {
@@ -241,25 +169,6 @@ class _RackRail extends StatelessWidget {
       child: Column(
         children: [
           const SizedBox(height: 16),
-          Container(
-            width: 34,
-            height: 34,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: design.tile,
-              borderRadius: BorderRadius.circular(7),
-              border: Border.all(color: design.hairline),
-            ),
-            child: ColorFiltered(
-              colorFilter: ColorFilter.mode(design.chromeInk, BlendMode.srcIn),
-              child: SvgPicture.asset(
-                'assets/branding/mark.svg',
-                width: 18,
-                semanticsLabel: 'Proxmie mark',
-              ),
-            ),
-          ),
-          const SizedBox(height: 28),
           for (var i = 0; i < CompanionShell._items.length; i++)
             _RailItem(
               design: design,
@@ -319,44 +228,6 @@ class _BentoRail extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: design.signal,
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: ColorFiltered(
-                    colorFilter: ColorFilter.mode(
-                      design.onSignal,
-                      BlendMode.srcIn,
-                    ),
-                    child: SvgPicture.asset(
-                      'assets/branding/mark.svg',
-                      width: 17,
-                      semanticsLabel: 'Proxmie mark',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Proxmie',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: design.display.copyWith(
-                      fontSize: 21,
-                      letterSpacing: -.7,
-                      color: design.chromeInk,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 22),
             Expanded(
               child: SingleChildScrollView(
                 child: Column(
@@ -442,7 +313,7 @@ class _RailItem extends StatelessWidget {
   });
 
   final HomeDesign design;
-  final ({String path, String label, IconData icon, IconData selected}) item;
+  final ({String path, String label, String asset}) item;
   final bool selected;
   final bool rack;
 
@@ -465,11 +336,7 @@ class _RailItem extends StatelessWidget {
                 alignment: Alignment.center,
                 child: Tooltip(
                   message: item.label,
-                  child: Icon(
-                    selected ? item.selected : item.icon,
-                    size: 20,
-                    color: ink,
-                  ),
+                  child: _NavIcon(asset: item.asset, size: 20, color: ink),
                 ),
               )
             : Padding(
@@ -479,11 +346,7 @@ class _RailItem extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      selected ? item.selected : item.icon,
-                      size: 18,
-                      color: ink,
-                    ),
+                    _NavIcon(asset: item.asset, size: 18, color: ink),
                     const SizedBox(width: 11),
                     Expanded(
                       child: Text(
@@ -569,13 +432,38 @@ class _BottomBar extends StatelessWidget {
           destinations: [
             for (final item in CompanionShell._items)
               NavigationDestination(
-                icon: Icon(item.icon),
-                selectedIcon: Icon(item.selected),
+                icon: _NavIcon(asset: item.asset),
                 label: item.label,
               ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// One line glyph from the bundled Lucide navigation set. The colour and size
+/// come from the surrounding [IconTheme] when not supplied, so the bottom bar's
+/// selected/unselected states keep working without an icon font.
+class _NavIcon extends StatelessWidget {
+  const _NavIcon({required this.asset, this.size, this.color});
+  final String asset;
+  final double? size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = IconTheme.of(context);
+    final extent = size ?? theme.size ?? 20;
+    return SvgPicture.asset(
+      asset,
+      width: extent,
+      height: extent,
+      colorFilter: ColorFilter.mode(
+        color ?? theme.color ?? Colors.white,
+        BlendMode.srcIn,
+      ),
+      excludeFromSemantics: true,
     );
   }
 }

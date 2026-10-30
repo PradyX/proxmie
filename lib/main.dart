@@ -18,6 +18,9 @@ Future<void> main() async {
     yield LicenseEntryWithLineBreaks([
       'Omarchy color palettes',
     ], await rootBundle.loadString('assets/licenses/omarchy.txt'));
+    yield LicenseEntryWithLineBreaks([
+      'Lucide icons',
+    ], await rootBundle.loadString('assets/licenses/lucide.txt'));
   });
 
   // Load environment variables

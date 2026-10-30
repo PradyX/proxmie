@@ -207,7 +207,7 @@ void main() {
       await start(tester);
       expect(
         tester.widget<ProxmieLogo>(find.byType(ProxmieLogo)).compact,
-        isFalse,
+        isTrue,
       );
       final status = find.byKey(const Key('connection-status'));
       expect(find.text('Connected'), findsOneWidget);
