@@ -12,8 +12,9 @@ import 'home_widgets.dart';
 /// maintenance. Every row keeps its existing destination.
 ///
 /// Wide layouts drop the page heading — the rail card already names the saved
-/// server — and fold its facts into one caption above the vitals band. Narrow
-/// layouts keep the full heading, where that card is out of sight.
+/// server — and fold its facts into one caption that spans the page, with the
+/// guest elevation and vitals beneath it. Narrow layouts keep the full heading,
+/// where that card is out of sight.
 class RackHome extends StatelessWidget {
   const RackHome({super.key, required this.data});
 
@@ -40,23 +41,23 @@ class RackHome extends StatelessWidget {
             ],
           );
         }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        // The caption spans the page, so the guest elevation and the vitals
+        // band both start beneath it instead of beside it.
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(width: 292, child: rail),
-            SizedBox(width: design.gap),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  RackStatusLine(
-                    key: const Key('rack-status-line'),
-                    checkedAt: data.checkedAt,
-                  ),
-                  const SizedBox(height: 8),
-                  main,
-                ],
-              ),
+            RackStatusLine(
+              key: const Key('rack-status-line'),
+              checkedAt: data.checkedAt,
+            ),
+            SizedBox(height: design.gap),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(width: 292, child: rail),
+                SizedBox(width: design.gap),
+                Expanded(child: main),
+              ],
             ),
           ],
         );

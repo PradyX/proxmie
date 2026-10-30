@@ -1281,10 +1281,17 @@ void main() {
       expect(find.text(':8123'), findsOneWidget);
 
       // Wide Rack drops the page heading: the rail card already names the
-      // server, so its facts become one caption above the vitals band.
+      // server, so its facts become one caption spanning the page, with the
+      // guest rail and the vitals band starting beneath it.
       expect(find.byKey(const Key('service-canvas-heading')), findsNothing);
       expect(find.byKey(const Key('rack-status-line')), findsOneWidget);
       expect(find.textContaining('READ '), findsOneWidget);
+      final caption = tester.getTopLeft(
+        find.byKey(const Key('rack-status-line')),
+      );
+      final rail = tester.getTopLeft(find.text('GUESTS').first);
+      expect(caption.dx, lessThan(rail.dx));
+      expect(caption.dy, lessThan(rail.dy));
     });
 
     testWidgets('fits a phone at 200 percent text', (tester) async {
