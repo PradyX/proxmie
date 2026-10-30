@@ -184,7 +184,9 @@ class RfbClient {
     _minor = minor;
     _queue.consume(12);
     _outgoing(
-      Uint8List.fromList(utf8.encode(minor >= 7 ? 'RFB 003.008\n' : 'RFB 003.003\n')),
+      Uint8List.fromList(
+        utf8.encode(minor >= 7 ? 'RFB 003.008\n' : 'RFB 003.003\n'),
+      ),
     );
     _stage = _RfbStage.securityTypes;
     return true;
@@ -425,7 +427,10 @@ class RfbClient {
     if (count > 256) throw protocolFailure;
     final needed = 6 + count * 6;
     if (_queue.length < needed) return false;
-    final map = _colourMap ??= List.generate(256, (index) => [index, index, index]);
+    final map = _colourMap ??= List.generate(
+      256,
+      (index) => [index, index, index],
+    );
     for (var i = 0; i < count; i++) {
       final at = 6 + i * 6;
       final index = first + i;
@@ -481,16 +486,18 @@ class RfbClient {
     }
   }
 
-  (int, int, int) _pixel(
-    Uint8List data,
-    int at,
-    RfbPixelFormat format,
-  ) {
+  (int, int, int) _pixel(Uint8List data, int at, RfbPixelFormat format) {
     int value;
     if (format.bitsPerPixel == 32) {
       value = format.bigEndian
-          ? (data[at] << 24) | (data[at + 1] << 16) | (data[at + 2] << 8) | data[at + 3]
-          : data[at] | (data[at + 1] << 8) | (data[at + 2] << 16) | (data[at + 3] << 24);
+          ? (data[at] << 24) |
+                (data[at + 1] << 16) |
+                (data[at + 2] << 8) |
+                data[at + 3]
+          : data[at] |
+                (data[at + 1] << 8) |
+                (data[at + 2] << 16) |
+                (data[at + 3] << 24);
       value &= 0xffffffff;
     } else if (format.bitsPerPixel == 16) {
       value = format.bigEndian

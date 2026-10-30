@@ -10,18 +10,18 @@ import '../data/backup_job_parser.dart';
 import '../domain/backup_job.dart';
 
 final backupJobsProvider =
-    StateNotifierProvider.autoDispose<BackupJobsController, BackupJobsState>(
-      (ref) {
-        final controller = BackupJobsController(ref);
-        ref.listen(liveConnectionProvider, (_, _) => controller.sync());
-        ref.listen(
-          companionProvider.select((s) => s.activeProfile),
-          (_, _) => controller.sync(),
-        );
-        unawaited(Future.microtask(controller.sync));
-        return controller;
-      },
-    );
+    StateNotifierProvider.autoDispose<BackupJobsController, BackupJobsState>((
+      ref,
+    ) {
+      final controller = BackupJobsController(ref);
+      ref.listen(liveConnectionProvider, (_, _) => controller.sync());
+      ref.listen(
+        companionProvider.select((s) => s.activeProfile),
+        (_, _) => controller.sync(),
+      );
+      unawaited(Future.microtask(controller.sync));
+      return controller;
+    });
 
 class BackupJobsState {
   const BackupJobsState({
@@ -322,10 +322,7 @@ class BackupJobEditor extends StateNotifier<BackupJobEditorState> {
       state = BackupJobEditorState(job: job, draft: BackupJobDraft.from(job));
     } catch (error) {
       if (!_current(generation, verification)) return;
-      state = BackupJobEditorState(
-        job: state.job,
-        failure: _safe(error),
-      );
+      state = BackupJobEditorState(job: state.job, failure: _safe(error));
     } finally {
       _running = false;
     }
@@ -529,11 +526,8 @@ class BackupJobEditor extends StateNotifier<BackupJobEditorState> {
             return 'guest selection is ${after.selection.name}';
           }
         case 'vmid':
-          final expectedIds = '${entry.value}'
-              .split(',')
-              .map(int.parse)
-              .toList()
-            ..sort();
+          final expectedIds =
+              '${entry.value}'.split(',').map(int.parse).toList()..sort();
           final actual = [...after.vmids]..sort();
           if (expectedIds.join(',') != actual.join(',')) {
             return 'selected guests are ${actual.join(', ')}';

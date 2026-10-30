@@ -21,10 +21,11 @@ class BackupRestoreAction extends ConsumerWidget {
     required this.target,
     required this.backup,
     required this.fresh,
+    this.compact = false,
   });
   final StorageTarget target;
   final BackupFile backup;
-  final bool fresh;
+  final bool fresh, compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -51,6 +52,34 @@ class BackupRestoreAction extends ConsumerWidget {
       _ when busy => 'Finish or resolve the restore already in progress.',
       _ => null,
     };
+    VoidCallback? restore() => blocked == null
+        ? () => showDialog<void>(
+            context: context,
+            builder: (_) =>
+                RestoreDialog(target: target, backup: backup, kind: kind!),
+          )
+        : null;
+    if (compact) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Tooltip(
+            message: blocked ?? 'Review this archive before restoring it.',
+            child: TextButton(
+              key: Key('backup-restore/${backup.volumeId}'),
+              onPressed: restore(),
+              child: Text(blocked == null ? 'Restore…' : 'Unavailable'),
+            ),
+          ),
+          if (state.failure != null)
+            Text(
+              state.failure!.message,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          if (record != null) _RestoreRecordLine(record: record),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -62,16 +91,7 @@ class BackupRestoreAction extends ConsumerWidget {
           children: [
             OutlinedButton.icon(
               key: Key('backup-restore/${backup.volumeId}'),
-              onPressed: blocked == null
-                  ? () => showDialog<void>(
-                      context: context,
-                      builder: (_) => RestoreDialog(
-                        target: target,
-                        backup: backup,
-                        kind: kind!,
-                      ),
-                    )
-                  : null,
+              onPressed: restore(),
               icon: const Icon(Icons.settings_backup_restore),
               label: const Text('Restore…'),
             ),

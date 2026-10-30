@@ -77,9 +77,13 @@ class JobRetention {
   final bool keepAll;
   bool get set =>
       keepAll ||
-      [keepLast, keepDaily, keepWeekly, keepMonthly, keepYearly].any(
-        (v) => v != null,
-      );
+      [
+        keepLast,
+        keepDaily,
+        keepWeekly,
+        keepMonthly,
+        keepYearly,
+      ].any((v) => v != null);
   String get label => keepAll
       ? 'Keep all'
       : set

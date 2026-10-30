@@ -25,7 +25,11 @@ class ProvisioningParser {
     return value;
   }
 
-  static int? _integer(Object? value, {bool positive = false, int max = 9007199254740991}) {
+  static int? _integer(
+    Object? value, {
+    bool positive = false,
+    int max = 9007199254740991,
+  }) {
     if (value == null) return null;
     final number = value is num ? value : num.tryParse(value.toString());
     if (number == null ||
@@ -59,8 +63,15 @@ class ProvisioningParser {
       if (iface == null ||
           type == null ||
           !_segment.hasMatch(iface) ||
-          !{'bridge', 'vnet', 'bond', 'eth', 'OVSBridge', 'OVSIntPort', 'OVSBond'}
-              .contains(type) ||
+          !{
+            'bridge',
+            'vnet',
+            'bond',
+            'eth',
+            'OVSBridge',
+            'OVSIntPort',
+            'OVSBond',
+          }.contains(type) ||
           !seen.add(iface)) {
         continue;
       }

@@ -11,6 +11,7 @@ extension ProvisionKindDescription on ProvisionKind {
   String get label =>
       this == ProvisionKind.vm ? 'Virtual machine' : 'LXC container';
   String get tenseLabel => this == ProvisionKind.vm ? 'VM' : 'LXC';
+
   /// Contradictory flags for the reviewed non-start defaults, kept in one place.
   static String get defaultTitle => 'Create a new guest';
 }
@@ -85,7 +86,11 @@ class MediaVolume {
 /// A bridge or SDN vnet that can carry a guest NIC. Only active links are
 /// offered; a missing list never invents `vmbr0`.
 class NodeLink {
-  const NodeLink({required this.iface, required this.type, required this.active});
+  const NodeLink({
+    required this.iface,
+    required this.type,
+    required this.active,
+  });
   final String iface, type;
   final bool active;
 }
@@ -228,7 +233,9 @@ class MediaRole {
       mount.content.contains('vztmpl');
   static bool isIsoSource(StorageMount mount) => mount.content.contains('iso');
   static bool isRootDisk(StorageMount mount) =>
-      mount.content.contains('rootdir') && mount.status == StorageStatus.available;
+      mount.content.contains('rootdir') &&
+      mount.status == StorageStatus.available;
   static bool isVmDisk(StorageMount mount) =>
-      mount.content.contains('images') && mount.status == StorageStatus.available;
+      mount.content.contains('images') &&
+      mount.status == StorageStatus.available;
 }

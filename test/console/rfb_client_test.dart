@@ -63,15 +63,21 @@ Uint8List serverInit({
   ]);
 }
 
-Uint8List rect(int x, int y, int width, int height, int encoding, [List<int> extra = const []]) =>
-    Uint8List.fromList([
-      ...u16(x),
-      ...u16(y),
-      ...u16(width),
-      ...u16(height),
-      ...u32(encoding & 0xffffffff),
-      ...extra,
-    ]);
+Uint8List rect(
+  int x,
+  int y,
+  int width,
+  int height,
+  int encoding, [
+  List<int> extra = const [],
+]) => Uint8List.fromList([
+  ...u16(x),
+  ...u16(y),
+  ...u16(width),
+  ...u16(height),
+  ...u32(encoding & 0xffffffff),
+  ...extra,
+]);
 
 Uint8List framebufferUpdate(List<Uint8List> rects) => Uint8List.fromList([
   0,
@@ -162,13 +168,16 @@ void main() {
     expect(harness.client!.framebuffer!.height, 2);
     // The last two messages advertise Raw/DesktopSize and request the screen.
     expect(harness.outgoing[harness.outgoing.length - 2][0], 2);
-    expect(harness.outgoing.last, RfbProtocol.framebufferUpdateRequest(
-      incremental: false,
-      x: 0,
-      y: 0,
-      width: 4,
-      height: 2,
-    ));
+    expect(
+      harness.outgoing.last,
+      RfbProtocol.framebufferUpdateRequest(
+        incremental: false,
+        x: 0,
+        y: 0,
+        width: 4,
+        height: 2,
+      ),
+    );
   });
 
   test('the handshake survives a byte-at-a-time transport', () {
@@ -282,16 +291,21 @@ void main() {
     final harness = Harness();
     harness.handshake();
     harness.outgoing.clear();
-    harness.feed(framebufferUpdate([rect(0, 0, 6, 3, RfbProtocol.desktopSizeEncoding)]));
+    harness.feed(
+      framebufferUpdate([rect(0, 0, 6, 3, RfbProtocol.desktopSizeEncoding)]),
+    );
     expect(harness.client!.framebuffer!.width, 6);
     expect(harness.client!.framebuffer!.height, 3);
-    expect(harness.outgoing.single, RfbProtocol.framebufferUpdateRequest(
-      incremental: false,
-      x: 0,
-      y: 0,
-      width: 6,
-      height: 3,
-    ));
+    expect(
+      harness.outgoing.single,
+      RfbProtocol.framebufferUpdateRequest(
+        incremental: false,
+        x: 0,
+        y: 0,
+        width: 6,
+        height: 3,
+      ),
+    );
   });
 
   test('an unadvertised encoding fails honestly', () {

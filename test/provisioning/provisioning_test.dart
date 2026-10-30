@@ -54,9 +54,15 @@ void main() {
     test('resize and keepalive match the documented wire format', () {
       expect(ConsoleFraming.resize(120, 40), utf8.encode('1:120:40:'));
       expect(ConsoleFraming.keepAlive, utf8.encode('2'));
-      expect(ConsoleFraming.login('root@pam', 'PVEVNC:t'), utf8.encode('root@pam:PVEVNC:t\n'));
+      expect(
+        ConsoleFraming.login('root@pam', 'PVEVNC:t'),
+        utf8.encode('root@pam:PVEVNC:t\n'),
+      );
       for (final size in [(0, 24), (80, 0), (1001, 24)]) {
-        expect(() => ConsoleFraming.resize(size.$1, size.$2), throwsArgumentError);
+        expect(
+          () => ConsoleFraming.resize(size.$1, size.$2),
+          throwsArgumentError,
+        );
       }
     });
   });
@@ -85,41 +91,41 @@ void main() {
         );
       }
     });
-    test('a graphical proxy without its RFB password is honestly unavailable', () {
-      Object? noPassword() => ConsoleProxyParser.parse({
-        'ticket': 'PVEVNC:abc',
-        'port': 5900,
-        'user': 'root@pam',
-      }, graphical: true);
-      expect(
-        noPassword,
-        throwsA(
-          isA<ConnectionFailure>().having(
-            (f) => f.problem,
-            'problem',
-            ConnectionProblem.unsupported,
-          ),
-        ),
-      );
-      expect(
-        ConsoleProxyParser.parse({
+    test(
+      'a graphical proxy without its RFB password is honestly unavailable',
+      () {
+        Object? noPassword() => ConsoleProxyParser.parse({
           'ticket': 'PVEVNC:abc',
           'port': 5900,
-          'password': 'secret',
-        }, graphical: true).password,
-        'secret',
-      );
-    });
+          'user': 'root@pam',
+        }, graphical: true);
+        expect(
+          noPassword,
+          throwsA(
+            isA<ConnectionFailure>().having(
+              (f) => f.problem,
+              'problem',
+              ConnectionProblem.unsupported,
+            ),
+          ),
+        );
+        expect(
+          ConsoleProxyParser.parse({
+            'ticket': 'PVEVNC:abc',
+            'port': 5900,
+            'password': 'secret',
+          }, graphical: true).password,
+          'secret',
+        );
+      },
+    );
     test('the socket URL keeps the ticket in the query and never a route', () {
       final uri = ConsoleProxyParser.socketUri(
         server: Uri.parse('https://pve.example:8006'),
         kind: GuestKind.vm,
         node: node,
         guestId: 100,
-        ticket: const ConsoleProxyTicket(
-          ticket: 'PVEVNC:abc/+=',
-          port: 5901,
-        ),
+        ticket: const ConsoleProxyTicket(ticket: 'PVEVNC:abc/+=', port: 5901),
       );
       expect(uri.scheme, 'wss');
       expect(uri.port, 8006);
@@ -169,16 +175,21 @@ void main() {
       );
     });
     test('media is scoped to its own mount, deduplicated and sorted', () {
-      final volumes = ProvisioningParser.media([
-        {'volid': 'local:vztmpl/debian-12.tar.zst', 'content': 'vztmpl'},
-        {'volid': 'local:vztmpl/ubuntu-24.04.tar.zst', 'content': 'vztmpl'},
-        {'volid': 'local:vztmpl/debian-12.tar.zst', 'content': 'vztmpl'},
-        {'volid': 'other:vztmpl/ignored.tar.zst', 'content': 'vztmpl'},
-        {'volid': 'local:iso/ignored.iso', 'content': 'iso'},
-        {'volid': 'local:'},
-        {'volid': 42},
-        'row',
-      ], node: node, storage: 'local', content: 'vztmpl');
+      final volumes = ProvisioningParser.media(
+        [
+          {'volid': 'local:vztmpl/debian-12.tar.zst', 'content': 'vztmpl'},
+          {'volid': 'local:vztmpl/ubuntu-24.04.tar.zst', 'content': 'vztmpl'},
+          {'volid': 'local:vztmpl/debian-12.tar.zst', 'content': 'vztmpl'},
+          {'volid': 'other:vztmpl/ignored.tar.zst', 'content': 'vztmpl'},
+          {'volid': 'local:iso/ignored.iso', 'content': 'iso'},
+          {'volid': 'local:'},
+          {'volid': 42},
+          'row',
+        ],
+        node: node,
+        storage: 'local',
+        content: 'vztmpl',
+      );
       expect(volumes.map((v) => v.label), [
         'debian-12.tar.zst',
         'ubuntu-24.04.tar.zst',
@@ -265,8 +276,22 @@ void main() {
       for (final bad in [
         status('running', 'OK'),
         status('stopped', null),
-        {'upid': upid(), 'node': 'beta', 'id': '100', 'type': 'vzcreate', 'status': 'stopped', 'exitstatus': 'OK'},
-        {'upid': upid(), 'node': node, 'id': '100', 'type': 'qmcreate', 'status': 'stopped', 'exitstatus': 'OK'},
+        {
+          'upid': upid(),
+          'node': 'beta',
+          'id': '100',
+          'type': 'vzcreate',
+          'status': 'stopped',
+          'exitstatus': 'OK',
+        },
+        {
+          'upid': upid(),
+          'node': node,
+          'id': '100',
+          'type': 'qmcreate',
+          'status': 'stopped',
+          'exitstatus': 'OK',
+        },
       ]) {
         expect(
           () => ProvisioningParser.taskStatus(bad, record),
@@ -405,19 +430,19 @@ void main() {
       OperationPhase phase = OperationPhase.accepted,
       String tag = 'a',
     }) => ProvisionRecord(
-          id: 'prov-${List.filled(32, tag).join()}',
-          connectionId: 'server-${List.filled(32, 'b').join()}',
-          node: node,
-          kind: ProvisionKind.lxc,
-          vmid: 100,
-          name: 'atlas',
-          serverName: 'Test server',
-          phase: phase,
-          submittedAt: DateTime.utc(2026),
-          fingerprint: List.filled(64, 'c').join(),
-          routes: const ['https://pve.example:8006'],
-          taskId: upid(),
-        );
+      id: 'prov-${List.filled(32, tag).join()}',
+      connectionId: 'server-${List.filled(32, 'b').join()}',
+      node: node,
+      kind: ProvisionKind.lxc,
+      vmid: 100,
+      name: 'atlas',
+      serverName: 'Test server',
+      phase: phase,
+      submittedAt: DateTime.utc(2026),
+      fingerprint: List.filled(64, 'c').join(),
+      routes: const ['https://pve.example:8006'],
+      taskId: upid(),
+    );
     test('round-trips and turns an interrupted reservation uncertain', () {
       final raw = SecureProvisioningStore.encode([
         entry(phase: OperationPhase.submitting),
@@ -436,7 +461,8 @@ void main() {
         'records': records,
       };
       final rows = (good['records'] as List).cast<Map<String, Object?>>();
-      final tampered = Map<String, Object?>.from(rows.first)..['id'] = 'prov-short';
+      final tampered = Map<String, Object?>.from(rows.first)
+        ..['id'] = 'prov-short';
       for (final raw in [
         'not json',
         jsonEncode({'schemaVersion': 2, 'records': <Object>[]}),

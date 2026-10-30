@@ -8,9 +8,8 @@ class MemoryProvisioningStore implements ProvisioningStore {
   final events = <String>[];
   bool failSave = false;
   @override
-  Future<List<ProvisionRecord>> load() async => SecureProvisioningStore.decode(
-    SecureProvisioningStore.encode(records),
-  );
+  Future<List<ProvisionRecord>> load() async =>
+      SecureProvisioningStore.decode(SecureProvisioningStore.encode(records));
   @override
   Future<void> save(List<ProvisionRecord> values) async {
     events.add('journal:${values.isEmpty ? 'empty' : values.first.phase.name}');

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:proxmie/core/theme/appearance_preferences.dart';
 import 'package:proxmie/core/theme/appearance_provider.dart';
+import 'package:proxmie/core/theme/home_design.dart';
 import 'package:proxmie/core/theme/theme.dart';
 import 'package:proxmie/features/companion/domain/companion_models.dart';
 import 'package:proxmie/features/connections/application/live_connection_controller.dart';
@@ -20,7 +21,9 @@ import '../domain/live_inventory.dart';
 import '../domain/saved_guest_filter.dart';
 import 'package:proxmie/features/operations/presentation/guest_actions_panel.dart';
 import 'package:proxmie/features/journal/application/node_journal_controller.dart';
+import 'package:proxmie/features/storage/domain/storage.dart';
 import 'guest_detail_view.dart';
+import 'guest_inventory_view.dart';
 import 'rack_home.dart';
 
 class LiveInventoryFrame extends ConsumerWidget {
@@ -52,6 +55,8 @@ class LiveInventoryFrame extends ConsumerWidget {
               'VM.Audit (VM/LXC visibility)',
             if (!privileges.contains('Sys.Audit')) 'Sys.Audit (node metrics)',
           ];
+    final canPop =
+        back != null && Router.maybeOf(context) != null && context.canPop();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -59,15 +64,20 @@ class LiveInventoryFrame extends ConsumerWidget {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              onPressed: () => context.go(back!),
+              onPressed: () => canPop ? context.pop() : context.go(back!),
               icon: const Icon(Icons.arrow_back),
-              label: Text(switch (back) {
-                '/nodes' => 'All nodes',
-                '/home' => 'Home',
-                '/home/storage' => 'All storage',
-                _ when back!.startsWith('/home/storage/') => 'This storage',
-                _ => 'VMs & LXCs',
-              }),
+              label: Text(
+                canPop
+                    ? 'Back'
+                    : switch (back) {
+                        '/nodes' => 'All nodes',
+                        '/home' => 'Home',
+                        '/home/storage' => 'All storage',
+                        _ when back!.startsWith('/home/storage/') =>
+                          'This storage',
+                        _ => 'VMs & LXCs',
+                      },
+              ),
             ),
           ),
         heading ?? PageHeading(title: title, subtitle: subtitle),
@@ -296,113 +306,840 @@ class ResourceMetricTiles extends StatelessWidget {
   );
 }
 
-class LiveNodesPage extends StatelessWidget {
+class LiveNodesPage extends ConsumerWidget {
   const LiveNodesPage({super.key, this.nodeId});
   final String? nodeId;
   @override
-  Widget build(BuildContext context) => LiveInventoryFrame(
-    title: nodeId ?? 'The heart of your lab.',
-    subtitle: 'Hosts and the VMs and LXCs they look after.',
-    back: nodeId == null ? null : '/nodes',
-    builder: (data, fresh) {
-      final matches = data.nodes.where((n) => n.name == nodeId).toList();
-      if (nodeId != null) {
-        if (matches.isEmpty) {
-          return const MessagePanel(
-            title: 'Node not visible.',
-            message:
-                'This node is absent from the selected server’s current inventory. It may be removed or outside this sign-in’s access.',
-          );
-        }
-        final node = matches.first;
-        final guests = data.guests.where((g) => g.node == node.name).toList();
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: _ResourceStatus(
-                node.status.name,
-                fresh,
-                warning: node.status != NodeStatus.online,
-              ),
-            ),
-            const SizedBox(height: 16),
-            ResourceMetricTiles(metrics: node.metrics, node: true),
-            const SizedBox(height: 16),
-            JournalStatusTile(node: node.name),
-            const SizedBox(height: 20),
-            CompanionPanel(
-              title: '${guests.length} visible VMs & LXCs on this node',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (guests.isEmpty)
-                    const Text(
-                      'No VMs or LXCs are visible to this sign-in on this host.',
-                    ),
-                  for (final guest in guests)
-                    _GuestLink(guest: guest, fresh: fresh),
-                ],
-              ),
-            ),
-          ],
-        );
-      }
-      if (data.nodes.isEmpty) {
-        return const MessagePanel(
-          title: 'No nodes are visible.',
-          message:
-              'Check your connection’s permissions. A missing node is not assumed to be offline or healthy.',
-        );
-      }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final node in data.nodes) ...[
-            CompanionPanel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 14,
-                    runSpacing: 10,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final style = ref.watch(
+      appearanceProvider.select((state) => state.preferences.homeStyle),
+    );
+    return HomeStyleScope(
+      style: style,
+      child: LiveInventoryFrame(
+        title: nodeId ?? 'The heart of your lab.',
+        subtitle: 'Hosts and the VMs and LXCs they look after.',
+        heading: nodeId == null ? null : const SizedBox.shrink(),
+        back: nodeId == null ? null : '/nodes',
+        builder: (data, fresh) {
+          final matches = data.nodes.where((n) => n.name == nodeId).toList();
+          if (nodeId != null) {
+            if (matches.isEmpty) {
+              return const MessagePanel(
+                title: 'Node not visible.',
+                message:
+                    'This node is absent from the selected server’s current inventory. It may be removed or outside this sign-in’s access.',
+              );
+            }
+            final node = matches.first;
+            final guests = data.guests
+                .where((g) => g.node == node.name)
+                .toList();
+            final mounts = data.storages
+                .where((s) => s.target.node == node.name)
+                .toList();
+            return _NodeDetail(
+              node: node,
+              guests: guests,
+              allGuests: data.guests,
+              mounts: mounts,
+              fresh: fresh,
+            );
+          }
+          if (data.nodes.isEmpty) {
+            return const MessagePanel(
+              title: 'No nodes are visible.',
+              message:
+                  'Check your connection’s permissions. A missing node is not assumed to be offline or healthy.',
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final node in data.nodes) ...[
+                CompanionPanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.dns_outlined),
-                      Text(
-                        node.name,
-                        style: Theme.of(context).textTheme.titleLarge,
+                      Wrap(
+                        spacing: 14,
+                        runSpacing: 10,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const Icon(Icons.dns_outlined),
+                          Text(
+                            node.name,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          _ResourceStatus(
+                            node.status.name,
+                            fresh,
+                            warning: node.status != NodeStatus.online,
+                          ),
+                        ],
                       ),
-                      _ResourceStatus(
-                        node.status.name,
-                        fresh,
-                        warning: node.status != NodeStatus.online,
+                      const SizedBox(height: 14),
+                      Text(
+                        'CPU ${percent(node.metrics.cpu)} · Memory ${memory(node.metrics)}',
+                      ),
+                      const SizedBox(height: 8),
+                      Text('Uptime ${uptime(node.metrics.uptime)}'),
+                      const SizedBox(height: 14),
+                      OutlinedButton(
+                        onPressed: () => context.push(
+                          '/nodes/${Uri.encodeComponent(node.name)}',
+                        ),
+                        child: Text('Explore ${node.name}'),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                ),
+                const SizedBox(height: 16),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// The node as one instrument panel: identity, live vitals, the journal and
+/// mounts beside it, then the guests that live here. Rack draws it in hairlines,
+/// Bento in soft tiles; the content and the order stay the same.
+class _NodeDetail extends StatelessWidget {
+  const _NodeDetail({
+    required this.node,
+    required this.guests,
+    required this.allGuests,
+    required this.mounts,
+    required this.fresh,
+  });
+  final LiveNode node;
+  final List<LiveGuest> guests, allGuests;
+  final List<StorageMount> mounts;
+  final bool fresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = HomeDesign.of(context);
+    final running = guests
+        .where((g) => !g.template && g.status == GuestStatus.running)
+        .length;
+    final stopped = guests
+        .where((g) => !g.template && g.status == GuestStatus.stopped)
+        .length;
+    final visible = allGuests.where((g) => !g.template).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _NodeIdentity(
+          node: node,
+          guests: guests.length,
+          running: running,
+          stopped: stopped,
+          visible: visible,
+          fresh: fresh,
+        ),
+        SizedBox(height: design.gap),
+        _NodeVitalBand(metrics: node.metrics),
+        SizedBox(height: design.gap),
+        _NodeLowerBand(
+          journal: JournalStatusTile(node: node.name),
+          mounts: mounts,
+        ),
+        SizedBox(height: design.gap),
+        HomePanel(
+          title: '${guests.length} visible VMs & LXCs on this node',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 10,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
                   Text(
-                    'CPU ${percent(node.metrics.cpu)} · Memory ${memory(node.metrics)}',
+                    '$running running · $stopped stopped',
+                    style: design.unit.copyWith(fontSize: 10.5),
                   ),
-                  const SizedBox(height: 8),
-                  Text('Uptime ${uptime(node.metrics.uptime)}'),
-                  const SizedBox(height: 14),
-                  OutlinedButton(
-                    onPressed: () => context.push(
-                      '/nodes/${Uri.encodeComponent(node.name)}',
+                  TextButton(
+                    key: const Key('node-guests-list'),
+                    onPressed: () => context.go('/guests'),
+                    child: Text('View all $visible guests'),
+                  ),
+                ],
+              ),
+              if (guests.isEmpty)
+                Text(
+                  'No VMs or LXCs are visible to this sign-in on this host.',
+                  style: design.body.copyWith(color: design.inkMuted),
+                ),
+              for (var index = 0; index < guests.length; index++) ...[
+                if (index > 0)
+                  Divider(height: 1, thickness: 1, color: design.hairline),
+                _NodeGuestRow(guest: guests[index], fresh: fresh),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _NodeIdentity extends StatelessWidget {
+  const _NodeIdentity({
+    required this.node,
+    required this.guests,
+    required this.running,
+    required this.stopped,
+    required this.visible,
+    required this.fresh,
+  });
+  final LiveNode node;
+  final int guests, running, stopped, visible;
+  final bool fresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = HomeDesign.of(context);
+    final rack = design.isRack;
+    final mark = Container(
+      width: rack ? 48 : 56,
+      height: rack ? 48 : 56,
+      decoration: BoxDecoration(
+        color: design.tileMuted,
+        borderRadius: design.tileRadius,
+        border: Border.all(color: design.hairline),
+      ),
+      child: Icon(
+        Icons.dns_outlined,
+        size: rack ? 24 : 28,
+        color: design.signal,
+      ),
+    );
+    final name = Text(
+      node.name,
+      style: design.display.copyWith(fontSize: rack ? 30 : 40),
+    );
+    final status = _ResourceStatus(
+      node.status.name,
+      fresh,
+      warning: node.status != NodeStatus.online,
+    );
+    final meta = Text(
+      '$guests ${guests == 1 ? 'VM/LXC' : 'VMs & LXCs'} · '
+      '$running running · $stopped stopped',
+      style: design.body.copyWith(color: design.inkMuted),
+    );
+    return HomePanel(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 620;
+          final action = FilledButton.icon(
+            key: const Key('node-guests-all'),
+            onPressed: () => context.go('/guests'),
+            icon: const Icon(Icons.grid_view_outlined, size: 18),
+            label: Text(
+              compact ? 'View all $visible' : 'View all $visible guests',
+            ),
+          );
+          final identity = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              mark,
+              SizedBox(width: rack ? 14 : 16),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [name, status],
                     ),
-                    child: Text('Explore ${node.name}'),
+                    const SizedBox(height: 6),
+                    meta,
+                  ],
+                ),
+              ),
+            ],
+          );
+          if (compact) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                identity,
+                const SizedBox(height: 14),
+                Align(alignment: Alignment.centerLeft, child: action),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: identity),
+              const SizedBox(width: 16),
+              action,
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _NodeVitalBand extends StatelessWidget {
+  const _NodeVitalBand({required this.metrics});
+  final ResourceMetrics metrics;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = HomeDesign.of(context);
+    final rack = design.isRack;
+    final cells = <Widget>[
+      _NodeVital(
+        key: const Key('node-vital-cpu'),
+        label: 'CPU load',
+        value: percent(metrics.cpu),
+        detail: metrics.cpus == null
+            ? 'CPU count unavailable'
+            : '${metrics.cpus} logical CPUs',
+        fraction: metrics.cpu,
+      ),
+      _NodeVital(
+        key: const Key('node-vital-memory'),
+        label: 'Memory',
+        value: memory(metrics),
+        detail: 'Server-reported use / capacity',
+        fraction: metrics.memoryFraction,
+      ),
+      _NodeVital(
+        key: const Key('node-vital-disk'),
+        label: 'Root filesystem',
+        value: '${bytes(metrics.disk)} / ${bytes(metrics.maxDisk)}',
+        detail: metrics.disk == null
+            ? 'Used space unavailable'
+            : '${bytes(metrics.disk)} used · root volume',
+        fraction: metrics.disk != null && metrics.maxDisk != null
+            ? metrics.disk! / metrics.maxDisk!
+            : null,
+      ),
+      _NodeVital(
+        key: const Key('node-vital-uptime'),
+        label: 'Uptime',
+        value: uptime(metrics.uptime),
+        detail: 'Server-reported duration',
+      ),
+    ];
+    return HomePanel(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!rack)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('Node vitals', style: design.title),
+                  Text(
+                    'Live · server-reported',
+                    style: design.label.copyWith(fontSize: 9.5),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final scaled = MediaQuery.textScalerOf(context).scale(12) / 12;
+              final columns = constraints.maxWidth >= 640 * scaled
+                  ? 4
+                  : constraints.maxWidth >= 320 * scaled
+                  ? 2
+                  : 1;
+              final rows = <Widget>[];
+              for (var start = 0; start < cells.length; start += columns) {
+                final row = <Widget>[];
+                for (var column = 0; column < columns; column++) {
+                  final index = start + column;
+                  if (index >= cells.length) {
+                    row.add(const Expanded(child: SizedBox.shrink()));
+                    continue;
+                  }
+                  row.add(
+                    Expanded(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: column == 0
+                              ? null
+                              : Border(
+                                  left: BorderSide(color: design.hairline),
+                                ),
+                        ),
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            rack ? 16 : 18,
+                            rack ? 14 : 18,
+                            rack ? 16 : 18,
+                            rack ? 15 : 18,
+                          ),
+                          child: cells[index],
+                        ),
+                      ),
+                    ),
+                  );
+                }
+                if (start > 0) {
+                  rows.add(
+                    Divider(height: 1, thickness: 1, color: design.hairline),
+                  );
+                }
+                rows.add(
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: row,
+                    ),
+                  ),
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: rows,
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NodeVital extends StatelessWidget {
+  const _NodeVital({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.detail,
+    this.fraction,
+  });
+  final String label, value, detail;
+  final double? fraction;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = HomeDesign.of(context);
+    final rack = design.isRack;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(rack ? label.toUpperCase() : label, style: design.label),
+        SizedBox(height: rack ? 12 : 10),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            maxLines: 1,
+            style: design.numeral.copyWith(fontSize: rack ? 28 : 30),
+          ),
+        ),
+        SizedBox(height: rack ? 12 : 14),
+        _Meter(value: fraction, color: design.signal),
+        SizedBox(height: 8),
+        Text(
+          detail,
+          style: design.unit.copyWith(
+            color: design.inkMuted,
+            fontSize: rack ? 10.5 : 11.5,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Meter extends StatelessWidget {
+  const _Meter({this.value, required this.color});
+  final double? value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = HomeDesign.of(context);
+    return Semantics(
+      label: 'Reported use',
+      value: value == null
+          ? 'Unavailable'
+          : '${(value! * 100).round()} percent',
+      child: ExcludeSemantics(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(99),
+          child: Container(
+            height: 3,
+            color: design.track,
+            child: value == null
+                ? const SizedBox.shrink()
+                : FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: value!.clamp(0, 1),
+                    child: ColoredBox(color: color),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NodeLowerBand extends StatelessWidget {
+  const _NodeLowerBand({required this.journal, required this.mounts});
+  final Widget journal;
+  final List<StorageMount> mounts;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = HomeDesign.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scaled = MediaQuery.textScalerOf(context).scale(12) / 12;
+        final stack = constraints.maxWidth < 840 * scaled;
+        final compactRows = constraints.maxWidth < 420 * scaled;
+        final storage = _NodeStoragePanel(mounts: mounts, compact: compactRows);
+        if (stack) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              journal,
+              SizedBox(height: design.gap),
+              storage,
+            ],
+          );
+        }
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: journal),
+              SizedBox(width: design.gap),
+              Expanded(child: storage),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _NodeStoragePanel extends StatelessWidget {
+  const _NodeStoragePanel({required this.mounts, this.compact = false});
+  final List<StorageMount> mounts;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = HomeDesign.of(context);
+    return HomePanel(
+      title: 'Storage',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                '${mounts.length} ${mounts.length == 1 ? 'mount' : 'mounts'}',
+                style: design.unit.copyWith(fontSize: 10.5),
+              ),
+              TextButton(
+                onPressed: () => context.push('/home/storage'),
+                child: const Text('All storage'),
+              ),
+            ],
+          ),
+          if (mounts.isEmpty)
+            Text(
+              'No storage mounts are visible for this node.',
+              style: design.body.copyWith(color: design.inkMuted),
+            ),
+          for (var index = 0; index < mounts.length; index++) ...[
+            if (index > 0)
+              Divider(height: 1, thickness: 1, color: design.hairline),
+            _NodeStorageRow(mount: mounts[index], compact: compact),
           ],
         ],
-      );
-    },
-  );
+      ),
+    );
+  }
+}
+
+class _NodeStorageRow extends StatelessWidget {
+  const _NodeStorageRow({required this.mount, required this.compact});
+  final StorageMount mount;
+  final bool compact;
+  @override
+  Widget build(BuildContext context) {
+    final design = HomeDesign.of(context);
+    final used = mount.fraction;
+    final content = mount.content.isEmpty
+        ? 'Content unavailable'
+        : (mount.content.toList()..sort()).join(', ');
+    final identity = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          mount.target.storage,
+          style: design.title.copyWith(fontSize: 14),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 3),
+        Text(
+          content,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: design.mono.copyWith(fontSize: 10.5),
+        ),
+      ],
+    );
+    final usage = [
+      Text(
+        percent(used),
+        style: design.mono.copyWith(
+          color: design.ink,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      const SizedBox(height: 4),
+      _Meter(value: used, color: design.signal),
+      const SizedBox(height: 4),
+      Text(
+        '${bytes(mount.used)} / ${bytes(mount.total)}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: design.unit.copyWith(fontSize: 9.5),
+      ),
+    ];
+    return InkWell(
+      onTap: mount.target.valid ? () => context.push(mount.target.route) : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: compact
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: identity),
+                      const SizedBox(width: 8),
+                      Icon(
+                        Icons.chevron_right,
+                        size: 16,
+                        color: design.inkMuted,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ...usage,
+                ],
+              )
+            : Row(
+                children: [
+                  Expanded(child: identity),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 132,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: usage,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(Icons.chevron_right, size: 16, color: design.inkMuted),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+class _NodeGuestRow extends StatelessWidget {
+  const _NodeGuestRow({required this.guest, required this.fresh});
+  final LiveGuest guest;
+  final bool fresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = HomeDesign.of(context);
+    final active = !guest.template && guest.status == GuestStatus.running;
+    final metrics = guest.metrics;
+    final cpu = active ? percent(metrics.cpu) : '—';
+    final memoryText = active ? memory(metrics) : '—';
+    final disk = bytes(metrics.maxDisk);
+    final identity = Row(
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: design.tileMuted,
+            borderRadius: BorderRadius.circular(design.isRack ? 3 : 9),
+            border: Border.all(color: design.hairline),
+          ),
+          child: Icon(
+            guest.kind == GuestKind.vm
+                ? Icons.desktop_windows_outlined
+                : Icons.view_in_ar_outlined,
+            size: 17,
+            color: design.inkMuted,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                guest.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: design.title.copyWith(fontSize: 14),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '${guest.kind.shortLabel} ${guest.id} · ${guest.node}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: design.unit.copyWith(fontSize: 10.5),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final stat = _NodeGuestStat(label: 'CPU', value: cpu);
+    final ram = _NodeGuestStat(
+      label: 'Memory',
+      value: active ? memoryText : 'Inactive',
+      fraction: active ? metrics.memoryFraction : null,
+    );
+    final root = _NodeGuestStat(label: 'Root disk', value: disk);
+    return InkWell(
+      key: ValueKey('node-guest/${guest.key}'),
+      onTap: () => context.push('/guests/${guest.routeId}'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        child: LayoutBuilder(
+          builder: (context, constraints) => constraints.maxWidth < 640
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    identity,
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _ResourceStatus(
+                        guest.template ? 'template' : guest.status.name,
+                        fresh,
+                        warning:
+                            !guest.template &&
+                            guest.status == GuestStatus.unknown,
+                        compact: true,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(child: stat),
+                        Expanded(child: ram),
+                        Expanded(child: root),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: GuestActionsPanel(
+                        key: ValueKey('node-actions/${guest.key}'),
+                        guest: guest,
+                        fresh: fresh,
+                        compact: true,
+                      ),
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(flex: 5, child: identity),
+                    Expanded(
+                      flex: 2,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: _ResourceStatus(
+                          guest.template ? 'template' : guest.status.name,
+                          fresh,
+                          warning:
+                              !guest.template &&
+                              guest.status == GuestStatus.unknown,
+                          compact: true,
+                        ),
+                      ),
+                    ),
+                    Expanded(flex: 2, child: stat),
+                    Expanded(flex: 3, child: ram),
+                    Expanded(flex: 2, child: root),
+                    GuestActionsPanel(
+                      key: ValueKey('node-actions/${guest.key}'),
+                      guest: guest,
+                      fresh: fresh,
+                      compact: true,
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(Icons.chevron_right, size: 16, color: design.inkMuted),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NodeGuestStat extends StatelessWidget {
+  const _NodeGuestStat({
+    required this.label,
+    required this.value,
+    this.fraction,
+  });
+  final String label, value;
+  final double? fraction;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = HomeDesign.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label.toUpperCase(), style: design.label.copyWith(fontSize: 9)),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: design.mono.copyWith(color: design.ink, fontSize: 11),
+        ),
+        if (fraction != null) ...[
+          const SizedBox(height: 5),
+          _Meter(value: fraction, color: design.signal),
+        ],
+      ],
+    );
+  }
 }
 
 /// Node journal card in the metric-tile style. It shows only the account —
@@ -435,8 +1172,6 @@ class _JournalStatusTileState extends ConsumerState<JournalStatusTile> {
         if (mounted) ref.read(nodeJournalProvider.notifier).load(widget.node);
       });
     }
-    final theme = Theme.of(context);
-    final iconColor = theme.colorScheme.primary;
     final (value, detail) = switch (state) {
       JournalState(loading: true) => (
         'Checking…',
@@ -462,45 +1197,51 @@ class _JournalStatusTileState extends ConsumerState<JournalStatusTile> {
       _ => ('Unknown', 'The journal has not been read yet'),
     };
     final attention = state.monitored && state.findings.isNotEmpty;
-    return TileGrid(
-      maxColumns: 4,
-      children: [
-        CompanionPanel(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () => context.push(
-              '/nodes/${Uri.encodeComponent(widget.node)}/journal',
+    final design = HomeDesign.of(context);
+    final tone = design.isRack ? HomePanelTone.signal : HomePanelTone.ink;
+    final ink = design.isRack ? design.onSignal : design.onInkTile;
+    final mutedInk = ink.withValues(alpha: .68);
+    return HomePanel(
+      title: 'Journal',
+      meta: attention ? 'Needs a look' : 'Bounded read',
+      tone: tone,
+      child: InkWell(
+        borderRadius: design.tileRadius,
+        onTap: () =>
+            context.push('/nodes/${Uri.encodeComponent(widget.node)}/journal'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 4),
+            Text(
+              value,
+              style: design.display.copyWith(
+                color: ink,
+                fontSize: design.isRack ? 34 : 40,
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      attention
-                          ? Icons.report_outlined
-                          : Icons.receipt_long_outlined,
-                      color: attention ? theme.colorScheme.error : iconColor,
-                      size: 22,
-                    ),
-                    const Spacer(),
-                    Icon(Icons.chevron_right, size: 18, color: theme.hintColor),
-                  ],
+            const SizedBox(height: 10),
+            Text(detail, style: design.body.copyWith(color: mutedInk)),
+            const SizedBox(height: 18),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => context.push(
+                  '/nodes/${Uri.encodeComponent(widget.node)}/journal',
                 ),
-                const SizedBox(height: 14),
-                Text('Journal', style: theme.textTheme.labelLarge),
-                const SizedBox(height: 6),
-                Text(value, style: theme.textTheme.headlineSmall),
-                const SizedBox(height: 8),
-                Text(
-                  detail,
-                  style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                style: TextButton.styleFrom(foregroundColor: ink),
+                icon: Icon(
+                  attention
+                      ? Icons.report_outlined
+                      : Icons.receipt_long_outlined,
+                  size: 17,
                 ),
-              ],
+                label: const Text('Open journal'),
+              ),
             ),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -711,276 +1452,6 @@ class _GuestStat extends StatelessWidget {
   );
 }
 
-class _GuestListColumns extends StatelessWidget {
-  const _GuestListColumns({
-    required this.identity,
-    required this.state,
-    required this.cpu,
-    required this.memory,
-    required this.trailing,
-    this.disk,
-  });
-  final Widget identity, state, cpu, memory, trailing;
-  final Widget? disk;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(flex: 5, child: identity),
-      const SizedBox(width: 16),
-      Expanded(flex: 3, child: state),
-      const SizedBox(width: 16),
-      Expanded(flex: 2, child: cpu),
-      const SizedBox(width: 16),
-      Expanded(flex: 3, child: memory),
-      if (disk != null) ...[
-        const SizedBox(width: 16),
-        Expanded(flex: 2, child: disk!),
-      ],
-      const SizedBox(width: 12),
-      SizedBox(width: 24, child: trailing),
-    ],
-  );
-}
-
-class _GuestInventoryRow extends StatelessWidget {
-  const _GuestInventoryRow({
-    super.key,
-    required this.guest,
-    required this.fresh,
-    required this.expanded,
-    required this.wide,
-    required this.showDisk,
-    required this.onToggle,
-  });
-  final LiveGuest guest;
-  final bool fresh, expanded, wide, showDisk;
-  final VoidCallback onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final active = !guest.template && guest.status == GuestStatus.running;
-    final metrics = guest.metrics;
-    final cpu = active
-        ? percent(metrics.cpu)
-        : metrics.cpus == null
-        ? 'Unavailable'
-        : '${metrics.cpus} ${metrics.cpus == 1 ? 'CPU' : 'CPUs'}';
-    final ram = bytes(active ? metrics.memory : metrics.maxMemory);
-    final status = _ResourceStatus(
-      guest.template ? 'template' : guest.status.name,
-      fresh,
-      warning: !guest.template && guest.status == GuestStatus.unknown,
-      compact: true,
-    );
-    final name = Text(guest.name, style: theme.textTheme.titleSmall);
-    final meta = Text(
-      '${guest.kind.shortLabel} ${guest.id} · ${guest.node}',
-      style: theme.textTheme.bodySmall?.copyWith(
-        color: colors.onSurfaceVariant,
-      ),
-    );
-    final type = Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainer,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Icon(
-        guest.kind == GuestKind.vm
-            ? Icons.desktop_windows_outlined
-            : Icons.view_in_ar_outlined,
-        size: 20,
-        color: colors.onSurfaceVariant,
-      ),
-    );
-    final arrow = Icon(
-      expanded ? Icons.expand_more : Icons.chevron_right,
-      color: colors.onSurfaceVariant,
-    );
-    Widget value(String text, String caption, {double? fraction}) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(text, style: theme.textTheme.bodyMedium),
-        const SizedBox(height: 3),
-        Text(
-          caption,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colors.onSurfaceVariant,
-          ),
-        ),
-        if (fraction != null) ...[
-          const SizedBox(height: 6),
-          LinearProgressIndicator(
-            value: fraction.clamp(0, 1),
-            minHeight: 3,
-            borderRadius: BorderRadius.circular(8),
-          ),
-        ],
-      ],
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          expanded: expanded,
-          child: Tooltip(
-            message: expanded
-                ? t.guestInventory.collapse(name: guest.name)
-                : t.guestInventory.expand(name: guest.name),
-            child: InkWell(
-              key: ValueKey('guest-disclosure/${guest.key}'),
-              onTap: onToggle,
-              borderRadius: BorderRadius.circular(14),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 18,
-                ),
-                child: wide
-                    ? _GuestListColumns(
-                        identity: Row(
-                          children: [
-                            type,
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  name,
-                                  const SizedBox(height: 4),
-                                  meta,
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        state: status,
-                        cpu: value(
-                          cpu,
-                          active
-                              ? t.guestInventory.cpu
-                              : t.guestInventory.configured,
-                        ),
-                        memory: value(
-                          ram,
-                          active
-                              ? 'of ${bytes(metrics.maxMemory)}'
-                              : t.guestInventory.allocated,
-                          fraction: active ? metrics.memoryFraction : null,
-                        ),
-                        disk: showDisk
-                            ? value(
-                                bytes(metrics.maxDisk),
-                                t.guestInventory.rootDisk,
-                              )
-                            : null,
-                        trailing: arrow,
-                      )
-                    : Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          type,
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Wrap(
-                                  spacing: 10,
-                                  runSpacing: 6,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [name, status],
-                                ),
-                                const SizedBox(height: 4),
-                                meta,
-                                const SizedBox(height: 10),
-                                Wrap(
-                                  spacing: 18,
-                                  runSpacing: 6,
-                                  children: [
-                                    Text(
-                                      '${t.guestInventory.cpu} $cpu',
-                                      style: theme.textTheme.bodySmall,
-                                    ),
-                                    Text(
-                                      '${t.guestInventory.memory} $ram',
-                                      style: theme.textTheme.bodySmall,
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          arrow,
-                        ],
-                      ),
-              ),
-            ),
-          ),
-        ),
-        if (expanded)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: DecoratedBox(
-              key: ValueKey('guest-expanded/${guest.key}'),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: _GuestLink(
-                  guest: guest,
-                  fresh: fresh,
-                  expandedOnly: true,
-                ),
-              ),
-            ),
-          ),
-        Divider(height: 1, color: colors.outlineVariant),
-      ],
-    );
-  }
-}
-
-class _GuestInventoryHeading extends ConsumerWidget {
-  const _GuestInventoryHeading();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final live = ref.watch(liveConnectionProvider);
-    final checked = ref
-        .watch(liveInventoryProvider)
-        .snapshot
-        ?.checkedAt
-        .toLocal();
-    final localizations = MaterialLocalizations.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(t.guestInventory.title, style: theme.textTheme.headlineMedium),
-          if (checked != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              '${live.saved?.name ?? ''} · ${t.serviceCanvas.inventoryRead(date: localizations.formatShortDate(checked), time: localizations.formatTimeOfDay(TimeOfDay.fromDateTime(checked)))}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 class LiveGuestsPage extends ConsumerStatefulWidget {
   const LiveGuestsPage({super.key, this.guestId});
   final String? guestId;
@@ -1004,7 +1475,7 @@ class _LiveGuestsPageState extends ConsumerState<LiveGuestsPage> {
     title: widget.guestId == null ? t.guestInventory.title : 'VM / LXC details',
     subtitle: 'Your VMs and LXCs, a little easier to find.',
     heading: widget.guestId == null
-        ? const _GuestInventoryHeading()
+        ? const GuestInventoryHeader()
         : const SizedBox.shrink(),
     back: widget.guestId == null ? null : '/guests',
     builder: (data, fresh) {
@@ -1044,179 +1515,54 @@ class _LiveGuestsPageState extends ConsumerState<LiveGuestsPage> {
                 },
           )
           .toList();
-      final search = TextField(
-        controller: _search,
-        key: const Key('live-guest-search'),
-        onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(
-          labelText: 'Find a VM or LXC',
-          hintText: 'Name, ID, node, pool or tag',
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: query.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Clear search',
-                  onPressed: () => setState(_search.clear),
-                  icon: const Icon(Icons.close),
-                ),
-        ),
-      );
+      final design = HomeDesign.of(context);
+      final saved = ref.watch(guestFiltersProvider);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-              if (constraints.maxWidth >= 900 * scale) {
-                return IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(child: search),
-                      const SizedBox(width: 16),
-                      const Expanded(child: _GuestInventoryActions()),
-                    ],
-                  ),
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  search,
-                  const SizedBox(height: 12),
-                  const _GuestInventoryActions(),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ChoiceChip(
-                label: const Text('All types'),
-                selected: _kind == null,
-                onSelected: (_) => setState(() => _kind = null),
-              ),
-              for (final kind in GuestKind.values)
-                ChoiceChip(
-                  label: Text(kind.pluralLabel),
-                  selected: _kind == kind,
-                  onSelected: (_) => setState(() => _kind = kind),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final filter in GuestStateFilter.values)
-                ChoiceChip(
-                  label: Text(filter.label),
-                  selected: _filter == filter,
-                  onSelected: (_) => setState(() => _filter = filter),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final saved in ref.watch(guestFiltersProvider))
-                InputChip(
-                  key: ValueKey('saved-filter/${saved.id}'),
-                  avatar: const Icon(Icons.bookmark_outline, size: 18),
-                  label: Text(saved.name),
-                  selected: _kind == saved.kind && _filter == saved.state,
-                  onSelected: (_) => setState(() {
-                    _kind = saved.kind;
-                    _filter = saved.state;
-                  }),
-                  onDeleted: () =>
-                      ref.read(guestFiltersProvider.notifier).remove(saved.id),
-                  deleteButtonTooltipMessage: 'Delete ${saved.name}',
-                ),
-              ActionChip(
-                key: const Key('save-current-filter'),
-                avatar: const Icon(Icons.bookmark_add_outlined, size: 18),
-                label: const Text('Save current filter'),
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) =>
-                      _SaveFilterDialog(kind: _kind, filter: _filter),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Text(
-            '${filtered.length} of ${data.guests.length} visible VMs & LXCs',
-          ),
-          const SizedBox(height: 14),
-          if (filtered.isEmpty)
-            MessagePanel(
-              title: data.guests.isEmpty
-                  ? 'No VMs or LXCs are visible.'
-                  : 'No matches yet.',
-              message: data.guests.isEmpty
-                  ? 'Check VM.Audit for your sign-in. VMs and LXCs outside your access are omitted by Proxmox.'
-                  : 'Try another name, ID, node or filter.',
+          GuestInventoryFilterBar(
+            searchController: _search,
+            query: query,
+            onSearchChanged: (_) => setState(() {}),
+            onClearSearch: () => setState(_search.clear),
+            kind: _kind,
+            onKindChanged: (value) => setState(() => _kind = value),
+            filter: _filter,
+            onFilterChanged: (value) => setState(() => _filter = value),
+            saved: saved,
+            isSavedSelected: (item) =>
+                _kind == item.kind && _filter == item.state,
+            onSavedSelected: (item) => setState(() {
+              _kind = item.kind;
+              _filter = item.state;
+            }),
+            onSavedRemoved: (item) =>
+                ref.read(guestFiltersProvider.notifier).remove(item.id),
+            onSaveFilter: () => showDialog<void>(
+              context: context,
+              builder: (_) => _SaveFilterDialog(kind: _kind, filter: _filter),
             ),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-              final wide = constraints.maxWidth >= 760 * scale;
-              final showDisk = constraints.maxWidth >= 1000 * scale;
-              Widget label(String value) => Text(
-                value,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              );
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (wide && filtered.isNotEmpty) ...[
-                    Padding(
-                      key: const Key('guest-inventory-columns'),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 12,
-                      ),
-                      child: _GuestListColumns(
-                        identity: label(t.guestInventory.nameColumn),
-                        state: label(t.guestInventory.stateColumn),
-                        cpu: label(t.guestInventory.cpu),
-                        memory: label(t.guestInventory.memory),
-                        disk: showDisk
-                            ? label(t.guestInventory.rootDisk)
-                            : null,
-                        trailing: const SizedBox(),
-                      ),
-                    ),
-                    const Divider(height: 1),
-                  ],
-                  for (final guest in filtered)
-                    _GuestInventoryRow(
-                      key: ValueKey(guest.key),
-                      guest: guest,
-                      fresh: fresh,
-                      expanded: _expandedGuestKey == guest.key,
-                      wide: wide,
-                      showDisk: showDisk,
-                      onToggle: () => setState(() {
-                        _expandedGuestKey = _expandedGuestKey == guest.key
-                            ? null
-                            : guest.key;
-                      }),
-                    ),
-                ],
-              );
-            },
+            resultLabel:
+                '${filtered.length} of ${data.guests.length} visible VMs & LXCs',
+          ),
+          SizedBox(height: design.gap),
+          GuestInventoryRoster(
+            guests: filtered,
+            total: data.guests.length,
+            nodeCount: data.nodes.length,
+            fresh: fresh,
+            expandedGuestKey: _expandedGuestKey,
+            onToggle: (key) => setState(() {
+              _expandedGuestKey = _expandedGuestKey == key ? null : key;
+            }),
+            expandedBuilder: (guest) =>
+                _GuestLink(guest: guest, fresh: fresh, expandedOnly: true),
+            emptyTitle: data.guests.isEmpty
+                ? 'No VMs or LXCs are visible.'
+                : 'No matches yet.',
+            emptyMessage: data.guests.isEmpty
+                ? 'Check VM.Audit for your sign-in. VMs and LXCs outside your access are omitted by Proxmox.'
+                : 'Try another name, ID, node or filter.',
           ),
         ],
       );
@@ -1224,63 +1570,6 @@ class _LiveGuestsPageState extends ConsumerState<LiveGuestsPage> {
   );
 }
 
-class _GuestInventoryActions extends StatelessWidget {
-  const _GuestInventoryActions();
-
-  @override
-  Widget build(BuildContext context) {
-    const style = ButtonStyle(
-      minimumSize: WidgetStatePropertyAll(Size(48, 48)),
-      padding: WidgetStatePropertyAll(
-        EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      ),
-    );
-    return IntrinsicHeight(
-      child: Row(
-        spacing: 8,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: FilledButton.icon(
-              key: const Key('create-guest'),
-              style: style,
-              onPressed: () => context.push('/guests/create'),
-              icon: const Icon(Icons.add),
-              label: Text(
-                t.guestInventory.createGuest,
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ),
-          Expanded(
-            child: OutlinedButton.icon(
-              key: const Key('reuse-guest'),
-              style: style,
-              onPressed: () => context.push('/guests/clone'),
-              icon: const Icon(Icons.copy_all),
-              label: Text(
-                t.guestInventory.reuseTemplate,
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ),
-          Expanded(
-            child: TextButton.icon(
-              key: const Key('guest-activity'),
-              style: style,
-              onPressed: () => context.push('/guests/activity'),
-              icon: const Icon(Icons.history),
-              label: Text(t.guestReuse.activity, textAlign: TextAlign.center),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Names the current type + status filter as a reusable preset. It saves the
-/// filters only — never the search text, which is transient.
 class _SaveFilterDialog extends ConsumerStatefulWidget {
   const _SaveFilterDialog({required this.kind, required this.filter});
 

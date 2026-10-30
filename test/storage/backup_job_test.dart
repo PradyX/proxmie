@@ -45,8 +45,11 @@ void main() {
   group('backup job parsing', () {
     test('selection keeps explicit, all and pool meanings separate', () {
       expect(
-        BackupJobParser.parse(jobRow(), id: 'backup-9f2', fallbackSchedule: null)
-            .selection,
+        BackupJobParser.parse(
+          jobRow(),
+          id: 'backup-9f2',
+          fallbackSchedule: null,
+        ).selection,
         JobSelection.explicit,
       );
       expect(
@@ -88,8 +91,14 @@ void main() {
       expect(parsed.retention.keepLast, 4);
       expect(parsed.retention.keepDaily, 7);
       expect(parsed.retention.label, 'last 4, daily 7');
-      expect(BackupJobParser.retention(null).retention.label, 'Storage default (no job override)');
-      expect(BackupJobParser.retention('keep-all=1').retention.label, 'Keep all');
+      expect(
+        BackupJobParser.retention(null).retention.label,
+        'Storage default (no job override)',
+      );
+      expect(
+        BackupJobParser.retention('keep-all=1').retention.label,
+        'Keep all',
+      );
       for (final value in [
         'keep-last=4,future-key=2',
         'keep-last=four',
@@ -350,19 +359,15 @@ void main() {
       );
     });
 
-    check(
-      'an unsupported retention form is never rewritten',
-      (tester) async {
-        editor().update((draft) {
-          draft.schedule = '02:30';
-          draft.retention = const JobRetention(keepLast: 99);
-        });
-        final body = editor().changedFields();
-        expect(body.containsKey('prune-backups'), false);
-        expect(body['schedule'], '02:30');
-      },
-      job: jobRow(prune: 'unknown-form'),
-    );
+    check('an unsupported retention form is never rewritten', (tester) async {
+      editor().update((draft) {
+        draft.schedule = '02:30';
+        draft.retention = const JobRetention(keepLast: 99);
+      });
+      final body = editor().changedFields();
+      expect(body.containsKey('prune-backups'), false);
+      expect(body['schedule'], '02:30');
+    }, job: jobRow(prune: 'unknown-form'));
 
     check('losing visibility disarms editing instead of saving later', (
       tester,

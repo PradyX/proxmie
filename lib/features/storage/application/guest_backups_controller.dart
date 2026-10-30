@@ -30,15 +30,16 @@ class GuestBackupQuery {
 }
 
 final guestBackupsProvider = StateNotifierProvider.autoDispose
-    .family<GuestBackupsController, GuestBackupsState, GuestBackupQuery>(
-      (ref, query) {
-        final controller = GuestBackupsController(ref, query);
-        ref.listen(liveConnectionProvider, (_, _) => controller.sync());
-        ref.listen(liveInventoryProvider, (_, _) => controller.sync());
-        unawaited(Future.microtask(controller.sync));
-        return controller;
-      },
-    );
+    .family<GuestBackupsController, GuestBackupsState, GuestBackupQuery>((
+      ref,
+      query,
+    ) {
+      final controller = GuestBackupsController(ref, query);
+      ref.listen(liveConnectionProvider, (_, _) => controller.sync());
+      ref.listen(liveInventoryProvider, (_, _) => controller.sync());
+      unawaited(Future.microtask(controller.sync));
+      return controller;
+    });
 
 class GuestBackupsState {
   const GuestBackupsState({
@@ -64,7 +65,8 @@ class GuestBackupsState {
 /// At most a handful of bounded reads, one after another. Nothing is summed
 /// across shared storage and no permission is requested to fill an empty list.
 class GuestBackupsController extends StateNotifier<GuestBackupsState> {
-  GuestBackupsController(this.ref, this.query) : super(const GuestBackupsState());
+  GuestBackupsController(this.ref, this.query)
+    : super(const GuestBackupsState());
   final Ref ref;
   final GuestBackupQuery query;
   static const maxMounts = 4;
@@ -101,7 +103,8 @@ class GuestBackupsController extends StateNotifier<GuestBackupsState> {
           'No backup-capable storage is visible on this node. An empty list never proves there are no backups.';
     }
     final verification = live.verification;
-    if (!identical(_verification, verification) || reason != state.blockedReason) {
+    if (!identical(_verification, verification) ||
+        reason != state.blockedReason) {
       _verification = verification;
       _generation++;
       _cancellation?.cancel();

@@ -117,6 +117,39 @@ void main() {
     },
   );
   check(
+    'detail back buttons pop the pushed stack, including storage opened from a node',
+    (tester) async {
+      await boot(tester);
+      await go(tester, '/guests');
+      await go(tester, '/home/storage');
+      await tester.ensureVisible(find.text('View backups'));
+      await tester.tap(find.text('View backups'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storage-smart')), findsOneWidget);
+      await tester.tap(find.text('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Room for your lab.'), findsOneWidget);
+      expect(find.text('Create a VM or LXC'), findsNothing);
+
+      await tester.ensureVisible(find.text('View backups'));
+      await tester.tap(find.text('View backups'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Room for your lab.'), findsOneWidget);
+
+      await go(tester, '/nodes/alpha');
+      await tester.tap(find.text('local'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storage-smart')), findsOneWidget);
+      await tester.tap(find.text('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 visible VMs & LXCs on this node'), findsOneWidget);
+      expect(find.text('Create a VM or LXC'), findsNothing);
+      expect(tester.takeException(), null);
+    },
+  );
+  check(
     'one archive is reviewed before it is restored, and the outcome stays on the row',
     (tester) async {
       await boot(tester);

@@ -134,7 +134,8 @@ class _CreateGuestPageState extends ConsumerState<CreateGuestPage> {
           const SizedBox(height: 16),
         ],
         for (final record in provisioning.records.where(
-          (r) => r.connectionId == ref.watch(companionProvider).activeProfile?.id,
+          (r) =>
+              r.connectionId == ref.watch(companionProvider).activeProfile?.id,
         ))
           ProvisionRecordCard(record: record),
         if (provisioning.records.isNotEmpty) const SizedBox(height: 16),
@@ -264,7 +265,9 @@ class _CreateGuestPageState extends ConsumerState<CreateGuestPage> {
                         key: const Key('create-cores'),
                         controller: _cores,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'CPU cores'),
+                        decoration: const InputDecoration(
+                          labelText: 'CPU cores',
+                        ),
                       ),
                     ),
                   ],
@@ -392,9 +395,7 @@ class _CreateGuestPageState extends ConsumerState<CreateGuestPage> {
             memoryMiB: int.tryParse(_memory.text.trim()) ?? 0,
             swapMiB: int.tryParse(_swap.text.trim()) ?? 0,
             bridge: bridge ?? '',
-            ipv4: dhcp
-                ? 'ip=dhcp'
-                : 'ip=${_cidr.text.trim()}',
+            ipv4: dhcp ? 'ip=dhcp' : 'ip=${_cidr.text.trim()}',
             gateway: dhcp ? null : _gateway.text,
             nameserver: _dns.text,
             rootPassword: _password.text,
@@ -595,8 +596,9 @@ class ProvisionRecordCard extends ConsumerWidget {
                   child: const Text('Check task status'),
                 ),
                 TextButton(
-                  onPressed: () =>
-                      ref.read(provisioningProvider.notifier).resolve(record.id),
+                  onPressed: () => ref
+                      .read(provisioningProvider.notifier)
+                      .resolve(record.id),
                   child: const Text('I reviewed this in Proxmox'),
                 ),
               ],

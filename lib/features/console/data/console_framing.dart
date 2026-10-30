@@ -16,10 +16,7 @@ abstract final class ConsoleFraming {
   /// Result of reading the server's first frame.
   static ({bool connected, Uint8List rest}) handshake(Uint8List frame) {
     if (frame.length >= 2 && frame[0] == okBytes[0] && frame[1] == okBytes[1]) {
-      return (
-        connected: true,
-        rest: Uint8List.sublistView(frame, 2),
-      );
+      return (connected: true, rest: Uint8List.sublistView(frame, 2));
     }
     return (connected: false, rest: Uint8List(0));
   }

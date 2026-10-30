@@ -84,12 +84,19 @@ void main() {
   }
 
   void expectMatchingMetricHeights(WidgetTester tester) {
-    final cards = find.byType(MetricTile);
-    expect(cards, findsNWidgets(4));
-    for (var i = 0; i < 4; i += 2) {
+    final cards = [
+      find.byKey(const Key('node-vital-cpu')),
+      find.byKey(const Key('node-vital-memory')),
+      find.byKey(const Key('node-vital-disk')),
+      find.byKey(const Key('node-vital-uptime')),
+    ];
+    for (final card in cards) {
+      expect(card, findsOneWidget);
+    }
+    for (var i = 0; i < cards.length; i += 2) {
       expect(
-        tester.getSize(cards.at(i)).height,
-        tester.getSize(cards.at(i + 1)).height,
+        tester.getSize(cards[i]).height,
+        tester.getSize(cards[i + 1]).height,
       );
     }
   }
@@ -215,6 +222,95 @@ void main() {
       await tap(tester, find.text('Explore its node'));
       expect(find.text('3 visible VMs & LXCs on this node'), findsOneWidget);
       expect(transport.resourceReads, hasLength(1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+  resourceTest(
+    'guest roster keeps its controls and columns in both home styles',
+    (tester) async {
+      await boot(tester, size: const Size(1600, 1200));
+      for (final style in HomeStyle.values) {
+        await container.read(appearanceProvider.notifier).setHomeStyle(style);
+        await go(tester, '/guests');
+        expect(find.text('VMs & LXCs'), findsWidgets);
+        expect(
+          find.byKey(const Key('guest-inventory-columns')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('create-guest')), findsOneWidget);
+        expect(find.byKey(const Key('reuse-guest')), findsOneWidget);
+        expect(find.byKey(const Key('guest-activity')), findsOneWidget);
+        expect(find.byKey(const Key('guest-inventory-count')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+  resourceTest(
+    'node detail back returns to the node list, not the previous tab',
+    (tester) async {
+      await boot(tester);
+      await go(tester, '/guests');
+      await tap(tester, find.byKey(const ValueKey('nav-/nodes')));
+      expect(find.text('Explore alpha'), findsOneWidget);
+      await tap(tester, find.text('Explore alpha'));
+      expect(find.text('Back'), findsOneWidget);
+      await tap(tester, find.text('Back'));
+      expect(find.text('Explore alpha'), findsOneWidget);
+      expect(find.text('Create a VM or LXC'), findsNothing);
+
+      await tap(tester, find.text('Explore alpha'));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Explore alpha'), findsOneWidget);
+      expect(find.text('Create a VM or LXC'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  resourceTest(
+    'nested node details pop one route at a time back to where they were opened',
+    (tester) async {
+      await boot(tester, size: const Size(1600, 1400));
+      await go(tester, '/guests');
+      container.read(appRouterProvider).push('/guests/vm-100');
+      await tester.pumpAndSettle();
+      expect(find.text('Atlas'), findsOneWidget);
+      expect(find.text('Explore its node'), findsOneWidget);
+
+      await tap(tester, find.text('Explore its node'));
+      expect(find.text('3 visible VMs & LXCs on this node'), findsOneWidget);
+
+      final connectionId = container
+          .read(liveInventoryProvider)
+          .snapshot!
+          .connectionId;
+      await tap(
+        tester,
+        find.byKey(ValueKey('node-guest/$connectionId/container-101')),
+      );
+      expect(find.text('LXC container 101'), findsOneWidget);
+      await tap(tester, find.text('Back'));
+      expect(find.text('3 visible VMs & LXCs on this node'), findsOneWidget);
+
+      await tap(tester, find.text('Open journal'));
+      expect(find.text('Journal · alpha'), findsOneWidget);
+      await tap(tester, find.text('Back'));
+      expect(find.text('3 visible VMs & LXCs on this node'), findsOneWidget);
+
+      await tap(tester, find.text('local'));
+      expect(find.byKey(const Key('storage-smart')), findsOneWidget);
+      await tap(tester, find.text('Back'));
+      expect(find.text('3 visible VMs & LXCs on this node'), findsOneWidget);
+
+      await tap(tester, find.text('All storage'));
+      expect(find.text('Room for your lab.'), findsOneWidget);
+      await tap(tester, find.text('Back'));
+      expect(find.text('3 visible VMs & LXCs on this node'), findsOneWidget);
+
+      await tap(tester, find.text('Back'));
+      expect(find.text('Atlas'), findsOneWidget);
+      expect(find.text('Explore its node'), findsOneWidget);
+      await tap(tester, find.text('Back'));
+      expect(find.text('Create a VM or LXC'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
