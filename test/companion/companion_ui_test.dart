@@ -445,6 +445,21 @@ void main() {
     final authentication = tester.getTopLeft(find.text('Authentication'));
     expect(authentication.dy, address.dy);
     expect(authentication.dx, greaterThan(address.dx));
+    // The right-hand column reads against the card's right edge, and removal
+    // is coloured as the destructive action it is.
+    expect(
+      tester.getTopRight(find.text('Authentication')).dx,
+      greaterThan(tester.getTopRight(find.text(addressLabel)).dx),
+    );
+    final remove = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Remove connection'),
+    );
+    expect(
+      remove.style?.foregroundColor?.resolve(const <WidgetState>{}),
+      Theme.of(
+        tester.element(find.text('Remove connection')),
+      ).colorScheme.error,
+    );
     await go(tester, '/connections');
     expect(find.text('Make yourself at home.'), findsOneWidget);
   });

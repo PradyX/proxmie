@@ -44,26 +44,26 @@ class LiveConnectionPanel extends ConsumerWidget {
           ],
           if (saved != null) ...[
             _DetailGrid(
-              details: [
-                DetailLine(
+              facts: [
+                (
                   live.connected ? 'Active address' : 'Saved primary',
                   verification?.activeUrl ?? saved.primary.url,
                 ),
-                DetailLine(
+                (
                   'Authentication',
                   saved.authenticationMethod == AuthenticationMethod.apiToken
                       ? 'API token'
                       : 'Username & password',
                 ),
-                DetailLine(
+                (
                   saved.authenticationMethod == AuthenticationMethod.apiToken
                       ? 'API token ID'
                       : 'Username',
                   saved.credentialId,
                 ),
                 if (verification != null && live.connected) ...[
-                  DetailLine('Proxmox VE version', verification.version),
-                  DetailLine(
+                  ('Proxmox VE version', verification.version),
+                  (
                     'Last verified',
                     verification.checkedAt
                         .toLocal()
@@ -73,7 +73,7 @@ class LiveConnectionPanel extends ConsumerWidget {
                   ),
                 ],
                 if (saved.localBackup != null)
-                  DetailLine('Local backup', saved.localBackup!.url),
+                  ('Local backup', saved.localBackup!.url),
               ],
             ),
             if (verification != null && live.connected) ...[
@@ -125,6 +125,9 @@ class LiveConnectionPanel extends ConsumerWidget {
                     child: const Text('Disconnect'),
                   ),
                 TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                  ),
                   icon: const Icon(Icons.delete_outline),
                   label: const Text('Remove connection'),
                   onPressed: live.busy
@@ -286,12 +289,13 @@ class LiveConnectionPanel extends ConsumerWidget {
 }
 
 /// Connection facts read as one column while the card is narrow and as two
-/// even columns once there is width to spare, so a desktop card doesn't run a
-/// single thin column down the left with an empty right half.
+/// columns once there is width to spare. The second column hugs the card's
+/// right edge, so a desktop card doesn't run a thin strip down the left with
+/// an empty right half.
 class _DetailGrid extends StatelessWidget {
-  const _DetailGrid({required this.details});
+  const _DetailGrid({required this.facts});
 
-  final List<Widget> details;
+  final List<(String, String)> facts;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -299,7 +303,9 @@ class _DetailGrid extends StatelessWidget {
       if (box.maxWidth < 620) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: details,
+          children: [
+            for (final (label, value) in facts) DetailLine(label, value),
+          ],
         );
       }
       const gap = 32.0;
@@ -307,7 +313,15 @@ class _DetailGrid extends StatelessWidget {
       return Wrap(
         spacing: gap,
         children: [
-          for (final detail in details) SizedBox(width: width, child: detail),
+          for (final (index, (label, value)) in facts.indexed)
+            SizedBox(
+              width: width,
+              child: DetailLine(
+                label,
+                value,
+                align: index.isOdd ? TextAlign.end : TextAlign.start,
+              ),
+            ),
         ],
       );
     },

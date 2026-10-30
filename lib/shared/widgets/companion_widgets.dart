@@ -313,17 +313,30 @@ class FieldWithAction extends StatelessWidget {
 }
 
 class DetailLine extends StatelessWidget {
-  const DetailLine(this.label, this.value, {super.key});
+  const DetailLine(
+    this.label,
+    this.value, {
+    super.key,
+    this.align = TextAlign.start,
+  });
   final String label;
   final String value;
+
+  /// Follows the column a detail sits in; a right-hand column reads against
+  /// the card's right edge instead of trailing off in the middle.
+  final TextAlign align;
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 10),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: align == TextAlign.end
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
       children: [
         Text(
           label,
+          textAlign: align,
           style: Theme.of(context).textTheme.labelLarge?.copyWith(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
@@ -331,6 +344,7 @@ class DetailLine extends StatelessWidget {
         const SizedBox(height: 4),
         SelectableText(
           value,
+          textAlign: align,
           semanticsLabel: value,
           style: Theme.of(context).textTheme.bodyLarge,
         ),
