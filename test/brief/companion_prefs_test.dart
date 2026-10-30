@@ -1279,6 +1279,14 @@ void main() {
       expect(find.text('STORAGE'), findsWidgets);
       expect(find.text('YOUR SERVICES'), findsOneWidget);
       expect(find.text(':8123'), findsOneWidget);
+
+      // The Home lab heading leads the page; the guest rail sits below it.
+      final heading = tester.getTopLeft(
+        find.byKey(const Key('service-canvas-heading')),
+      );
+      final rail = tester.getTopLeft(find.text('GUESTS').first);
+      expect(heading.dx, lessThan(rail.dx));
+      expect(heading.dy, lessThan(rail.dy));
     });
 
     testWidgets('fits a phone at 200 percent text', (tester) async {

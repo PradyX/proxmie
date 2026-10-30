@@ -36,20 +36,18 @@ class RackHome extends StatelessWidget {
             ],
           );
         }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(width: 292, child: rail),
-            SizedBox(width: design.gap),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const HomeHeadingBar(),
-                  SizedBox(height: design.gap),
-                  main,
-                ],
-              ),
+            const HomeHeadingBar(),
+            SizedBox(height: design.gap),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(width: 292, child: rail),
+                SizedBox(width: design.gap),
+                Expanded(child: main),
+              ],
             ),
           ],
         );
