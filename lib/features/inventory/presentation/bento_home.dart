@@ -5,7 +5,7 @@ import 'package:proxmie/features/inventory/domain/live_inventory.dart';
 
 import 'home_widgets.dart';
 
-/// Home in the Bento style: a warm editorial grid on the app field, with one
+/// Home in the Bento style: a soft editorial grid on the app field, with one
 /// soft tile per concern. The composition mirrors the approved comp — a wide
 /// readout, a dark "needs you" tile, services and pinned guests, storage and
 /// maintenance, then the activity feed and a mono footer strip.

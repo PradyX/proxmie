@@ -15,7 +15,7 @@ import 'connection_status_button.dart';
 
 /// The app shell. Its geometry and type follow the selected Home style
 /// everywhere: Rack is a narrow instrument rail with a mono title bar, Bento is
-/// a labelled editorial sidebar on the warm field. Brightness, accent and the
+/// a labelled editorial sidebar on the accent's field. Brightness, accent and the
 /// solid/frosted surface setting all keep coming from Settings.
 class CompanionShell extends ConsumerWidget {
   const CompanionShell({

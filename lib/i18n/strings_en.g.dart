@@ -333,8 +333,8 @@ class TranslationsAppearanceEn {
 	/// en: 'Home style'
 	String get homeLayout => 'Home style';
 
-	/// en: 'Bento is a warm editorial grid; Rack is a graphite instrument panel. Both follow light/dark, your accent and the surface setting.'
-	String get homeLayoutHint => 'Bento is a warm editorial grid; Rack is a graphite instrument panel. Both follow light/dark, your accent and the surface setting.';
+	/// en: 'Bento is a soft editorial grid; Rack is a graphite instrument panel. Both follow light/dark, your accent and the surface setting.'
+	String get homeLayoutHint => 'Bento is a soft editorial grid; Rack is a graphite instrument panel. Both follow light/dark, your accent and the surface setting.';
 
 	/// en: 'Bento'
 	String get bento => 'Bento';
@@ -991,7 +991,7 @@ extension on Translations {
 			'appearance.frosted' => 'Frosted',
 			'appearance.surfaceStyleHint' => 'Solid draws flat opaque panels. Frosted lets the field and accent show through every panel.',
 			'appearance.homeLayout' => 'Home style',
-			'appearance.homeLayoutHint' => 'Bento is a warm editorial grid; Rack is a graphite instrument panel. Both follow light/dark, your accent and the surface setting.',
+			'appearance.homeLayoutHint' => 'Bento is a soft editorial grid; Rack is a graphite instrument panel. Both follow light/dark, your accent and the surface setting.',
 			'appearance.bento' => 'Bento',
 			'appearance.rack' => 'Rack',
 			'appearance.accentColor' => 'Accent colour',

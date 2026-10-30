@@ -37,7 +37,7 @@ void main() {
     expect(light.onSurface, const Color(0xFF16191C));
   });
 
-  test('Bento uses blush paper in light and deep ink in dark', () {
+  test('Bento keeps its blush paper and deep ink for the brand accent', () {
     final light = MaterialTheme(
       const TextTheme(),
       homeStyle: HomeStyle.bento,
@@ -49,8 +49,27 @@ void main() {
       const TextTheme(),
       homeStyle: HomeStyle.bento,
     ).scheme(Brightness.dark);
-    expect(dark.surface, const Color(0xFF1B1216));
+    expect(dark.surface, const Color(0xFF1D1417));
     expect(dark.onSurface, const Color(0xFFF6E6E9));
+  });
+
+  test('Bento surfaces follow the selected accent', () {
+    final brand = MaterialTheme(
+      const TextTheme(),
+      homeStyle: HomeStyle.bento,
+    ).scheme(Brightness.dark);
+    final blue = MaterialTheme(
+      const TextTheme(),
+      accent: AccentColor.blue,
+      homeStyle: HomeStyle.bento,
+    ).scheme(Brightness.dark);
+    expect(blue.surface, isNot(brand.surface));
+    expect(blue.surfaceContainerLow, isNot(brand.surfaceContainerLow));
+
+    final design = HomeDesign.resolve(blue, HomeStyle.bento);
+    expect(design.field, blue.surface);
+    expect(design.tile, blue.surfaceContainerLow);
+    expect(design.chrome, blue.surfaceContainerLow);
   });
 
   test('the selected accent still owns the main colour in both styles', () {

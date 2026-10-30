@@ -6,41 +6,17 @@ import 'appearance_preferences.dart';
 import 'appearance_surfaces.dart';
 
 /// The neutral field for each Home style. Brightness and the accent palette
-/// still come from Settings; only the neutral ramp belongs to the style.
+/// still come from Settings.
 ///
-/// Rack is a cool instrument panel: graphite in dark, paper in light.
-/// Bento is the warm brand field: deep ink in dark, blush paper in light.
+/// Rack is a cool instrument panel that owns its neutral ramp: graphite in
+/// dark, paper in light. Bento keeps the accent's neutral ramp, so the field,
+/// tiles and chrome follow the selected palette — the default brick stays warm,
+/// blue turns the field cool, and an Omarchy theme brings its own neutrals.
 ColorScheme homeStyleScheme(ColorScheme base, HomeStyle style) =>
     switch (style) {
       HomeStyle.rack => _rackNeutrals(base),
-      HomeStyle.bento => _bentoNeutrals(base),
+      HomeStyle.bento => base,
     };
-
-ColorScheme _bentoNeutrals(ColorScheme base) {
-  final dark = base.brightness == Brightness.dark;
-  return base.copyWith(
-    surface: dark ? const Color(0xFF1B1216) : const Color(0xFFFFF8F7),
-    onSurface: dark ? const Color(0xFFF6E6E9) : const Color(0xFF302326),
-    onSurfaceVariant: dark ? const Color(0xFFD5BCC5) : const Color(0xFF6D555D),
-    surfaceDim: dark ? const Color(0xFF140D10) : const Color(0xFFE9D9DE),
-    surfaceBright: dark ? const Color(0xFF49373F) : const Color(0xFFFFF8F7),
-    surfaceContainerLowest: dark ? const Color(0xFF160F12) : Colors.white,
-    surfaceContainerLow: dark
-        ? const Color(0xFF241B1F)
-        : const Color(0xFFFFF0F2),
-    surfaceContainer: dark ? const Color(0xFF2B2024) : const Color(0xFFF8ECEF),
-    surfaceContainerHigh: dark
-        ? const Color(0xFF35282E)
-        : const Color(0xFFF2E2E7),
-    surfaceContainerHighest: dark
-        ? const Color(0xFF423238)
-        : const Color(0xFFEDDAE1),
-    outline: dark ? const Color(0xFFA58A95) : const Color(0xFF8D727B),
-    outlineVariant: dark ? const Color(0xFF614B55) : const Color(0xFFE3CDD5),
-    inverseSurface: dark ? const Color(0xFFF6E6E9) : const Color(0xFF35282E),
-    onInverseSurface: dark ? const Color(0xFF302326) : const Color(0xFFF6E6E9),
-  );
-}
 
 ColorScheme _rackNeutrals(ColorScheme base) {
   final dark = base.brightness == Brightness.dark;
@@ -138,19 +114,17 @@ class HomeDesign extends ThemeExtension<HomeDesign> {
     final warning = dark ? const Color(0xFFFFC24B) : const Color(0xFF8A5200);
     final field = rack
         ? (dark ? const Color(0xFF0C0E10) : const Color(0xFFF2F3F5))
-        : (dark ? const Color(0xFF1B1216) : const Color(0xFFFFF8F7));
+        : colors.surface;
     final tile = rack
         ? (dark ? const Color(0xFF14181C) : Colors.white)
-        : (dark ? const Color(0xFF241B1F) : Colors.white);
+        : colors.surfaceContainerLow;
     final tileMuted = rack
         ? (dark ? const Color(0xFF101317) : const Color(0xFFF7F8FA))
-        : (dark ? const Color(0xFF2B2024) : const Color(0xFFFBF0F2));
-    final hairline = rack
-        ? (dark ? const Color(0x1AFFFFFF) : const Color(0x14000000))
-        : (dark ? const Color(0x1AF6E6E9) : const Color(0x14000000));
+        : colors.surfaceContainer;
+    final hairline = dark ? const Color(0x1AFFFFFF) : const Color(0x14000000);
     final chrome = rack
         ? (dark ? const Color(0xFF08090A) : const Color(0xFFECEEF1))
-        : (dark ? const Color(0xFF22181C) : const Color(0xFFFBF0F2));
+        : colors.surfaceContainerLow;
 
     final displayFamily = rack ? 'Archivo' : 'Bricolage Grotesque';
     final bodyFamily = rack ? 'Archivo' : 'Hanken Grotesk';
@@ -176,8 +150,12 @@ class HomeDesign extends ThemeExtension<HomeDesign> {
       warning: warning,
       negative: negative,
       chrome: chrome,
-      chromeInk: dark ? const Color(0xFFF1EBED) : const Color(0xFF2D2226),
-      chromeMuted: dark ? const Color(0xFFA99AA0) : const Color(0xFF75646A),
+      chromeInk: rack
+          ? (dark ? const Color(0xFFF1EBED) : const Color(0xFF2D2226))
+          : colors.onSurface,
+      chromeMuted: rack
+          ? (dark ? const Color(0xFFA99AA0) : const Color(0xFF75646A))
+          : colors.onSurfaceVariant,
       tileRadius: BorderRadius.circular(rack ? 4 : 18),
       panelRadius: BorderRadius.circular(rack ? 2 : 26),
       gap: rack ? 10 : 16,
