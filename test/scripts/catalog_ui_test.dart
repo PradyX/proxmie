@@ -139,6 +139,24 @@ void main() {
     }
   });
 
+  testWidgets('the selected category keeps its label legible', (tester) async {
+    try {
+      await start(tester, size: const Size(1200, 900));
+      final label = find.text('All categories');
+      expect(label, findsOneWidget);
+      final tile = tester.widget<ListTile>(
+        find.ancestor(of: label, matching: find.byType(ListTile)).first,
+      );
+      final scheme = Theme.of(tester.element(label)).colorScheme;
+      expect(tile.selected, isTrue);
+      // The fill is secondaryContainer; its own foreground is the only text
+      // colour that stays readable on it.
+      expect(tile.selectedColor, scheme.onSecondaryContainer);
+    } finally {
+      await cleanup(tester);
+    }
+  });
+
   testWidgets(
     'development detail installs and copies the canonical command without a server',
     (tester) async {

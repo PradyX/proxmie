@@ -322,6 +322,10 @@ class _CategoryItem extends StatelessWidget {
       child: ListTile(
         dense: true,
         selected: selected,
+        // The selected fill is secondaryContainer while ListTile's default
+        // selected colour is primary — the two wash together, so the label
+        // takes the fill's own foreground instead.
+        selectedColor: Theme.of(context).colorScheme.onSecondaryContainer,
         title: Text(label),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         onTap: onTap,
