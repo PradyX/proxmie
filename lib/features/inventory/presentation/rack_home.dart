@@ -129,10 +129,11 @@ class _GuestRack extends StatelessWidget {
                       style: design.mono.copyWith(fontSize: 10),
                     ),
                     const SizedBox(width: 10),
-                    Text(
-                      _status(guest.status),
-                      style: design.label.copyWith(
-                        fontSize: 9,
+                    Tooltip(
+                      message: _statusWord(guest.status),
+                      child: Icon(
+                        _statusIcon(guest.status),
+                        size: 14,
                         color: _led(design, guest.status),
                       ),
                     ),
@@ -177,10 +178,18 @@ class _GuestRack extends StatelessWidget {
     );
   }
 
-  static String _status(GuestStatus status) => switch (status) {
-    GuestStatus.running => 'RUN',
-    GuestStatus.stopped => 'STOP',
-    GuestStatus.unknown => '?',
+  /// The row's left LED already carries the colour, so state is drawn as a
+  /// check or a cross rather than a shouted word beside a quieter mono label.
+  static IconData _statusIcon(GuestStatus status) => switch (status) {
+    GuestStatus.running => Icons.check_rounded,
+    GuestStatus.stopped => Icons.close_rounded,
+    GuestStatus.unknown => Icons.remove_rounded,
+  };
+
+  static String _statusWord(GuestStatus status) => switch (status) {
+    GuestStatus.running => 'Running',
+    GuestStatus.stopped => 'Stopped',
+    GuestStatus.unknown => 'State unknown',
   };
 
   static Color _led(HomeDesign design, GuestStatus status) => switch (status) {
