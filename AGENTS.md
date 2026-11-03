@@ -1,14 +1,28 @@
-# app_base_mvvm — Agent Guide
+## Proxmie agent entrypoint
+
+Read and follow [Project Instructions](</Users/prady/Vault/Projects/proxmie/Project Instructions.md>), then [Project Map](</Users/prady/Vault/Projects/proxmie/Project Map.md>) and the notes relevant to the task.
+
+All project Markdown documentation belongs only in `/Users/prady/Vault/Projects/proxmie/`. Do not create repository documentation, or duplicate notes. This file is only the operational pointer to the vault. Keep generated logs, JSON reports, screenshots, preview PNGs and fixtures in temporary storage outside the vault. Retain a specific attachment only when the user explicitly requests it.
+
+If the vault is unavailable, continue independent code work and report documentation as unsaved; do not create a repository fallback.
+
+## Phase completion rule
+
+Completing a phase is not finished until the app version is bumped and the work is pushed. Bump both
+the version name, then commit
+all of the phase's changes and push them to the remote. Never leave a completed phase as an
+uncommitted working tree or a local-only commit.
+
+## Testing cleanup rule
+
+Before completing work, remove all data and resources created for testing, including disposable VMs/LXCs, temporary snapshots, synthetic notifications, test-only receipts and temporary node files. Verify exact ownership before deletion, preserve user-owned resources, settings and genuine operation audit records, and verify cleanup after it finishes. Do not leave testing data behind unless the user explicitly asks to retain it. If cleanup is blocked or uncertain, report the exact remaining artifacts and do not claim testing is complete.
+
+## Agent Guide for app architecture
 
 Clean modern Android base template: clean MVVM with Jetpack Compose.
-Package: `com.prady.base`. Clone as the starting point for new apps.
+Package: `com.prady.proxmie`. Clone as the starting point for new apps.
 New projects keep the `com.prady` prefix and only replace the trailing
 `.base` segment (package dirs, `namespace`/`applicationId`, manifest names).
-
-- Vault docs: this template owns `Projects/app_base_mvvm/` — never modify those
-  files when working on a cloned app. For every new app, create its own
-  `Projects/<app>/` docs from scratch by following
-  `/Users/prady/Vault/Projects/AGENTS.md` conventions.
 - Architecture overview: `ARCHITECTURE.md` in this repo.
 - Offline caching is the default for GET endpoints: `ApiCache.getOrFetch(key, ttl) { api call }`
   (`core/database/`), per the ARCHITECTURE.md feature recipe.
@@ -37,7 +51,7 @@ New projects keep the `com.prady` prefix and only replace the trailing
 - Room is replaced by SQLDelight (KSP issue google/ksp#2476); schema + queries
   in `shared/src/commonMain/sqldelight/`, package dir must match `packageName`.
   JVM driver is the JDBC `sqlite-driver` artifact (desktop DB + session files
-  live in `~/.app_base/`); Main dispatcher on desktop comes from
+  live in `~/.proxmie/`); Main dispatcher on desktop comes from
   coroutines-swing.
 - Desktop (macOS/Windows/Linux via the `jvm()` target): `sh gradlew
   :desktopApp:run` (dev), `:desktopApp:createDistributable` (runnable image),

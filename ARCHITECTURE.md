@@ -98,7 +98,7 @@ IO dispatcher, dynamic color — everything else is pure commonMain.
 Desktop (macOS) adds a `jvm()` target to `shared` plus a `desktopApp` shell
 (`main()` → `initKoinDesktop()` → `Window { App() }`). Desktop actuals: OkHttp
 engine, `Dispatchers.IO`, JDBC `JdbcSqliteDriver` (create schema on fresh
-file), paths under `~/.app_base/`, no dynamic color; `Dispatchers.Main` comes
+file), paths under `~/.proxmie/`, no dynamic color; `Dispatchers.Main` comes
 from coroutines-swing. `kotlin-jvm` is versionless in the catalog (the Kotlin
 plugin is already on the classpath via kotlin-multiplatform).
 

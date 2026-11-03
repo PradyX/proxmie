@@ -2,8 +2,8 @@
 
 Clean, modern KMP app template: **Compose Multiplatform + clean MVVM**, sharing
 all UI and logic between Android and iOS. Same ideology as the Android-only
-template on branch `new`. Package: `com.prady.base` (Android app +
-iOS bundle `com.prady.base.ios`).
+template on branch `new`. Package: `com.prady.proxmie` (Android app +
+iOS bundle `com.prady.proxmie.ios`).
 
 ## Layout (May-2026 wizard structure)
 
@@ -49,7 +49,7 @@ sh gradlew :desktopApp:packageDistributionForCurrentOS  # installer, current OS
 
 Desktop notes: same shared UI in a 1280×800 window on macOS, Windows and
 Linux (`jvm()` target + `desktopApp` shell); session + cache live in
-`~/.app_base/` on all three; needs `Dispatchers.Main`, provided via
+`~/.proxmie/` on all three; needs `Dispatchers.Main`, provided via
 coroutines-swing. Package on each OS separately (`packageDmg` /
 `packageMsi` / `packageDeb`; Windows needs WiX 3.x, Linux needs fakeroot).
 Installers are unsigned — Gatekeeper / SmartScreen will ask on first open.

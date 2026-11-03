@@ -16,7 +16,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "app_base"
+rootProject.name = "proxmie"
 include(":shared")
 include(":androidApp")
 include(":desktopApp")

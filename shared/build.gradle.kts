@@ -11,7 +11,7 @@ plugins {
 
 kotlin {
     android {
-        namespace = "com.prady.base.shared"
+        namespace = "com.prady.proxmie.shared"
         compileSdk = 37
         minSdk = 24
         compilerOptions {
@@ -96,7 +96,7 @@ kotlin {
 sqldelight {
     databases {
         create("AppDatabase") {
-            packageName.set("com.prady.base.cache")
+            packageName.set("com.prady.proxmie.cache")
         }
     }
 }

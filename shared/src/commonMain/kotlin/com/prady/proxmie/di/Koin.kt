@@ -1,0 +1,64 @@
+package com.prady.proxmie.di
+
+import com.prady.proxmie.core.common.DefaultDispatcherProvider
+import com.prady.proxmie.core.common.DispatcherProvider
+import com.prady.proxmie.core.database.ApiCache
+import com.prady.proxmie.core.database.CacheStore
+import com.prady.proxmie.core.database.createDatabase
+import com.prady.proxmie.core.datastore.UserSessionStore
+import com.prady.proxmie.core.network.ApiService
+import com.prady.proxmie.core.network.createHttpClient
+import com.prady.proxmie.data.repository.AuthRepositoryImpl
+import com.prady.proxmie.domain.repository.AuthRepository
+import com.prady.proxmie.domain.usecase.ObserveSessionUseCase
+import com.prady.proxmie.domain.usecase.SignInUseCase
+import com.prady.proxmie.presentation.screens.auth.AuthViewModel
+import com.prady.proxmie.presentation.screens.home.HomeViewModel
+import com.prady.proxmie.presentation.screens.splash.SplashViewModel
+import kotlinx.serialization.json.Json
+import org.koin.core.KoinApplication
+import org.koin.core.context.startKoin
+import org.koin.core.module.dsl.viewModel
+import org.koin.dsl.module
+
+/**
+ * Shared Koin graph — the KMP equivalent of the Hilt modules.
+ * Platform entry points (`initKoinAndroid` / `initKoinIOS`) add their
+ * context and start this graph.
+ */
+fun appModules() = module {
+    single<DispatcherProvider> { DefaultDispatcherProvider() }
+
+    single {
+        Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+            explicitNulls = false
+        }
+    }
+
+    // Network (Ktor + auth plugin)
+    single { UserSessionStore() }
+    single { createHttpClient(appSessionStore = get(), json = get()) }
+    single { ApiService(get()) }
+
+    // Database (SQLDelight offline cache)
+    single { createDatabase() }
+    single { CacheStore(get()) }
+    single { ApiCache(store = get(), json = get(), dispatchers = get()) }
+
+    // Domain + data
+    single<AuthRepository> { AuthRepositoryImpl(api = get(), sessionStore = get(), dispatchers = get()) }
+    factory { SignInUseCase(get()) }
+    factory { ObserveSessionUseCase(get()) }
+
+    // Presentation
+    viewModel { SplashViewModel(get()) }
+    viewModel { AuthViewModel(get()) }
+    viewModel { HomeViewModel(get()) }
+}
+
+/** Starts Koin with the shared graph (used directly on iOS). */
+fun initKoin(): KoinApplication = startKoin {
+    modules(appModules())
+}

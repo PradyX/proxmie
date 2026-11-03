@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.prady.base"
+    namespace = "com.prady.proxmie"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.prady.base"
+        applicationId = "com.prady.proxmie"
         minSdk = 24
         targetSdk = 35
         versionCode = 1

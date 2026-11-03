@@ -21,20 +21,20 @@ java {
 
 compose.desktop {
     application {
-        mainClass = "com.prady.base.MainKt"
+        mainClass = "com.prady.proxmie.MainKt"
         nativeDistributions {
             // Each OS packages on its own machine; *ForCurrentOS tasks pick the right one.
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "AppBase"
+            packageName = "Proxmie"
             packageVersion = "1.0.0"
             description = "App Base template (desktop)"
             vendor = "prady"
             macOS {
-                bundleID = "com.prady.base.desktop"
+                bundleID = "com.prady.proxmie.desktop"
             }
             windows {
                 // Requires WiX Toolset 3.x on the Windows build machine.
-                menuGroup = "AppBase"
+                menuGroup = "Proxmie"
             }
             linux {
                 // Requires fakeroot on the Linux build machine.
