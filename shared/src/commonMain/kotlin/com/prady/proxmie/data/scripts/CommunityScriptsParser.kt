@@ -1,0 +1,160 @@
+package com.prady.proxmie.data.scripts
+
+import com.prady.proxmie.domain.connections.ConnectionFailure
+import com.prady.proxmie.domain.connections.ConnectionProblem
+import com.prady.proxmie.domain.scripts.CommunityScript
+import com.prady.proxmie.domain.scripts.CommunityScriptCatalog
+import com.prady.proxmie.domain.scripts.ScriptCategory
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.time.Instant
+
+/**
+ * Reads the public Community Scripts page, 1:1 in approach with Flutter's
+ * `CatalogParser`: the page embeds its data as React Flight string literals, so
+ * the literals are decoded (never evaluated), joined, and the `initData` object
+ * is read out of the result.
+ *
+ * Nothing here talks to a user's server, and no credentials are involved.
+ */
+object CommunityScriptsParser {
+    const val MaxBytes = 3 * 1024 * 1024
+    const val MaxEntries = 2500
+
+    private val FLIGHT = Regex("""self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)""")
+    private val INIT_DATA = Regex(""""initData"\s*:\s*\{""")
+    private val SLUG = Regex("^[a-z0-9][a-z0-9_-]{0,99}$")
+    private val ID = Regex("^[a-zA-Z0-9_-]{1,100}$")
+    private val CONTROL = Regex("""[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]""")
+
+    val changed = ConnectionFailure(
+        ConnectionProblem.response,
+        "The upstream catalog format changed or was incomplete. Your last usable catalog was kept.",
+    )
+
+    fun parse(page: String, fetchedAt: Instant): CommunityScriptCatalog {
+        if (page.length > MaxBytes) throw changed
+        val data = initData(page)
+        val rawCategories = data["categories"] as? JsonArray ?: throw changed
+        val rawScripts = data["scripts"] as? JsonArray ?: throw changed
+        if (rawCategories.isEmpty() || rawCategories.size > 100) throw changed
+        if (rawScripts.isEmpty() || rawScripts.size > MaxEntries) throw changed
+
+        val categories = rawCategories.map { element ->
+            val row = element as? JsonObject ?: throw changed
+            val id = row.text("id") ?: throw changed
+            val name = row.text("name") ?: throw changed
+            if (!ID.matches(id) || name.isEmpty() || name.length > 200) throw changed
+            ScriptCategory(id = id, name = name, order = row.int("sort_order") ?: 0)
+        }
+        val known = categories.map { it.id }.toSet()
+
+        val scripts = rawScripts.map { element ->
+            val row = element as? JsonObject ?: throw changed
+            val id = row.text("id") ?: throw changed
+            val slug = row.text("slug") ?: throw changed
+            val name = row.text("name") ?: throw changed
+            if (!ID.matches(id) || !SLUG.matches(slug)) throw changed
+            if (name.isEmpty() || name.length > 200) throw changed
+            val description = row.text("description").orEmpty()
+            if (description.length > 4096 || CONTROL.containsMatchIn(description)) throw changed
+            val cats = row.stringList("categories")
+            if (cats.any { it !in known }) throw changed
+            CommunityScript(
+                id = id,
+                slug = slug,
+                name = name,
+                description = description,
+                categories = cats,
+                sourceUrl = row.text("install_command")?.let { sourceUrl(it) },
+            )
+        }
+        val unique = scripts.map { it.slug }
+        if (unique.size != unique.toSet().size) throw changed
+        return CommunityScriptCatalog(
+            scripts = scripts.sortedBy { it.name.lowercase() },
+            categories = categories.sortedWith(compareBy({ it.order }, { it.name })),
+            fetchedAt = fetchedAt,
+        )
+    }
+
+    /**
+     * Extracts the `initData` object from the page's Flight payload. The brace
+     * scan is string-aware so a `}` inside a description cannot end it early.
+     */
+    internal fun initData(page: String): JsonObject {
+        val flight = StringBuilder()
+        FLIGHT.findAll(page).forEach { match ->
+            val literal = Json.parseToJsonElement(match.groupValues[1])
+            flight.append((literal as? JsonPrimitive)?.content ?: throw changed)
+        }
+        val text = flight.toString()
+        if (text.isEmpty()) throw changed
+        val marker = INIT_DATA.find(text) ?: throw changed
+        val start = marker.range.last
+        val end = objectEnd(text, start) ?: throw changed
+        val decoded = try {
+            Json.parseToJsonElement(text.substring(start, end))
+        } catch (_: Exception) {
+            throw changed
+        }
+        return decoded as? JsonObject ?: throw changed
+    }
+
+    /** Index just past the object that starts at [start], or null when unbalanced. */
+    private fun objectEnd(text: String, start: Int): Int? {
+        var depth = 0
+        var quoted = false
+        var escaped = false
+        for (index in start until text.length) {
+            val char = text[index]
+            if (quoted) {
+                when {
+                    escaped -> escaped = false
+                    char == '\\' -> escaped = true
+                    char == '"' -> quoted = false
+                }
+                continue
+            }
+            when (char) {
+                '"' -> quoted = true
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return index + 1
+                }
+            }
+        }
+        return null
+    }
+
+    private fun JsonObject.text(key: String): String? =
+        (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+    private fun JsonObject.int(key: String): Int? =
+        (this[key] as? JsonPrimitive)?.content?.toIntOrNull()
+
+    private fun JsonObject.stringList(key: String): List<String> {
+        val array = this[key] as? JsonArray ?: return emptyList()
+        return array.map { element ->
+            (element as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw changed
+        }
+    }
+
+    /**
+     * Keeps only the raw source URL a script actually runs from, and only over
+     * HTTPS on the upstream host. Anything else is dropped, not guessed.
+     */
+    internal fun sourceUrl(installCommand: String): String? {
+        val candidate = Regex("""https://[^\s"']+""").find(installCommand)?.value ?: return null
+        val trimmed = candidate.trimEnd('.', ',', ')', ';')
+        return trimmed.takeIf {
+            it.startsWith("https://raw.githubusercontent.com/community-scripts/ProxmoxVE/")
+        }
+    }
+}

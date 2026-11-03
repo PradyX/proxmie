@@ -1,6 +1,8 @@
 package com.prady.proxmie.testing
 
 import com.prady.proxmie.data.connections.ProxmoxTransport
+import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.CertificateDetails
 import com.prady.proxmie.domain.connections.ConnectionFailure
@@ -40,16 +42,28 @@ class FakeProxmoxTransport(
     var failEverything: ConnectionFailure? = null
     var failAction: ConnectionFailure? = null
     var failTrack: ConnectionFailure? = null
+    var failChange: ConnectionFailure? = null
     var nodeStatusPayload: Any? = null
     var storageContentPayload: Any? = null
     var preflightPayload: Any? = null
     var actionPayload: Any? = null
     var taskStatusPayload: Any? = null
+    var snapshotsPayload: Any? = null
+    var configurationPayload: Any? = null
+    var changePayload: Any? = null
+    var clonePayload: Any? = null
+    var createPayload: Any? = null
 
     var resourcesCalls = 0
     var actionCalls = 0
     var trackCalls = 0
-    var actionBodies = mutableListOf<GuestAction>()
+    var changeCalls = 0
+    var changeTrackCalls = 0
+    var cloneCalls = 0
+    var createCalls = 0
+    var snapshotCalls = 0
+    val actionBodies = mutableListOf<GuestAction>()
+    val changeBodies = mutableListOf<Pair<GuestChangeKind, Map<String, Any?>>>()
 
     private fun guard() {
         failEverything?.let { throw it }
@@ -157,6 +171,80 @@ class FakeProxmoxTransport(
         failTrack?.let { throw it }
         guard()
         return taskStatusPayload
+    }
+
+    override suspend fun guestSnapshots(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+    ): Any? {
+        snapshotCalls++
+        guard()
+        return snapshotsPayload
+    }
+
+    override suspend fun guestConfiguration(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+    ): Any? {
+        guard()
+        return configurationPayload
+    }
+
+    override suspend fun cloneGuest(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        source: GuestTarget,
+        body: Map<String, Any?>,
+    ): Any? {
+        cloneCalls++
+        guard()
+        return clonePayload
+    }
+
+    override suspend fun submitGuestChange(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        kind: GuestChangeKind,
+        body: Map<String, Any?>,
+    ): Any? {
+        changeCalls++
+        changeBodies.add(kind to body)
+        failChange?.let { throw it }
+        guard()
+        return changePayload
+    }
+
+    override suspend fun changeTaskStatus(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        taskId: String,
+    ): Any? {
+        changeTrackCalls++
+        failTrack?.let { throw it }
+        guard()
+        return taskStatusPayload
+    }
+
+    override suspend fun createGuest(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        kind: GuestKind,
+        body: Map<String, Any?>,
+    ): Any? {
+        createCalls++
+        guard()
+        return createPayload
     }
 }
 

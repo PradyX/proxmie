@@ -1,5 +1,8 @@
 package com.prady.proxmie.data.connections
 
+import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.companion.GuestKind
+import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.CertificateDetails
 import com.prady.proxmie.domain.connections.ConnectionCredential
@@ -106,5 +109,59 @@ interface ProxmoxTransport {
         token: RequestAuthentication,
         certificate: CertificateDetails,
         operation: com.prady.proxmie.domain.operations.GuestOperation,
+    ): Any?
+
+    /** Snapshots for one guest, plus whether the server exposes the feature. */
+    suspend fun guestSnapshots(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+    ): Any?
+
+    /** Config, pending changes, current status and permissions, read before a change. */
+    suspend fun guestConfiguration(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+    ): Any?
+
+    /** Clones [source] with an already validated body. One POST, no retries. */
+    suspend fun cloneGuest(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        source: GuestTarget,
+        body: Map<String, Any?>,
+    ): Any?
+
+    /** Snapshot, rollback, backup, edit or grow. One request, no retries. */
+    suspend fun submitGuestChange(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        kind: GuestChangeKind,
+        body: Map<String, Any?>,
+    ): Any?
+
+    /** Reads a change task's status by node and task id. */
+    suspend fun changeTaskStatus(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        taskId: String,
+    ): Any?
+
+    /** Creates a new VM or LXC from an already validated provisioning body. */
+    suspend fun createGuest(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        kind: GuestKind,
+        body: Map<String, Any?>,
     ): Any?
 }

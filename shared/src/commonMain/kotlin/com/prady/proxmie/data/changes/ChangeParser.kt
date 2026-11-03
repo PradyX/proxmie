@@ -1,0 +1,255 @@
+package com.prady.proxmie.data.changes
+
+import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.changes.taskType
+import com.prady.proxmie.domain.changes.validSnapshotName
+import com.prady.proxmie.domain.companion.GuestKind
+import com.prady.proxmie.domain.connections.ConnectionFailure
+import com.prady.proxmie.domain.connections.ConnectionProblem
+import com.prady.proxmie.domain.operations.GuestTarget
+import com.prady.proxmie.domain.operations.OperationPhase
+import com.prady.proxmie.domain.storage.StorageTarget
+
+/**
+ * Validates every lifecycle change before it can reach a server, 1:1 in spirit
+ * with Flutter's `guest_management_transport_io` checks.
+ *
+ * The rule is the same for all of them: the body must pin the configuration
+ * digest that was read a moment earlier, carry only keys this change is allowed
+ * to send, and name a snapshot, disk or storage the server will accept. If any
+ * of that is missing the change is rejected locally and no request is made.
+ */
+object ChangeParser {
+    val invalid = ConnectionFailure(
+        ConnectionProblem.response,
+        "This change was not sent: its details no longer match the server's. " +
+            "Refresh the guest and review it again.",
+    )
+
+    private val DIGEST = Regex("^[a-fA-F0-9]{40}$")
+    private val CONTROL = Regex("""[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]""")
+    private val DISK = Regex("""^((scsi|virtio|sata|ide)\d+|rootfs|mp\d+)$""")
+    private val SIZE = Regex("""^\+?\d+(\.\d+)?[KMGT]?$""")
+    private val NAME = Regex("""^[A-Za-z0-9][A-Za-z0-9-]{0,62}$""")
+    private val HEX_PART = Regex("""^[A-Fa-f0-9]{8,16}$""")
+    private val TEMPLATE = Regex("""^(/[^\s]+|[A-Za-z0-9._-]+:\S+)$""")
+
+    /** Configuration keys this port can write. Anything else fails closed. */
+    private val EDIT_KEYS = setOf(
+        "digest", "delete", "onboot", "protection", "description", "tags", "startup",
+        "cores", "memory", "swap", "name", "hostname", "nameserver", "searchdomain",
+    )
+
+    private val CLONE_KEYS = setOf(
+        "newid", "node", "name", "description", "storage", "full", "target", "pool",
+        "snapname", "format",
+    )
+
+    private val PROVISION_KEYS = setOf(
+        "vmid", "name", "hostname", "memory", "cores", "sockets", "ostemplate", "rootfs",
+        "storage", "scsi0", "ide2", "net0", "net1", "ipconfig0", "sshkeys", "password",
+        "description", "tags", "onboot", "unprivileged", "start", "features", "ostype",
+        "arch", "bios", "machine", "pool", "swap", "disk", "ciuser", "cipassword", "searchdomain",
+    )
+
+    /** Rejects a change whose body a server must never receive. */
+    fun validateBody(target: GuestTarget, kind: GuestChangeKind, body: Map<String, Any?>) {
+        if (!target.valid || body.isEmpty()) throw invalid
+        val digest = body["digest"] as? String
+        if (digest == null || !DIGEST.matches(digest)) throw invalid
+        when (kind) {
+            GuestChangeKind.edit -> {
+                if (body.keys.any { it !in EDIT_KEYS }) throw invalid
+                if (body.keys.none { it != "digest" }) throw invalid
+                body["delete"]?.let { if (it !is String) throw invalid }
+            }
+
+            GuestChangeKind.grow -> {
+                if (body.keys.any { it !in setOf("digest", "disk", "size") }) throw invalid
+                val disk = body["disk"] as? String ?: throw invalid
+                val size = body["size"] as? String ?: throw invalid
+                if (!DISK.matches(disk) || !SIZE.matches(size)) throw invalid
+            }
+
+            GuestChangeKind.snapshot -> {
+                if (body.keys.any { it !in setOf("snapname", "description", "vmstate", "digest") }) {
+                    throw invalid
+                }
+                val name = body["snapname"] as? String ?: throw invalid
+                if (!validSnapshotName(name)) throw invalid
+                body["description"]?.let {
+                    if (it !is String || it.length > 4096 || CONTROL.containsMatchIn(it)) throw invalid
+                }
+                body["vmstate"]?.let { if (!isFlag(it)) throw invalid }
+            }
+
+            GuestChangeKind.rollback -> {
+                if (body.keys.any { it !in setOf("snapname", "start", "digest") }) throw invalid
+                val name = body["snapname"] as? String ?: throw invalid
+                if (!validSnapshotName(name)) throw invalid
+                body["start"]?.let { if (!isFlag(it)) throw invalid }
+            }
+
+            GuestChangeKind.backup -> {
+                if (body.keys.any {
+                        it !in setOf("vmid", "storage", "mode", "compress", "remove", "notes", "digest")
+                    }
+                ) {
+                    throw invalid
+                }
+                if (body["vmid"]?.toString() != target.id.toString()) throw invalid
+                // Retaining the previous backup is the only mode this port sends.
+                val remove = body["remove"] ?: 0
+                if (!(remove == 0 || remove == "0" || remove == false)) throw invalid
+                val storage = body["storage"] as? String ?: throw invalid
+                if (!StorageTarget.validSegment(storage)) throw invalid
+                if (body["mode"] !in setOf("snapshot", "suspend", "stop")) throw invalid
+                if (body["compress"] !in setOf("zstd", "gzip", "lzo", "0")) throw invalid
+                body["notes"]?.let {
+                    if (it !is String || it.length > 4000 || CONTROL.containsMatchIn(it)) throw invalid
+                }
+            }
+        }
+    }
+
+    /** A clone names a new id, a target node and nothing a server would refuse. */
+    fun validateClone(source: GuestTarget, body: Map<String, Any?>) {
+        if (!source.valid || body.isEmpty()) throw invalid
+        if (body.keys.any { it !in CLONE_KEYS }) throw invalid
+        val id = (body["newid"] as? Number)?.toLong()
+            ?: (body["newid"] as? String)?.toLongOrNull()
+            ?: throw invalid
+        if (id <= 0 || id > 999_999_999L || id == source.id) throw invalid
+        val node = body["node"] as? String ?: throw invalid
+        if (!StorageTarget.validSegment(node)) throw invalid
+        body["name"]?.let { if (it !is String || !NAME.matches(it)) throw invalid }
+        body["storage"]?.let { if (it !is String || !StorageTarget.validSegment(it)) throw invalid }
+        body["full"]?.let { if (!isFlag(it)) throw invalid }
+        body["snapname"]?.let { if (it !is String || !validSnapshotName(it)) throw invalid }
+        body["description"]?.let {
+            if (it !is String || it.length > 256 || CONTROL.containsMatchIn(it)) throw invalid
+        }
+    }
+
+    /** Provisioning needs an id, a name, memory and a boot source or root disk. */
+    fun validateProvision(node: String, kind: GuestKind, body: Map<String, Any?>) {
+        if (!StorageTarget.validSegment(node) || body.isEmpty()) throw invalid
+        if (body.keys.any { it !in PROVISION_KEYS }) throw invalid
+        val id = (body["vmid"] as? Number)?.toLong()
+            ?: (body["vmid"] as? String)?.toLongOrNull()
+            ?: throw invalid
+        if (id < 100 || id > 999_999_999L) throw invalid
+        val name = (body["name"] ?: body["hostname"]) as? String ?: throw invalid
+        if (!NAME.matches(name)) throw invalid
+        val memory = (body["memory"] as? Number)?.toInt() ?: throw invalid
+        if (memory < 16 || memory > 1_048_576) throw invalid
+        body["cores"]?.let {
+            val cores = (it as? Number)?.toInt() ?: throw invalid
+            if (cores < 1 || cores > 128) throw invalid
+        }
+        val bootSource = if (kind == GuestKind.vm) body["scsi0"] ?: body["ide2"] else body["rootfs"]
+        if (bootSource !is String || bootSource.isEmpty()) throw invalid
+        if (kind == GuestKind.container) {
+            val template = body["ostemplate"] as? String ?: throw invalid
+            if (!TEMPLATE.matches(template)) throw invalid
+        }
+    }
+
+    /**
+     * Reads what the server says about a guest and returns the digest the change
+     * must pin. Refuses a locked, templated or mismatched guest before any write.
+     */
+    fun preflight(value: Any?, target: GuestTarget, guestName: String): String {
+        val data = value as? Map<*, *> ?: throw invalid
+        val configuration = data["configuration"] as? Map<*, *> ?: throw invalid
+        val current = data["current"] as? Map<*, *> ?: throw invalid
+        val pending = data["pending"] as? List<*> ?: throw invalid
+        val permissions = data["permissions"] as? Map<*, *> ?: throw invalid
+
+        val digest = configuration["digest"] as? String ?: throw invalid
+        if (!DIGEST.matches(digest)) throw invalid
+        val vmid = (current["vmid"] as? Number)?.toLong()
+        val declaredName = current["name"]
+        val template = when (val raw = current["template"] ?: configuration["template"]) {
+            is Boolean -> raw
+            is Number -> raw.toDouble() == 1.0
+            else -> false
+        }
+        val state = current["status"]
+        if (vmid != target.id ||
+            state !in setOf("running", "stopped") ||
+            current["lock"] != null ||
+            template ||
+            (declaredName != null && declaredName != guestName)
+        ) {
+            throw ConnectionFailure(
+                ConnectionProblem.response,
+                "The VM or LXC changed, is locked, or is not in a state this change can touch. " +
+                    "Refresh its details before continuing.",
+            )
+        }
+        val granted = permissions["/vms/${target.id}"] as? Map<*, *>
+        if (granted == null || granted.isEmpty()) {
+            throw ConnectionFailure(
+                ConnectionProblem.permission,
+                "This sign-in cannot change this VM or LXC. Read-only access still works; the " +
+                    "change needs the matching permission on this guest's path.",
+            )
+        }
+        // A pending change would be overwritten by a write that carries no intent
+        // to keep it, so the user is asked to resolve it first.
+        if (pending.any { row -> (row as? Map<*, *>)?.containsKey("pending") == true }) {
+            throw ConnectionFailure(
+                ConnectionProblem.response,
+                "This VM or LXC has a pending change that is not applied yet. Apply or discard it " +
+                    "before starting another change.",
+            )
+        }
+        return digest
+    }
+
+    /** Validates the task id a change returns, against the change that was sent. */
+    fun taskId(value: Any?, target: GuestTarget, kind: GuestChangeKind): String {
+        if (value !is String || value.length > 1024 || CONTROL.containsMatchIn(value)) throw invalid
+        val parts = value.split(':')
+        val shapeOk = parts.size == 9 &&
+            parts[0] == "UPID" &&
+            parts[1] == target.node &&
+            parts[5] == kind.taskType(target) &&
+            parts[6] == target.id.toString() &&
+            parts[7].isNotEmpty() &&
+            parts[8].isEmpty() &&
+            parts.subList(2, 5).all { HEX_PART.matches(it) }
+        if (!shapeOk) throw invalid
+        return value
+    }
+
+    /** Maps a tracked change task to a phase. An unknown status is an error. */
+    fun taskStatus(
+        value: Any?,
+        target: GuestTarget,
+        kind: GuestChangeKind,
+        taskId: String,
+    ): OperationPhase {
+        val map = value as? Map<*, *> ?: throw invalid
+        val matches = map["upid"] == taskId &&
+            map["node"] == target.node &&
+            map["id"].toString() == target.id.toString() &&
+            map["type"] == kind.taskType(target)
+        if (!matches) throw invalid
+        val exit = map["exitstatus"]
+        return when (map["status"]) {
+            "running" -> if (exit == null) OperationPhase.running else throw invalid
+            "stopped" -> when {
+                exit == "OK" -> OperationPhase.succeeded
+                exit is String && exit.isNotEmpty() -> OperationPhase.failed
+                else -> throw invalid
+            }
+
+            else -> throw invalid
+        }
+    }
+
+    private fun isFlag(value: Any?): Boolean =
+        value == 0 || value == 1 || value == "0" || value == "1" || value is Boolean
+}

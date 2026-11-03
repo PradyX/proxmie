@@ -11,6 +11,7 @@ import com.prady.proxmie.core.network.TlsCertificateMissing
 import com.prady.proxmie.core.network.TlsHandshakeFailure
 import com.prady.proxmie.core.network.TlsSecureFailure
 import com.prady.proxmie.core.network.TlsUnreachable
+import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.CertificateDetails
 import com.prady.proxmie.domain.connections.ConnectionFailure
@@ -25,7 +26,9 @@ import com.prady.proxmie.domain.operations.GuestAction
 import com.prady.proxmie.domain.operations.GuestOperation
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.storage.StorageTarget
+import com.prady.proxmie.data.changes.ChangeParser
 import com.prady.proxmie.data.operations.OperationParser
+import com.prady.proxmie.domain.changes.GuestChangeKind
 import io.ktor.client.HttpClient
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -290,6 +293,122 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
         val task = OperationParser.taskId(operation.taskId, operation.target, operation.action)
         val path = "nodes/${operation.target.node}/tasks/${encodeComponent(task)}/status"
         return request(address, token, certificate, listOf(path))[path]
+    }
+
+    override suspend fun guestSnapshots(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+    ): Any? {
+        if (!target.valid) {
+            throw ConnectionFailure(ConnectionProblem.address, "Select a valid VM or LXC and node.")
+        }
+        val listPath = "${target.apiPath}/snapshot"
+        val featurePath = "${target.apiPath}/feature?feature=snapshot"
+        val list = request(address, token, certificate, listOf(listPath))[listPath]
+        // A server that does not offer snapshots answers 403/501 here; that is a
+        // capability answer, not a failed read, and the list above still stands.
+        val feature = try {
+            request(address, token, certificate, listOf(featurePath))[featurePath]
+        } catch (failure: ConnectionFailure) {
+            when (failure.problem) {
+                ConnectionProblem.permission, ConnectionProblem.unsupported,
+                ConnectionProblem.response,
+                -> mapOf("hasFeature" to 0)
+                else -> throw failure
+            }
+        }
+        return mapOf("snapshots" to list, "feature" to feature)
+    }
+
+    override suspend fun guestConfiguration(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+    ): Any? {
+        if (!target.valid) {
+            throw ConnectionFailure(ConnectionProblem.address, "Select a valid VM or LXC and node.")
+        }
+        val configPath = "${target.apiPath}/config"
+        val pendingPath = "${target.apiPath}/pending"
+        val currentPath = "${target.apiPath}/status/current"
+        val permissionPath = "access/permissions?path=${encodeComponent("/vms/${target.id}")}"
+        val data = request(
+            address, token, certificate,
+            listOf(configPath, pendingPath, currentPath, permissionPath),
+        )
+        return mapOf(
+            "configuration" to data[configPath],
+            "pending" to data[pendingPath],
+            "current" to data[currentPath],
+            "permissions" to data[permissionPath],
+        )
+    }
+
+    override suspend fun cloneGuest(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        source: GuestTarget,
+        body: Map<String, Any?>,
+    ): Any? {
+        ChangeParser.validateClone(source, body)
+        val path = "${source.apiPath}/clone"
+        return request(address, token, certificate, listOf(path), method = "POST", body = body)[path]
+    }
+
+    override suspend fun submitGuestChange(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        kind: GuestChangeKind,
+        body: Map<String, Any?>,
+    ): Any? {
+        ChangeParser.validateBody(target, kind, body)
+        val snapshotName = body["snapname"] as? String
+        val path = when (kind) {
+            GuestChangeKind.backup -> "nodes/${target.node}/vzdump"
+            GuestChangeKind.edit -> "${target.apiPath}/config"
+            GuestChangeKind.grow -> "${target.apiPath}/resize"
+            GuestChangeKind.snapshot -> "${target.apiPath}/snapshot"
+            GuestChangeKind.rollback ->
+                "${target.apiPath}/snapshot/${encodeComponent(snapshotName.orEmpty())}/rollback"
+        }
+        // The digest only gates the write; Proxmox does not accept it on the
+        // snapshot, rollback or backup endpoints, and the snapshot name travels
+        // in the path for a rollback.
+        val payload = LinkedHashMap<String, Any?>(body)
+        if (kind != GuestChangeKind.edit && kind != GuestChangeKind.grow) payload.remove("digest")
+        if (kind == GuestChangeKind.rollback) payload.remove("snapname")
+        val method = if (kind == GuestChangeKind.edit || kind == GuestChangeKind.grow) "PUT" else "POST"
+        return request(address, token, certificate, listOf(path), method = method, body = payload)[path]
+    }
+
+    override suspend fun changeTaskStatus(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        taskId: String,
+    ): Any? {
+        val path = "nodes/${requireNode(node)}/tasks/${encodeComponent(taskId)}/status"
+        return request(address, token, certificate, listOf(path))[path]
+    }
+
+    override suspend fun createGuest(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        kind: GuestKind,
+        body: Map<String, Any?>,
+    ): Any? {
+        ChangeParser.validateProvision(requireNode(node), kind, body)
+        val path = "nodes/$node/${if (kind == GuestKind.vm) "qemu" else "lxc"}"
+        return request(address, token, certificate, listOf(path), method = "POST", body = body)[path]
     }
 
     /** Node names are interpolated into paths, so validate before building one. */
