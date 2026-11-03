@@ -2,6 +2,7 @@ package com.prady.proxmie.testing
 
 import com.prady.proxmie.data.connections.ProxmoxTransport
 import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.console.ConsoleMode
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.CertificateDetails
@@ -219,6 +220,34 @@ class FakeProxmoxTransport(
         failChange?.let { throw it }
         guard()
         return changePayload
+    }
+
+    var consolePayload: Any? = null
+    var consoleCalls = 0
+    var consoleModes = mutableListOf<ConsoleMode>()
+
+    override suspend fun consoleTicket(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        mode: ConsoleMode,
+    ): Any? {
+        consoleCalls++
+        consoleModes.add(mode)
+        guard()
+        return consolePayload
+    }
+
+    override suspend fun nodeShellTicket(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+    ): Any? {
+        consoleCalls++
+        guard()
+        return consolePayload
     }
 
     override suspend fun changeTaskStatus(

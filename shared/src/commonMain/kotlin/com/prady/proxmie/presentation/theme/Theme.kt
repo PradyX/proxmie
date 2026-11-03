@@ -166,15 +166,50 @@ private val ProxmieTypography: Typography = AppTypography.copy(
 fun ProxmieTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
+    preferences: com.prady.proxmie.domain.appearance.AppearancePreferences =
+        com.prady.proxmie.domain.appearance.AppearancePreferences.Default,
     content: @Composable () -> Unit,
 ) {
-    val dynamic = if (dynamicColor) rememberDynamicColorScheme(darkTheme) else null
-    val colorScheme = dynamic ?: if (darkTheme) darkScheme else lightScheme
-
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = ProxmieTypography,
-        shapes = AppShapes,
-        content = content,
+    val requested = preferences.normalised()
+    val dark = when (requested.mode) {
+        com.prady.proxmie.domain.appearance.ThemeMode.system -> isSystemInDarkTheme()
+        com.prady.proxmie.domain.appearance.ThemeMode.light -> false
+        com.prady.proxmie.domain.appearance.ThemeMode.dark -> true
+    }
+    val dynamic = if (dynamicColor) rememberDynamicColorScheme(dark) else null
+    val base = dynamic
+        ?: AccentScheme.build(
+            if (dark) Brightness.Dark else Brightness.Light,
+            requested.accent,
+            requested.contrast,
+        )
+    // Frosted lowers the container alphas by the glass slider; solid keeps them opaque.
+    val colorScheme = if (requested.surface == com.prady.proxmie.domain.appearance.SurfaceStyle.frosted) {
+        val alpha = requested.glassOpacity
+        base.copy(
+            surfaceContainerLowest = base.surfaceContainerLowest.copy(alpha = alpha),
+            surfaceContainerLow = base.surfaceContainerLow.copy(alpha = alpha),
+            surfaceContainer = base.surfaceContainer.copy(alpha = alpha),
+            surfaceContainerHigh = base.surfaceContainerHigh.copy(alpha = alpha),
+            surfaceContainerHighest = base.surfaceContainerHighest.copy(alpha = alpha),
+        )
+    } else {
+        base
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val scaled = androidx.compose.ui.unit.Density(
+        density = density.density,
+        fontScale = density.fontScale * requested.effectiveTextScale,
     )
+
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides scaled,
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = ProxmieTypography,
+            shapes = AppShapes,
+            content = content,
+        )
+    }
 }

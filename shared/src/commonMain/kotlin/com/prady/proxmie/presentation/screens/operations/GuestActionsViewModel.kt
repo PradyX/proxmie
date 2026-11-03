@@ -42,6 +42,7 @@ data class GuestActionsUiState(
 class GuestActionsViewModel(
     private val live: LiveConnectionController,
     private val operations: GuestOperationsRepository,
+    private val history: com.prady.proxmie.data.history.OperationHistoryStore,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(GuestActionsUiState())
@@ -112,6 +113,17 @@ class GuestActionsViewModel(
                 operations.submit(saved.primary, token, certificate, prepared)
             } catch (failure: GuestOperationsRepository.SubmissionFailure) {
                 // Keep the receipt: the action may already have been applied.
+                history.record(
+                    com.prady.proxmie.domain.history.HistoryEntry.power(
+                        id = failure.operation.id,
+                        at = failure.operation.submittedAt,
+                        serverName = prepared.serverName,
+                        guestName = prepared.guestName,
+                        action = prepared.action,
+                        phase = failure.operation.phase,
+                        message = failure.failure.message,
+                    ),
+                )
                 _uiState.update {
                     it.copy(
                         submitting = false,
@@ -149,20 +161,41 @@ class GuestActionsViewModel(
             } catch (failure: ConnectionFailure) {
                 val uncertain = failure.problem == ConnectionProblem.unreachable ||
                     failure.problem == ConnectionProblem.response
+                val ended = current.copy(
+                    phase = if (uncertain) OperationPhase.uncertain else OperationPhase.failed,
+                    message = failure.message,
+                )
+                history.record(
+                    com.prady.proxmie.domain.history.HistoryEntry.power(
+                        id = ended.id,
+                        at = ended.submittedAt,
+                        serverName = ended.serverName,
+                        guestName = ended.guestName,
+                        action = ended.action,
+                        phase = ended.phase,
+                        message = ended.message,
+                    ),
+                )
                 _uiState.update {
-                    it.copy(
-                        operation = current.copy(
-                            phase = if (uncertain) OperationPhase.uncertain else OperationPhase.failed,
-                            message = failure.message,
-                        ),
-                        failure = failure.message,
-                    )
+                    it.copy(operation = ended, failure = failure.message)
                 }
                 return
             }
             current = current.copy(phase = phase, checkedAt = nowInstant())
             _uiState.update { it.copy(operation = current) }
-            if (phase != OperationPhase.running && phase != OperationPhase.accepted) return
+            if (phase != OperationPhase.running && phase != OperationPhase.accepted) {
+                history.record(
+                    com.prady.proxmie.domain.history.HistoryEntry.power(
+                        id = current.id,
+                        at = current.submittedAt,
+                        serverName = current.serverName,
+                        guestName = current.guestName,
+                        action = current.action,
+                        phase = phase,
+                    ),
+                )
+                return
+            }
         }
         // Still running after the last poll: say so instead of guessing an end.
         _uiState.update {

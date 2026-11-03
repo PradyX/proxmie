@@ -27,3 +27,19 @@ data object Monitoring
 /** One guest, addressed by connection + kind + id. */
 @Serializable
 data class GuestDetail(val guestKey: String)
+
+/** The console of one guest. Pushed from the detail screen, closed with back. */
+@Serializable
+data class Console(val guestKey: String)
+
+/** Snapshots, backup, clone, provisioning and installers for one guest. */
+@Serializable
+data class Scripts(val guestKey: String)
+
+/** The receipt timeline: every guarded mutation this app submitted. */
+@Serializable
+data object History
+
+/** Settings and appearance. */
+@Serializable
+data object Settings

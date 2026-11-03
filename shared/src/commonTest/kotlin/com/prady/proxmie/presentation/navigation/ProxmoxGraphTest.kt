@@ -55,11 +55,9 @@ class ProxmoxGraphTest {
     @Test
     fun unportedScreensStayOutOfTheShell() {
         val pending = ProxmoxDestination.entries.filter { !it.implemented }
-        assertTrue(pending.isNotEmpty(), "later phases still owe console/scripts/history/settings")
-        pending.forEach { destination ->
-            assertTrue(destination.phase > 4, "${destination.id} is claimed by phase 4 but has no screen")
-            assertTrue(destination !in ProxmoxDestination.railDestinations)
-        }
+        // Roadmap 10 Phase 3 items 5-8 are ported: console, scripts, history and
+        // settings all carry routes, so nothing may be left unimplemented.
+        assertTrue(pending.isEmpty(), "unported destinations remain: ${pending.map { it.id }}")
     }
 
     @Test

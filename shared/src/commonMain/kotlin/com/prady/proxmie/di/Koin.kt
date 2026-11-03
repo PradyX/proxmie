@@ -48,6 +48,14 @@ fun appModules() = module {
 
     single { com.prady.proxmie.data.connections.LiveConnectionController(get(), get()) }
     single { com.prady.proxmie.data.operations.GuestOperationsRepository(get()) }
+    single { com.prady.proxmie.data.changes.GuestChangesRepository(get()) }
+    single { com.prady.proxmie.data.console.ConsoleRepository(get()) }
+    single<com.prady.proxmie.data.scripts.CatalogPageSource> {
+        com.prady.proxmie.data.scripts.KtorCatalogPageSource()
+    }
+    single { com.prady.proxmie.data.scripts.CommunityScriptsRepository(get()) }
+    single { com.prady.proxmie.data.appearance.AppearanceRepository() }
+    single { com.prady.proxmie.data.history.OperationHistoryStore() }
 
     // Proxmox read path (nodes, guests, storage) behind the offline cache
     single { com.prady.proxmie.data.inventory.ResourceParser() }
@@ -59,7 +67,13 @@ fun appModules() = module {
     viewModel { SplashViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.connections.ConnectionsViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.inventory.InventoryViewModel(get(), get()) }
-    viewModel { com.prady.proxmie.presentation.screens.operations.GuestActionsViewModel(get(), get()) }
+    viewModel { com.prady.proxmie.presentation.screens.operations.GuestActionsViewModel(get(), get(), get()) }
+    viewModel { com.prady.proxmie.presentation.screens.console.ConsoleViewModel(get(), get()) }
+    viewModel {
+        com.prady.proxmie.presentation.screens.scripts.ScriptsViewModel(get(), get(), get(), get(), get())
+    }
+    viewModel { com.prady.proxmie.presentation.screens.history.HistoryViewModel(get()) }
+    viewModel { com.prady.proxmie.presentation.screens.settings.SettingsViewModel(get()) }
 }
 
 /** Starts Koin with the shared graph (used directly on iOS). */

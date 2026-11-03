@@ -1,0 +1,92 @@
+package com.prady.proxmie.domain.history
+
+import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.operations.GuestAction
+import com.prady.proxmie.domain.operations.OperationPhase
+import kotlin.time.Instant
+
+/**
+ * One line in the history timeline: a guarded mutation this app submitted,
+ * with the phase it actually ended in. `uncertain` stays `uncertain` here —
+ * the timeline never rewrites a receipt it did not re-read.
+ */
+data class HistoryEntry(
+    val id: String,
+    val at: Instant,
+    val serverName: String,
+    val guestName: String,
+    val summary: String,
+    val phase: OperationPhase,
+    val message: String? = null,
+) {
+    companion object {
+        fun power(
+            id: String,
+            at: Instant,
+            serverName: String,
+            guestName: String,
+            action: GuestAction,
+            phase: OperationPhase,
+            message: String? = null,
+        ) = HistoryEntry(
+            id = id,
+            at = at,
+            serverName = serverName,
+            guestName = guestName,
+            summary = actionLabel(action),
+            phase = phase,
+            message = message,
+        )
+
+        fun change(
+            id: String,
+            at: Instant,
+            serverName: String,
+            guestName: String,
+            kind: GuestChangeKind,
+            phase: OperationPhase,
+            message: String? = null,
+        ) = HistoryEntry(
+            id = id,
+            at = at,
+            serverName = serverName,
+            guestName = guestName,
+            summary = changeLabel(kind),
+            phase = phase,
+            message = message,
+        )
+
+        /** Clone, provisioning and other receipts without their own change kind. */
+        fun custom(
+            id: String,
+            at: Instant,
+            serverName: String,
+            guestName: String,
+            summary: String,
+            phase: OperationPhase,
+            message: String? = null,
+        ) = HistoryEntry(
+            id = id,
+            at = at,
+            serverName = serverName,
+            guestName = guestName,
+            summary = summary,
+            phase = phase,
+            message = message,
+        )
+
+        private fun actionLabel(action: GuestAction): String = when (action) {
+            GuestAction.start -> "Start"
+            GuestAction.shutdown -> "Graceful shutdown"
+            GuestAction.reboot -> "Restart"
+        }
+
+        private fun changeLabel(kind: GuestChangeKind): String = when (kind) {
+            GuestChangeKind.edit -> "Edit configuration"
+            GuestChangeKind.grow -> "Grow disk"
+            GuestChangeKind.snapshot -> "Take snapshot"
+            GuestChangeKind.rollback -> "Roll back"
+            GuestChangeKind.backup -> "Back up now"
+        }
+    }
+}

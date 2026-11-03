@@ -31,16 +31,16 @@ enum class ProxmoxDestination(
     Detail("detail", "Guest", RailGlyph.Server, Level.Pushed, 4, "GuestDetail"),
 
     /** Internal LXC terminal / VM graphical console. */
-    Console("console", "Console", RailGlyph.Terminal, Level.Pushed, 5, null),
+    Console("console", "Console", RailGlyph.Terminal, Level.Pushed, 5, "Console"),
 
     /** Snapshots, backups, clone, provisioning and community installers. */
-    Scripts("scripts", "Scripts", RailGlyph.Script, Level.Rail, 6, null),
+    Scripts("scripts", "Scripts", RailGlyph.Script, Level.Pushed, 6, "Scripts"),
 
     /** Notification history timeline. */
-    History("history", "History", RailGlyph.History, Level.Rail, 7, null),
+    History("history", "History", RailGlyph.History, Level.Rail, 7, "History"),
 
     /** Settings and appearance. */
-    Settings("settings", "Settings", RailGlyph.Settings, Level.Rail, 8, null),
+    Settings("settings", "Settings", RailGlyph.Settings, Level.Rail, 8, "Settings"),
     ;
 
     enum class Level {

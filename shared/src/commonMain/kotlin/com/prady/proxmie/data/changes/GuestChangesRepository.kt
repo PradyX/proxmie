@@ -57,16 +57,21 @@ class GuestChangesRepository(
     ): PreparedGuestChange {
         val data = transport.guestConfiguration(address, token, certificate, target)
         val digest = ChangeParser.preflight(data, target, guestName)
-        ChangeParser.validateBody(target, kind, body)
-        // The reviewed digest and the submitted digest must be the same read,
+        // The submitted digest and the reviewed digest must be the same read,
         // otherwise the write would land on a configuration nobody reviewed.
-        if (body["digest"] != digest) throw ChangeParser.invalid
+        // A body without a digest pins the read just taken; a body that pins
+        // a different digest is refused, so a stale screen cannot overwrite
+        // a configuration it never saw.
+        val claimed = body["digest"]
+        if (claimed != null && claimed != digest) throw ChangeParser.invalid
+        val pinned = if (claimed == null) body + ("digest" to digest) else body
+        ChangeParser.validateBody(target, kind, pinned)
         return PreparedGuestChange(
             target = target,
             guestName = guestName,
             serverName = serverName,
             kind = kind,
-            body = body.toMap(),
+            body = pinned.toMap(),
             digest = digest,
             verification = verification,
             createdAt = now(),

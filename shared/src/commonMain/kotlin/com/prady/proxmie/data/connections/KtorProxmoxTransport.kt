@@ -29,6 +29,7 @@ import com.prady.proxmie.domain.storage.StorageTarget
 import com.prady.proxmie.data.changes.ChangeParser
 import com.prady.proxmie.data.operations.OperationParser
 import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.console.ConsoleMode
 import io.ktor.client.HttpClient
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -385,6 +386,33 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
         if (kind == GuestChangeKind.rollback) payload.remove("snapname")
         val method = if (kind == GuestChangeKind.edit || kind == GuestChangeKind.grow) "PUT" else "POST"
         return request(address, token, certificate, listOf(path), method = method, body = payload)[path]
+    }
+
+    override suspend fun consoleTicket(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        mode: ConsoleMode,
+    ): Any? {
+        if (!target.valid) {
+            throw ConnectionFailure(ConnectionProblem.address, "Select a valid VM or LXC and node.")
+        }
+        if (mode == ConsoleMode.terminal && target.kind == com.prady.proxmie.domain.companion.GuestKind.container) {
+            // LXC has no VNC; its terminal is the only console.
+        }
+        val path = "${target.apiPath}/${if (mode == ConsoleMode.terminal) "termproxy" else "vncproxy"}"
+        return request(address, token, certificate, listOf(path), method = "POST", body = emptyMap())[path]
+    }
+
+    override suspend fun nodeShellTicket(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+    ): Any? {
+        val path = "nodes/${requireNode(node)}/termproxy"
+        return request(address, token, certificate, listOf(path), method = "POST", body = emptyMap())[path]
     }
 
     override suspend fun changeTaskStatus(

@@ -1,0 +1,622 @@
+package com.prady.proxmie.presentation.screens.scripts
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.changes.GuestSnapshots
+import com.prady.proxmie.domain.changes.validSnapshotName
+import com.prady.proxmie.domain.companion.GuestKind
+import com.prady.proxmie.domain.inventory.LiveGuest
+import com.prady.proxmie.domain.operations.GuestTarget
+import com.prady.proxmie.domain.operations.OperationPhase
+import com.prady.proxmie.domain.scripts.InstallPlan
+import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
+import com.prady.proxmie.presentation.theme.ProxmieTheme
+import org.koin.compose.viewmodel.koinViewModel
+
+/**
+ * Scripts for one guest: snapshots, backup, clone, provisioning and the
+ * Community Scripts catalog. Every write is confirmed before it is sent and
+ * followed by its receipt; an install is staged as a validated command plus a
+ * node-shell ticket, and the command is shown rather than run blindly.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ScriptsScreen(
+    guestKey: String,
+    onBack: () -> Unit,
+    inventoryViewModel: InventoryViewModel = koinViewModel(),
+    viewModel: ScriptsViewModel = koinViewModel(),
+) {
+    val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val guest = inventory.snapshot?.guests?.firstOrNull { it.key == guestKey }
+
+    LaunchedEffect(guest) {
+        if (guest != null) {
+            viewModel.attach(
+                GuestTarget.fromGuest(guest),
+                guest.name,
+                inventory.snapshot?.let { "Cluster" } ?: "Server",
+            )
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(guest?.name?.let { "$it scripts" } ?: "Scripts") },
+                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+            )
+        },
+    ) { padding ->
+        if (guest == null) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                Text(
+                    if (inventory.loading) "Reading this guest…"
+                    else "This guest is no longer in the cluster. Go back and refresh.",
+                )
+            }
+            return@Scaffold
+        }
+        ScriptsContent(
+            guest = guest,
+            state = state,
+            onReloadSnapshots = viewModel::loadSnapshots,
+            onRefreshCatalog = viewModel::refreshCatalog,
+            onSearch = viewModel::search,
+            onSelectScript = viewModel::selectScript,
+            onDismissPlan = viewModel::dismissPlan,
+            onNodeShell = { viewModel.prepareNodeShell(guest.node) },
+            onRequestChange = viewModel::requestChange,
+            onConfirmChange = viewModel::confirmChange,
+            onRequestClone = viewModel::requestClone,
+            onConfirmClone = viewModel::confirmClone,
+            onRequestProvision = viewModel::requestProvision,
+            onDismissPending = viewModel::dismissPending,
+            onDismissReceipt = viewModel::dismissReceipt,
+            modifier = Modifier.padding(padding),
+        )
+    }
+}
+
+@Composable
+fun ScriptsContent(
+    guest: LiveGuest,
+    state: ScriptsUiState,
+    onReloadSnapshots: () -> Unit,
+    onRefreshCatalog: () -> Unit,
+    onSearch: (String) -> Unit,
+    onSelectScript: (String) -> Unit,
+    onDismissPlan: () -> Unit,
+    onNodeShell: () -> Unit,
+    onRequestChange: (GuestChangeKind, Map<String, Any?>) -> Unit,
+    onConfirmChange: () -> Unit,
+    onRequestClone: (Map<String, Any?>) -> Unit,
+    onConfirmClone: () -> Unit,
+    onRequestProvision: (String, GuestKind, Map<String, Any?>) -> Unit,
+    onDismissPending: () -> Unit,
+    onDismissReceipt: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var snapshotDialog by remember { mutableStateOf(false) }
+    var cloneDialog by remember { mutableStateOf(false) }
+    var provisionDialog by remember { mutableStateOf(false) }
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SnapshotCard(
+            snapshots = state.snapshots,
+            loading = state.snapshotsLoading,
+            onReload = onReloadSnapshots,
+            onTake = { snapshotDialog = true },
+            onRollback = { name ->
+                onRequestChange(
+                    GuestChangeKind.rollback,
+                    mapOf("snapname" to name),
+                )
+            },
+        )
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Backup", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Backs up now, keeping the previous backup. The storage name " +
+                        "below must already exist on ${guest.node}.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                BackupRow(onBackup = onRequestChange)
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Clone", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Copies this guest to a new id. Nothing is sent until you confirm.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedButton(onClick = { cloneDialog = true }) { Text("Clone guest") }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Provision", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Creates a new VM or LXC on ${guest.node}. The id, name, memory " +
+                        "and boot disk are required.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedButton(onClick = { provisionDialog = true }) { Text("New guest") }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Community Scripts", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = onRefreshCatalog) { Text("Refresh") }
+                }
+                OutlinedTextField(
+                    value = state.query,
+                    onValueChange = onSearch,
+                    label = { Text("Search the catalog") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (state.catalogLoading) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                } else if (state.catalog == null) {
+                    Text(
+                        "No catalog yet. Refresh to fetch the public list.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else if (state.filteredScripts.isEmpty()) {
+                    Text("No scripts match.", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        state.filteredScripts.take(50).forEach { script ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(script.name, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        script.description.take(120),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 2,
+                                    )
+                                }
+                                TextButton(onClick = { onSelectScript(script.slug) }) { Text("Review") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        state.failure?.let { message ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("This did not complete", style = MaterialTheme.typography.titleSmall)
+                    Text(message, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+
+        state.receipt?.let { receipt ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "${receipt.kind.name} · ${receipt.phase.name}",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    receipt.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    if (receipt.phase !in setOf(OperationPhase.running, OperationPhase.accepted)) {
+                        TextButton(onClick = onDismissReceipt) { Text("Dismiss") }
+                    }
+                }
+            }
+        }
+        (state.cloneTask ?: state.provisionTask)?.let { task ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Submitted", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "The server accepted this. Check Proxmox for the finished guest.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton(onClick = onDismissReceipt) { Text("Dismiss") }
+                }
+            }
+        }
+    }
+
+    if (snapshotDialog) {
+        SnapshotDialog(
+            onDismiss = { snapshotDialog = false },
+            onConfirm = { name, description ->
+                snapshotDialog = false
+                onRequestChange(
+                    GuestChangeKind.snapshot,
+                    buildMap {
+                        put("snapname", name)
+                        if (description.isNotBlank()) put("description", description)
+                    },
+                )
+            },
+        )
+    }
+    if (cloneDialog) {
+        CloneDialog(
+            node = guest.node,
+            onDismiss = { cloneDialog = false },
+            onConfirm = { body ->
+                cloneDialog = false
+                onRequestClone(body)
+            },
+        )
+    }
+    if (provisionDialog) {
+        ProvisionDialog(
+            node = guest.node,
+            kind = guest.kind,
+            onDismiss = { provisionDialog = false },
+            onConfirm = { kind, body ->
+                provisionDialog = false
+                onRequestProvision(guest.node, kind, body)
+            },
+        )
+    }
+    state.pendingChange?.let { pending ->
+        AlertDialog(
+            onDismissRequest = onDismissPending,
+            title = { Text("Apply ${pending.kind.name}?") },
+            text = {
+                Text(
+                    "This writes to ${pending.guestName} on ${pending.target.node}. " +
+                        "The change was checked against the configuration just read.",
+                )
+            },
+            confirmButton = { Button(onClick = onConfirmChange) { Text("Apply now") } },
+            dismissButton = { TextButton(onClick = onDismissPending) { Text("Cancel") } },
+        )
+    }
+    state.pendingClone?.let { pending ->
+        AlertDialog(
+            onDismissRequest = onDismissPending,
+            title = { Text("Clone this guest?") },
+            text = { Text("The clone request was validated. Confirm to send it once.") },
+            confirmButton = { Button(onClick = onConfirmClone) { Text("Clone now") } },
+            dismissButton = { TextButton(onClick = onDismissPending) { Text("Cancel") } },
+        )
+    }
+    state.plan?.let { plan ->
+        InstallDialog(
+            plan = plan,
+            nodeShellPort = state.nodeShell?.port,
+            shellBusy = state.shellBusy,
+            onNodeShell = onNodeShell,
+            onDismiss = onDismissPlan,
+        )
+    }
+}
+
+@Composable
+private fun SnapshotCard(
+    snapshots: GuestSnapshots?,
+    loading: Boolean,
+    onReload: () -> Unit,
+    onTake: () -> Unit,
+    onRollback: (String) -> Unit,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Snapshots", style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = onReload) { Text("Reload") }
+            }
+            if (loading) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else if (snapshots == null) {
+                Text("Not read yet.", style = MaterialTheme.typography.bodySmall)
+            } else if (snapshots.entries.isEmpty()) {
+                Text("No snapshots.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                snapshots.entries.forEach { snapshot ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(snapshot.name, style = MaterialTheme.typography.titleSmall)
+                            if (snapshot.description.isNotBlank()) {
+                                Text(
+                                    snapshot.description.take(100),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                )
+                            }
+                        }
+                        TextButton(onClick = { onRollback(snapshot.name) }) { Text("Roll back") }
+                    }
+                }
+            }
+            if (snapshots?.canCreate != false) {
+                OutlinedButton(onClick = onTake) { Text("Take snapshot") }
+            } else {
+                Text(
+                    "This guest cannot take snapshots.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupRow(onBackup: (GuestChangeKind, Map<String, Any?>) -> Unit) {
+    var storage by remember { mutableStateOf("") }
+    OutlinedTextField(
+        value = storage,
+        onValueChange = { storage = it },
+        label = { Text("Storage (e.g. local)") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedButton(
+        onClick = {
+            onBackup(
+                GuestChangeKind.backup,
+                mapOf(
+                    "storage" to storage.trim(),
+                    "mode" to "snapshot",
+                    "compress" to "zstd",
+                    "remove" to 0,
+                ),
+            )
+        },
+        enabled = storage.isNotBlank(),
+    ) { Text("Back up now") }
+}
+
+@Composable
+private fun SnapshotDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    val valid = validSnapshotName(name.trim())
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Take snapshot") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it },
+                    label = { Text("Name") }, singleLine = true,
+                )
+                OutlinedTextField(
+                    value = description, onValueChange = { description = it },
+                    label = { Text("Description (optional)") },
+                )
+                if (name.isNotBlank() && !valid) {
+                    Text(
+                        "Names start with a letter, up to 40 characters; " +
+                            "“current” and “vzdump” are reserved.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(name.trim(), description.trim()) }, enabled = valid) {
+                Text("Review")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun CloneDialog(node: String, onDismiss: () -> Unit, onConfirm: (Map<String, Any?>) -> Unit) {
+    var newId by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Clone guest") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = newId, onValueChange = { newId = it },
+                    label = { Text("New id") }, singleLine = true,
+                )
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it },
+                    label = { Text("Name (optional)") }, singleLine = true,
+                )
+                Text("Target node: $node", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirm(
+                        buildMap {
+                            newId.trim().toLongOrNull()?.let { put("newid", it) }
+                            put("node", node)
+                            if (name.isNotBlank()) put("name", name.trim())
+                        },
+                    )
+                },
+                enabled = newId.trim().toLongOrNull() != null,
+            ) { Text("Review") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun ProvisionDialog(
+    node: String,
+    kind: GuestKind,
+    onDismiss: () -> Unit,
+    onConfirm: (GuestKind, Map<String, Any?>) -> Unit,
+) {
+    var vmid by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var storage by remember { mutableStateOf("local-lvm") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New guest on $node") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = vmid, onValueChange = { vmid = it },
+                    label = { Text("ID (100+)") }, singleLine = true,
+                )
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it },
+                    label = { Text("Name") }, singleLine = true,
+                )
+                OutlinedTextField(
+                    value = storage, onValueChange = { storage = it },
+                    label = { Text("Storage") }, singleLine = true,
+                )
+                Text(
+                    "A 1 GiB disk and small defaults are used; adjust in Proxmox afterwards.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val id = vmid.trim().toLongOrNull() ?: return@Button
+                    val body: Map<String, Any?> = if (kind == GuestKind.vm) {
+                        mapOf(
+                            "vmid" to id, "name" to name.trim(), "memory" to 1024,
+                            "cores" to 1, "scsi0" to "$storage:1",
+                            "net0" to "virtio,bridge=vmbr0",
+                        )
+                    } else {
+                        mapOf(
+                            "vmid" to id, "hostname" to name.trim(), "memory" to 512,
+                            "rootfs" to "$storage:1", "ostemplate" to "local:vztmpl/debian-12-standard_12.0-1_amd64.tar.zst",
+                            "net0" to "name=eth0,bridge=vmbr0,ip=dhcp",
+                        )
+                    }
+                    onConfirm(kind, body)
+                },
+                enabled = vmid.trim().toLongOrNull() != null && name.isNotBlank(),
+            ) { Text("Create") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun InstallDialog(
+    plan: InstallPlan,
+    nodeShellPort: Int?,
+    shellBusy: Boolean,
+    onNodeShell: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(plan.script.name) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(plan.script.description, style = MaterialTheme.typography.bodySmall)
+                Text("Source: ${plan.sourceUrl}", style = MaterialTheme.typography.bodySmall)
+                Text("Run on the node:", style = MaterialTheme.typography.labelLarge)
+                Text(plan.command, style = MaterialTheme.typography.bodySmall)
+                if (shellBusy) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                } else if (nodeShellPort != null) {
+                    Text(
+                        "A node-shell ticket is ready (port $nodeShellPort, two minutes). " +
+                            "Paste the command into the shell. The ticket itself is never shown.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    OutlinedButton(onClick = onNodeShell) { Text("Prepare node shell") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        dismissButton = {},
+    )
+}
+
+@FormFactorPreviews
+@Composable
+private fun ScriptsContentPreview() {
+    ProxmieTheme {
+        ScriptsContent(
+            guest = LiveGuest(
+                connectionId = "conn-1", id = 100, kind = GuestKind.vm, node = "pve1",
+                name = "web", status = com.prady.proxmie.domain.inventory.GuestStatus.running,
+                template = false, metrics = com.prady.proxmie.domain.inventory.ResourceMetrics(),
+            ),
+            state = ScriptsUiState(),
+            onReloadSnapshots = {}, onRefreshCatalog = {}, onSearch = {},
+            onSelectScript = {}, onDismissPlan = {}, onNodeShell = {},
+            onRequestChange = { _, _ -> }, onConfirmChange = {},
+            onRequestClone = {}, onConfirmClone = {}, onRequestProvision = { _, _, _ -> },
+            onDismissPending = {}, onDismissReceipt = {},
+        )
+    }
+}

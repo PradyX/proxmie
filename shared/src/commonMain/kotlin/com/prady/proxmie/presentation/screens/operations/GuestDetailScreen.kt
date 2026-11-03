@@ -53,6 +53,8 @@ import org.koin.compose.viewmodel.koinViewModel
 fun GuestDetailScreen(
     guestKey: String,
     onBack: () -> Unit,
+    onConsoleClick: (String) -> Unit = {},
+    onScriptsClick: (String) -> Unit = {},
     inventoryViewModel: InventoryViewModel = koinViewModel(),
     actionsViewModel: GuestActionsViewModel = koinViewModel(),
 ) {
@@ -90,6 +92,8 @@ fun GuestDetailScreen(
         GuestDetailContent(
             guest = guest,
             actions = actions,
+            onConsoleClick = { onConsoleClick(guestKey) },
+            onScriptsClick = { onScriptsClick(guestKey) },
             onAction = { actionsViewModel.requestAction(guest, it) },
             onConfirm = actionsViewModel::confirm,
             onDismissPreparation = actionsViewModel::dismissPreparation,
@@ -103,6 +107,8 @@ fun GuestDetailScreen(
 fun GuestDetailContent(
     guest: LiveGuest,
     actions: GuestActionsUiState,
+    onConsoleClick: () -> Unit = {},
+    onScriptsClick: () -> Unit = {},
     onAction: (GuestAction) -> Unit,
     onConfirm: () -> Unit,
     onDismissPreparation: () -> Unit,
@@ -175,6 +181,12 @@ fun GuestDetailContent(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
+        }
+
+        Text("Manage", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onConsoleClick) { Text("Console") }
+            OutlinedButton(onClick = onScriptsClick) { Text("Snapshots & scripts") }
         }
 
         actions.failure?.let { message ->

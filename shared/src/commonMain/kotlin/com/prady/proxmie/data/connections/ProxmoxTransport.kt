@@ -1,6 +1,7 @@
 package com.prady.proxmie.data.connections
 
 import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.console.ConsoleMode
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.companion.ServerAddress
@@ -144,6 +145,23 @@ interface ProxmoxTransport {
         target: GuestTarget,
         kind: GuestChangeKind,
         body: Map<String, Any?>,
+    ): Any?
+
+    /** Issues a console ticket for one guest: termproxy (LXC/VM terminal) or vncproxy. */
+    suspend fun consoleTicket(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        mode: ConsoleMode,
+    ): Any?
+
+    /** Issues a node shell ticket, which a Community Scripts install runs in. */
+    suspend fun nodeShellTicket(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
     ): Any?
 
     /** Reads a change task's status by node and task id. */

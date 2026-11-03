@@ -40,4 +40,16 @@ sealed interface NavigationEvent {
     data object OpenMonitoring : NavigationEvent
 
     data class OpenGuest(val guestKey: String) : NavigationEvent
+
+    /** Open the console of one guest. */
+    data class OpenConsole(val guestKey: String) : NavigationEvent
+
+    /** Open snapshots, backup, clone, provisioning and installers for one guest. */
+    data class OpenScripts(val guestKey: String) : NavigationEvent
+
+    /** Open the receipt timeline. */
+    data object OpenHistory : NavigationEvent
+
+    /** Open settings and appearance. */
+    data object OpenSettings : NavigationEvent
 }

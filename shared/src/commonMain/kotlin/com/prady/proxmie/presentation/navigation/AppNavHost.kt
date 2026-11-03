@@ -14,6 +14,10 @@ import androidx.navigation.toRoute
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.presentation.adaptive.ProxmieScaffold
 import com.prady.proxmie.presentation.screens.connections.ServerSetupScreen
+import com.prady.proxmie.presentation.screens.console.ConsoleScreen
+import com.prady.proxmie.presentation.screens.history.HistoryScreen
+import com.prady.proxmie.presentation.screens.scripts.ScriptsScreen
+import com.prady.proxmie.presentation.screens.settings.SettingsScreen
 import com.prady.proxmie.presentation.screens.inventory.MonitoringScreen
 import com.prady.proxmie.presentation.screens.inventory.RackScreen
 import com.prady.proxmie.presentation.screens.operations.GuestDetailScreen
@@ -57,7 +61,11 @@ fun AppNavHost(modifier: Modifier = Modifier) {
 
                 NavigationEvent.OpenHome -> navController.switchSection(Rack)
                 NavigationEvent.OpenMonitoring -> navController.switchSection(Monitoring)
+                NavigationEvent.OpenHistory -> navController.switchSection(History)
+                NavigationEvent.OpenSettings -> navController.switchSection(Settings)
                 is NavigationEvent.OpenGuest -> navController.navigate(GuestDetail(event.guestKey))
+                is NavigationEvent.OpenConsole -> navController.navigate(Console(event.guestKey))
+                is NavigationEvent.OpenScripts -> navController.navigate(Scripts(event.guestKey))
             }
         }
     }
@@ -68,6 +76,8 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             when (destination) {
                 ProxmoxDestination.Home -> navController.switchSection(Rack)
                 ProxmoxDestination.Monitoring -> navController.switchSection(Monitoring)
+                ProxmoxDestination.History -> navController.switchSection(History)
+                ProxmoxDestination.Settings -> navController.switchSection(Settings)
                 // Rail entries without a screen never reach here: the shell only
                 // offers implemented destinations.
                 else -> Unit
@@ -111,6 +121,36 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 val route = entry.toRoute<GuestDetail>()
                 GuestDetailScreen(
                     guestKey = route.guestKey,
+                    onBack = { navController.popBackStack() },
+                    onConsoleClick = { guestKey ->
+                        navigation.send(NavigationEvent.OpenConsole(guestKey))
+                    },
+                    onScriptsClick = { guestKey ->
+                        navigation.send(NavigationEvent.OpenScripts(guestKey))
+                    },
+                )
+            }
+            composable<Console> { entry ->
+                val route = entry.toRoute<Console>()
+                ConsoleScreen(
+                    guestKey = route.guestKey,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<Scripts> { entry ->
+                val route = entry.toRoute<Scripts>()
+                ScriptsScreen(
+                    guestKey = route.guestKey,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<History> {
+                HistoryScreen(
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<Settings> {
+                SettingsScreen(
                     onBack = { navController.popBackStack() },
                 )
             }

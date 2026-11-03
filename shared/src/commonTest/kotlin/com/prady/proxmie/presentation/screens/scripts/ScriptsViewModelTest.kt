@@ -1,0 +1,242 @@
+package com.prady.proxmie.presentation.screens.scripts
+
+import com.prady.proxmie.core.secure.SecureStorage
+import com.prady.proxmie.data.changes.GuestChangesRepository
+import com.prady.proxmie.data.connections.LiveConnectionController
+import com.prady.proxmie.data.connections.ProxmoxClient
+import com.prady.proxmie.data.connections.SecureConnectionStore
+import com.prady.proxmie.data.console.ConsoleRepository
+import com.prady.proxmie.data.history.OperationHistoryStore
+import com.prady.proxmie.data.scripts.CatalogPage
+import com.prady.proxmie.data.scripts.CommunityScriptsRepository
+import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.changes.GuestSnapshots
+import com.prady.proxmie.domain.companion.AddressKind
+import com.prady.proxmie.domain.companion.GuestKind
+import com.prady.proxmie.domain.companion.ServerAddress
+import com.prady.proxmie.domain.connections.ApiToken
+import com.prady.proxmie.domain.console.ConsoleMode
+import com.prady.proxmie.domain.operations.GuestTarget
+import com.prady.proxmie.domain.operations.OperationPhase
+import com.prady.proxmie.testing.FakeProxmoxTransport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+private class MemoryStorage : SecureStorage {
+    private val values = mutableMapOf<String, String>()
+    override suspend fun read(key: String): String? = values[key]
+    override suspend fun write(key: String, value: String) { values[key] = value }
+    override suspend fun delete(key: String) { values.remove(key) }
+}
+
+private val ADDRESS = ServerAddress.parse("https://pve.lab:8006")
+private val NOW = Instant.parse("2026-11-03T12:00:00Z")
+private val TARGET = GuestTarget("conn-1", "pve1", GuestKind.vm, 100)
+private val DIGEST = "b".repeat(40)
+private val TASK = "UPID:pve1:0000ABCD:00000001:00000002:qmsnapshot:100:root@pam:"
+private const val RAW =
+    "https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/install/nginx-install.sh"
+
+private fun configurationPayload() = mapOf(
+    "configuration" to mapOf("digest" to DIGEST, "name" to "web"),
+    "pending" to emptyList<Any?>(),
+    "current" to mapOf("vmid" to 100, "status" to "stopped", "name" to "web"),
+    "permissions" to mapOf("/vms/100" to mapOf("VM.Snapshot" to 1)),
+)
+
+private fun page(initData: String): String {
+    val literal = JsonPrimitive("{\"initData\":$initData}").toString()
+    return "<html><body><script>self.__next_f.push([1,$literal])</script></body></html>"
+}
+
+private fun catalogBody(): String = page(
+    "{\"categories\":[{\"id\":\"tools\",\"name\":\"Tools\",\"sort_order\":1}]," +
+        "\"scripts\":[{\"id\":\"s1\",\"slug\":\"nginx\",\"name\":\"Nginx\"," +
+        "\"description\":\"Web server\",\"categories\":[\"tools\"]," +
+        "\"install_command\":\"curl -fsSL $RAW\"}]}",
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ScriptsViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private suspend fun connected(transport: FakeProxmoxTransport): LiveConnectionController {
+        val live = LiveConnectionController(
+            ProxmoxClient(transport),
+            SecureConnectionStore(MemoryStorage(), Json),
+        )
+        live.connectAndSave(
+            name = "Home lab",
+            primary = ADDRESS,
+            kind = AddressKind.local,
+            localBackup = null,
+            credential = ApiToken("root@pve!companion", "synthetic-not-a-real-token"),
+            approvedFingerprint = null,
+        )
+        return live
+    }
+
+    private fun viewModel(
+        transport: FakeProxmoxTransport,
+        live: LiveConnectionController,
+        history: OperationHistoryStore = OperationHistoryStore(),
+    ) = ScriptsViewModel(
+        live = live,
+        changes = GuestChangesRepository(transport) { NOW },
+        scripts = CommunityScriptsRepository(source = { CatalogPage(catalogBody()) }, now = { NOW }),
+        console = ConsoleRepository(transport) { NOW },
+        history = history,
+    )
+
+    private suspend fun kotlinx.coroutines.test.TestScope.attached(vm: ScriptsViewModel) {
+        vm.attach(TARGET, "web", "Home lab")
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun attachReadsSnapshotsAndTheCatalog() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            snapshotsPayload = mapOf(
+                "feature" to mapOf("hasFeature" to 1),
+                "snapshots" to listOf(mapOf("name" to "before-upgrade", "description" to "")),
+            )
+        }
+        val vm = viewModel(transport, connected(transport))
+        attached(vm)
+        assertEquals(1, transport.snapshotCalls)
+        assertEquals(listOf("before-upgrade"), vm.state.value.snapshots?.entries?.map { it.name })
+        assertEquals(listOf("nginx"), vm.state.value.catalog?.scripts?.map { it.slug })
+    }
+
+    @Test
+    fun searchNarrowsTheCatalog() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport()
+        val vm = viewModel(transport, connected(transport))
+        attached(vm)
+        vm.search("zzz")
+        assertEquals(emptyList(), vm.state.value.filteredScripts)
+        vm.search("ngin")
+        assertEquals(listOf("nginx"), vm.state.value.filteredScripts.map { it.slug })
+    }
+
+    @Test
+    fun anUnknownSlugFailsClosedWithoutAPlan() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport()
+        val vm = viewModel(transport, connected(transport))
+        attached(vm)
+        vm.selectScript("missing")
+        assertNull(vm.state.value.plan)
+        assertNotNull(vm.state.value.failure)
+    }
+
+    @Test
+    fun aKnownSlugStagesTheValidatedCommand() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport()
+        val vm = viewModel(transport, connected(transport))
+        attached(vm)
+        vm.selectScript("nginx")
+        assertEquals(RAW, vm.state.value.plan?.sourceUrl)
+        assertTrue(vm.state.value.plan?.command?.contains(RAW) == true)
+    }
+
+    @Test
+    fun aNodeShellTicketIsPreparedForTheStagedInstall() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            consolePayload = mapOf("ticket" to "t", "port" to 5900, "user" to "root@pam")
+        }
+        val vm = viewModel(transport, connected(transport))
+        attached(vm)
+        vm.selectScript("nginx")
+        vm.prepareNodeShell("pve1")
+        advanceUntilIdle()
+        assertEquals(5900, vm.state.value.nodeShell?.port)
+        assertTrue(vm.state.value.nodeShell?.nodeShell == true)
+    }
+
+    @Test
+    fun aSnapshotIsPreparedConfirmedAndTrackedToSuccess() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            snapshotsPayload = mapOf(
+                "feature" to mapOf("hasFeature" to 1),
+                "snapshots" to emptyList<Any?>(),
+            )
+            configurationPayload = configurationPayload()
+            changePayload = TASK
+            taskStatusPayload = mapOf(
+                "upid" to TASK, "node" to "pve1", "id" to 100, "type" to "qmsnapshot",
+                "status" to "stopped", "exitstatus" to "OK",
+            )
+        }
+        val history = OperationHistoryStore()
+        val vm = viewModel(transport, connected(transport), history)
+        attached(vm)
+        vm.requestChange(GuestChangeKind.snapshot, mapOf("snapname" to "before-upgrade"))
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.pendingChange)
+        vm.confirmChange()
+        advanceUntilIdle()
+        assertEquals(OperationPhase.succeeded, vm.state.value.receipt?.phase)
+        assertNull(vm.state.value.pendingChange)
+        assertEquals(1, transport.changeCalls)
+        assertEquals(1, history.entries.value.size)
+        assertEquals(OperationPhase.succeeded, history.entries.value.single().phase)
+    }
+
+    @Test
+    fun aReservedSnapshotNameNeverReachesTheServer() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = configurationPayload()
+        }
+        val vm = viewModel(transport, connected(transport))
+        attached(vm)
+        vm.requestChange(GuestChangeKind.snapshot, mapOf("snapname" to "current"))
+        advanceUntilIdle()
+        assertNull(vm.state.value.pendingChange)
+        assertNotNull(vm.state.value.failure)
+        assertEquals(0, transport.changeCalls)
+    }
+
+    @Test
+    fun aCloneIsValidatedBeforeConfirm() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = configurationPayload()
+            clonePayload = "UPID:pve1:0000ABCD:00000001:00000002:vzclone:117:root@pam:"
+        }
+        val history = OperationHistoryStore()
+        val vm = viewModel(transport, connected(transport), history)
+        attached(vm)
+        vm.requestClone(mapOf("newid" to 117L, "node" to "pve1"))
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.pendingClone)
+        vm.confirmClone()
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.cloneTask)
+        assertEquals(1, transport.cloneCalls)
+        assertEquals("Clone guest", history.entries.value.single().summary)
+    }
+}
