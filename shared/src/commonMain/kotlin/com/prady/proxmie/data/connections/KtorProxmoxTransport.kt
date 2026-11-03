@@ -2,6 +2,7 @@ package com.prady.proxmie.data.connections
 
 import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.core.network.classifyEngineError
+import com.prady.proxmie.core.network.encodeComponent
 import com.prady.proxmie.core.network.endpointOf
 import com.prady.proxmie.core.network.fetchLeafCertificate
 import com.prady.proxmie.core.network.plainHostOf
@@ -20,6 +21,11 @@ import com.prady.proxmie.domain.connections.SecondFactor
 import com.prady.proxmie.domain.connections.SecondFactorChallenge
 import com.prady.proxmie.domain.connections.SecondFactorRequired
 import com.prady.proxmie.domain.connections.TicketAuthentication
+import com.prady.proxmie.domain.operations.GuestAction
+import com.prady.proxmie.domain.operations.GuestOperation
+import com.prady.proxmie.domain.operations.GuestTarget
+import com.prady.proxmie.domain.storage.StorageTarget
+import com.prady.proxmie.data.operations.OperationParser
 import io.ktor.client.HttpClient
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -210,6 +216,90 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
         listOf("cluster/resources"),
     )["cluster/resources"] ?: JsonNull
 
+    override suspend fun nodeStatus(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+    ): Any? {
+        val path = "nodes/${requireNode(node)}/status"
+        return request(address, token, certificate, listOf(path))[path]
+    }
+
+    override suspend fun storageContent(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        storage: String,
+    ): Any? {
+        if (!StorageTarget.validSegment(node) || !StorageTarget.validSegment(storage)) {
+            throw ConnectionFailure(ConnectionProblem.address, "Select a valid node and storage.")
+        }
+        val path = "nodes/$node/storage/${encodeComponent(storage)}/content"
+        return request(address, token, certificate, listOf(path))[path]
+    }
+
+    override suspend fun guestPreflight(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+    ): Any? {
+        if (!target.valid) {
+            throw ConnectionFailure(ConnectionProblem.address, "Select a valid VM or LXC and node.")
+        }
+        val permissionPath = "access/permissions?path=${encodeComponent("/vms/${target.id}")}"
+        val currentPath = "${target.apiPath}/status/current"
+        val data = request(address, token, certificate, listOf(permissionPath, currentPath))
+        return mapOf(
+            "permissions" to data[permissionPath],
+            "current" to data[currentPath],
+        )
+    }
+
+    override suspend fun guestAction(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        action: GuestAction,
+    ): Any? {
+        if (!target.valid) {
+            throw ConnectionFailure(ConnectionProblem.address, "Select a valid VM or LXC and node.")
+        }
+        val path = "${target.apiPath}/status/${action.name}"
+        // One POST, no redirects, no retries, no lock skipping, no route fallback.
+        return request(
+            address, token, certificate, listOf(path),
+            method = "POST",
+            body = if (action == GuestAction.shutdown) {
+                mapOf("forceStop" to 0, "timeout" to 60)
+            } else {
+                emptyMap()
+            },
+        )[path]
+    }
+
+    override suspend fun taskStatus(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        operation: GuestOperation,
+    ): Any? {
+        val task = OperationParser.taskId(operation.taskId, operation.target, operation.action)
+        val path = "nodes/${operation.target.node}/tasks/${encodeComponent(task)}/status"
+        return request(address, token, certificate, listOf(path))[path]
+    }
+
+    /** Node names are interpolated into paths, so validate before building one. */
+    private fun requireNode(node: String): String {
+        if (!NODE_SEGMENT.matches(node)) {
+            throw ConnectionFailure(ConnectionProblem.address, "Select a valid node.")
+        }
+        return node
+    }
+
     private suspend fun request(
         address: ServerAddress,
         token: RequestAuthentication?,
@@ -343,4 +433,8 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
 
     private fun com.prady.proxmie.core.network.TlsLeaf.isCurrent(now: Instant): Boolean =
         now.toEpochMilliseconds() in validFromMillis until validUntilMillis
+
+    private companion object {
+        private val NODE_SEGMENT = Regex("""^[A-Za-z0-9][A-Za-z0-9-]{0,63}$""")
+    }
 }

@@ -31,6 +31,8 @@ class ApiCache(
     private val store: CacheStore,
     private val json: Json,
     private val dispatchers: DispatcherProvider,
+    /** Injectable so tests can age the cache without sleeping. */
+    private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
 
     suspend inline fun <reified T> getOrFetch(
@@ -58,7 +60,7 @@ class ApiCache(
         fetch: suspend () -> T,
     ): Result<Tracked<T>> = withContext(dispatchers.io) {
         val cached = store.get(key)
-        val now = Clock.System.now().toEpochMilliseconds()
+        val now = clock()
         if (cached != null && now - cached.cachedAt < ttl.inWholeMilliseconds) {
             return@withContext Result.Success(
                 Tracked(json.decodeFromString(serializer, cached.payload), stale = false, cachedAt = cached.cachedAt),

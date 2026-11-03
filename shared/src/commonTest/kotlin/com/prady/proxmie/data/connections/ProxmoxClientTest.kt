@@ -4,11 +4,7 @@ import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.CertificateDetails
 import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.connections.ConnectionProblem
-import com.prady.proxmie.domain.connections.PasswordCredential
-import com.prady.proxmie.domain.connections.RequestAuthentication
-import com.prady.proxmie.domain.connections.SecondFactor
-import com.prady.proxmie.domain.connections.SecondFactorChallenge
-import com.prady.proxmie.domain.connections.TicketAuthentication
+import com.prady.proxmie.testing.FakeProxmoxTransport
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -23,41 +19,7 @@ private val fixtureCert = CertificateDetails(
     validUntil = Instant.parse("2100-01-01T00:00:00Z"),
 )
 
-private val stubTransport = object : ProxmoxTransport {
-    override suspend fun inspect(address: ServerAddress, expectedFingerprint: String?) = fixtureCert
-    override suspend fun login(
-        address: ServerAddress,
-        credential: PasswordCredential,
-        certificate: CertificateDetails,
-    ): TicketAuthentication = throw UnsupportedOperationException()
-    override suspend fun completeSecondFactor(
-        address: ServerAddress,
-        challenge: SecondFactorChallenge,
-        factor: SecondFactor,
-        code: String,
-        certificate: CertificateDetails,
-    ): TicketAuthentication = throw UnsupportedOperationException()
-    override suspend fun renew(
-        address: ServerAddress,
-        session: TicketAuthentication,
-        certificate: CertificateDetails,
-    ): TicketAuthentication = throw UnsupportedOperationException()
-    override suspend fun read(
-        address: ServerAddress,
-        token: RequestAuthentication,
-        certificate: CertificateDetails,
-    ): Map<String, Any?> = throw UnsupportedOperationException()
-    override suspend fun resources(
-        address: ServerAddress,
-        token: RequestAuthentication,
-        certificate: CertificateDetails,
-    ): Any? = throw UnsupportedOperationException()
-    override suspend fun resourcesJson(
-        address: ServerAddress,
-        token: RequestAuthentication,
-        certificate: CertificateDetails,
-    ): kotlinx.serialization.json.JsonElement = throw UnsupportedOperationException()
-}
+private val stubTransport = FakeProxmoxTransport()
 
 private fun fixtureData() = mapOf<String, Any?>(
     "version" to mapOf("version" to "9.1.2", "release" to "9.1", "repoid" to "12345678"),

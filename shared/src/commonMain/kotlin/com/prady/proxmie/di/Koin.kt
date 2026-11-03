@@ -20,7 +20,6 @@ import com.prady.proxmie.domain.repository.AuthRepository
 import com.prady.proxmie.domain.usecase.ObserveSessionUseCase
 import com.prady.proxmie.domain.usecase.SignInUseCase
 import com.prady.proxmie.presentation.screens.auth.AuthViewModel
-import com.prady.proxmie.presentation.screens.home.HomeViewModel
 import com.prady.proxmie.presentation.screens.splash.SplashViewModel
 import kotlinx.serialization.json.Json
 import org.koin.core.KoinApplication
@@ -61,6 +60,7 @@ fun appModules() = module {
     single { ProxmoxClient(get()) }
 
     single { com.prady.proxmie.data.connections.LiveConnectionController(get(), get()) }
+    single { com.prady.proxmie.data.operations.GuestOperationsRepository(get()) }
 
     // Proxmox read path (nodes, guests, storage) behind the offline cache
     single { com.prady.proxmie.data.inventory.ResourceParser() }
@@ -74,8 +74,9 @@ fun appModules() = module {
     // Presentation
     viewModel { SplashViewModel(get()) }
     viewModel { AuthViewModel(get()) }
-    viewModel { HomeViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.connections.ConnectionsViewModel(get()) }
+    viewModel { com.prady.proxmie.presentation.screens.inventory.InventoryViewModel(get(), get()) }
+    viewModel { com.prady.proxmie.presentation.screens.operations.GuestActionsViewModel(get(), get()) }
 }
 
 /** Starts Koin with the shared graph (used directly on iOS). */

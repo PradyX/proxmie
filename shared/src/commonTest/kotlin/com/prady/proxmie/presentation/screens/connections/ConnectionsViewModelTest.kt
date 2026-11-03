@@ -3,17 +3,12 @@ package com.prady.proxmie.presentation.screens.connections
 import com.prady.proxmie.core.secure.SecureStorage
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.connections.ProxmoxClient
-import com.prady.proxmie.data.connections.ProxmoxTransport
 import com.prady.proxmie.data.connections.SecureConnectionStore
 import com.prady.proxmie.domain.companion.ServerAddress
+import com.prady.proxmie.testing.FakeProxmoxTransport
 import com.prady.proxmie.domain.connections.CertificateDetails
 import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.connections.ConnectionProblem
-import com.prady.proxmie.domain.connections.PasswordCredential
-import com.prady.proxmie.domain.connections.RequestAuthentication
-import com.prady.proxmie.domain.connections.SecondFactor
-import com.prady.proxmie.domain.connections.SecondFactorChallenge
-import com.prady.proxmie.domain.connections.TicketAuthentication
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -49,42 +44,6 @@ private class FakeStorage : SecureStorage {
     }
 }
 
-private class SetupTransport(var failure: ConnectionFailure? = null) : ProxmoxTransport {
-    override suspend fun inspect(address: ServerAddress, expectedFingerprint: String?) = CERT
-    override suspend fun login(
-        address: ServerAddress,
-        credential: PasswordCredential,
-        certificate: CertificateDetails,
-    ): TicketAuthentication = throw UnsupportedOperationException()
-    override suspend fun completeSecondFactor(
-        address: ServerAddress,
-        challenge: SecondFactorChallenge,
-        factor: SecondFactor,
-        code: String,
-        certificate: CertificateDetails,
-    ): TicketAuthentication = throw UnsupportedOperationException()
-    override suspend fun renew(
-        address: ServerAddress,
-        session: TicketAuthentication,
-        certificate: CertificateDetails,
-    ): TicketAuthentication = throw UnsupportedOperationException()
-    override suspend fun read(
-        address: ServerAddress,
-        token: RequestAuthentication,
-        certificate: CertificateDetails,
-    ): Map<String, Any?> = throw (failure ?: UnsupportedOperationException())
-    override suspend fun resources(
-        address: ServerAddress,
-        token: RequestAuthentication,
-        certificate: CertificateDetails,
-    ): Any? = throw UnsupportedOperationException()
-    override suspend fun resourcesJson(
-        address: ServerAddress,
-        token: RequestAuthentication,
-        certificate: CertificateDetails,
-    ): kotlinx.serialization.json.JsonElement = throw UnsupportedOperationException()
-}
-
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConnectionsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -99,7 +58,7 @@ class ConnectionsViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel(storage: FakeStorage = FakeStorage(), transport: SetupTransport = SetupTransport()): Pair<
+    private fun viewModel(storage: FakeStorage = FakeStorage(), transport: FakeProxmoxTransport = FakeProxmoxTransport()): Pair<
         ConnectionsViewModel,
         FakeStorage,
         > {
@@ -160,12 +119,12 @@ class ConnectionsViewModelTest {
 
     @Test
     fun aFailedConnectSavesNothingAndShowsTheReason() = runTest {
-        val transport = SetupTransport(
-            ConnectionFailure(
+        val transport = FakeProxmoxTransport().apply {
+            failEverything = ConnectionFailure(
                 ConnectionProblem.unreachable,
                 "I can't reach this address. Check your network, server and port, then retry.",
-            ),
-        )
+            )
+        }
         val (vm, storage) = viewModel(transport = transport)
         vm.onAddressChange("https://pve.lab:8006")
         vm.next()

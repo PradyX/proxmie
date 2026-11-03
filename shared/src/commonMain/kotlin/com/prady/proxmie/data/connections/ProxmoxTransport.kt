@@ -62,4 +62,49 @@ interface ProxmoxTransport {
         token: RequestAuthentication,
         certificate: CertificateDetails,
     ): kotlinx.serialization.json.JsonElement
+
+    /** `/nodes/{node}/status` — one node's live counters. */
+    suspend fun nodeStatus(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+    ): Any?
+
+    /** `/nodes/{node}/storage/{storage}/content` — the volumes in one mount. */
+    suspend fun storageContent(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        storage: String,
+    ): Any?
+
+    /**
+     * Permission and current-state check for a power action. Read before the
+     * POST so a refused action never reaches the server.
+     */
+    suspend fun guestPreflight(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: com.prady.proxmie.domain.operations.GuestTarget,
+    ): Any?
+
+    /** One POST to `status/{action}`. Never retried, never redirected. */
+    suspend fun guestAction(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: com.prady.proxmie.domain.operations.GuestTarget,
+        action: com.prady.proxmie.domain.operations.GuestAction,
+    ): Any?
+
+    /** `/nodes/{node}/tasks/{upid}/status` — the receipt for a submitted task. */
+    suspend fun taskStatus(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        operation: com.prady.proxmie.domain.operations.GuestOperation,
+    ): Any?
 }

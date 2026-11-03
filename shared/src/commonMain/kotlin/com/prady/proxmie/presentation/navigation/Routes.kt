@@ -16,5 +16,14 @@ data object SignIn
 @Serializable
 data object ServerSetup
 
+/** The cluster rack: nodes holding their guests. */
 @Serializable
-data object Home
+data object Rack
+
+/** Node, storage and guest readings with explicit freshness. */
+@Serializable
+data object Monitoring
+
+/** One guest, addressed by connection + kind + id. */
+@Serializable
+data class GuestDetail(val guestKey: String)

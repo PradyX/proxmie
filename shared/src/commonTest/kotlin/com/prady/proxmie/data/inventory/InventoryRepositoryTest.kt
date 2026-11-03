@@ -6,15 +6,12 @@ import com.prady.proxmie.core.common.DispatcherProvider
 import com.prady.proxmie.core.common.Result
 import com.prady.proxmie.core.database.ApiCache
 import com.prady.proxmie.core.database.CacheStore
-import com.prady.proxmie.data.connections.ProxmoxTransport
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.ApiToken
+import com.prady.proxmie.domain.connections.ConnectionFailure
+import com.prady.proxmie.domain.connections.ConnectionProblem
+import com.prady.proxmie.testing.FakeProxmoxTransport
 import com.prady.proxmie.domain.connections.CertificateDetails
-import com.prady.proxmie.domain.connections.PasswordCredential
-import com.prady.proxmie.domain.connections.RequestAuthentication
-import com.prady.proxmie.domain.connections.SecondFactor
-import com.prady.proxmie.domain.connections.SecondFactorChallenge
-import com.prady.proxmie.domain.connections.TicketAuthentication
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -31,6 +28,11 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+
+private val SYNTHETIC_OFFLINE = ConnectionFailure(
+    ConnectionProblem.unreachable,
+    "Synthetic offline",
+)
 
 private val ADDRESS = ServerAddress.parse("https://pve.lab:8006")
 private val CERT = CertificateDetails(
@@ -54,50 +56,6 @@ private fun fixturePayload(): JsonElement = buildJsonArray {
     )
 }
 
-private class FakeTransport(var payload: JsonElement) : ProxmoxTransport {
-    var calls = 0
-    var fail = false
-
-    override suspend fun inspect(address: ServerAddress, expectedFingerprint: String?) = CERT
-    override suspend fun login(
-        address: ServerAddress,
-        credential: PasswordCredential,
-        certificate: CertificateDetails,
-    ): TicketAuthentication = throw UnsupportedOperationException()
-    override suspend fun completeSecondFactor(
-        address: ServerAddress,
-        challenge: SecondFactorChallenge,
-        factor: SecondFactor,
-        code: String,
-        certificate: CertificateDetails,
-    ): TicketAuthentication = throw UnsupportedOperationException()
-    override suspend fun renew(
-        address: ServerAddress,
-        session: TicketAuthentication,
-        certificate: CertificateDetails,
-    ): TicketAuthentication = throw UnsupportedOperationException()
-    override suspend fun read(
-        address: ServerAddress,
-        token: RequestAuthentication,
-        certificate: CertificateDetails,
-    ): Map<String, Any?> = throw UnsupportedOperationException()
-    override suspend fun resources(
-        address: ServerAddress,
-        token: RequestAuthentication,
-        certificate: CertificateDetails,
-    ): Any? = throw UnsupportedOperationException()
-
-    override suspend fun resourcesJson(
-        address: ServerAddress,
-        token: RequestAuthentication,
-        certificate: CertificateDetails,
-    ): JsonElement {
-        calls++
-        if (fail) throw IllegalStateException("synthetic offline")
-        return payload
-    }
-}
-
 private object TestDispatchers : DispatcherProvider {
     override val main = Dispatchers.Unconfined
     override val io = Dispatchers.Unconfined
@@ -117,53 +75,53 @@ private suspend fun load(repository: InventoryRepository, ttl: Duration = 1.minu
 class InventoryRepositoryTest {
     @Test
     fun freshCacheAnswersWithoutTouchingTheServer() = runTest {
-        val transport = FakeTransport(fixturePayload())
+        val transport = FakeProxmoxTransport(fixturePayload())
         val repository = InventoryRepository(transport, ResourceParser(), freshCache())
         val first = assertIs<Result.Success<InventorySnapshot>>(load(repository)).data
         assertFalse(first.stale)
-        assertEquals(1, transport.calls)
+        assertEquals(1, transport.resourcesCalls)
         assertEquals("pve1", first.inventory.nodes.single().name)
 
         val second = assertIs<Result.Success<InventorySnapshot>>(load(repository)).data
         assertFalse(second.stale)
         // Still one call: the cached copy is younger than the TTL.
-        assertEquals(1, transport.calls)
+        assertEquals(1, transport.resourcesCalls)
     }
 
     @Test
     fun failedRefreshFallsBackToLastKnownAndMarksItStale() = runTest {
-        val transport = FakeTransport(fixturePayload())
+        val transport = FakeProxmoxTransport(fixturePayload())
         val repository = InventoryRepository(transport, ResourceParser(), freshCache())
         load(repository)
-        transport.fail = true
+        transport.failEverything = SYNTHETIC_OFFLINE
         // Zero TTL forces a refresh attempt on the second load.
         val offline = assertIs<Result.Success<InventorySnapshot>>(load(repository, Duration.ZERO)).data
         assertTrue(offline.stale)
-        assertEquals(2, transport.calls)
+        assertEquals(2, transport.resourcesCalls)
         assertEquals("pve1", offline.inventory.nodes.single().name)
     }
 
     @Test
     fun noCacheAndNoNetworkIsAnErrorNotAnEmptyCluster() = runTest {
-        val transport = FakeTransport(fixturePayload()).apply { fail = true }
+        val transport = FakeProxmoxTransport(fixturePayload()).apply { failEverything = SYNTHETIC_OFFLINE }
         val repository = InventoryRepository(transport, ResourceParser(), freshCache())
         assertIs<Result.Error>(load(repository, Duration.ZERO))
     }
 
     @Test
     fun emptyPayloadIsAnErrorRatherThanZeroGuests() = runTest {
-        val transport = FakeTransport(JsonNull)
+        val transport = FakeProxmoxTransport(JsonNull)
         val repository = InventoryRepository(transport, ResourceParser(), freshCache())
         assertIs<Result.Error>(load(repository))
     }
 
     @Test
     fun invalidationForcesTheNextLoadToReachTheServer() = runTest {
-        val transport = FakeTransport(fixturePayload())
+        val transport = FakeProxmoxTransport(fixturePayload())
         val repository = InventoryRepository(transport, ResourceParser(), freshCache())
         load(repository)
         repository.invalidate("conn-1")
         load(repository)
-        assertEquals(2, transport.calls)
+        assertEquals(2, transport.resourcesCalls)
     }
 }
