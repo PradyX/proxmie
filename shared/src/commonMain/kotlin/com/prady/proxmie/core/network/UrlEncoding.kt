@@ -9,7 +9,7 @@ private val HEX = "0123456789ABCDEF".toCharArray()
  * `+` is never produced and never decoded to a space.
  */
 fun encodeComponent(value: String): String {
-    val bytes = value.toByteArray(Charsets.UTF_8)
+    val bytes = value.encodeToByteArray()
     val out = StringBuilder(bytes.size)
     for (b in bytes) {
         val c = b.toInt() and 0xFF
@@ -28,18 +28,16 @@ fun decodeComponent(value: String): String {
     var i = 0
     while (i < value.length) {
         val c = value[i]
-        if (c == '%' && i + 2 < value.length + 1) {
-            val hex = value.substring(i + 1, i + 3)
-            val parsed = hex.toIntOrNull(16)
+        if (c == '%' && i + 2 < value.length) {
+            val parsed = value.substring(i + 1, i + 3).toIntOrNull(16)
             if (parsed != null) {
                 bytes.add(parsed.toByte())
                 i += 3
                 continue
             }
         }
-        val charBytes = c.toString().toByteArray(Charsets.UTF_8)
-        for (b in charBytes) bytes.add(b)
+        for (b in c.toString().encodeToByteArray()) bytes.add(b)
         i++
     }
-    return bytes.toByteArray().toString(Charsets.UTF_8)
+    return bytes.toByteArray().decodeToString()
 }

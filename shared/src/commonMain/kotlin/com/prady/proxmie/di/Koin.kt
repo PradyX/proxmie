@@ -4,6 +4,13 @@ import com.prady.proxmie.core.common.DefaultDispatcherProvider
 import com.prady.proxmie.core.common.DispatcherProvider
 import com.prady.proxmie.core.database.ApiCache
 import com.prady.proxmie.core.database.CacheStore
+import com.prady.proxmie.core.secure.SecureStorage
+import com.prady.proxmie.core.secure.platformSecureStorage
+import com.prady.proxmie.data.connections.ConnectionStore
+import com.prady.proxmie.data.connections.KtorProxmoxTransport
+import com.prady.proxmie.data.connections.ProxmoxClient
+import com.prady.proxmie.data.connections.ProxmoxTransport
+import com.prady.proxmie.data.connections.SecureConnectionStore
 import com.prady.proxmie.core.database.createDatabase
 import com.prady.proxmie.core.datastore.UserSessionStore
 import com.prady.proxmie.core.network.ApiService
@@ -46,6 +53,12 @@ fun appModules() = module {
     single { createDatabase() }
     single { CacheStore(get()) }
     single { ApiCache(store = get(), json = get(), dispatchers = get()) }
+
+    // Proxmox connection (ticket auth, pinned TLS, platform secure storage)
+    single<SecureStorage> { platformSecureStorage() }
+    single<ConnectionStore> { SecureConnectionStore(get()) }
+    single<ProxmoxTransport> { KtorProxmoxTransport(get()) }
+    single { ProxmoxClient(get()) }
 
     // Domain + data
     single<AuthRepository> { AuthRepositoryImpl(api = get(), sessionStore = get(), dispatchers = get()) }

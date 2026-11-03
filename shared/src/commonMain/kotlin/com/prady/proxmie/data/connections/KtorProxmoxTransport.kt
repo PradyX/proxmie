@@ -1,0 +1,325 @@
+package com.prady.proxmie.data.connections
+
+import com.prady.proxmie.core.common.nowInstant
+import com.prady.proxmie.core.network.classifyEngineError
+import com.prady.proxmie.core.network.endpointOf
+import com.prady.proxmie.core.network.fetchLeafCertificate
+import com.prady.proxmie.core.network.plainHostOf
+import com.prady.proxmie.core.network.proxmoxEngine
+import com.prady.proxmie.core.network.TlsCertificateMissing
+import com.prady.proxmie.core.network.TlsHandshakeFailure
+import com.prady.proxmie.core.network.TlsSecureFailure
+import com.prady.proxmie.core.network.TlsUnreachable
+import com.prady.proxmie.domain.companion.ServerAddress
+import com.prady.proxmie.domain.connections.CertificateDetails
+import com.prady.proxmie.domain.connections.ConnectionFailure
+import com.prady.proxmie.domain.connections.ConnectionProblem
+import com.prady.proxmie.domain.connections.PasswordCredential
+import com.prady.proxmie.domain.connections.RequestAuthentication
+import com.prady.proxmie.domain.connections.SecondFactor
+import com.prady.proxmie.domain.connections.SecondFactorChallenge
+import com.prady.proxmie.domain.connections.SecondFactorRequired
+import com.prady.proxmie.domain.connections.TicketAuthentication
+import io.ktor.client.HttpClient
+import io.ktor.client.statement.bodyAsText
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.request.forms.FormDataContent
+import io.ktor.client.statement.HttpResponse
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.headersOf
+import io.ktor.http.Parameters
+import io.ktor.http.contentType
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlin.time.Instant
+
+private const val PROXMOX_TIMEOUT_MILLIS = 10_000L
+
+/**
+ * Ktor implementation of [ProxmoxTransport]. TLS is checked before
+ * credentials are sent: every client is pinned to the exact leaf
+ * certificate established for its configured origin, and redirects are
+ * never followed. Never logs request headers or bodies.
+ */
+class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
+
+    override suspend fun inspect(
+        address: ServerAddress,
+        expectedFingerprint: String?,
+    ): CertificateDetails {
+        if (address.scheme != "https") {
+            throw ConnectionFailure(
+                ConnectionProblem.address,
+                "Real connections require HTTPS.",
+            )
+        }
+        currentCoroutineContext().ensureActive()
+        val (host, port) = endpointOf(address.url)
+        val leaf = try {
+            fetchLeafCertificate(host, port, PROXMOX_TIMEOUT_MILLIS, expectedFingerprint)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: TlsUnreachable) {
+            throw ConnectionFailure(ConnectionProblem.unreachable, e.message ?: "Unreachable.")
+        } catch (e: TlsHandshakeFailure) {
+            val presented = e.leaf
+            if (expectedFingerprint != null && presented != null &&
+                presented.fingerprint != expectedFingerprint
+            ) {
+                throw ConnectionFailure(
+                    ConnectionProblem.certificateChanged,
+                    "This endpoint uses a different certificate. Review it before sending credentials.",
+                    presented.toDetails(),
+                )
+            }
+            throw ConnectionFailure(
+                ConnectionProblem.certificate,
+                if (presented != null && !presented.isCurrent(nowInstant())) {
+                    "The certificate has expired or is not valid yet. Renew it on the server."
+                } else {
+                    "I couldn't verify this server's certificate. Compare its fingerprint with your server before trusting it."
+                },
+                presented?.toDetails(),
+            )
+        } catch (e: TlsCertificateMissing) {
+            throw ConnectionFailure(
+                ConnectionProblem.certificate,
+                "The server did not provide a certificate.",
+            )
+        } catch (e: TlsSecureFailure) {
+            throw ConnectionFailure(
+                ConnectionProblem.certificate,
+                e.message ?: "I couldn't establish a secure connection to this address.",
+            )
+        }
+        val details = leaf.toDetails()
+        val now = nowInstant()
+        if (!details.isCurrentAt(now)) {
+            throw ConnectionFailure(
+                ConnectionProblem.certificate,
+                "This certificate has expired or is not valid yet. Renew it on the server.",
+                details,
+            )
+        }
+        if (expectedFingerprint != null && leaf.fingerprint != expectedFingerprint) {
+            throw ConnectionFailure(
+                ConnectionProblem.certificateChanged,
+                "The server certificate has changed. Review it before reconnecting; no credentials were sent.",
+                details,
+            )
+        }
+        return details
+    }
+
+    override suspend fun login(
+        address: ServerAddress,
+        credential: PasswordCredential,
+        certificate: CertificateDetails,
+    ): TicketAuthentication {
+        val result = request(
+            address, null, certificate, listOf("access/ticket"),
+            method = "POST",
+            body = mapOf("username" to credential.id, "password" to credential.secretForStorage),
+        )
+        val now = nowInstant()
+        val challenge = SecondFactorChallenge.fromLogin(result["access/ticket"], credential.id, now)
+        if (challenge != null) throw SecondFactorRequired(challenge)
+        return TicketAuthentication.parse(result["access/ticket"], credential.id, now)
+    }
+
+    override suspend fun completeSecondFactor(
+        address: ServerAddress,
+        challenge: SecondFactorChallenge,
+        factor: SecondFactor,
+        code: String,
+        certificate: CertificateDetails,
+    ): TicketAuthentication {
+        val now = nowInstant()
+        val result = request(
+            address, null, certificate, listOf("access/ticket"),
+            method = "POST",
+            body = challenge.responseForm(factor, code, now),
+        )
+        return TicketAuthentication.parse(result["access/ticket"], challenge.username, nowInstant())
+    }
+
+    override suspend fun renew(
+        address: ServerAddress,
+        session: TicketAuthentication,
+        certificate: CertificateDetails,
+    ): TicketAuthentication {
+        val now = nowInstant()
+        val result = request(
+            address, null, certificate, listOf("access/ticket"),
+            method = "POST",
+            body = session.renewalForm(now),
+        )
+        return TicketAuthentication.parse(result["access/ticket"], session.id, nowInstant())
+    }
+
+    override suspend fun read(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+    ): Map<String, Any?> {
+        val data = request(
+            address, token, certificate,
+            listOf("access/permissions", "version"),
+        )
+        if (data["access/permissions"] !is Map<*, *> || data["version"] !is Map<*, *>) {
+            throw ConnectionFailure(
+                ConnectionProblem.response,
+                "The server did not return valid Proxmox VE information.",
+            )
+        }
+        return mapOf(
+            "permissions" to data["access/permissions"],
+            "version" to data["version"],
+        )
+    }
+
+    override suspend fun resources(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+    ): Any? = request(
+        address, token, certificate,
+        listOf("cluster/resources"),
+    )["cluster/resources"]
+
+    private suspend fun request(
+        address: ServerAddress,
+        token: RequestAuthentication?,
+        certificate: CertificateDetails,
+        paths: List<String>,
+        method: String = "GET",
+        body: Map<String, Any?>? = null,
+    ): Map<String, Any?> {
+        if (address.scheme != "https") {
+            throw ConnectionFailure(
+                ConnectionProblem.address,
+                "Real connections require HTTPS.",
+            )
+        }
+        if (token != null && !token.usableAt(nowInstant())) {
+            throw ConnectionFailure(
+                ConnectionProblem.authentication,
+                "Your sign-in session expired. Reconnect before continuing.",
+            )
+        }
+        val (host, port) = endpointOf(address.url)
+        val extraHeaders = token?.headersFor(method).orEmpty()
+        val allHeaders = headersOf(
+            HttpHeaders.Accept to listOf(ContentType.Application.Json.toString()),
+            *extraHeaders.map { (name, value) -> name to listOf(value) }.toTypedArray(),
+        )
+        val client = HttpClient(proxmoxEngine(host, port, certificate.fingerprint)) {
+            install(ContentNegotiation) { json(json) }
+            install(HttpTimeout) {
+                requestTimeoutMillis = PROXMOX_TIMEOUT_MILLIS
+                connectTimeoutMillis = PROXMOX_TIMEOUT_MILLIS
+                socketTimeoutMillis = PROXMOX_TIMEOUT_MILLIS
+            }
+            defaultRequest {
+                url(address.url)
+                headers.appendAll(allHeaders)
+            }
+        }
+        suspend fun get(path: String): Any? {
+            val response: HttpResponse = client.request("/api2/json/$path") {
+                this.method = HttpMethod.parse(method)
+                if (body != null) {
+                    contentType(ContentType.Application.FormUrlEncoded)
+                    setBody(FormDataContent(Parameters.build {
+                        body.forEach { (name, value) -> append(name, value.toString()) }
+                    }))
+                }
+            }
+            return readData(response)
+        }
+        try {
+            val result = LinkedHashMap<String, Any?>()
+            for (path in paths) result[path] = get(path)
+            return result
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ConnectionFailure) {
+            throw e
+        } catch (e: HttpRequestTimeoutException) {
+            throw ConnectionFailure(
+                ConnectionProblem.unreachable,
+                "The connection was interrupted. Check your network and retry.",
+            )
+        } catch (e: Exception) {
+            throw classifyEngineError(e)
+        } finally {
+            client.close()
+        }
+    }
+
+    private suspend fun readData(response: HttpResponse): Any? {
+        val status = response.status.value
+        if (status == 401) {
+            throw ConnectionFailure(
+                ConnectionProblem.authentication,
+                "Sign-in was rejected or expired. Check your credentials, realm and enabled user status.",
+            )
+        }
+        if (status == 403) {
+            throw ConnectionFailure(
+                ConnectionProblem.permission,
+                "The server denied this request. Review the permissions assigned to this sign-in.",
+            )
+        }
+        if (status in 300..399) {
+            throw ConnectionFailure(
+                ConnectionProblem.address,
+                "This address redirects elsewhere. Enter the final HTTPS address; credentials will not follow redirects.",
+            )
+        }
+        val element = try {
+            Json.parseToJsonElement(response.bodyAsText())
+        } catch (_: Exception) {
+            throw ConnectionFailure(
+                ConnectionProblem.response,
+                "The server did not return a valid Proxmox VE response. Check the address and reverse proxy.",
+            )
+        }
+        val data = (element as? JsonObject)?.get("data")
+            ?: throw ConnectionFailure(
+                ConnectionProblem.response,
+                "The server did not return a valid Proxmox VE response. Check the address and reverse proxy.",
+            )
+        if (status != 200) {
+            throw ConnectionFailure(
+                ConnectionProblem.response,
+                "The server did not return a valid Proxmox VE response. Check the address and reverse proxy.",
+            )
+        }
+        return data.toPlain()
+    }
+
+    private fun com.prady.proxmie.core.network.TlsLeaf.toDetails(): CertificateDetails =
+        CertificateDetails(
+            fingerprint = fingerprint,
+            subject = subject,
+            issuer = issuer,
+            validFrom = Instant.fromEpochMilliseconds(validFromMillis),
+            validUntil = Instant.fromEpochMilliseconds(validUntilMillis),
+        )
+
+    private fun com.prady.proxmie.core.network.TlsLeaf.isCurrent(now: Instant): Boolean =
+        now.toEpochMilliseconds() in validFromMillis until validUntilMillis
+}
