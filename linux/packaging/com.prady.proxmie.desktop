@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Proxmie
-Comment=Monitor and manage your Proxmox lab
-Exec=proxmie
-Icon=com.prady.proxmie
-Terminal=false
-Categories=System;Network;
-Keywords=Proxmox;Virtualization;

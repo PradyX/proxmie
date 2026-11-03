@@ -1,105 +1,68 @@
-# Proxmie
+# App Base — Kotlin Multiplatform Starter Template (branch `kmm`)
 
-Proxmie is a Flutter companion app for monitoring and managing a Proxmox VE home lab from Android and macOS. It connects directly to your server; there is no required Proxmie account or hosted relay.
+Clean, modern KMP app template: **Compose Multiplatform + clean MVVM**, sharing
+all UI and logic between Android and iOS. Same ideology as the Android-only
+template on branch `new`. Package: `com.prady.base` (Android app +
+iOS bundle `com.prady.base.ios`).
 
-> **Project status:** Version `0.2.1+2`. Live Proxmox connections are supported on Android and macOS. Other Flutter targets are scaffolds or previews and do not currently provide the live connection workflow.
+## Layout (May-2026 wizard structure)
 
-## Features
+- **`shared`** — KMP library: all shared code incl. Compose UI
+  (`commonMain` + `androidMain` + `iosMain`). Android target uses the fused
+  `com.android.kotlin.multiplatform.library` plugin (AGP 9.5, Gradle 9.7.1).
+- **`androidApp`** — thin Android shell (Application + single Activity).
+- **`iosApp`** — minimal Xcode project consuming `shared` as a static framework.
+- **`desktopApp`** — macOS runner (`main()` opens the shared `App` in a window).
 
-- Connect to Proxmox VE with an API token or username and password, including supported second-factor prompts.
-- Save multiple server profiles and an optional local backup address, with explicit certificate verification and connection-scoped trust.
-- Browse nodes, VMs, containers, storage capacity, recent backup tasks, and files visible to the connected account.
-- Monitor guest and node health, history, notifications, and scheduled foreground checks; customize dashboards, service links, maintenance windows, and guest filters.
-- Start and gracefully shut down guests when the account has permission, with confirmation and tracked task results.
-- Create supported LXC containers and VMs from ISO, open an in-app LXC terminal or VM graphical console, review guest backups, and edit selected backup-job settings.
-- Use Android home-screen widgets for lab status, guest favorites, and backup status.
+## Stack
 
-The app follows server permissions. Console access is interactive, and guest creation and power actions change server state. Review each in-app confirmation before submitting an operation. Proxmie stores connection credentials in platform secure storage and does not send them to a Proxmie service.
+| Concern | Choice |
+|---|---|
+| UI | Compose Multiplatform + Material 3 (teal seed `#006A60`), single NavHost |
+| Navigation | `org.jetbrains.androidx.navigation:navigation-compose` 2.10.0, type-safe `@Serializable` routes |
+| DI | Koin 4.2.2 (`initKoinAndroid` / `initKoinIOS`) |
+| Async | Coroutines 1.11.0 + Flow + `StateFlow` |
+| Network | Ktor 3.5.0 (OkHttp / Darwin) + kotlinx.serialization, auth plugin, BODY logging |
+| Session | DataStore Preferences 1.3.0 (KMP, `createWithPath`) |
+| Persistence | SQLDelight 2.3.2 (`ApiCache` stale-while-revalidate, same as Android) |
+| Image | Coil 3.6.3 |
+| Strings | Compose Multiplatform resources (`Res.string.*`) |
 
-## Requirements
+Android → KMP mapping: Hilt → Koin, Retrofit/Gson → Ktor/kotlinx.serialization,
+Room → SQLDelight (Room is blocked on this toolchain by
+[google/ksp#2476](https://github.com/google/ksp/issues/2476) — KSP doesn't
+support the fused Android plugin yet), DataStore → DataStore KMP,
+`hiltViewModel()` → `koinViewModel()`, string routes → `@Serializable` routes.
 
-- Flutter SDK compatible with the Dart constraint in [`pubspec.yaml`](pubspec.yaml) (Dart `^3.10.8`).
-- Android Studio/Android SDK for Android builds; Xcode on macOS for macOS builds.
-- A reachable Proxmox VE server and an account/token with the permissions for the views or actions you want to use.
+Deliberate omissions: vector icons (CMP ships none — Home uses tonal letter
+avatars), runtime permissions (add Grant 2.5.0 per feature when needed).
 
-## Set up a development build
-
-1. Install Flutter and the platform toolchains, then check them with `flutter doctor`.
-2. Clone this repository and enter its directory.
-3. Create the local environment asset and fetch dependencies:
-
-   ```sh
-   cp .env.example .env
-   flutter pub get
-   ```
-
-   `.env.example` contains the starter authentication endpoint. The Proxmox connection flow is configured in the app itself. `.env` is bundled into the app, so do not put passwords, API-token secrets, signing credentials, or other private keys there.
-
-4. Run on a supported target:
-
-   ```sh
-   flutter run -d macos
-   flutter run -d <android-device-id>
-   ```
-
-   Find available device IDs with `flutter devices`. Android requires Internet access in the app manifest. First-party live Proxmox connections are currently enabled only on Android and macOS.
-
-To build locally without publishing, use Flutter's normal release commands, for example `flutter build apk --release` or `flutter build macos --release`. Android release signing requires the existing private release keystore configuration in ignored `android/key.properties`; without it, Android release output is not signed with the app's release key.
-
-## GitHub releases
-
-On a configured macOS build host, run:
+## Build & run
 
 ```sh
-./tool/release.sh
+sh gradlew :androidApp:assembleDebug            # Android APK
+sh gradlew :shared:linkDebugFrameworkIosSimulatorArm64  # iOS framework
+sh gradlew :desktopApp:run                     # desktop window (dev)
+sh gradlew :desktopApp:createDistributable     # runnable image, current OS
+sh gradlew :desktopApp:packageDistributionForCurrentOS  # installer, current OS
 ```
 
-The script selects the next stable patch version and build number, checks the app with `flutter analyze` and `flutter test`, and builds:
+Desktop notes: same shared UI in a 1280×800 window on macOS, Windows and
+Linux (`jvm()` target + `desktopApp` shell); session + cache live in
+`~/.app_base/` on all three; needs `Dispatchers.Main`, provided via
+coroutines-swing. Package on each OS separately (`packageDmg` /
+`packageMsi` / `packageDeb`; Windows needs WiX 3.x, Linux needs fakeroot).
+Installers are unsigned — Gatekeeper / SmartScreen will ask on first open.
 
-- A signed Android APK for direct installation.
-- A signed Android App Bundle (AAB) for a later Google Play upload.
-- A macOS ZIP using the project's current ad-hoc signing setup.
+iOS app: open `iosApp/iosApp.xcodeproj` in Xcode and Run on a simulator
+(`ARCHS` is pinned to `arm64` — Apple-Silicon only, matching CMP's targets).
 
-It verifies Android signatures, adds SHA-256 checksums, commits the version change, pushes the current branch and version tag, then uploads the assets to a GitHub release. It requires a clean working tree, macOS with Xcode and the Android SDK, `jarsigner`, GitHub CLI (`gh`) authenticated with repository push/release access, and the existing Android release signing key. The macOS ZIP is not notarized. The AAB is not submitted to Google Play automatically.
+## Starting a new app from this template
 
-Useful options:
+1. Use branch `kmm` (branch `new` is Android-only, `main` is legacy).
+2. Replace the trailing `.base` package segment everywhere (`shared`,
+   `androidApp`, Xcode bundle id, `AppConfig` hosts, app name, icons).
+3. Add the real auth endpoint in `ApiService`; delete the demo token stub.
+4. Add `.sqm` migrations once the schema stabilizes.
 
-```sh
-./tool/release.sh --dry-run
-./tool/release.sh --bump minor
-./tool/release.sh --bump major
-./tool/release.sh --version 1.0.0
-./tool/release.sh --resume v1.0.0
-```
-
-If publishing is interrupted after a successful build, `--resume` retries with the retained assets in `build/releases/<tag>/`. See [`tool/release.py`](tool/release.py) for the implementation and argument details. The script publishes the branch's existing commits as well as the release version commit, so review and commit the intended app changes before running it.
-
-## Development checks
-
-```sh
-flutter analyze
-flutter test
-```
-
-Release-script tests:
-
-```sh
-python3 -m unittest discover -s test/tool -p '*_test.py'
-```
-
-## Platform support
-
-| Platform | App builds | Live Proxmox connection |
-| --- | --- | --- |
-| Android | Yes | Yes |
-| macOS | Yes | Yes |
-| iOS | Scaffold/preview | Not enabled |
-| Linux | Scaffold/preview | Not enabled |
-| Windows | Scaffold/preview | Not enabled |
-| Web | Preview | Not enabled |
-
-Building a Flutter target does not by itself mean its secure storage, TLS handling, background work, or connection features have been validated there.
-
-## License
-
-No repository license file is currently provided. Contact the project owner before redistributing this project or its assets.
+Details: [ARCHITECTURE.md](ARCHITECTURE.md), [AGENTS.md](AGENTS.md).

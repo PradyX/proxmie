@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window background only (matches surfaceLight). All UI colors live in presentation/theme. -->
+    <color name="background">#F4FBF8</color>
+</resources>

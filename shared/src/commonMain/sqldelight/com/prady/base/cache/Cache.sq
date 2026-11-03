@@ -1,0 +1,18 @@
+CREATE TABLE payload_cache (
+  cache_key TEXT NOT NULL PRIMARY KEY,
+  payload TEXT NOT NULL,
+  cached_at INTEGER NOT NULL
+);
+
+getByKey:
+SELECT * FROM payload_cache WHERE cache_key = :key;
+
+upsert:
+INSERT OR REPLACE INTO payload_cache(cache_key, payload, cached_at)
+VALUES (:key, :payload, :cachedAt);
+
+deleteByKey:
+DELETE FROM payload_cache WHERE cache_key = :key;
+
+clearAll:
+DELETE FROM payload_cache;

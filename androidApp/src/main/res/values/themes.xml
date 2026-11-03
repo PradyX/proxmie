@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Host theme for Compose screens. All UI styling lives in
+        presentation/theme (Material3). This only covers the window. -->
+    <style name="Theme.AppBase" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+</resources>

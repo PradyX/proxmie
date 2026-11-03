@@ -1,9 +1,0 @@
-<!-- Generated from assets/branding/mark.svg by tool/generate_brand_assets.dart. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp"
-    android:viewportWidth="80.0" android:viewportHeight="80.0">
-    <group android:translateX="-70.75" android:translateY="-57.0">
-        <path android:fillColor="#FFFFFFFF" android:pathData="M 119.7141 88.7878 C 119.7141 103.2472 108.7624 105.5306 103.2214 105.5306 L 95.2341 105.5306 L 95.2341 121.9545 L 82.757 121.9545 L 82.757 72.0448 L 103.2214 72.0448 C 108.7624 72.0448 119.7146 74.3282 119.7141 88.7878 Z M 106.5163 88.7884 C 106.5163 84.005 103.3776 82.5944 100.2204 82.5944 L 95.2351 82.5944 L 95.2351 94.9817 L 100.2204 94.9817 C 103.3776 94.9817 106.5153 93.5711 106.5163 88.7884 Z" />
-        <path android:fillColor="#FFFFFFFF" android:pathData="M125.26,79.0 A6.74,6.74 0,1 0,138.74,79.0 A6.74,6.74 0,1 0,125.26,79.0 Z" />
-    </group>
-</vector>
