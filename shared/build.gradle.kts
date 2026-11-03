@@ -73,6 +73,9 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
         }
         androidMain.dependencies {
+            // Android Studio inspection only; ui-tooling has no iOS/JVM artifacts,
+            // so it cannot live in commonMain.
+            implementation(libs.compose.ui.tooling)
             implementation(libs.androidx.security.crypto)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.kotlinx.coroutines.android)
