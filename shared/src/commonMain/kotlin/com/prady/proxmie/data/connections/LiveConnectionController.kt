@@ -16,6 +16,7 @@ import com.prady.proxmie.domain.connections.SecondFactor
 import com.prady.proxmie.domain.connections.SecondFactorChallenge
 import com.prady.proxmie.domain.connections.SecondFactorPrompt
 import com.prady.proxmie.domain.connections.SecondFactorRequired
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -135,8 +136,22 @@ class LiveConnectionController(
             certificate = failure.certificate
             _state.update { it.copy(phase = LivePhase.failed, failure = failure) }
             false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // An unexpected failure must never crash the screen or claim a save.
+            session = null
+            _state.update {
+                it.copy(phase = LivePhase.failed, failure = unexpectedFailure())
+            }
+            false
         }
     }
+
+    private fun unexpectedFailure() = ConnectionFailure(
+        ConnectionProblem.response,
+        "I couldn't finish setting up this connection. Check the server and retry.",
+    )
 
     /** Reconnects the saved profile, preserving its reviewed fingerprint. */
     suspend fun reconnect(): Boolean {
@@ -167,6 +182,12 @@ class LiveConnectionController(
             session = null
             certificate = failure.certificate
             _state.update { it.copy(phase = LivePhase.failed, failure = failure) }
+            false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            session = null
+            _state.update { it.copy(phase = LivePhase.failed, failure = unexpectedFailure()) }
             false
         }
     }
