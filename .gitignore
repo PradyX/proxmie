@@ -16,3 +16,4 @@ build/
 *.xcodeproj/xcuserdata/
 DerivedData/
 *.hmap
+.env
