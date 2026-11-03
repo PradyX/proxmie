@@ -6,7 +6,7 @@ import java.io.File
 
 actual fun createDatabase(): AppDatabase {
     val dir = File(System.getProperty("user.home"), ".proxmie").apply { mkdirs() }
-    val file = dir.resolve("app-base.db")
+    val file = dir.resolve("proxmie.db")
     val fresh = !file.exists() || file.length() == 0L
     val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}")
     // JDBC has no helper-driven onCreate like Android — create once for a fresh file.

@@ -4,6 +4,7 @@ import com.prady.proxmie.core.common.Result
 import com.prady.proxmie.core.common.UiText
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.plugins.ServerResponseException
+import kotlinx.coroutines.CancellationException
 import kotlinx.io.IOException
 import kotlinx.serialization.SerializationException
 
@@ -22,8 +23,14 @@ fun Throwable.toResultError(): Result.Error = when (this) {
     else -> Result.Error(UiText.Dynamic(message ?: "Something went wrong."))
 }
 
+/**
+ * Cancellation is not an error: it must reach the caller so a stopped
+ * screen or connection teardown actually stops the work in flight.
+ */
 suspend fun <T> safeCall(block: suspend () -> T): Result<T> = try {
     Result.Success(block())
+} catch (e: CancellationException) {
+    throw e
 } catch (e: Exception) {
     e.toResultError()
 }

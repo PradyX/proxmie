@@ -52,6 +52,11 @@ private val stubTransport = object : ProxmoxTransport {
         token: RequestAuthentication,
         certificate: CertificateDetails,
     ): Any? = throw UnsupportedOperationException()
+    override suspend fun resourcesJson(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+    ): kotlinx.serialization.json.JsonElement = throw UnsupportedOperationException()
 }
 
 private fun fixtureData() = mapOf<String, Any?>(

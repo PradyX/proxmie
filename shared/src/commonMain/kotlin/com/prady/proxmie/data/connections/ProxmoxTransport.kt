@@ -52,4 +52,14 @@ interface ProxmoxTransport {
         token: RequestAuthentication,
         certificate: CertificateDetails,
     ): Any?
+
+    /**
+     * The same inventory before decoding, so the offline cache can store the
+     * server's own payload instead of a lossy model round-trip.
+     */
+    suspend fun resourcesJson(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+    ): kotlinx.serialization.json.JsonElement
 }

@@ -41,6 +41,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlin.time.Instant
@@ -199,6 +201,15 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
         listOf("cluster/resources"),
     )["cluster/resources"]
 
+    override suspend fun resourcesJson(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+    ): JsonElement = requestElements(
+        address, token, certificate,
+        listOf("cluster/resources"),
+    )["cluster/resources"] ?: JsonNull
+
     private suspend fun request(
         address: ServerAddress,
         token: RequestAuthentication?,
@@ -206,7 +217,17 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
         paths: List<String>,
         method: String = "GET",
         body: Map<String, Any?>? = null,
-    ): Map<String, Any?> {
+    ): Map<String, Any?> = requestElements(address, token, certificate, paths, method, body)
+        .mapValues { (_, value) -> value.toPlain() }
+
+    private suspend fun requestElements(
+        address: ServerAddress,
+        token: RequestAuthentication?,
+        certificate: CertificateDetails,
+        paths: List<String>,
+        method: String = "GET",
+        body: Map<String, Any?>? = null,
+    ): Map<String, JsonElement> {
         if (address.scheme != "https") {
             throw ConnectionFailure(
                 ConnectionProblem.address,
@@ -237,7 +258,7 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
                 headers.appendAll(allHeaders)
             }
         }
-        suspend fun get(path: String): Any? {
+        suspend fun get(path: String): JsonElement {
             val response: HttpResponse = client.request("/api2/json/$path") {
                 this.method = HttpMethod.parse(method)
                 if (body != null) {
@@ -247,10 +268,10 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
                     }))
                 }
             }
-            return readData(response)
+            return readElement(response)
         }
         try {
-            val result = LinkedHashMap<String, Any?>()
+            val result = LinkedHashMap<String, JsonElement>()
             for (path in paths) result[path] = get(path)
             return result
         } catch (e: CancellationException) {
@@ -269,7 +290,7 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
         }
     }
 
-    private suspend fun readData(response: HttpResponse): Any? {
+    private suspend fun readElement(response: HttpResponse): JsonElement {
         val status = response.status.value
         if (status == 401) {
             throw ConnectionFailure(
@@ -308,7 +329,7 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
                 "The server did not return a valid Proxmox VE response. Check the address and reverse proxy.",
             )
         }
-        return data.toPlain()
+        return data
     }
 
     private fun com.prady.proxmie.core.network.TlsLeaf.toDetails(): CertificateDetails =

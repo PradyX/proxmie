@@ -60,6 +60,10 @@ fun appModules() = module {
     single<ProxmoxTransport> { KtorProxmoxTransport(get()) }
     single { ProxmoxClient(get()) }
 
+    // Proxmox read path (nodes, guests, storage) behind the offline cache
+    single { com.prady.proxmie.data.inventory.ResourceParser() }
+    single { com.prady.proxmie.data.inventory.InventoryRepository(get(), get(), get()) }
+
     // Domain + data
     single<AuthRepository> { AuthRepositoryImpl(api = get(), sessionStore = get(), dispatchers = get()) }
     factory { SignInUseCase(get()) }
