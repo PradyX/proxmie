@@ -44,6 +44,8 @@ The app follows server permissions. Console access is interactive, and guest cre
 
    Find available device IDs with `flutter devices`. Android requires Internet access in the app manifest. First-party live Proxmox connections are currently enabled only on Android and macOS.
 
+   On macOS, [`tool/run.sh`](tool/run.sh) wraps `flutter run`: it defaults to the desktop build, checks Flutter, `.env` and Xcode first, and passes other `flutter run` arguments through. Run `./tool/run.sh --check` to test the toolchain without launching the app.
+
 To build locally without publishing, use Flutter's normal release commands, for example `flutter build apk --release` or `flutter build macos --release`. Android release signing requires the existing private release keystore configuration in ignored `android/key.properties`; without it, Android release output is not signed with the app's release key.
 
 ## GitHub releases

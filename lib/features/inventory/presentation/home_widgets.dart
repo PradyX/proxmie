@@ -240,48 +240,33 @@ class HomeHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = HomeDesign.of(context);
-    final rack = design.isRack;
+    if (design.isRack) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: _RackStatusCaption(
+          serverName: serverName,
+          connected: connected,
+          checkedAt: checkedAt,
+          headingKey: const Key('service-canvas-heading'),
+        ),
+      );
+    }
     final local = checkedAt?.toLocal();
     final time = local == null
         ? null
         : '${local.hour.toString().padLeft(2, '0')}:'
               '${local.minute.toString().padLeft(2, '0')}';
     return Padding(
-      padding: EdgeInsets.only(bottom: rack ? 18 : 22),
+      padding: const EdgeInsets.only(bottom: 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Flexible(
-                child: Text(
-                  rack ? serverName : _greeting(),
-                  key: const Key('service-canvas-heading'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: design.display,
-                ),
-              ),
-              if (rack) ...[
-                const SizedBox(width: 6),
-                Tooltip(
-                  message: 'Active server',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(6),
-                    onTap: () => context.go('/connections'),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        size: 20,
-                        color: design.inkMuted,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
+          Text(
+            _greeting(),
+            key: const Key('service-canvas-heading'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: design.display,
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -295,10 +280,10 @@ class HomeHeading extends StatelessWidget {
               ),
               if (time != null)
                 Text(
-                  rack ? 'READ $time' : 'Read $time',
-                  style: (rack ? design.label : design.mono).copyWith(
+                  'Read $time',
+                  style: design.mono.copyWith(
                     color: design.inkMuted,
-                    letterSpacing: rack ? 1.2 : .2,
+                    letterSpacing: .2,
                   ),
                 ),
             ],
@@ -327,6 +312,30 @@ class RackStatusLine extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final live = ref.watch(liveConnectionProvider);
+    return _RackStatusCaption(
+      serverName: live.saved?.name ?? 'Proxmie',
+      connected: live.connected,
+      checkedAt: checkedAt,
+    );
+  }
+}
+
+/// The same compact caption on both phone and desktop Rack layouts.
+class _RackStatusCaption extends StatelessWidget {
+  const _RackStatusCaption({
+    required this.serverName,
+    required this.connected,
+    required this.checkedAt,
+    this.headingKey,
+  });
+
+  final String serverName;
+  final bool connected;
+  final DateTime? checkedAt;
+  final Key? headingKey;
+
+  @override
+  Widget build(BuildContext context) {
     final design = HomeDesign.of(context);
     final local = checkedAt?.toLocal();
     final time = local == null
@@ -334,29 +343,56 @@ class RackStatusLine extends ConsumerWidget {
         : '${local.hour.toString().padLeft(2, '0')}:'
               '${local.minute.toString().padLeft(2, '0')}';
     final label = design.label.copyWith(fontSize: 9.5, color: design.inkMuted);
-    return Row(
+    final heading = Text(
+      serverName,
+      key: headingKey,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: design.title.copyWith(fontSize: 12.5),
+    );
+    final status = Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Flexible(
-          child: Text(
-            live.saved?.name ?? 'Proxmie',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: design.title.copyWith(fontSize: 12.5),
-          ),
-        ),
-        _dot(design),
         Container(
           width: 5,
           height: 5,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: live.connected ? design.positive : design.negative,
+            color: connected ? design.positive : design.negative,
           ),
         ),
         const SizedBox(width: 6),
-        Text(live.connected ? 'Online' : 'Offline', style: label),
-        if (time != null) ...[_dot(design), Text('READ $time', style: label)],
+        Text(connected ? 'Online' : 'Offline', style: label),
       ],
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final scale = MediaQuery.textScalerOf(context).scale(12.5) / 12.5;
+        if (box.maxWidth < 280 * scale) {
+          return Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              heading,
+              status,
+              if (time != null) Text('READ $time', style: label),
+            ],
+          );
+        }
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: heading),
+            _dot(design),
+            status,
+            if (time != null) ...[
+              _dot(design),
+              Text('READ $time', style: label),
+            ],
+          ],
+        );
+      },
     );
   }
 
