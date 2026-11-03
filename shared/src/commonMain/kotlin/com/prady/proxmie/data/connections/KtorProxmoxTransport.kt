@@ -415,6 +415,25 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
         return request(address, token, certificate, listOf(path), method = "POST", body = emptyMap())[path]
     }
 
+    override suspend fun deleteGuestSnapshot(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        name: String,
+    ): Any? {
+        // `current` is the live state, not a snapshot, and a malformed name
+        // must never reach the path.
+        if (!target.valid || !com.prady.proxmie.domain.changes.validSnapshotName(name)) {
+            throw ConnectionFailure(
+                ConnectionProblem.response,
+                "This snapshot cannot be deleted: review the list and pick it again.",
+            )
+        }
+        val path = "${target.apiPath}/snapshot/${encodeComponent(name)}"
+        return request(address, token, certificate, listOf(path), method = "DELETE")[path]
+    }
+
     override suspend fun changeTaskStatus(
         address: ServerAddress,
         token: RequestAuthentication,

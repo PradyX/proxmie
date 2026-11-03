@@ -55,6 +55,36 @@ class OperationHistoryStoreTest {
     }
 
     @Test
+    fun theLedgerSurvivesARestart() = kotlinx.coroutines.test.runTest {
+        val backing = mutableMapOf<String, String>()
+        val memory = object : com.prady.proxmie.data.preferences.PreferenceStore {
+            override suspend fun read(key: String): String? = backing[key]
+            override suspend fun write(key: String, value: String) { backing[key] = value }
+            override suspend fun remove(key: String) { backing.remove(key) }
+        }
+        val first = OperationHistoryStore(store = memory)
+        first.record(change("a", OperationPhase.uncertain))
+        first.record(change("b", OperationPhase.succeeded))
+        first.persist()
+        val second = OperationHistoryStore(store = memory)
+        second.load()
+        assertEquals(listOf("b", "a"), second.entries.value.map { it.id })
+        assertEquals(OperationPhase.uncertain, second.entries.value.last().phase)
+    }
+
+    @Test
+    fun aCorruptLedgerStartsEmpty() = kotlinx.coroutines.test.runTest {
+        val memory = object : com.prady.proxmie.data.preferences.PreferenceStore {
+            override suspend fun read(key: String): String? = "{broken"
+            override suspend fun write(key: String, value: String) = Unit
+            override suspend fun remove(key: String) = Unit
+        }
+        val store = OperationHistoryStore(store = memory)
+        store.load()
+        assertEquals(emptyList(), store.entries.value)
+    }
+
+    @Test
     fun clearEmptiesTheTimeline() {
         val store = OperationHistoryStore()
         store.record(change("a", OperationPhase.succeeded))

@@ -43,8 +43,10 @@ data class ScriptsUiState(
     val shellBusy: Boolean = false,
     val pendingChange: PreparedGuestChange? = null,
     val pendingClone: PreparedClone? = null,
+    val pendingDelete: String? = null,
     val submitting: Boolean = false,
     val receipt: GuestChange? = null,
+    val deletePhase: OperationPhase? = null,
     val cloneTask: String? = null,
     val provisionTask: String? = null,
     val failure: String? = null,
@@ -110,7 +112,8 @@ class ScriptsViewModel(
             it.copy(
                 target = target, guestName = guestName, serverName = serverName,
                 snapshots = null, pendingChange = null, pendingClone = null,
-                receipt = null, cloneTask = null, provisionTask = null, failure = null,
+                pendingDelete = null, receipt = null, deletePhase = null,
+                cloneTask = null, provisionTask = null, failure = null,
             )
         }
         loadSnapshots()
@@ -213,7 +216,7 @@ class ScriptsViewModel(
     }
 
     fun dismissPending() {
-        _state.update { it.copy(pendingChange = null, pendingClone = null) }
+        _state.update { it.copy(pendingChange = null, pendingClone = null, pendingDelete = null) }
     }
 
     /** The user confirmed: submit exactly once, then follow the receipt. */
@@ -234,6 +237,7 @@ class ScriptsViewModel(
                         message = failure.failure.message,
                     ),
                 )
+                history.persist()
                 _state.update {
                     it.copy(submitting = false, receipt = failure.change, failure = failure.failure.message)
                 }
@@ -268,6 +272,7 @@ class ScriptsViewModel(
                         phase = ended.phase, message = ended.message,
                     ),
                 )
+                history.persist()
                 _state.update { it.copy(receipt = ended, failure = failure.message) }
                 return
             }
@@ -281,6 +286,7 @@ class ScriptsViewModel(
                         phase = phase,
                     ),
                 )
+                history.persist()
                 if (change.kind == GuestChangeKind.snapshot ||
                     change.kind == GuestChangeKind.rollback
                 ) {
@@ -299,7 +305,90 @@ class ScriptsViewModel(
     }
 
     fun dismissReceipt() {
-        _state.update { it.copy(receipt = null, cloneTask = null, provisionTask = null, failure = null) }
+        _state.update {
+            it.copy(
+                receipt = null, deletePhase = null,
+                cloneTask = null, provisionTask = null, failure = null,
+            )
+        }
+    }
+
+    /** Validates the name locally; the screen confirms before anything is sent. */
+    fun requestDeleteSnapshot(name: String) {
+        if (_state.value.submitting) return
+        if (!com.prady.proxmie.domain.changes.validSnapshotName(name)) {
+            _state.update { it.copy(failure = "This snapshot cannot be deleted: pick it from the list again.") }
+            return
+        }
+        _state.update { it.copy(pendingDelete = name, failure = null) }
+    }
+
+    /** The user confirmed: send one DELETE, then follow its receipt. */
+    fun confirmDeleteSnapshot() {
+        val name = _state.value.pendingDelete ?: return
+        val target = _state.value.target ?: return
+        val found = requireContext() ?: return
+        if (_state.value.submitting) return
+        viewModelScope.launch {
+            _state.update { it.copy(pendingDelete = null, submitting = true, failure = null) }
+            val taskId = try {
+                changes.deleteSnapshot(found.address, found.token, found.certificate, target, name)
+            } catch (failure: ConnectionFailure) {
+                _state.update { it.copy(submitting = false, failure = failure.message) }
+                return@launch
+            }
+            _state.update {
+                it.copy(submitting = false, deletePhase = OperationPhase.accepted)
+            }
+            followDeletion(target, taskId, found, name)
+        }
+    }
+
+    private suspend fun followDeletion(
+        target: GuestTarget,
+        taskId: String,
+        found: Context,
+        name: String,
+    ) {
+        var phase = OperationPhase.accepted
+        repeat(MAX_POLLS) {
+            delay(POLL_INTERVAL_MILLIS)
+            phase = try {
+                changes.trackDeletion(found.address, found.token, found.certificate, target, taskId)
+            } catch (failure: ConnectionFailure) {
+                val uncertain = failure.problem ==
+                    com.prady.proxmie.domain.connections.ConnectionProblem.unreachable ||
+                    failure.problem == com.prady.proxmie.domain.connections.ConnectionProblem.response
+                val ended = if (uncertain) OperationPhase.uncertain else OperationPhase.failed
+                history.record(
+                    HistoryEntry.custom(
+                        id = "$taskId@${now().toEpochMilliseconds()}",
+                        at = now(), serverName = _state.value.serverName,
+                        guestName = _state.value.guestName,
+                        summary = "Delete snapshot $name", phase = ended,
+                        message = failure.message,
+                    ),
+                )
+                history.persist()
+                _state.update { it.copy(deletePhase = ended, failure = failure.message) }
+                return
+            }
+            _state.update { it.copy(deletePhase = phase) }
+            if (phase != OperationPhase.running && phase != OperationPhase.accepted) {
+                history.record(
+                    HistoryEntry.custom(
+                        id = "$taskId@${now().toEpochMilliseconds()}",
+                        at = now(), serverName = _state.value.serverName,
+                        guestName = _state.value.guestName,
+                        summary = "Delete snapshot $name", phase = phase,
+                    ),
+                )
+                history.persist()
+                loadSnapshots()
+                return
+            }
+        }
+        _state.update { it.copy(deletePhase = phase) }
     }
 
     fun requestClone(body: Map<String, Any?>) {
@@ -339,6 +428,7 @@ class ScriptsViewModel(
                             summary = "Clone guest", phase = OperationPhase.accepted,
                         ),
                     )
+                    history.persist()
                     it.copy(submitting = false, cloneTask = taskId)
                 } catch (failure: ConnectionFailure) {
                     it.copy(submitting = false, failure = failure.message)
@@ -365,6 +455,7 @@ class ScriptsViewModel(
                             phase = OperationPhase.accepted,
                         ),
                     )
+                    history.persist()
                     it.copy(submitting = false, provisionTask = taskId)
                 } catch (failure: ConnectionFailure) {
                     it.copy(submitting = false, failure = failure.message)

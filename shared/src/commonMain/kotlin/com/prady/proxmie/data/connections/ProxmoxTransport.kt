@@ -164,6 +164,18 @@ interface ProxmoxTransport {
         node: String,
     ): Any?
 
+    /**
+     * Deletes one snapshot by name. One DELETE, no retries — the name is
+     * validated before it reaches the path.
+     */
+    suspend fun deleteGuestSnapshot(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        name: String,
+    ): Any?
+
     /** Reads a change task's status by node and task id. */
     suspend fun changeTaskStatus(
         address: ServerAddress,

@@ -222,6 +222,38 @@ class ScriptsViewModelTest {
     }
 
     @Test
+    fun aSnapshotDeleteIsConfirmedTrackedAndRemembered() = runTest(dispatcher) {
+        val task = "UPID:pve1:0000ABCD:00000001:00000002:qmdelsnapshot:100:root@pam:"
+        val transport = FakeProxmoxTransport().apply {
+            snapshotsPayload = mapOf(
+                "feature" to mapOf("hasFeature" to 1),
+                "snapshots" to listOf(mapOf("name" to "before-upgrade", "description" to "")),
+            )
+            deleteSnapshotPayload = task
+            taskStatusPayload = mapOf(
+                "upid" to task, "node" to "pve1", "id" to 100, "type" to "qmdelsnapshot",
+                "status" to "stopped", "exitstatus" to "OK",
+            )
+        }
+        val history = OperationHistoryStore()
+        val vm = viewModel(transport, connected(transport), history)
+        attached(vm)
+        vm.requestDeleteSnapshot("current")
+        assertNull(vm.state.value.pendingDelete)
+        assertNotNull(vm.state.value.failure)
+        assertEquals(0, transport.deleteSnapshotCalls)
+        vm.requestDeleteSnapshot("before-upgrade")
+        advanceUntilIdle()
+        assertEquals("before-upgrade", vm.state.value.pendingDelete)
+        vm.confirmDeleteSnapshot()
+        advanceUntilIdle()
+        assertEquals(OperationPhase.succeeded, vm.state.value.deletePhase)
+        assertNull(vm.state.value.pendingDelete)
+        assertEquals(listOf("before-upgrade"), transport.deletedSnapshots)
+        assertEquals("Delete snapshot before-upgrade", history.entries.value.single().summary)
+    }
+
+    @Test
     fun aCloneIsValidatedBeforeConfirm() = runTest(dispatcher) {
         val transport = FakeProxmoxTransport().apply {
             configurationPayload = configurationPayload()

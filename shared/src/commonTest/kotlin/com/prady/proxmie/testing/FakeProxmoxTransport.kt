@@ -250,6 +250,23 @@ class FakeProxmoxTransport(
         return consolePayload
     }
 
+    var deleteSnapshotPayload: Any? = null
+    var deleteSnapshotCalls = 0
+    val deletedSnapshots = mutableListOf<String>()
+
+    override suspend fun deleteGuestSnapshot(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        name: String,
+    ): Any? {
+        deleteSnapshotCalls++
+        deletedSnapshots.add(name)
+        guard()
+        return deleteSnapshotPayload
+    }
+
     override suspend fun changeTaskStatus(
         address: ServerAddress,
         token: RequestAuthentication,

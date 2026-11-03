@@ -16,3 +16,18 @@ DELETE FROM payload_cache WHERE cache_key = :key;
 
 clearAll:
 DELETE FROM payload_cache;
+
+CREATE TABLE kv_store (
+  store_key TEXT NOT NULL PRIMARY KEY,
+  store_value TEXT NOT NULL
+);
+
+getValue:
+SELECT store_value FROM kv_store WHERE store_key = :key;
+
+putValue:
+INSERT OR REPLACE INTO kv_store(store_key, store_value)
+VALUES (:key, :value);
+
+deleteValue:
+DELETE FROM kv_store WHERE store_key = :key;

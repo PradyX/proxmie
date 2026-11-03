@@ -224,6 +224,55 @@ object ChangeParser {
         return value
     }
 
+    /** The task type Proxmox reports for a snapshot deletion, per guest kind. */
+    fun snapshotDeleteTaskType(target: GuestTarget): String =
+        if (target.apiKind == "qemu") "qmdelsnapshot" else "vzdelsnapshot"
+
+    /**
+     * Validates the task id a snapshot deletion returns. The type strings
+     * come from Proxmox's own task tables (`qmdelsnapshot` for VMs,
+     * `vzdelsnapshot` for LXCs); anything else is refused rather than tracked.
+     */
+    fun snapshotDeleteTaskId(value: Any?, target: GuestTarget): String {
+        if (value !is String || value.length > 1024 || CONTROL.containsMatchIn(value)) throw invalid
+        val parts = value.split(':')
+        val shapeOk = parts.size == 9 &&
+            parts[0] == "UPID" &&
+            parts[1] == target.node &&
+            parts[5] == snapshotDeleteTaskType(target) &&
+            parts[6] == target.id.toString() &&
+            parts[7].isNotEmpty() &&
+            parts[8].isEmpty() &&
+            parts.subList(2, 5).all { HEX_PART.matches(it) }
+        if (!shapeOk) throw invalid
+        return value
+    }
+
+    /** Maps a tracked deletion task to a phase. An unknown status is an error. */
+    fun snapshotDeleteStatus(
+        value: Any?,
+        target: GuestTarget,
+        taskId: String,
+    ): OperationPhase {
+        val map = value as? Map<*, *> ?: throw invalid
+        val matches = map["upid"] == taskId &&
+            map["node"] == target.node &&
+            map["id"].toString() == target.id.toString() &&
+            map["type"] == snapshotDeleteTaskType(target)
+        if (!matches) throw invalid
+        val exit = map["exitstatus"]
+        return when (map["status"]) {
+            "running" -> if (exit == null) OperationPhase.running else throw invalid
+            "stopped" -> when {
+                exit == "OK" -> OperationPhase.succeeded
+                exit is String && exit.isNotEmpty() -> OperationPhase.failed
+                else -> throw invalid
+            }
+
+            else -> throw invalid
+        }
+    }
+
     /** Maps a tracked change task to a phase. An unknown status is an error. */
     fun taskStatus(
         value: Any?,

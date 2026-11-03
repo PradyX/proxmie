@@ -26,6 +26,7 @@ class HistoryViewModel(store: OperationHistoryStore) : ViewModel() {
 
     init {
         viewModelScope.launch {
+            store.load()
             store.entries.collect { entries ->
                 _state.update { it.copy(entries = entries) }
             }

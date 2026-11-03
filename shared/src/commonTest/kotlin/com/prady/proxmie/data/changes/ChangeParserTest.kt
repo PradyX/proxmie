@@ -162,6 +162,49 @@ class ChangeParserTest {
     }
 
     @Test
+    fun aSnapshotDeletionReceiptMustCarryTheDeleteTaskType() {
+        val vmDelete = "UPID:pve1:0000ABCD:00000001:00000002:qmdelsnapshot:100:root@pam:"
+        assertEquals(vmDelete, ChangeParser.snapshotDeleteTaskId(vmDelete, target))
+        val lxc = GuestTarget("conn-1", "pve1", GuestKind.container, 101)
+        val lxcDelete = "UPID:pve1:0000ABCD:00000001:00000002:vzdelsnapshot:101:root@pam:"
+        assertEquals(lxcDelete, ChangeParser.snapshotDeleteTaskId(lxcDelete, lxc))
+        // A snapshot-create task is not a deletion, and neither is another guest's.
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.snapshotDeleteTaskId(taskId, target)
+        }
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.snapshotDeleteTaskId(lxcDelete, target)
+        }
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.snapshotDeleteTaskId("not-a-task", target)
+        }
+    }
+
+    @Test
+    fun deletionTrackingMapsRunningSucceededAndFailed() {
+        val deleteId = "UPID:pve1:0000ABCD:00000001:00000002:qmdelsnapshot:100:root@pam:"
+        fun status(value: Any?, exit: String?) = mapOf(
+            "upid" to deleteId, "node" to "pve1", "id" to 100, "type" to "qmdelsnapshot",
+            "status" to value, "exitstatus" to exit,
+        )
+        assertEquals(
+            OperationPhase.running,
+            ChangeParser.snapshotDeleteStatus(status("running", null), target, deleteId),
+        )
+        assertEquals(
+            OperationPhase.succeeded,
+            ChangeParser.snapshotDeleteStatus(status("stopped", "OK"), target, deleteId),
+        )
+        assertEquals(
+            OperationPhase.failed,
+            ChangeParser.snapshotDeleteStatus(status("stopped", "no such snapshot"), target, deleteId),
+        )
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.snapshotDeleteStatus(status("queued", null), target, deleteId)
+        }
+    }
+
+    @Test
     fun cloneMustPickAFreeIdAndAValidNode() {
         ChangeParser.validateClone(target, mapOf("newid" to 150, "node" to "pve1", "name" to "web-copy"))
         assertFailsWith<ConnectionFailure> {

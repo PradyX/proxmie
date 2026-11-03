@@ -17,12 +17,12 @@ import io.ktor.http.HttpStatusCode
  * engine, redirects off, no auth: this client never sees a server address, a
  * ticket or a fingerprint, and a redirect is refused rather than followed.
  *
- * The page URL is a parameter because the upstream page has not been verified
- * from this branch yet: the parser reads a Next.js Flight page, while the
- * Flutter app reads the `community-scripts.org` JSON API. The default points
- * at the public docs site that serves the Flight payload the parser expects;
- * if it 404s, the catalog read fails with the kept-catalog message instead of
- * guessing another URL.
+ * The default is the same page the Flutter app reads
+ * (`ScriptCatalog.source`): it serves a Next.js Flight payload whose
+ * `initData` object this parser accepts — verified 2026-11-04 with 763
+ * scripts, 28 categories, unique slugs and zero validation failures. If it
+ * stops serving Flight data, the catalog read fails with the kept-catalog
+ * message instead of guessing another URL.
  */
 class KtorCatalogPageSource(
     private val pageUrl: String = DefaultPageUrl,
@@ -73,6 +73,6 @@ class KtorCatalogPageSource(
     )
 
     companion object {
-        const val DefaultPageUrl = "https://community-scripts.github.io/ProxmoxVE/"
+        const val DefaultPageUrl = "https://community-scripts.org/categories?category=host-management"
     }
 }

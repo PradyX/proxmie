@@ -208,6 +208,48 @@ class GuestChangesRepositoryTest {
     }
 
     @Test
+    fun aReservedNameIsNeverSentToTheDeleteEndpoint() = runTest {
+        val transport = FakeProxmoxTransport()
+        val repository = repo(transport)
+        assertFailsWith<ConnectionFailure> {
+            repository.deleteSnapshot(ADDRESS, TOKEN, FAKE_CERT, TARGET, "current")
+        }
+        assertEquals(0, transport.deleteSnapshotCalls)
+    }
+
+    @Test
+    fun aDeletionReturnsTheValidatedTaskId() = runTest {
+        val task = "UPID:pve1:0000ABCD:00000001:00000002:qmdelsnapshot:100:root@pam:"
+        val transport = FakeProxmoxTransport().apply { deleteSnapshotPayload = task }
+        val repository = repo(transport)
+        assertEquals(task, repository.deleteSnapshot(ADDRESS, TOKEN, FAKE_CERT, TARGET, "before-upgrade"))
+        assertEquals(listOf("before-upgrade"), transport.deletedSnapshots)
+    }
+
+    @Test
+    fun aDeletionTaskOfAnotherKindIsRefused() = runTest {
+        val transport = FakeProxmoxTransport().apply { deleteSnapshotPayload = TASK }
+        val repository = repo(transport)
+        assertFailsWith<ConnectionFailure> {
+            repository.deleteSnapshot(ADDRESS, TOKEN, FAKE_CERT, TARGET, "before-upgrade")
+        }
+    }
+
+    @Test
+    fun deletionTrackingReadsTheDeleteReceipt() = runTest {
+        val task = "UPID:pve1:0000ABCD:00000001:00000002:qmdelsnapshot:100:root@pam:"
+        val transport = FakeProxmoxTransport().apply {
+            taskStatusPayload = mapOf(
+                "upid" to task, "node" to "pve1", "id" to 100, "type" to "qmdelsnapshot",
+                "status" to "stopped", "exitstatus" to "OK",
+            )
+        }
+        val repository = repo(transport)
+        assertEquals(OperationPhase.succeeded, repository.trackDeletion(ADDRESS, TOKEN, FAKE_CERT, TARGET, task))
+        assertEquals(1, transport.changeTrackCalls)
+    }
+
+    @Test
     fun provisioningIsValidatedBeforeAnyRequest() = runTest {
         val transport = FakeProxmoxTransport()
         val repository = repo(transport)

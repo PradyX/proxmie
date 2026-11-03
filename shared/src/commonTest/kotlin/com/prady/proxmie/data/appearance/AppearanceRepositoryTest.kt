@@ -29,6 +29,54 @@ class AppearanceRepositoryTest {
     }
 
     @Test
+    fun theRecordSurvivesARestart() = runTest {
+        val backing = mutableMapOf<String, String>()
+        val memory = object : com.prady.proxmie.data.preferences.PreferenceStore {
+            override suspend fun read(key: String): String? = backing[key]
+            override suspend fun write(key: String, value: String) { backing[key] = value }
+            override suspend fun remove(key: String) { backing.remove(key) }
+        }
+        val first = AppearanceRepository(memory)
+        first.setMode(ThemeMode.dark)
+        first.setAccent(Accent.omarchyGruvbox)
+        first.setContrast(1.5f)
+        first.persist()
+        val second = AppearanceRepository(memory)
+        second.load()
+        assertEquals(ThemeMode.dark, second.state.value.mode)
+        assertEquals(Accent.omarchyGruvbox, second.state.value.accent)
+        assertEquals(1.5f, second.state.value.contrast)
+    }
+
+    @Test
+    fun aCorruptRecordFallsBackToTheDefault() = runTest {
+        val memory = object : com.prady.proxmie.data.preferences.PreferenceStore {
+            override suspend fun read(key: String): String? = "{not json"
+            override suspend fun write(key: String, value: String) = Unit
+            override suspend fun remove(key: String) = Unit
+        }
+        val repository = AppearanceRepository(memory)
+        repository.setAccent(Accent.amber)
+        repository.load()
+        assertEquals(AppearancePreferences.Default, repository.state.value)
+    }
+
+    @Test
+    fun anUnknownAccentFallsBackToTheBrand() = runTest {
+        val memory = object : com.prady.proxmie.data.preferences.PreferenceStore {
+            override suspend fun read(key: String): String? =
+                "{\"mode\":\"nope\",\"accent\":\"omarchy.gone\",\"surface\":\"solid\"," +
+                    "\"contrast\":1.0,\"glassOpacity\":0.78,\"textScale\":1.0}"
+            override suspend fun write(key: String, value: String) = Unit
+            override suspend fun remove(key: String) = Unit
+        }
+        val repository = AppearanceRepository(memory)
+        repository.load()
+        assertEquals(ThemeMode.system, repository.state.value.mode)
+        assertEquals(Accent.proxmie, repository.state.value.accent)
+    }
+
+    @Test
     fun aWholeRecordReplacesTheCurrentOne() = runTest {
         val repository = AppearanceRepository()
         repository.replaceAll(AppearancePreferences(mode = ThemeMode.light, accent = Accent.amber))

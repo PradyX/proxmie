@@ -102,6 +102,8 @@ fun ScriptsScreen(
             onNodeShell = { viewModel.prepareNodeShell(guest.node) },
             onRequestChange = viewModel::requestChange,
             onConfirmChange = viewModel::confirmChange,
+            onRequestDelete = viewModel::requestDeleteSnapshot,
+            onConfirmDelete = viewModel::confirmDeleteSnapshot,
             onRequestClone = viewModel::requestClone,
             onConfirmClone = viewModel::confirmClone,
             onRequestProvision = viewModel::requestProvision,
@@ -124,6 +126,8 @@ fun ScriptsContent(
     onNodeShell: () -> Unit,
     onRequestChange: (GuestChangeKind, Map<String, Any?>) -> Unit,
     onConfirmChange: () -> Unit,
+    onRequestDelete: (String) -> Unit,
+    onConfirmDelete: () -> Unit,
     onRequestClone: (Map<String, Any?>) -> Unit,
     onConfirmClone: () -> Unit,
     onRequestProvision: (String, GuestKind, Map<String, Any?>) -> Unit,
@@ -150,6 +154,7 @@ fun ScriptsContent(
                     mapOf("snapname" to name),
                 )
             },
+            onDelete = onRequestDelete,
         )
 
         Card(Modifier.fillMaxWidth()) {
@@ -335,6 +340,35 @@ fun ScriptsContent(
             dismissButton = { TextButton(onClick = onDismissPending) { Text("Cancel") } },
         )
     }
+    state.pendingDelete?.let { name ->
+        AlertDialog(
+            onDismissRequest = onDismissPending,
+            title = { Text("Delete snapshot $name?") },
+            text = {
+                Text(
+                    "This permanently deletes the snapshot. The guest keeps running; " +
+                        "only the snapshot is removed.",
+                )
+            },
+            confirmButton = { Button(onClick = onConfirmDelete) { Text("Delete now") } },
+            dismissButton = { TextButton(onClick = onDismissPending) { Text("Cancel") } },
+        )
+    }
+    state.deletePhase?.let { phase ->
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Delete snapshot · ${phase.name}", style = MaterialTheme.typography.titleSmall)
+                if (phase == OperationPhase.running || phase == OperationPhase.accepted) {
+                    Text(
+                        "The server is deleting it.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    TextButton(onClick = onDismissReceipt) { Text("Dismiss") }
+                }
+            }
+        }
+    }
     state.plan?.let { plan ->
         InstallDialog(
             plan = plan,
@@ -353,6 +387,7 @@ private fun SnapshotCard(
     onReload: () -> Unit,
     onTake: () -> Unit,
     onRollback: (String) -> Unit,
+    onDelete: (String) -> Unit,
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -388,8 +423,15 @@ private fun SnapshotCard(
                                     maxLines = 2,
                                 )
                             }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { onRollback(snapshot.name) }) {
+                                    Text("Roll back")
+                                }
+                                TextButton(onClick = { onDelete(snapshot.name) }) {
+                                    Text("Delete")
+                                }
+                            }
                         }
-                        TextButton(onClick = { onRollback(snapshot.name) }) { Text("Roll back") }
                     }
                 }
             }
@@ -615,6 +657,7 @@ private fun ScriptsContentPreview() {
             onReloadSnapshots = {}, onRefreshCatalog = {}, onSearch = {},
             onSelectScript = {}, onDismissPlan = {}, onNodeShell = {},
             onRequestChange = { _, _ -> }, onConfirmChange = {},
+            onRequestDelete = {}, onConfirmDelete = {},
             onRequestClone = {}, onConfirmClone = {}, onRequestProvision = { _, _, _ -> },
             onDismissPending = {}, onDismissReceipt = {},
         )

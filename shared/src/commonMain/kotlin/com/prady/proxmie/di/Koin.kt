@@ -54,8 +54,11 @@ fun appModules() = module {
         com.prady.proxmie.data.scripts.KtorCatalogPageSource()
     }
     single { com.prady.proxmie.data.scripts.CommunityScriptsRepository(get()) }
-    single { com.prady.proxmie.data.appearance.AppearanceRepository() }
-    single { com.prady.proxmie.data.history.OperationHistoryStore() }
+    single<com.prady.proxmie.data.preferences.PreferenceStore> {
+        com.prady.proxmie.data.preferences.SqlPreferenceStore(get())
+    }
+    single { com.prady.proxmie.data.appearance.AppearanceRepository(get()) }
+    single { com.prady.proxmie.data.history.OperationHistoryStore(store = get()) }
 
     // Proxmox read path (nodes, guests, storage) behind the offline cache
     single { com.prady.proxmie.data.inventory.ResourceParser() }

@@ -124,6 +124,7 @@ class GuestActionsViewModel(
                         message = failure.failure.message,
                     ),
                 )
+                history.persist()
                 _uiState.update {
                     it.copy(
                         submitting = false,
@@ -176,6 +177,7 @@ class GuestActionsViewModel(
                         message = ended.message,
                     ),
                 )
+                history.persist()
                 _uiState.update {
                     it.copy(operation = ended, failure = failure.message)
                 }
@@ -194,6 +196,7 @@ class GuestActionsViewModel(
                         phase = phase,
                     ),
                 )
+                history.persist()
                 return
             }
         }

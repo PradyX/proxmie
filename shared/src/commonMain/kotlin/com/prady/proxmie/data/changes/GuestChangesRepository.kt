@@ -129,6 +129,35 @@ class GuestChangesRepository(
         return ChangeParser.taskStatus(data, change.target, change.kind, taskId)
     }
 
+    /**
+     * Deletes one snapshot by name and returns the task id to follow. The name
+     * is validated twice — once before the DELETE reaches the path, once
+     * against the returned receipt — so a mismatched task is never tracked.
+     */
+    suspend fun deleteSnapshot(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        name: String,
+    ): String {
+        if (!com.prady.proxmie.domain.changes.validSnapshotName(name)) throw ChangeParser.invalid
+        val raw = transport.deleteGuestSnapshot(address, token, certificate, target, name)
+        return ChangeParser.snapshotDeleteTaskId(raw, target)
+    }
+
+    /** Reads the receipt of a submitted snapshot deletion. */
+    suspend fun trackDeletion(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        taskId: String,
+    ): OperationPhase {
+        val data = transport.changeTaskStatus(address, token, certificate, target.node, taskId)
+        return ChangeParser.snapshotDeleteStatus(data, target, taskId)
+    }
+
     /** Validates a clone against its source and the current server state. */
     suspend fun prepareClone(
         address: ServerAddress,
