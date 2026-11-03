@@ -10,11 +10,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
@@ -28,6 +34,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +58,11 @@ import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.domain.storage.StorageStatus
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.adaptive.LocalWindowWidthClass
+import com.prady.proxmie.presentation.adaptive.WindowWidthClass
+import com.prady.proxmie.presentation.adaptive.gridMinCellWidth
+import com.prady.proxmie.presentation.adaptive.rememberSaveableLazyGridState
+import com.prady.proxmie.presentation.adaptive.rememberSaveableLazyListState
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Duration.Companion.seconds
@@ -109,42 +121,81 @@ fun MonitoringContent(
         }
         return
     }
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item { FreshnessBanner(state) }
-        state.failure?.let { failure ->
-            item { Notice("Refresh failed", failure.message ?: "The read did not finish.") }
-        }
-        if (snapshot.partial) {
-            item {
-                Notice(
-                    "Some readings were skipped",
-                    "${snapshot.skippedRows} row(s) and ${snapshot.invalidMetrics} metric(s) " +
-                        "could not be read. Showing what the server sent.",
-                )
+    val widthClass = LocalWindowWidthClass.current
+    if (widthClass == WindowWidthClass.Expanded) {
+        // Desktop and tablet landscape: readings on the left, capacity and the
+        // guest roster on the right, so a live cluster is never one long scroll.
+        Row(modifier.fillMaxSize()) {
+            LazyColumn(
+                state = rememberSaveableLazyListState(),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                monitoringReadings(state, snapshot)
+            }
+            VerticalDivider()
+            LazyColumn(
+                state = rememberSaveableLazyListState(),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                monitoringCapacity(snapshot, onGuestClick)
             }
         }
-        item { ClusterTotals(snapshot) }
-        if (snapshot.nodes.isNotEmpty()) {
-            item { SectionTitle("Nodes") }
-            items(snapshot.nodes, key = { "node-${it.name}" }) { node ->
-                NodeCard(node)
-            }
+    } else {
+        LazyColumn(
+            state = rememberSaveableLazyListState(),
+            modifier = modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            monitoringReadings(state, snapshot)
+            monitoringCapacity(snapshot, onGuestClick)
         }
-        if (snapshot.storages.isNotEmpty()) {
-            item { SectionTitle("Storage") }
-            items(snapshot.storages, key = { "storage-${it.target.node}-${it.target.storage}" }) {
-                StorageCard(it)
-            }
+    }
+}
+
+/** Nodes and how fresh their readings are — the left pane on wide windows. */
+private fun LazyListScope.monitoringReadings(state: InventoryUiState, snapshot: LiveInventory) {
+    item { FreshnessBanner(state) }
+    state.failure?.let { failure ->
+        item { Notice("Refresh failed", failure.message ?: "The read did not finish.") }
+    }
+    if (snapshot.partial) {
+        item {
+            Notice(
+                "Some readings were skipped",
+                "${snapshot.skippedRows} row(s) and ${snapshot.invalidMetrics} metric(s) " +
+                    "could not be read. Showing what the server sent.",
+            )
         }
-        if (snapshot.guests.isNotEmpty()) {
-            item { SectionTitle("Guests") }
-            items(snapshot.guests, key = { it.key }) { guest ->
-                GuestRow(guest, onClick = { onGuestClick(guest) })
-            }
+    }
+    item { ClusterTotals(snapshot) }
+    if (snapshot.nodes.isNotEmpty()) {
+        item { SectionTitle("Nodes") }
+        items(snapshot.nodes, key = { "node-${it.name}" }) { node ->
+            NodeCard(node)
+        }
+    }
+}
+
+/** Storage and guests — the right pane on wide windows. */
+private fun LazyListScope.monitoringCapacity(
+    snapshot: LiveInventory,
+    onGuestClick: (LiveGuest) -> Unit,
+) {
+    if (snapshot.storages.isNotEmpty()) {
+        item { SectionTitle("Storage") }
+        items(snapshot.storages, key = { "storage-${it.target.node}-${it.target.storage}" }) {
+            StorageCard(it)
+        }
+    }
+    if (snapshot.guests.isNotEmpty()) {
+        item { SectionTitle("Guests") }
+        items(snapshot.guests, key = { it.key }) { guest ->
+            GuestRow(guest, onClick = { onGuestClick(guest) })
         }
     }
 }
@@ -200,17 +251,25 @@ fun RackContent(
         return
     }
     val byNode = snapshot.guests.groupBy { it.node }
-    LazyColumn(
+    val widthClass = LocalWindowWidthClass.current
+    // One column on a phone, as many node cards as fit from Medium up. The span
+    // items keep banners and section titles full width at every size.
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = widthClass.gridMinCellWidth),
+        state = rememberSaveableLazyGridState(),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { FreshnessBanner(state) }
+        item(span = { GridItemSpan(maxLineSpan) }) { FreshnessBanner(state) }
         state.failure?.let { failure ->
-            item { Notice("Refresh failed", failure.message ?: "The read did not finish.") }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Notice("Refresh failed", failure.message ?: "The read did not finish.")
+            }
         }
         if (snapshot.nodes.isEmpty()) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Notice(
                     "No nodes reported",
                     "The cluster returned no nodes. Check the connection before acting on anything.",
@@ -228,7 +287,7 @@ fun RackContent(
             snapshot.nodes.none { it.name == guest.node }
         }
         if (orphaned.isNotEmpty()) {
-            item { SectionTitle("Guests on unknown nodes") }
+            item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Guests on unknown nodes") }
             items(orphaned, key = { "orphan-${it.key}" }) { guest ->
                 GuestRow(guest, onClick = { onGuestClick(guest) })
             }

@@ -1,0 +1,43 @@
+package com.prady.proxmie.presentation.navigation
+
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
+
+/**
+ * Navigation intents that must fire exactly once — the KMP stand-in for the
+ * Flutter router's `go`/`pop` calls made from application code.
+ *
+ * A buffered [Channel] rather than shared state: a re-collection (recomposition,
+ * returning to the foreground) never replays a navigation that already happened,
+ * and an intent sent before the collector starts is delivered when it does.
+ */
+class NavigationEvents {
+    private val channel = Channel<NavigationEvent>(capacity = Channel.BUFFERED)
+
+    val events: Flow<NavigationEvent> = channel.receiveAsFlow()
+
+    fun send(event: NavigationEvent) {
+        channel.trySend(event)
+    }
+}
+
+/** One-shot navigation intents emitted by screens and view models. */
+sealed interface NavigationEvent {
+    /** Splash decided where the app starts. */
+    data class Session(val hasSession: Boolean) : NavigationEvent
+
+    /** A connection was verified, or the user asked to set up a new one. */
+    data object OpenConnections : NavigationEvent
+
+    /** The stored session was dropped; return to setup with a clean back stack. */
+    data object ResetToConnections : NavigationEvent
+
+    /** Open the cluster home. */
+    data object OpenHome : NavigationEvent
+
+    /** Open live monitoring for the current cluster. */
+    data object OpenMonitoring : NavigationEvent
+
+    data class OpenGuest(val guestKey: String) : NavigationEvent
+}

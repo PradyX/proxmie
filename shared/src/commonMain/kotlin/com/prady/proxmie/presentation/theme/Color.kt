@@ -2,105 +2,99 @@ package com.prady.proxmie.presentation.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Material Theme Builder export — seed #006A60 (TonalSpot).
-// Re-export from https://material-foundation.github.io/material-theme-builder/
-// to re-seed; keep the <role>Light / <role>Dark naming below.
-val seed = Color(0xFF006A60)
+/**
+ * Proxmie brand colours, taken from the supplied wordmark SVG and its rose
+ * background reference (`lib/core/theme/theme.dart`, `ProxmieColors`).
+ */
+object BrandColors {
+    val Brick = Color(0xFFBB3A29)
+    val Rose = Color(0xFFCC768F)
+    val Blush = Color(0xFFDBB4C8)
+    val Ink = Color(0xFF301C24)
+}
 
-val primaryLight = Color(0xFF006A60)
+// Material 3 roles derived from the brick seed. Values are the ones the Flutter
+// theme pins explicitly (`MaterialTheme._scheme`), so both apps paint the same
+// surface stack, outline ramp and control colours. Secondary and tertiary are
+// pinned to the brick family on purpose: the logo's rose/blush are decorative
+// and never colour controls.
+val primaryLight = BrandColors.Brick
 val onPrimaryLight = Color(0xFFFFFFFF)
-val primaryContainerLight = Color(0xFF9EF2E4)
-val onPrimaryContainerLight = Color(0xFF00201C)
-val secondaryLight = Color(0xFF4A635F)
-val onSecondaryLight = Color(0xFFFFFFFF)
-val secondaryContainerLight = Color(0xFFCCE8E2)
-val onSecondaryContainerLight = Color(0xFF05201C)
-val tertiaryLight = Color(0xFF466179)
-val onTertiaryLight = Color(0xFFFFFFFF)
-val tertiaryContainerLight = Color(0xFFCCE5FF)
-val onTertiaryContainerLight = Color(0xFF001D31)
-val backgroundLight = Color(0xFFF4FBF8)
-val onBackgroundLight = Color(0xFF161D1C)
-val surfaceLight = Color(0xFFF4FBF8)
-val onSurfaceLight = Color(0xFF161D1C)
-val surfaceVariantLight = Color(0xFFDAE5E2)
-val onSurfaceVariantLight = Color(0xFF3F4947)
-val surfaceTintLight = Color(0xFF006A60)
-val inverseSurfaceLight = Color(0xFF2B3230)
-val inverseOnSurfaceLight = Color(0xFFECF2EF)
+val primaryContainerLight = Color(0xFFFFDAD3)
+val onPrimaryContainerLight = Color(0xFF4A160F)
+val secondaryLight = primaryLight
+val onSecondaryLight = onPrimaryLight
+val secondaryContainerLight = primaryContainerLight
+val onSecondaryContainerLight = onPrimaryContainerLight
+val tertiaryLight = primaryLight
+val onTertiaryLight = onPrimaryLight
+val tertiaryContainerLight = primaryContainerLight
+val onTertiaryContainerLight = onPrimaryContainerLight
+val backgroundLight = Color(0xFFFFF8F7)
+val onBackgroundLight = Color(0xFF302326)
+val surfaceLight = Color(0xFFFFF8F7)
+val onSurfaceLight = Color(0xFF302326)
+val surfaceVariantLight = Color(0xFFEDDAE1)
+val onSurfaceVariantLight = Color(0xFF6D555D)
+val surfaceTintLight = primaryLight
+val inverseSurfaceLight = Color(0xFF35282E)
+val inverseOnSurfaceLight = Color(0xFFF6E6E9)
+val inversePrimaryLight = Color(0xFFFFB4A8)
 val errorLight = Color(0xFFBA1A1A)
 val onErrorLight = Color(0xFFFFFFFF)
 val errorContainerLight = Color(0xFFFFDAD6)
 val onErrorContainerLight = Color(0xFF410002)
-val outlineLight = Color(0xFF6F7977)
-val outlineVariantLight = Color(0xFFBEC9C6)
+val outlineLight = Color(0xFF8D727B)
+val outlineVariantLight = Color(0xFFE3CDD5)
 val scrimLight = Color(0xFF000000)
-val surfaceBrightLight = Color(0xFFF4FBF8)
-val surfaceContainerLight = Color(0xFFE9EFED)
-val surfaceContainerHighLight = Color(0xFFE3EAE7)
-val surfaceContainerHighestLight = Color(0xFFDDE4E1)
-val surfaceContainerLowLight = Color(0xFFEFF5F2)
+val surfaceBrightLight = Color(0xFFFFF8F7)
+val surfaceDimLight = Color(0xFFE9D9DE)
 val surfaceContainerLowestLight = Color(0xFFFFFFFF)
-val surfaceDimLight = Color(0xFFD5DBD9)
-val primaryFixedLight = Color(0xFF9EF2E4)
-val primaryFixedDimLight = Color(0xFF82D5C8)
-val onPrimaryFixedLight = Color(0xFF00201C)
-val onPrimaryFixedVariantLight = Color(0xFF005048)
-val secondaryFixedLight = Color(0xFFCCE8E2)
-val secondaryFixedDimLight = Color(0xFFB1CCC6)
-val onSecondaryFixedLight = Color(0xFF05201C)
-val onSecondaryFixedVariantLight = Color(0xFF334B47)
-val tertiaryFixedLight = Color(0xFFCCE5FF)
-val tertiaryFixedDimLight = Color(0xFFADCAE6)
-val onTertiaryFixedLight = Color(0xFF001D31)
-val onTertiaryFixedVariantLight = Color(0xFF2D4961)
-val inversePrimaryLight = Color(0xFF82D5C8)
+val surfaceContainerLowLight = Color(0xFFFFF0F2)
+val surfaceContainerLight = Color(0xFFF8ECEF)
+val surfaceContainerHighLight = Color(0xFFF2E2E7)
+val surfaceContainerHighestLight = Color(0xFFEDDAE1)
 
-val primaryDark = Color(0xFF82D5C8)
-val onPrimaryDark = Color(0xFF003732)
-val primaryContainerDark = Color(0xFF005048)
-val onPrimaryContainerDark = Color(0xFF9EF2E4)
-val secondaryDark = Color(0xFFB1CCC6)
-val onSecondaryDark = Color(0xFF1C3531)
-val secondaryContainerDark = Color(0xFF334B47)
-val onSecondaryContainerDark = Color(0xFFCCE8E2)
-val tertiaryDark = Color(0xFFADCAE6)
-val onTertiaryDark = Color(0xFF153349)
-val tertiaryContainerDark = Color(0xFF2D4961)
-val onTertiaryContainerDark = Color(0xFFCCE5FF)
-val backgroundDark = Color(0xFF0E1513)
-val onBackgroundDark = Color(0xFFDDE4E1)
-val surfaceDark = Color(0xFF0E1513)
-val onSurfaceDark = Color(0xFFDDE4E1)
-val surfaceVariantDark = Color(0xFF3F4947)
-val onSurfaceVariantDark = Color(0xFFBEC9C6)
-val surfaceTintDark = Color(0xFF82D5C8)
-val inverseSurfaceDark = Color(0xFFDDE4E1)
-val inverseOnSurfaceDark = Color(0xFF2B3230)
+// Fixed roles are brightness-independent in Material 3; the Flutter theme takes
+// them straight from the brick tonal ramp, so both schemes share these values.
+val primaryFixed = Color(0xFFFFDAD3)
+val primaryFixedDim = Color(0xFFFFB4A8)
+val onPrimaryFixed = Color(0xFF4A160F)
+val onPrimaryFixedVariant = Color(0xFF7A2419)
+
+val primaryDark = Color(0xFFFFB4A8)
+val onPrimaryDark = Color(0xFF5F150C)
+val primaryContainerDark = Color(0xFF86271C)
+val onPrimaryContainerDark = Color(0xFFFFDAD3)
+val secondaryDark = primaryDark
+val onSecondaryDark = onPrimaryDark
+val secondaryContainerDark = primaryContainerDark
+val onSecondaryContainerDark = onPrimaryContainerDark
+val tertiaryDark = primaryDark
+val onTertiaryDark = onPrimaryDark
+val tertiaryContainerDark = primaryContainerDark
+val onTertiaryContainerDark = onPrimaryContainerDark
+val backgroundDark = Color(0xFF1D1417)
+val onBackgroundDark = Color(0xFFF6E6E9)
+val surfaceDark = Color(0xFF1D1417)
+val onSurfaceDark = Color(0xFFF6E6E9)
+val surfaceVariantDark = Color(0xFF423238)
+val onSurfaceVariantDark = Color(0xFFD5BCC5)
+val surfaceTintDark = primaryDark
+val inverseSurfaceDark = Color(0xFFF6E6E9)
+val inverseOnSurfaceDark = Color(0xFF302326)
+val inversePrimaryDark = BrandColors.Brick
 val errorDark = Color(0xFFFFB4AB)
 val onErrorDark = Color(0xFF690005)
 val errorContainerDark = Color(0xFF93000A)
 val onErrorContainerDark = Color(0xFFFFDAD6)
-val outlineDark = Color(0xFF899390)
-val outlineVariantDark = Color(0xFF3F4947)
+val outlineDark = Color(0xFFA58A95)
+val outlineVariantDark = Color(0xFF614B55)
 val scrimDark = Color(0xFF000000)
-val surfaceBrightDark = Color(0xFF343A39)
-val surfaceContainerDark = Color(0xFF1A2120)
-val surfaceContainerHighDark = Color(0xFF252B2A)
-val surfaceContainerHighestDark = Color(0xFF303635)
-val surfaceContainerLowDark = Color(0xFF161D1C)
-val surfaceContainerLowestDark = Color(0xFF090F0E)
-val surfaceDimDark = Color(0xFF0E1513)
-val primaryFixedDark = Color(0xFF9EF2E4)
-val primaryFixedDimDark = Color(0xFF82D5C8)
-val onPrimaryFixedDark = Color(0xFF00201C)
-val onPrimaryFixedVariantDark = Color(0xFF005048)
-val secondaryFixedDark = Color(0xFFCCE8E2)
-val secondaryFixedDimDark = Color(0xFFB1CCC6)
-val onSecondaryFixedDark = Color(0xFF05201C)
-val onSecondaryFixedVariantDark = Color(0xFF334B47)
-val tertiaryFixedDark = Color(0xFFCCE5FF)
-val tertiaryFixedDimDark = Color(0xFFADCAE6)
-val onTertiaryFixedDark = Color(0xFF001D31)
-val onTertiaryFixedVariantDark = Color(0xFF2D4961)
-val inversePrimaryDark = Color(0xFF006A60)
+val surfaceBrightDark = Color(0xFF49373F)
+val surfaceDimDark = Color(0xFF1D1417)
+val surfaceContainerLowestDark = Color(0xFF160F12)
+val surfaceContainerLowDark = Color(0xFF241B1F)
+val surfaceContainerDark = Color(0xFF2B2024)
+val surfaceContainerHighDark = Color(0xFF35282E)
+val surfaceContainerHighestDark = Color(0xFF423238)
