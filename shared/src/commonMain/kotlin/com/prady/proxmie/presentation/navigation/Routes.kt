@@ -12,5 +12,9 @@ data object Splash
 @Serializable
 data object SignIn
 
+/** Server setup: address, second route, credentials, verified connect. */
+@Serializable
+data object ServerSetup
+
 @Serializable
 data object Home

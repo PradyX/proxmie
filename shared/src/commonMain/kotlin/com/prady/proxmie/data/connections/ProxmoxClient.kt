@@ -89,6 +89,22 @@ class ProxmoxClient(private val transport: ProxmoxTransport) {
         }
     }
 
+    /**
+     * Finishes a two-factor sign-in. The ticket is verified like any other
+     * sign-in, so a challenge can never become a usable session unreviewed.
+     */
+    suspend fun completeSecondFactor(
+        address: ServerAddress,
+        challenge: SecondFactorChallenge,
+        factor: com.prady.proxmie.domain.connections.SecondFactor,
+        code: String,
+    ): VerifiedConnection {
+        val certificate = inspect(address, null)
+        val auth = transport.completeSecondFactor(address, challenge, factor, code, certificate)
+        val data = transport.read(address, auth, certificate)
+        return VerifiedConnection(buildVerification(address, certificate, data, nowInstant()), auth)
+    }
+
     suspend fun verify(
         address: ServerAddress,
         token: RequestAuthentication,

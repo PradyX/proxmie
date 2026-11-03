@@ -2,22 +2,30 @@ package com.prady.proxmie.presentation.screens.splash
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.prady.proxmie.domain.usecase.ObserveSessionUseCase
+import com.prady.proxmie.data.connections.LiveConnectionController
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
- * Emits true once a stored session is found (min splash delay for branding).
+ * Starts the one live connection at launch: a saved profile that
+ * auto-connects only reports a session once the server has actually
+ * answered, so a stale profile opens setup instead of a broken home screen.
  */
 class SplashViewModel(
-    observeSession: ObserveSessionUseCase,
+    private val live: LiveConnectionController,
 ) : ViewModel() {
 
-    val hasSession = observeSession()
-        .map { it != null }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    private val _hasSession = MutableStateFlow<Boolean?>(null)
+    val hasSession: StateFlow<Boolean?> = _hasSession.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            _hasSession.value = live.restore()
+        }
+    }
 
     suspend fun minDelay() {
         delay(800)

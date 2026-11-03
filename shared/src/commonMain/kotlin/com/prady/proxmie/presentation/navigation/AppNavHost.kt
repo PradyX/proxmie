@@ -5,9 +5,11 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.prady.proxmie.presentation.screens.auth.SignInScreen
+import com.prady.proxmie.data.connections.LiveConnectionController
+import com.prady.proxmie.presentation.screens.connections.ServerSetupScreen
 import com.prady.proxmie.presentation.screens.home.HomeScreen
 import com.prady.proxmie.presentation.screens.splash.SplashScreen
+import org.koin.compose.koinInject
 
 /**
  * Single NavHost for the shared Compose graph.
@@ -16,6 +18,7 @@ import com.prady.proxmie.presentation.screens.splash.SplashScreen
 @Composable
 fun AppNavHost(modifier: Modifier = Modifier) {
     val navController = rememberNavController()
+    val live = koinInject<LiveConnectionController>()
     NavHost(
         navController = navController,
         startDestination = Splash,
@@ -24,25 +27,27 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         composable<Splash> {
             SplashScreen(
                 onSession = { hasSession ->
-                    navController.navigate(if (hasSession) Home else SignIn) {
+                    navController.navigate(if (hasSession) Home else ServerSetup) {
                         popUpTo<Splash> { inclusive = true }
                     }
                 },
             )
         }
-        composable<SignIn> {
-            SignInScreen(
-                onSignedIn = {
+        composable<ServerSetup> {
+            ServerSetupScreen(
+                onConnected = {
                     navController.navigate(Home) {
-                        popUpTo<SignIn> { inclusive = true }
+                        popUpTo<ServerSetup> { inclusive = true }
                     }
                 },
+                onCancel = { navController.popBackStack() },
             )
         }
         composable<Home> {
             HomeScreen(
                 onSignOut = {
-                    navController.navigate(SignIn) {
+                    live.disconnect()
+                    navController.navigate(ServerSetup) {
                         popUpTo<Home> { inclusive = true }
                     }
                 },

@@ -60,6 +60,8 @@ fun appModules() = module {
     single<ProxmoxTransport> { KtorProxmoxTransport(get()) }
     single { ProxmoxClient(get()) }
 
+    single { com.prady.proxmie.data.connections.LiveConnectionController(get(), get()) }
+
     // Proxmox read path (nodes, guests, storage) behind the offline cache
     single { com.prady.proxmie.data.inventory.ResourceParser() }
     single { com.prady.proxmie.data.inventory.InventoryRepository(get(), get(), get()) }
@@ -73,6 +75,7 @@ fun appModules() = module {
     viewModel { SplashViewModel(get()) }
     viewModel { AuthViewModel(get()) }
     viewModel { HomeViewModel(get()) }
+    viewModel { com.prady.proxmie.presentation.screens.connections.ConnectionsViewModel(get()) }
 }
 
 /** Starts Koin with the shared graph (used directly on iOS). */
