@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,6 +24,7 @@ import org.koin.compose.koinInject
 fun App(modifier: Modifier = Modifier) {
     val appearance = koinInject<AppearanceRepository>()
     val preferences by appearance.state.collectAsStateWithLifecycle()
+    LaunchedEffect(appearance) { appearance.load() }
     ProxmieTheme(preferences = preferences) {
         Surface(
             modifier = modifier.fillMaxSize(),

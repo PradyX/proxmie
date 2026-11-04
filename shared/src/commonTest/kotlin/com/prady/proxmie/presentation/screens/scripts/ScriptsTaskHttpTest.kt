@@ -12,6 +12,7 @@ import com.prady.proxmie.data.history.OperationHistoryStore
 import com.prady.proxmie.data.scripts.CatalogPage
 import com.prady.proxmie.data.scripts.CommunityScriptsRepository
 import com.prady.proxmie.domain.changes.TaskPollFailure
+import com.prady.proxmie.domain.changes.TrackedTask
 import com.prady.proxmie.domain.changes.TrackedTaskState
 import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.GuestKind
@@ -188,6 +189,24 @@ class ScriptsTaskHttpTest {
         awaitTask(vm) { it != TrackedTaskState.accepted }
     }
 
+    /**
+     * The Ktor mock can complete on its own dispatcher after the test scheduler
+     * has advanced. Give it real time as well as virtual time so assertions see
+     * the resolved receipt instead of sampling between `accepted` and the read.
+     */
+    private suspend fun TestScope.awaitOutcome(
+        vm: ScriptsViewModel,
+        done: (TrackedTask) -> Boolean,
+    ) {
+        repeat(5_000) {
+            runCurrent()
+            vm.state.value.trackedTask?.let { if (done(it)) return }
+            advanceTimeBy(1)
+            Thread.sleep(1)
+        }
+        error("Task outcome did not arrive")
+    }
+
     /** Let the dispatcher apply the response, not merely record the request. */
     private suspend fun TestScope.awaitTask(
         vm: ScriptsViewModel,
@@ -251,6 +270,7 @@ class ScriptsTaskHttpTest {
         val vm = viewModel(server.transport, connected())
         attached(vm)
         startProvision(server, vm)
+        awaitOutcome(vm) { it.failure == TaskPollFailure.offline }
 
         assertEquals(TrackedTaskState.uncertain, vm.state.value.trackedTask?.state)
         assertEquals(TaskPollFailure.offline, vm.state.value.trackedTask?.failure)
@@ -265,6 +285,7 @@ class ScriptsTaskHttpTest {
         val vm = viewModel(server.transport, connected())
         attached(vm)
         startProvision(server, vm)
+        awaitOutcome(vm) { it.failure == TaskPollFailure.unreadable }
 
         assertEquals(TrackedTaskState.uncertain, vm.state.value.trackedTask?.state)
         assertEquals(TaskPollFailure.unreadable, vm.state.value.trackedTask?.failure)
@@ -280,6 +301,7 @@ class ScriptsTaskHttpTest {
         val vm = viewModel(server.transport, connected())
         attached(vm)
         startProvision(server, vm)
+        awaitOutcome(vm) { it.failure == TaskPollFailure.notAuthorized }
 
         assertEquals(TrackedTaskState.uncertain, vm.state.value.trackedTask?.state)
         assertEquals(TaskPollFailure.notAuthorized, vm.state.value.trackedTask?.failure)
@@ -294,6 +316,7 @@ class ScriptsTaskHttpTest {
         val vm = viewModel(server.transport, connected())
         attached(vm)
         startProvision(server, vm)
+        awaitOutcome(vm) { it.failure == TaskPollFailure.unreadable }
 
         assertEquals(TaskPollFailure.unreadable, vm.state.value.trackedTask?.failure)
         val calls = server.statusCalls()
