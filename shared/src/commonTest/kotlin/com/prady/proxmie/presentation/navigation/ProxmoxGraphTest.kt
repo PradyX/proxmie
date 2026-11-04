@@ -75,7 +75,7 @@ class ProxmoxGraphTest {
             "connections", "home", "guests", "nodes", "detail", "console",
             "scripts", "guest-scripts", "notifications", "node-detail",
             "storage", "storage-detail", "storage-smart", "backups", "backup-detail",
-            "settings",
+            "backup-create", "settings",
         ).forEach { assertTrue(it in ids, "graph is missing '$it'") }
     }
 

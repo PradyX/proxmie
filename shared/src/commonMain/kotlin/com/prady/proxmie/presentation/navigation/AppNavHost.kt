@@ -25,6 +25,7 @@ import com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogScreen
 import com.prady.proxmie.presentation.screens.scripts.ScriptsScreen
 import com.prady.proxmie.presentation.screens.settings.SettingsScreen
 import com.prady.proxmie.presentation.screens.splash.SplashScreen
+import com.prady.proxmie.presentation.screens.storage.BackupCreateScreen
 import com.prady.proxmie.presentation.screens.storage.BackupDetailScreen
 import com.prady.proxmie.presentation.screens.storage.BackupsScreen
 import com.prady.proxmie.presentation.screens.storage.DiskSmartScreen
@@ -89,6 +90,9 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     launchSingleTop = true
                 }
                 is NavigationEvent.OpenBackup -> navController.navigate(BackupDetail(event.id))
+                NavigationEvent.OpenBackupCreate -> navController.navigate(BackupCreate) {
+                    launchSingleTop = true
+                }
             }
         }
     }
@@ -218,6 +222,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 BackupsScreen(
                     onBack = { navController.popBackStack() },
                     onJobClick = { id -> navigation.send(NavigationEvent.OpenBackup(id)) },
+                    onNewJob = { navigation.send(NavigationEvent.OpenBackupCreate) },
                 )
             }
             composable<BackupDetail> { entry ->
@@ -226,6 +231,9 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     id = route.id,
                     onBack = { navController.popBackStack() },
                 )
+            }
+            composable<BackupCreate> {
+                BackupCreateScreen(onBack = { navController.popBackStack() })
             }
             composable<Notifications> {
                 NotificationsScreen(

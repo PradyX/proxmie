@@ -54,6 +54,7 @@ enum class ProxmoxDestination(
     /** Server-owned backup schedules. */
     Backups("backups", "Backups", RailGlyph.History, Level.Pushed, 9, "Backups"),
     BackupDetail("backup-detail", "Backup", RailGlyph.History, Level.Pushed, 9, "BackupDetail"),
+    BackupCreate("backup-create", "New backup", RailGlyph.History, Level.Pushed, 9, "BackupCreate"),
 
     /** Settings and appearance. */
     Settings("settings", "Settings", RailGlyph.Settings, Level.Rail, 8, "Settings"),

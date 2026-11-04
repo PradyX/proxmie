@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -44,6 +45,7 @@ class BackupJobsViewModel(
     private val live: LiveConnectionController,
     private val transport: ProxmoxTransport,
     private val parser: BackupJobParser,
+    private val refreshSignal: BackupJobsRefresh,
 ) : ViewModel() {
     private val _state = MutableStateFlow(BackupJobsUiState())
     val state: StateFlow<BackupJobsUiState> = _state.asStateFlow()
@@ -51,8 +53,21 @@ class BackupJobsViewModel(
     private var listGeneration = 0
     private var detailGeneration = 0
 
+    init {
+        viewModelScope.launch {
+            // A mutation asks for a fresh server read. The list keeps its own
+            // partial/stale language; nothing is patched locally.
+            refreshSignal.revision.drop(1).collect { refreshAfterMutation() }
+        }
+    }
+
     fun refresh() {
-        if (_state.value.loading) return
+        refreshAfterMutation(force = false)
+    }
+
+    /** A mutation must not lose its refresh just because a list read is in flight. */
+    private fun refreshAfterMutation(force: Boolean = true) {
+        if (_state.value.loading && !force) return
         val current = ++listGeneration
         _state.update {
             it.copy(

@@ -25,6 +25,7 @@ import com.prady.proxmie.domain.connections.TicketAuthentication
 import com.prady.proxmie.domain.operations.GuestAction
 import com.prady.proxmie.domain.operations.GuestOperation
 import com.prady.proxmie.domain.operations.GuestTarget
+import com.prady.proxmie.domain.storage.BackupJobRequests
 import com.prady.proxmie.domain.storage.StorageTarget
 import com.prady.proxmie.data.changes.ChangeParser
 import com.prady.proxmie.data.operations.OperationParser
@@ -291,6 +292,75 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
         }
         val path = "cluster/backup/${encodeComponent(id)}"
         return request(address, token, certificate, listOf(path))[path]
+    }
+
+    override suspend fun createClusterBackupJob(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        body: Map<String, Any?>,
+    ): Any? {
+        val shape = try {
+            BackupJobRequests.create(body)
+        } catch (invalid: IllegalArgumentException) {
+            throw ConnectionFailure(ConnectionProblem.address, invalid.message ?: "This backup job is incomplete.")
+        }
+        return request(
+            address, token, certificate, listOf(shape.path),
+            method = shape.method, body = shape.body,
+        )[shape.path]
+    }
+
+    override suspend fun updateClusterBackupJob(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        id: String,
+        body: Map<String, Any?>,
+    ): Any? {
+        val shape = try {
+            BackupJobRequests.update(id, body)
+        } catch (invalid: IllegalArgumentException) {
+            throw ConnectionFailure(ConnectionProblem.address, invalid.message ?: "This backup job is incomplete.")
+        }
+        return request(
+            address, token, certificate, listOf(shape.path),
+            method = shape.method, body = shape.body,
+        )[shape.path]
+    }
+
+    override suspend fun deleteClusterBackupJob(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        id: String,
+    ): Any? {
+        val shape = try {
+            BackupJobRequests.delete(id)
+        } catch (invalid: IllegalArgumentException) {
+            throw ConnectionFailure(ConnectionProblem.address, invalid.message ?: "Select a valid backup job.")
+        }
+        return request(
+            address, token, certificate, listOf(shape.path), method = shape.method,
+        )[shape.path]
+    }
+
+    override suspend fun runNodeBackup(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        body: Map<String, Any?>,
+    ): Any? {
+        val shape = try {
+            BackupJobRequests.run(node, body)
+        } catch (invalid: IllegalArgumentException) {
+            throw ConnectionFailure(ConnectionProblem.address, invalid.message ?: "The backup run is incomplete.")
+        }
+        return request(
+            address, token, certificate, listOf(shape.path),
+            method = shape.method, body = shape.body,
+        )[shape.path]
     }
 
     override suspend fun guestPreflight(

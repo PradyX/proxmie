@@ -65,6 +65,10 @@ data object Backups
 @Serializable
 data class BackupDetail(val id: String)
 
+/** A new server-owned backup schedule. */
+@Serializable
+data object BackupCreate
+
 /** The receipt timeline: every guarded mutation this app submitted. */
 @Serializable
 data object Notifications

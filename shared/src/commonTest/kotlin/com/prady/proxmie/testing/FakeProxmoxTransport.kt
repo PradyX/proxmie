@@ -55,6 +55,18 @@ class FakeProxmoxTransport(
     var diskSmartPayload: Any? = null
     var backupJobsPayload: Any? = null
     var backupJobPayload: Any? = null
+    var backupMutationPayload: Any? = null
+    var backupRunPayload: Any? = null
+    var failBackupMutation: ConnectionFailure? = null
+    var failBackupRun: ConnectionFailure? = null
+    var backupCreateCalls = 0
+    var backupUpdateCalls = 0
+    var backupDeleteCalls = 0
+    var backupRunCalls = 0
+    val backupCreateBodies = mutableListOf<Map<String, Any?>>()
+    val backupUpdateBodies = mutableListOf<Pair<String, Map<String, Any?>>>()
+    val backupDeletedIds = mutableListOf<String>()
+    val backupRunBodies = mutableListOf<Pair<String, Map<String, Any?>>>()
     var changePayload: Any? = null
     var clonePayload: Any? = null
     var createPayload: Any? = null
@@ -180,6 +192,60 @@ class FakeProxmoxTransport(
     ): Any? {
         guard()
         return backupJobPayload
+    }
+
+    override suspend fun createClusterBackupJob(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        body: Map<String, Any?>,
+    ): Any? {
+        backupCreateCalls++
+        backupCreateBodies.add(body)
+        failBackupMutation?.let { throw it }
+        guard()
+        return backupMutationPayload
+    }
+
+    override suspend fun updateClusterBackupJob(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        id: String,
+        body: Map<String, Any?>,
+    ): Any? {
+        backupUpdateCalls++
+        backupUpdateBodies.add(id to body)
+        failBackupMutation?.let { throw it }
+        guard()
+        return backupMutationPayload
+    }
+
+    override suspend fun deleteClusterBackupJob(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        id: String,
+    ): Any? {
+        backupDeleteCalls++
+        backupDeletedIds.add(id)
+        failBackupMutation?.let { throw it }
+        guard()
+        return backupMutationPayload
+    }
+
+    override suspend fun runNodeBackup(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        body: Map<String, Any?>,
+    ): Any? {
+        backupRunCalls++
+        backupRunBodies.add(node to body)
+        failBackupRun?.let { throw it }
+        guard()
+        return backupRunPayload
     }
 
     override suspend fun guestPreflight(

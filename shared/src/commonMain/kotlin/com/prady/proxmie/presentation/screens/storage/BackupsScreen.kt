@@ -46,6 +46,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun BackupsScreen(
     onBack: () -> Unit,
     onJobClick: (String) -> Unit,
+    onNewJob: () -> Unit,
     viewModel: BackupJobsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -64,6 +65,7 @@ fun BackupsScreen(
             state = state,
             onRefresh = viewModel::refresh,
             onJobClick = onJobClick,
+            onNewJob = onNewJob,
             modifier = Modifier.padding(padding),
         )
     }
@@ -74,6 +76,7 @@ fun BackupsContent(
     state: BackupJobsUiState,
     onRefresh: () -> Unit,
     onJobClick: (String) -> Unit,
+    onNewJob: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -114,10 +117,13 @@ fun BackupsContent(
                             style = MaterialTheme.typography.labelSmall,
                         )
                     }
-                    OutlinedButton(
-                        onClick = onRefresh,
-                        enabled = state.blockedReason == null && !state.loading,
-                    ) { Text("Refresh jobs") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = onRefresh,
+                            enabled = state.blockedReason == null && !state.loading,
+                        ) { Text("Refresh jobs") }
+                        OutlinedButton(onClick = onNewJob) { Text("New backup job") }
+                    }
                     if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             }
@@ -288,6 +294,7 @@ private fun BackupsPreview() {
             state = BackupJobsUiState(),
             onRefresh = {},
             onJobClick = {},
+            onNewJob = {},
         )
     }
 }

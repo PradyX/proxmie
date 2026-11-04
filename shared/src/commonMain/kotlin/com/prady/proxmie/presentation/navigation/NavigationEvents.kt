@@ -52,9 +52,10 @@ sealed interface NavigationEvent {
     data class OpenStorageDetail(val node: String, val storage: String) : NavigationEvent
     data class OpenSmart(val node: String, val storage: String) : NavigationEvent
 
-    /** Open server-owned backup schedules and one job's read-only detail. */
+    /** Open server-owned backup schedules, one job, or a new schedule. */
     data object OpenBackups : NavigationEvent
     data class OpenBackup(val id: String) : NavigationEvent
+    data object OpenBackupCreate : NavigationEvent
 
     /** Open the notification and receipt timeline. */
     data object OpenNotifications : NavigationEvent

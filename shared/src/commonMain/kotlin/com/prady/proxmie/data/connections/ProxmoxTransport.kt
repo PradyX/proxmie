@@ -116,6 +116,40 @@ interface ProxmoxTransport {
         id: String,
     ): Any?
 
+    /** `POST /cluster/backup` — create one reviewed schedule. */
+    suspend fun createClusterBackupJob(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        body: Map<String, Any?>,
+    ): Any?
+
+    /** `PUT /cluster/backup/{id}` — one reviewed changed-fields update. */
+    suspend fun updateClusterBackupJob(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        id: String,
+        body: Map<String, Any?>,
+    ): Any?
+
+    /** `DELETE /cluster/backup/{id}` — remove only the schedule. */
+    suspend fun deleteClusterBackupJob(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        id: String,
+    ): Any?
+
+    /** `POST /nodes/{node}/vzdump` — the Proxmox GUI's Run now. */
+    suspend fun runNodeBackup(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        body: Map<String, Any?>,
+    ): Any?
+
     /**
      * Permission and current-state check for a power action. Read before the
      * POST so a refused action never reaches the server.
