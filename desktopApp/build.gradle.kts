@@ -26,8 +26,12 @@ compose.desktop {
             // Each OS packages on its own machine; *ForCurrentOS tasks pick the right one.
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Proxmie"
-            packageVersion = "1.0.0"
-            description = "App Base template (desktop)"
+            packageVersion = "1.2.0"
+            description = "Proxmie (desktop)"
+            // The SQLDelight cache runs on the JDBC driver, which needs
+            // java.sql in the jlink'd runtime image; without it the packaged
+            // app crashes the moment it touches the database.
+            modules("java.sql")
             vendor = "prady"
             macOS {
                 bundleID = "com.prady.proxmie.desktop"
