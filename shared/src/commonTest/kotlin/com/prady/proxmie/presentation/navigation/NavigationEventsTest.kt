@@ -33,8 +33,8 @@ class NavigationEventsTest {
         // A second collection must not repeat a navigation that already happened:
         // it should simply wait for the next intent. Sending one proves the flow
         // is live rather than closed by the first receiver.
-        navigation.send(NavigationEvent.OpenMonitoring)
-        assertEquals(NavigationEvent.OpenMonitoring, navigation.events.first())
+        navigation.send(NavigationEvent.OpenNotifications)
+        assertEquals(NavigationEvent.OpenNotifications, navigation.events.first())
     }
 
     @Test

@@ -205,7 +205,7 @@ private fun LazyListScope.monitoringCapacity(
 @Composable
 fun RackScreen(
     onSignOut: () -> Unit,
-    onMonitoring: () -> Unit,
+    onNotifications: () -> Unit,
     onGuestClick: (LiveGuest) -> Unit,
     viewModel: InventoryViewModel = koinViewModel(),
 ) {
@@ -217,7 +217,7 @@ fun RackScreen(
             TopAppBar(
                 title = { Text("Your home lab") },
                 actions = {
-                    TextButton(onClick = onMonitoring) { Text("Monitoring") }
+                    TextButton(onClick = onNotifications) { Text("Alerts") }
                     TextButton(onClick = onSignOut) { Text("Disconnect") }
                 },
             )

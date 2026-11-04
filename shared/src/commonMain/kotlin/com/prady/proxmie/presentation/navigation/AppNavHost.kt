@@ -15,12 +15,15 @@ import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.presentation.adaptive.ProxmieScaffold
 import com.prady.proxmie.presentation.screens.connections.ServerSetupScreen
 import com.prady.proxmie.presentation.screens.console.ConsoleScreen
-import com.prady.proxmie.presentation.screens.history.HistoryScreen
+import com.prady.proxmie.presentation.screens.guests.GuestsScreen
+import com.prady.proxmie.presentation.screens.history.NotificationsScreen
+import com.prady.proxmie.presentation.screens.inventory.RackScreen
+import com.prady.proxmie.presentation.screens.nodes.NodeDetailScreen
+import com.prady.proxmie.presentation.screens.nodes.NodesScreen
+import com.prady.proxmie.presentation.screens.operations.GuestDetailScreen
+import com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogScreen
 import com.prady.proxmie.presentation.screens.scripts.ScriptsScreen
 import com.prady.proxmie.presentation.screens.settings.SettingsScreen
-import com.prady.proxmie.presentation.screens.inventory.MonitoringScreen
-import com.prady.proxmie.presentation.screens.inventory.RackScreen
-import com.prady.proxmie.presentation.screens.operations.GuestDetailScreen
 import com.prady.proxmie.presentation.screens.splash.SplashScreen
 import org.koin.compose.koinInject
 
@@ -60,12 +63,14 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 }
 
                 NavigationEvent.OpenHome -> navController.switchSection(Rack)
-                NavigationEvent.OpenMonitoring -> navController.switchSection(Monitoring)
-                NavigationEvent.OpenHistory -> navController.switchSection(History)
+                NavigationEvent.OpenNotifications -> navController.navigate(Notifications) {
+                    launchSingleTop = true
+                }
                 NavigationEvent.OpenSettings -> navController.switchSection(Settings)
                 is NavigationEvent.OpenGuest -> navController.navigate(GuestDetail(event.guestKey))
                 is NavigationEvent.OpenConsole -> navController.navigate(Console(event.guestKey))
                 is NavigationEvent.OpenScripts -> navController.navigate(Scripts(event.guestKey))
+                is NavigationEvent.OpenNode -> navController.navigate(NodeDetail(event.node))
             }
         }
     }
@@ -75,8 +80,9 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         onSelect = { destination ->
             when (destination) {
                 ProxmoxDestination.Home -> navController.switchSection(Rack)
-                ProxmoxDestination.Monitoring -> navController.switchSection(Monitoring)
-                ProxmoxDestination.History -> navController.switchSection(History)
+                ProxmoxDestination.Guests -> navController.switchSection(Guests)
+                ProxmoxDestination.Nodes -> navController.switchSection(Nodes)
+                ProxmoxDestination.ScriptsCatalog -> navController.switchSection(ScriptsCatalog)
                 ProxmoxDestination.Settings -> navController.switchSection(Settings)
                 // Rail entries without a screen never reach here: the shell only
                 // offers implemented destinations.
@@ -107,14 +113,25 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             composable<Rack> {
                 RackScreen(
                     onSignOut = { navigation.send(NavigationEvent.ResetToConnections) },
-                    onMonitoring = { navigation.send(NavigationEvent.OpenMonitoring) },
+                    onNotifications = { navigation.send(NavigationEvent.OpenNotifications) },
                     onGuestClick = { guest -> navigation.send(NavigationEvent.OpenGuest(guest.key)) },
                 )
             }
-            composable<Monitoring> {
-                MonitoringScreen(
-                    onBack = { navController.popBackStack() },
+            composable<Guests> {
+                GuestsScreen(
                     onGuestClick = { guest -> navigation.send(NavigationEvent.OpenGuest(guest.key)) },
+                )
+            }
+            composable<Nodes> {
+                NodesScreen(
+                    onNodeClick = { node -> navigation.send(NavigationEvent.OpenNode(node)) },
+                )
+            }
+            composable<NodeDetail> { entry ->
+                val route = entry.toRoute<NodeDetail>()
+                NodeDetailScreen(
+                    node = route.node,
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable<GuestDetail> { entry ->
@@ -137,6 +154,9 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     onBack = { navController.popBackStack() },
                 )
             }
+            composable<ScriptsCatalog> {
+                ScriptsCatalogScreen()
+            }
             composable<Scripts> { entry ->
                 val route = entry.toRoute<Scripts>()
                 ScriptsScreen(
@@ -144,14 +164,15 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     onBack = { navController.popBackStack() },
                 )
             }
-            composable<History> {
-                HistoryScreen(
+            composable<Notifications> {
+                NotificationsScreen(
                     onBack = { navController.popBackStack() },
                 )
             }
             composable<Settings> {
                 SettingsScreen(
-                    onBack = { navController.popBackStack() },
+                    onEditServer = { navigation.send(NavigationEvent.OpenConnections) },
+                    onNotifications = { navigation.send(NavigationEvent.OpenNotifications) },
                 )
             }
         }

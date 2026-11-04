@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -17,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -29,46 +32,50 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.appearance.Accent
 import com.prady.proxmie.domain.appearance.AppearancePreferences
 import com.prady.proxmie.domain.appearance.SurfaceStyle
 import com.prady.proxmie.domain.appearance.ThemeMode
+import com.prady.proxmie.domain.connections.SavedConnection
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.theme.ProxmieTheme
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
- * Settings + appearance: theme mode, the 32-accent collection, surface style,
- * contrast and glass sliders, and text scaling to 200%. Every control writes
- * through the appearance repository, so the preview and the app theme read one
- * normalised record.
+ * Settings, 1:1 with Flutter's companion settings: the saved server card, the
+ * appearance record, the notification entry and the About copy. Appearance
+ * writes through one repository so the app theme and this preview never drift.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    onBack: () -> Unit,
+    onEditServer: () -> Unit,
+    onNotifications: () -> Unit,
     viewModel: SettingsViewModel = koinViewModel(),
+    live: LiveConnectionController = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val connection by live.state.collectAsStateWithLifecycle()
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-            )
-        },
+        topBar = { TopAppBar(title = { Text("Settings") }) },
     ) { padding ->
         SettingsContent(
             state = state,
+            saved = connection.saved,
             onMode = viewModel::setMode,
             onAccent = viewModel::setAccent,
             onSurface = viewModel::setSurface,
             onContrast = viewModel::setContrast,
             onGlass = viewModel::setGlassOpacity,
             onTextScale = viewModel::setTextScale,
+            onEditServer = onEditServer,
+            onNotifications = onNotifications,
             modifier = Modifier.padding(padding),
         )
     }
@@ -77,37 +84,83 @@ fun SettingsScreen(
 @Composable
 fun SettingsContent(
     state: AppearancePreferences,
+    saved: SavedConnection?,
     onMode: (ThemeMode) -> Unit,
     onAccent: (Accent) -> Unit,
     onSurface: (SurfaceStyle) -> Unit,
     onContrast: (Float) -> Unit,
     onGlass: (Float) -> Unit,
     onTextScale: (Float) -> Unit,
+    onEditServer: () -> Unit,
+    onNotifications: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                "Make yourself at home.",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                "A few preferences for your companion.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Server", style = MaterialTheme.typography.titleMedium)
+                if (saved == null) {
+                    Text(
+                        "One Proxmox server can be saved on this device, with an optional local backup address.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    OutlinedButton(onClick = onEditServer) { Text("Add a server") }
+                } else {
+                    Text(saved.name, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        saved.primary.url,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    saved.localBackup?.let { backup ->
+                        Text(
+                            "Local backup · ${backup.url}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    OutlinedButton(onClick = onEditServer) { Text("Edit server") }
+                }
+            }
+        }
+
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Appearance", style = MaterialTheme.typography.titleMedium)
                 Text("Theme", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemeMode.entries.forEach { mode ->
-                        OutlinedButton(
+                        FilterChip(
+                            selected = state.mode == mode,
                             onClick = { onMode(mode) },
-                            enabled = state.mode != mode,
-                        ) { Text(mode.name.replaceFirstChar { it.uppercase() }) }
+                            label = { Text(mode.name.replaceFirstChar { it.uppercase() }) },
+                        )
                     }
                 }
                 Text("Surface", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SurfaceStyle.entries.forEach { surface ->
-                        OutlinedButton(
+                        FilterChip(
+                            selected = state.surface == surface,
                             onClick = { onSurface(surface) },
-                            enabled = state.surface != surface,
-                        ) { Text(surface.name.replaceFirstChar { it.uppercase() }) }
+                            label = { Text(surface.name.replaceFirstChar { it.uppercase() }) },
+                        )
                     }
                 }
             }
@@ -176,6 +229,33 @@ fun SettingsContent(
                 )
             }
         }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Notifications", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "History, category preferences and quiet hours for your saved server.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedButton(onClick = onNotifications) { Text("Open notifications") }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("About Proxmie", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Your Proxmox companion. A calmer way to stay close to your lab.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "Your server connection and token stay in secure storage on this device. No hosted account is needed.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                TextButton(onClick = {}) { Text("Compose Multiplatform build") }
+                Spacer(Modifier.height(0.dp))
+            }
+        }
     }
 }
 
@@ -193,12 +273,15 @@ private fun SettingsContentPreview() {
     ProxmieTheme {
         SettingsContent(
             state = AppearancePreferences.Default,
+            saved = null,
             onMode = {},
             onAccent = {},
             onSurface = {},
             onContrast = {},
             onGlass = {},
             onTextScale = {},
+            onEditServer = {},
+            onNotifications = {},
         )
     }
 }

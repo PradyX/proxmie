@@ -48,8 +48,16 @@ class ProxmoxGraphTest {
             assertEquals(ProxmoxDestination.Level.Rail, destination.level)
             assertTrue(!destination.routeName.isNullOrBlank())
         }
-        assertTrue(ProxmoxDestination.Home in ProxmoxDestination.railDestinations)
-        assertTrue(ProxmoxDestination.Monitoring in ProxmoxDestination.railDestinations)
+        assertEquals(
+            listOf(
+                ProxmoxDestination.Home,
+                ProxmoxDestination.Guests,
+                ProxmoxDestination.Nodes,
+                ProxmoxDestination.ScriptsCatalog,
+                ProxmoxDestination.Settings,
+            ),
+            ProxmoxDestination.railDestinations,
+        )
     }
 
     @Test
@@ -63,8 +71,10 @@ class ProxmoxGraphTest {
     @Test
     fun theGraphCarriesEverySectionTheRoadmapNames() {
         val ids = ProxmoxDestination.entries.map { it.id }.toSet()
-        listOf("connections", "home", "detail", "console", "scripts", "history", "settings")
-            .forEach { assertTrue(it in ids, "graph is missing '$it'") }
+        listOf(
+            "connections", "home", "guests", "nodes", "detail", "console",
+            "scripts", "guest-scripts", "notifications", "node-detail", "settings",
+        ).forEach { assertTrue(it in ids, "graph is missing '$it'") }
     }
 
     @Test

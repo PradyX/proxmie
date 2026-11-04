@@ -1,0 +1,295 @@
+package com.prady.proxmie.presentation.screens.guests
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.domain.companion.GuestKind
+import com.prady.proxmie.domain.companion.pluralLabel
+import com.prady.proxmie.domain.companion.shortLabel
+import com.prady.proxmie.domain.inventory.GuestRosterFilter
+import com.prady.proxmie.domain.inventory.GuestStatus
+import com.prady.proxmie.domain.inventory.LiveGuest
+import com.prady.proxmie.domain.inventory.applyRosterFilter
+import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.screens.inventory.FreshnessBanner
+import com.prady.proxmie.presentation.screens.inventory.InventoryUiState
+import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
+import com.prady.proxmie.presentation.screens.inventory.percent
+import com.prady.proxmie.presentation.theme.ProxmieTheme
+import org.koin.compose.viewmodel.koinViewModel
+
+/**
+ * VMs & LXCs: the whole roster, grouped by node, with the same search and
+ * filters as Flutter's inventory view. Native search field, filter chips and
+ * list rows; no custom-drawn controls.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GuestsScreen(
+    onGuestClick: (LiveGuest) -> Unit,
+    viewModel: InventoryViewModel = koinViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    DisposableEffect(viewModel) {
+        viewModel.startMonitoring()
+        onDispose { viewModel.stopMonitoring() }
+    }
+    var filter by remember { mutableStateOf(GuestRosterFilter()) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("VMs & LXCs") },
+                actions = { TextButton(onClick = viewModel::refreshNow) { Text("Refresh") } },
+            )
+        },
+    ) { padding ->
+        GuestsContent(
+            state = state,
+            filter = filter,
+            onFilter = { filter = it },
+            onRefresh = viewModel::refreshNow,
+            onGuestClick = onGuestClick,
+            modifier = Modifier.padding(padding),
+        )
+    }
+}
+
+@Composable
+fun GuestsContent(
+    state: InventoryUiState,
+    filter: GuestRosterFilter,
+    onFilter: (GuestRosterFilter) -> Unit,
+    onRefresh: () -> Unit,
+    onGuestClick: (LiveGuest) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val snapshot = state.snapshot
+    if (snapshot == null) {
+        if (state.loading) {
+            Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            Column(
+                modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    state.failure?.message ?: "I have not read your cluster yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(12.dp))
+                TextButton(onClick = onRefresh) { Text("Read my cluster now") }
+            }
+        }
+        return
+    }
+
+    val visible = snapshot.guests.applyRosterFilter(filter)
+    val byNode = visible.groupBy { it.node }.entries.sortedBy { it.key }
+
+    Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(8.dp))
+        FreshnessBanner(state)
+        state.failure?.let { failure ->
+            Spacer(Modifier.height(8.dp))
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("Refresh failed", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        failure.message ?: "The read did not finish.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = filter.query,
+            onValueChange = { onFilter(filter.copy(query = it)) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Search") },
+            placeholder = { Text("Name, node, id or tag") },
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(
+                selected = filter.kind == null,
+                onClick = { onFilter(filter.copy(kind = null)) },
+                label = { Text("All kinds") },
+            )
+            GuestKind.entries.forEach { kind ->
+                FilterChip(
+                    selected = filter.kind == kind,
+                    onClick = { onFilter(filter.copy(kind = if (filter.kind == kind) null else kind)) },
+                    label = { Text(kind.pluralLabel) },
+                )
+            }
+            FilterChip(
+                selected = filter.status == GuestStatus.running,
+                onClick = {
+                    onFilter(
+                        filter.copy(
+                            status = if (filter.status == GuestStatus.running) null else GuestStatus.running,
+                        ),
+                    )
+                },
+                label = { Text("Running") },
+            )
+            FilterChip(
+                selected = filter.status == GuestStatus.stopped,
+                onClick = {
+                    onFilter(
+                        filter.copy(
+                            status = if (filter.status == GuestStatus.stopped) null else GuestStatus.stopped,
+                        ),
+                    )
+                },
+                label = { Text("Stopped") },
+            )
+            FilterChip(
+                selected = filter.includeTemplates,
+                onClick = { onFilter(filter.copy(includeTemplates = !filter.includeTemplates)) },
+                label = { Text("Templates") },
+            )
+        }
+        Text(
+            if (filter.active) {
+                "${visible.size} of ${snapshot.guests.size} guests"
+            } else {
+                "${visible.size} guests · ${snapshot.running} running · ${snapshot.stopped} stopped"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
+        if (byNode.isEmpty()) {
+            Text(
+                if (snapshot.guests.isEmpty()) {
+                    "This cluster reported no guests. Check the server before assuming it is empty."
+                } else {
+                    "No guest matches these filters."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            return@Column
+        }
+        LazyColumn(Modifier.weight(1f)) {
+            byNode.forEach { (node, guests) ->
+                item(key = "node-$node") {
+                    Text(
+                        node,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                    )
+                }
+                items(guests, key = { it.key }) { guest ->
+                    GuestRosterRow(guest, onClick = { onGuestClick(guest) })
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuestRosterRow(guest: LiveGuest, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(guest.kind.shortLabel, style = MaterialTheme.typography.labelSmall)
+        }
+        Spacer(Modifier.widthIn(min = 12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(guest.name, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                buildString {
+                    append(guest.id)
+                    append(" · ")
+                    append(guest.status.name)
+                    if (guest.template) append(" · template")
+                    guest.lock?.let { append(" · locked: $it") }
+                    if (guest.tags.isNotEmpty()) append(" · ${guest.tags.joinToString(", ")}")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (!guest.template && guest.status == GuestStatus.running) {
+            Text(percent(guest.metrics.cpu), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@FormFactorPreviews
+@Composable
+private fun GuestsContentPreview() {
+    ProxmieTheme {
+        GuestsContent(
+            state = InventoryUiState(),
+            filter = GuestRosterFilter(),
+            onFilter = {},
+            onRefresh = {},
+            onGuestClick = {},
+        )
+    }
+}

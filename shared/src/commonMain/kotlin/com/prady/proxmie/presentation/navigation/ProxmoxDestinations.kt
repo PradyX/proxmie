@@ -1,13 +1,11 @@
 package com.prady.proxmie.presentation.navigation
 
 /**
- * The single source of truth for the Proxmox graph the NavHost must carry:
- * connections → home → detail → console → scripts → history → settings.
+ * The single source of truth for the Proxmox graph the NavHost must carry.
  *
- * A destination whose screen is not ported yet carries no route name and stays
- * out of the rail, so the shell never offers a screen that does not exist. Its
- * [phase] says which roadmap phase brings it in; the graph stays complete in one
- * place while the port catches up.
+ * The rail matches Flutter's five sections — Home, VMs & LXCs, Nodes, Scripts
+ * and Settings. Notifications and node detail are pushed screens, so they are
+ * reachable without taking a section away from the rail.
  */
 enum class ProxmoxDestination(
     val id: String,
@@ -24,20 +22,29 @@ enum class ProxmoxDestination(
     /** The cluster rack: nodes holding their guests. */
     Home("home", "Home", RailGlyph.Home, Level.Rail, 4, "Rack"),
 
-    /** Nodes, storage and guests with explicit freshness. */
-    Monitoring("monitoring", "Monitoring", RailGlyph.Activity, Level.Rail, 4, "Monitoring"),
+    /** The full VM and LXC roster. */
+    Guests("guests", "VMs & LXCs", RailGlyph.Server, Level.Rail, 4, "Guests"),
 
-    /** One guest, pushed from home or monitoring. */
+    /** Every node, with its own readings. */
+    Nodes("nodes", "Nodes", RailGlyph.Activity, Level.Rail, 4, "Nodes"),
+
+    /** One guest, pushed from home, the roster or nodes. */
     Detail("detail", "Guest", RailGlyph.Server, Level.Pushed, 4, "GuestDetail"),
 
     /** Internal LXC terminal / VM graphical console. */
     Console("console", "Console", RailGlyph.Terminal, Level.Pushed, 5, "Console"),
 
-    /** Snapshots, backups, clone, provisioning and community installers. */
-    Scripts("scripts", "Scripts", RailGlyph.Script, Level.Pushed, 6, "Scripts"),
+    /** The public Community Scripts catalog. */
+    ScriptsCatalog("scripts", "Scripts", RailGlyph.Script, Level.Rail, 6, "ScriptsCatalog"),
 
-    /** Notification history timeline. */
-    History("history", "History", RailGlyph.History, Level.Rail, 7, "History"),
+    /** Snapshots, backups, clone, provisioning and installers for one guest. */
+    GuestScripts("guest-scripts", "Guest scripts", RailGlyph.Script, Level.Pushed, 6, "Scripts"),
+
+    /** The receipt and alert timeline. */
+    Notifications("notifications", "Notifications", RailGlyph.History, Level.Pushed, 7, "Notifications"),
+
+    /** One node's live status detail. */
+    NodeDetail("node-detail", "Node", RailGlyph.Activity, Level.Pushed, 7, "NodeDetail"),
 
     /** Settings and appearance. */
     Settings("settings", "Settings", RailGlyph.Settings, Level.Rail, 8, "Settings"),

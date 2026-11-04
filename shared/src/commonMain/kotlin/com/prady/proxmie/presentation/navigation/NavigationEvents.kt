@@ -36,9 +36,6 @@ sealed interface NavigationEvent {
     /** Open the cluster home. */
     data object OpenHome : NavigationEvent
 
-    /** Open live monitoring for the current cluster. */
-    data object OpenMonitoring : NavigationEvent
-
     data class OpenGuest(val guestKey: String) : NavigationEvent
 
     /** Open the console of one guest. */
@@ -47,8 +44,11 @@ sealed interface NavigationEvent {
     /** Open snapshots, backup, clone, provisioning and installers for one guest. */
     data class OpenScripts(val guestKey: String) : NavigationEvent
 
-    /** Open the receipt timeline. */
-    data object OpenHistory : NavigationEvent
+    /** Open one node's live status detail. */
+    data class OpenNode(val node: String) : NavigationEvent
+
+    /** Open the notification and receipt timeline. */
+    data object OpenNotifications : NavigationEvent
 
     /** Open settings and appearance. */
     data object OpenSettings : NavigationEvent

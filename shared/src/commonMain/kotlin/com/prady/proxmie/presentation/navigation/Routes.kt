@@ -20,9 +20,17 @@ data object ServerSetup
 @Serializable
 data object Rack
 
-/** Node, storage and guest readings with explicit freshness. */
+/** VMs & LXCs: the whole roster with search and filters. */
 @Serializable
-data object Monitoring
+data object Guests
+
+/** Every node the cluster reported. */
+@Serializable
+data object Nodes
+
+/** One node's status detail, reached from the nodes list. */
+@Serializable
+data class NodeDetail(val node: String)
 
 /** One guest, addressed by connection + kind + id. */
 @Serializable
@@ -32,13 +40,17 @@ data class GuestDetail(val guestKey: String)
 @Serializable
 data class Console(val guestKey: String)
 
+/** The public Community Scripts catalog, offered by the rail. */
+@Serializable
+data object ScriptsCatalog
+
 /** Snapshots, backup, clone, provisioning and installers for one guest. */
 @Serializable
 data class Scripts(val guestKey: String)
 
 /** The receipt timeline: every guarded mutation this app submitted. */
 @Serializable
-data object History
+data object Notifications
 
 /** Settings and appearance. */
 @Serializable

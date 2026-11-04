@@ -64,6 +64,7 @@ fun appModules() = module {
     // Proxmox read path (nodes, guests, storage) behind the offline cache
     single { com.prady.proxmie.data.inventory.ResourceParser() }
     single { com.prady.proxmie.data.inventory.InventoryRepository(get(), get(), get()) }
+    single { com.prady.proxmie.data.monitoring.NodeStatusParser() }
 
     // Domain + data
 
@@ -73,9 +74,9 @@ fun appModules() = module {
     viewModel { com.prady.proxmie.presentation.screens.inventory.InventoryViewModel(get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.operations.GuestActionsViewModel(get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.console.ConsoleViewModel(get(), get()) }
-    viewModel {
-        com.prady.proxmie.presentation.screens.scripts.ScriptsViewModel(get(), get(), get(), get(), get(), get())
-    }
+    viewModel { com.prady.proxmie.presentation.screens.scripts.ScriptsViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogViewModel(get()) }
+    viewModel { com.prady.proxmie.presentation.screens.nodes.NodeDetailViewModel(get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.history.HistoryViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.settings.SettingsViewModel(get()) }
 }
