@@ -81,6 +81,10 @@ data object BackupCreate
 @Serializable
 data object Notifications
 
+/** The connection's saved service links and guest discovery. */
+@Serializable
+data object Services
+
 /** Settings and appearance. */
 @Serializable
 data object Settings

@@ -54,6 +54,10 @@ class FakeProxmoxTransport(
     var failTaskLog: ConnectionFailure? = null
     var taskLogCalls = 0
     val taskLogStarts = mutableListOf<Int>()
+    var guestInterfacesPayload: Any? = null
+    var failGuestInterfaces: ConnectionFailure? = null
+    var guestInterfacesCalls = 0
+    val guestInterfaceTargets = mutableListOf<GuestTarget>()
     var snapshotsPayload: Any? = null
     var configurationPayload: Any? = null
     var nodePermissionsPayload: Any? = null
@@ -358,6 +362,19 @@ class FakeProxmoxTransport(
         failTrack?.let { throw it }
         guard()
         return taskStatusPayload
+    }
+
+    override suspend fun guestInterfaces(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+    ): Any? {
+        guestInterfacesCalls++
+        guestInterfaceTargets += target
+        failGuestInterfaces?.let { throw it }
+        guard()
+        return guestInterfacesPayload
     }
 
     override suspend fun guestSnapshots(

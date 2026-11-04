@@ -66,6 +66,9 @@ sealed interface NavigationEvent {
     /** Open the notification and receipt timeline. */
     data object OpenNotifications : NavigationEvent
 
+    /** Open the saved service links and guest discovery. */
+    data object OpenServices : NavigationEvent
+
     /** Open settings and appearance. */
     data object OpenSettings : NavigationEvent
 }

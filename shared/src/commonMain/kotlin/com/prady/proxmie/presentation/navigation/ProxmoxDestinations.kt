@@ -62,6 +62,9 @@ enum class ProxmoxDestination(
     BackupDetail("backup-detail", "Backup", RailGlyph.History, Level.Pushed, 9, "BackupDetail"),
     BackupCreate("backup-create", "New backup", RailGlyph.History, Level.Pushed, 9, "BackupCreate"),
 
+    /** Saved service links and guest discovery. */
+    Services("services", "Services", RailGlyph.Server, Level.Pushed, 9, "Services"),
+
     /** Settings and appearance. */
     Settings("settings", "Settings", RailGlyph.Settings, Level.Rail, 8, "Settings"),
     ;

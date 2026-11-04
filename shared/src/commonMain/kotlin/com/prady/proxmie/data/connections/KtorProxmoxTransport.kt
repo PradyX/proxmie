@@ -480,6 +480,23 @@ class KtorProxmoxTransport(
         return request(address, token, certificate, listOf(path))[path]
     }
 
+    override suspend fun guestInterfaces(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+    ): Any? {
+        if (!target.valid) {
+            throw ConnectionFailure(ConnectionProblem.address, "Select a valid VM or LXC and node.")
+        }
+        val path = if (target.kind == GuestKind.vm) {
+            "${target.apiPath}/agent/network-get-interfaces"
+        } else {
+            "${target.apiPath}/interfaces"
+        }
+        return request(address, token, certificate, listOf(path))[path]
+    }
+
     override suspend fun guestSnapshots(
         address: ServerAddress,
         token: RequestAuthentication,

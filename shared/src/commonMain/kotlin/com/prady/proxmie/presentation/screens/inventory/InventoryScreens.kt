@@ -2,6 +2,8 @@ package com.prady.proxmie.presentation.screens.inventory
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,10 +48,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.core.common.nowInstant
+import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.LiveGuest
@@ -57,6 +61,7 @@ import com.prady.proxmie.domain.inventory.LiveInventory
 import com.prady.proxmie.domain.inventory.LiveNode
 import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.domain.storage.StorageMount
+import com.prady.proxmie.domain.services.ServiceLink
 import com.prady.proxmie.domain.storage.StorageStatus
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.adaptive.LocalWindowWidthClass
@@ -64,7 +69,9 @@ import com.prady.proxmie.presentation.adaptive.WindowWidthClass
 import com.prady.proxmie.presentation.adaptive.gridMinCellWidth
 import com.prady.proxmie.presentation.adaptive.rememberSaveableLazyGridState
 import com.prady.proxmie.presentation.adaptive.rememberSaveableLazyListState
+import com.prady.proxmie.presentation.screens.services.ServiceLinksViewModel
 import com.prady.proxmie.presentation.theme.ProxmieTheme
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Duration.Companion.seconds
 
@@ -76,17 +83,31 @@ fun RackScreen(
     onNotifications: () -> Unit,
     onStorage: () -> Unit,
     onBackups: () -> Unit,
+    onServices: () -> Unit,
     onGuestClick: (LiveGuest) -> Unit,
     viewModel: InventoryViewModel = koinViewModel(),
+    serviceLinks: ServiceLinksViewModel = koinViewModel(),
+    live: LiveConnectionController = koinInject(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val links by serviceLinks.state.collectAsStateWithLifecycle()
+    val connection by live.state.collectAsStateWithLifecycle()
+    val uriHandler = LocalUriHandler.current
     MonitorWhileVisible(viewModel)
+    LaunchedEffect(connection.saved?.id, connection.saved?.name) {
+        serviceLinks.attach(
+            connection.saved?.id,
+            connection.saved?.name.orEmpty(),
+            connection.saved?.primary?.url,
+        )
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Your home lab") },
                 actions = {
+                    TextButton(onClick = onServices) { Text("Services") }
                     TextButton(onClick = onNotifications) { Text("Alerts") }
                     TextButton(onClick = onSignOut) { Text("Disconnect") }
                 },
@@ -98,6 +119,11 @@ fun RackScreen(
             onRefresh = viewModel::refreshNow,
             onStorage = onStorage,
             onBackups = onBackups,
+            serviceLinks = links.links,
+            onManageServices = onServices,
+            onOpenService = { link ->
+                runCatching { uriHandler.openUri(link.url) }
+            },
             onGuestClick = onGuestClick,
             modifier = Modifier.padding(padding),
         )
@@ -111,6 +137,9 @@ fun RackContent(
     onGuestClick: (LiveGuest) -> Unit,
     onStorage: () -> Unit = {},
     onBackups: () -> Unit = {},
+    serviceLinks: List<ServiceLink> = emptyList(),
+    onManageServices: () -> Unit = {},
+    onOpenService: (ServiceLink) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val snapshot = state.snapshot
@@ -141,6 +170,35 @@ fun RackContent(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onStorage) { Text("Storage") }
                 OutlinedButton(onClick = onBackups) { Text("Backup schedules") }
+            }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Your services", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = onManageServices) { Text("Manage") }
+                }
+                if (serviceLinks.isEmpty()) {
+                    Text(
+                        "No services yet. Manage services to add one or discover guest services.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        serviceLinks.forEach { link ->
+                            OutlinedButton(onClick = { onOpenService(link) }) {
+                                Text(link.label)
+                            }
+                        }
+                    }
+                }
             }
         }
         state.failure?.let { failure ->

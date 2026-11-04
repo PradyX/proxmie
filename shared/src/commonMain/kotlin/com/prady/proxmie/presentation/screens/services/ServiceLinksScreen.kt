@@ -1,0 +1,538 @@
+package com.prady.proxmie.presentation.screens.services
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.data.connections.LiveConnectionController
+import com.prady.proxmie.domain.inventory.LiveGuest
+import com.prady.proxmie.domain.services.DiscoveredService
+import com.prady.proxmie.domain.services.ServiceAddress
+import com.prady.proxmie.domain.services.ServiceEndpoint
+import com.prady.proxmie.domain.services.ServiceLink
+import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
+import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinViewModel
+
+/**
+ * Managing a connection's services, matching Flutter's surface: saved links
+ * are a local, ordered list opened exactly as stored; discovery is a separate
+ * user-started read of running guests. The screen never invents a loading or
+ * authorization state for the local list.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ServiceLinksScreen(
+    onBack: () -> Unit,
+    viewModel: ServiceLinksViewModel = koinViewModel(),
+    inventoryViewModel: InventoryViewModel = koinViewModel(),
+    live: LiveConnectionController = koinInject(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
+    val connection by live.state.collectAsStateWithLifecycle()
+    val uriHandler = LocalUriHandler.current
+    var editing by remember { mutableStateOf<ServiceLink?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var discovered by remember { mutableStateOf<DiscoveredService?>(null) }
+    var openError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(connection.saved?.id, connection.saved?.name) {
+        viewModel.attach(
+            connection.saved?.id,
+            connection.saved?.name.orEmpty(),
+            connection.saved?.primary?.url,
+        )
+    }
+    DisposableEffect(inventoryViewModel) {
+        inventoryViewModel.startMonitoring()
+        onDispose { inventoryViewModel.stopMonitoring() }
+    }
+
+    fun open(link: ServiceLink) {
+        openError = try {
+            uriHandler.openUri(link.url)
+            null
+        } catch (_: Exception) {
+            "No app on this device can open ${link.url}."
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Your services") },
+                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "Your services.",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Open a service to change its name, address or port, or move it to " +
+                        "change the order Home shows.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (state.connectionId == null) {
+                Card(Modifier.fillMaxWidth()) {
+                    Text(
+                        "Connect a server to manage its services.",
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            } else {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(state.serverName, style = MaterialTheme.typography.titleMedium)
+                            OutlinedButton(onClick = { adding = true }) { Text("Add service") }
+                        }
+                        if (state.loadingLinks) {
+                            CircularProgressIndicator()
+                        } else if (state.links.isEmpty()) {
+                            Text(
+                                "No services yet. Add one with the button, or discover web " +
+                                    "services on your running VMs and LXCs below.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        } else {
+                            state.links.forEachIndexed { index, link ->
+                                ServiceLinkRow(
+                                    link = link,
+                                    index = index,
+                                    lastIndex = state.links.lastIndex,
+                                    onOpen = { open(link) },
+                                    onEdit = { editing = link },
+                                    onMove = { target -> viewModel.move(link.id, target) },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                openError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error)
+                }
+
+                ServiceDiscoverySection(
+                    state = state.discovery,
+                    inventory = inventory,
+                    onStart = { viewModel.startDiscovery(inventory.snapshot?.guests.orEmpty()) },
+                    onStop = viewModel::cancelDiscovery,
+                    onReview = { discovered = it },
+                )
+            }
+        }
+    }
+
+    if (adding) {
+        ServiceLinkDialog(
+            link = null,
+            defaultUrl = state.connectionUrl,
+            onDismiss = { adding = false },
+            onSave = { label, url ->
+                val error = viewModel.add(label, url)
+                if (error == null) adding = false
+                error
+            },
+        )
+    }
+    editing?.let { link ->
+        ServiceLinkDialog(
+            link = link,
+            defaultUrl = state.connectionUrl,
+            onDismiss = { editing = null },
+            onDelete = {
+                viewModel.remove(link.id)
+                editing = null
+            },
+            onSave = { label, url ->
+                val error = viewModel.update(link.id, label, url)
+                if (error == null) editing = null
+                error
+            },
+        )
+    }
+    discovered?.let { result ->
+        ServiceLinkDialog(
+            link = null,
+            discovered = result,
+            defaultUrl = state.connectionUrl,
+            onDismiss = { discovered = null },
+            onSave = { label, url ->
+                val error = viewModel.add(label, url)
+                if (error == null) discovered = null
+                error
+            },
+        )
+    }
+}
+
+@Composable
+private fun ServiceLinkRow(
+    link: ServiceLink,
+    index: Int,
+    lastIndex: Int,
+    onOpen: () -> Unit,
+    onEdit: () -> Unit,
+    onMove: (Int) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            Modifier.weight(1f).clickable(onClick = onOpen).padding(vertical = 8.dp),
+        ) {
+            Text(link.label, style = MaterialTheme.typography.titleSmall)
+            Text(
+                link.addressLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(onClick = { onMove(index - 1) }, enabled = index > 0) { Text("Up") }
+        TextButton(
+            onClick = { onMove(index + 1) },
+            enabled = index < lastIndex,
+        ) { Text("Down") }
+        TextButton(onClick = onEdit) { Text("Edit") }
+    }
+}
+
+@Composable
+private fun ServiceDiscoverySection(
+    state: ServiceDiscoveryUiState,
+    inventory: com.prady.proxmie.presentation.screens.inventory.InventoryUiState,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onReview: (DiscoveredService) -> Unit,
+) {
+    val ready = inventory.snapshot != null && inventory.fresh
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Discover guest services", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Find web services on your running VMs and LXCs. VMs need a running guest " +
+                    "agent to report their IPs. This device must be able to reach the guest " +
+                    "network.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onStart, enabled = ready && !state.busy) {
+                    Text("Discover services")
+                }
+                if (state.busy) {
+                    OutlinedButton(onClick = onStop) { Text("Stop") }
+                }
+            }
+            if (!ready) {
+                Text(
+                    "Reconnect and refresh Home before discovering guest services.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (state.busy) {
+                val fraction = if (state.total == 0) null else {
+                    (state.checked.toFloat() / state.total).coerceIn(0f, 1f)
+                }
+                if (fraction == null) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else {
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Text("${state.checked} / ${state.total} checked")
+            }
+            state.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            state.results.forEach { result ->
+                DiscoveredServiceRow(result, onReview)
+            }
+            if (state.notes.isNotEmpty()) {
+                Text(
+                    "Guests needing attention (${state.notes.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                state.notes.forEach {
+                    Text(it, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoveredServiceRow(result: DiscoveredService, onReview: (DiscoveredService) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(result.label, style = MaterialTheme.typography.titleSmall)
+            Text(
+                "${guestLabel(result.guest)} · ${result.endpoint.uri}",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (result.endpoints.size > 1) {
+                Text(
+                    "Other addresses: ${result.endpoints.size - 1}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (!result.endpoint.verified) {
+                Text(
+                    "TLS could not be verified; check this endpoint before saving.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        TextButton(onClick = { onReview(result) }) { Text("Review") }
+    }
+}
+
+private fun guestLabel(guest: LiveGuest): String =
+    "${if (guest.kind.name == "vm") "VM" else "LXC"} ${guest.id} · ${guest.name}"
+
+/**
+ * One add/edit form. The address starts from the connection, the port box
+ * starts empty for a new service, and the exact URL is shown before anything
+ * is stored. Editing resumes the stored values and keeps the id and position.
+ */
+@Composable
+private fun ServiceLinkDialog(
+    link: ServiceLink?,
+    defaultUrl: String?,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> String?,
+    discovered: DiscoveredService? = null,
+    onDelete: (() -> Unit)? = null,
+) {
+    val initial = remember(link, discovered, defaultUrl) {
+        val source = when {
+            discovered != null -> discovered.endpoint.uri
+            link != null -> link.url
+            else -> defaultUrl
+        }
+        val parts = source?.let(ServiceAddress::fromUrl)
+        val fallbackParts = defaultUrl?.let(ServiceAddress::fromUrl)
+        FormSeed(
+            name = link?.label ?: discovered?.label.orEmpty(),
+            scheme = parts?.scheme ?: "https",
+            location = parts?.host?.let { if (':' in it) "[$it]" else it }.orEmpty(),
+            path = parts?.suffix.orEmpty(),
+            port = when {
+                parts == null -> ""
+                discovered != null -> parts.port?.toString().orEmpty()
+                link != null -> parts.port?.toString().orEmpty()
+                else -> ""
+            },
+            fallbackPort = if (discovered == null && link == null) {
+                fallbackParts?.port?.toString().orEmpty()
+            } else {
+                ""
+            },
+            connectionPrefix = fallbackParts?.host?.let(ServiceAddress::hostPrefix),
+        )
+    }
+    var name by remember(initial) { mutableStateOf(initial.name) }
+    var scheme by remember(initial) { mutableStateOf(initial.scheme) }
+    var location by remember(initial) { mutableStateOf(initial.location + initial.path) }
+    var port by remember(initial) { mutableStateOf(initial.port) }
+    var addressTouched by remember(initial) { mutableStateOf(link != null || discovered != null) }
+    var error by remember(initial) { mutableStateOf<String?>(null) }
+    var selectedEndpoint by remember(initial) { mutableStateOf(discovered?.endpoint) }
+
+    fun chooseEndpoint(endpoint: ServiceEndpoint) {
+        val parts = ServiceAddress.fromUrl(endpoint.uri) ?: return
+        selectedEndpoint = endpoint
+        scheme = parts.scheme
+        location = parts.host.let { if (':' in it) "[$it]" else it } + parts.suffix
+        port = parts.port?.toString().orEmpty()
+        addressTouched = true
+    }
+
+    val effectivePort = when {
+        port.isNotBlank() -> port
+        discovered == null && link == null -> initial.fallbackPort
+        else -> ""
+    }
+    val preview = ServiceAddress.compose(scheme, location, effectivePort)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (link == null) "Add a service" else "Edit service") },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { value ->
+                        val prefix = ServiceAddress.hostPrefix(location)
+                        if (!addressTouched && initial.connectionPrefix != null &&
+                            prefix != null && !addressTouched
+                        ) {
+                            val label = ServiceAddress.hostLabelFromName(value)
+                                ?: initial.connectionPrefix
+                            val swapped = ServiceAddress.withHostPrefix(location, label)
+                            if (swapped != null) location = swapped
+                        }
+                        name = value
+                    },
+                    label = { Text("Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (discovered != null && discovered.endpoints.size > 1) {
+                    Text("Discovered address", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        discovered.endpoints.forEach { endpoint ->
+                            FilterChip(
+                                selected = selectedEndpoint == endpoint,
+                                onClick = { chooseEndpoint(endpoint) },
+                                label = { Text(endpoint.host) },
+                            )
+                        }
+                    }
+                }
+                Text("Scheme", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ServiceAddress.schemes.forEach { candidate ->
+                        FilterChip(
+                            selected = scheme == candidate,
+                            onClick = { scheme = candidate },
+                            label = { Text(candidate) },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = location,
+                    onValueChange = { value ->
+                        addressTouched = true
+                        val pasted = ServiceAddress.fromUrl(value)
+                        if (pasted != null && "://" in value) {
+                            scheme = pasted.scheme
+                            location = pasted.host.let { if (':' in it) "[$it]" else it } + pasted.suffix
+                            port = pasted.port?.toString().orEmpty()
+                        } else {
+                            location = value
+                        }
+                    },
+                    label = { Text("Address") },
+                    placeholder = { Text("media.lan") },
+                    supportingText = { Text("Starts as your connection address. Edit it if the service runs elsewhere.") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = port,
+                    onValueChange = { port = it.filter(Char::isDigit).take(5) },
+                    label = { Text("Port") },
+                    placeholder = { Text("8096") },
+                    supportingText = {
+                        Text(
+                            if (initial.fallbackPort.isEmpty()) {
+                                "Leave it empty for the default http or https port."
+                            } else {
+                                "Leave it empty to keep your connection's port (${initial.fallbackPort})."
+                            },
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Opens", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    preview ?: "Enter an address to see the exact URL.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val url = ServiceAddress.compose(scheme, location, effectivePort)
+                if (url == null) {
+                    error = "That address cannot be opened. Use an http:// or https:// " +
+                        "hostname or IP address."
+                    return@Button
+                }
+                val failure = onSave(name, url)
+                if (failure != null) error = failure
+            }) { Text(if (link == null) "Add service" else "Save changes") }
+        },
+        dismissButton = {
+            Row {
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) { Text("Delete") }
+                }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
+}
+
+private data class FormSeed(
+    val name: String,
+    val scheme: String,
+    val location: String,
+    val path: String,
+    val port: String,
+    val fallbackPort: String,
+    val connectionPrefix: String?,
+)

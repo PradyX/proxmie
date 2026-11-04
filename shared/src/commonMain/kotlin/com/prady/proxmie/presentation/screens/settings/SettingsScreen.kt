@@ -56,6 +56,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun SettingsScreen(
     onEditServer: () -> Unit,
     onNotifications: () -> Unit,
+    onServices: () -> Unit,
     viewModel: SettingsViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
 ) {
@@ -76,6 +77,7 @@ fun SettingsScreen(
             onTextScale = viewModel::setTextScale,
             onEditServer = onEditServer,
             onNotifications = onNotifications,
+            onServices = onServices,
             modifier = Modifier.padding(padding),
         )
     }
@@ -93,6 +95,7 @@ fun SettingsContent(
     onTextScale: (Float) -> Unit,
     onEditServer: () -> Unit,
     onNotifications: () -> Unit,
+    onServices: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -232,6 +235,18 @@ fun SettingsContent(
 
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Your services", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Saved links open exactly where you point them. Discovery reads guest IPs " +
+                        "through your server connection.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedButton(onClick = onServices) { Text("Manage services") }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Notifications", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "History, category preferences and quiet hours for your saved server.",
@@ -282,6 +297,7 @@ private fun SettingsContentPreview() {
             onTextScale = {},
             onEditServer = {},
             onNotifications = {},
+            onServices = {},
         )
     }
 }

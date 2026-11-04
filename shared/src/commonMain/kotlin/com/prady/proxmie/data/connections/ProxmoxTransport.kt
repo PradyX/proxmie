@@ -223,6 +223,17 @@ interface ProxmoxTransport {
         operation: com.prady.proxmie.domain.operations.GuestOperation,
     ): Any?
 
+    /**
+     * `agent/network-get-interfaces` for a VM or `interfaces` for an LXC.
+     * Read-only, credential-scoped, and validated against one guest target.
+     */
+    suspend fun guestInterfaces(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+    ): Any?
+
     /** Snapshots for one guest, plus whether the server exposes the feature. */
     suspend fun guestSnapshots(
         address: ServerAddress,

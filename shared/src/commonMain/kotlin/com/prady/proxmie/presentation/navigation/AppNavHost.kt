@@ -25,6 +25,7 @@ import com.prady.proxmie.presentation.screens.activity.GuestActivityScreen
 import com.prady.proxmie.presentation.screens.operations.GuestDetailScreen
 import com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogScreen
 import com.prady.proxmie.presentation.screens.scripts.ScriptsScreen
+import com.prady.proxmie.presentation.screens.services.ServiceLinksScreen
 import com.prady.proxmie.presentation.screens.settings.SettingsScreen
 import com.prady.proxmie.presentation.screens.splash.SplashScreen
 import com.prady.proxmie.presentation.screens.storage.BackupCreateScreen
@@ -75,6 +76,9 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     launchSingleTop = true
                 }
                 NavigationEvent.OpenSettings -> navController.switchSection(Settings)
+                NavigationEvent.OpenServices -> navController.navigate(Services) {
+                    launchSingleTop = true
+                }
                 is NavigationEvent.OpenGuest -> navController.navigate(GuestDetail(event.guestKey))
                 is NavigationEvent.OpenConsole -> navController.navigate(Console(event.guestKey))
                 is NavigationEvent.OpenScripts -> navController.navigate(Scripts(event.guestKey))
@@ -143,8 +147,12 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     onNotifications = { navigation.send(NavigationEvent.OpenNotifications) },
                     onStorage = { navigation.send(NavigationEvent.OpenStorage) },
                     onBackups = { navigation.send(NavigationEvent.OpenBackups) },
+                    onServices = { navigation.send(NavigationEvent.OpenServices) },
                     onGuestClick = { guest -> navigation.send(NavigationEvent.OpenGuest(guest.key)) },
                 )
+            }
+            composable<Services> {
+                ServiceLinksScreen(onBack = { navController.popBackStack() })
             }
             composable<Guests> {
                 GuestsScreen(
@@ -267,6 +275,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 SettingsScreen(
                     onEditServer = { navigation.send(NavigationEvent.OpenConnections) },
                     onNotifications = { navigation.send(NavigationEvent.OpenNotifications) },
+                    onServices = { navigation.send(NavigationEvent.OpenServices) },
                 )
             }
         }
