@@ -51,6 +51,10 @@ class FakeProxmoxTransport(
     var taskStatusPayload: Any? = null
     var snapshotsPayload: Any? = null
     var configurationPayload: Any? = null
+    var nodeDisksPayload: Any? = null
+    var diskSmartPayload: Any? = null
+    var backupJobsPayload: Any? = null
+    var backupJobPayload: Any? = null
     var changePayload: Any? = null
     var clonePayload: Any? = null
     var createPayload: Any? = null
@@ -136,6 +140,46 @@ class FakeProxmoxTransport(
     ): Any? {
         guard()
         return storageContentPayload
+    }
+
+    override suspend fun nodeDisks(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+    ): Any? {
+        guard()
+        return nodeDisksPayload
+    }
+
+    override suspend fun diskSmart(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        device: String,
+    ): Any? {
+        guard()
+        return diskSmartPayload
+    }
+
+    override suspend fun clusterBackupJobs(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+    ): Any? {
+        guard()
+        return backupJobsPayload
+    }
+
+    override suspend fun clusterBackupJob(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        id: String,
+    ): Any? {
+        guard()
+        return backupJobPayload
     }
 
     override suspend fun guestPreflight(

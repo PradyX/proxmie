@@ -30,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,145 +68,14 @@ import com.prady.proxmie.presentation.theme.ProxmieTheme
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Duration.Companion.seconds
 
-/** Monitoring: what the cluster is doing right now, with honest freshness. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun MonitoringScreen(
-    onBack: () -> Unit,
-    onGuestClick: (LiveGuest) -> Unit,
-    viewModel: InventoryViewModel = koinViewModel(),
-) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    MonitorWhileVisible(viewModel)
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Monitoring") },
-                navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Back") }
-                },
-                actions = {
-                    TextButton(
-                        onClick = viewModel::refreshNow,
-                        enabled = !state.loading,
-                    ) { Text(if (state.loading) "Reading…" else "Refresh") }
-                },
-            )
-        },
-    ) { padding ->
-        MonitoringContent(
-            state = state,
-            onRefresh = viewModel::refreshNow,
-            onGuestClick = onGuestClick,
-            modifier = Modifier.padding(padding),
-        )
-    }
-}
-
-@Composable
-fun MonitoringContent(
-    state: InventoryUiState,
-    onRefresh: () -> Unit,
-    onGuestClick: (LiveGuest) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val snapshot = state.snapshot
-    if (snapshot == null) {
-        if (state.loading) {
-            Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        } else {
-            EmptyCluster(state, onRefresh, modifier)
-        }
-        return
-    }
-    val widthClass = LocalWindowWidthClass.current
-    if (widthClass == WindowWidthClass.Expanded) {
-        // Desktop and tablet landscape: readings on the left, capacity and the
-        // guest roster on the right, so a live cluster is never one long scroll.
-        Row(modifier.fillMaxSize()) {
-            LazyColumn(
-                state = rememberSaveableLazyListState(),
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                monitoringReadings(state, snapshot)
-            }
-            VerticalDivider()
-            LazyColumn(
-                state = rememberSaveableLazyListState(),
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                monitoringCapacity(snapshot, onGuestClick)
-            }
-        }
-    } else {
-        LazyColumn(
-            state = rememberSaveableLazyListState(),
-            modifier = modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            monitoringReadings(state, snapshot)
-            monitoringCapacity(snapshot, onGuestClick)
-        }
-    }
-}
-
-/** Nodes and how fresh their readings are — the left pane on wide windows. */
-private fun LazyListScope.monitoringReadings(state: InventoryUiState, snapshot: LiveInventory) {
-    item { FreshnessBanner(state) }
-    state.failure?.let { failure ->
-        item { Notice("Refresh failed", failure.message ?: "The read did not finish.") }
-    }
-    if (snapshot.partial) {
-        item {
-            Notice(
-                "Some readings were skipped",
-                "${snapshot.skippedRows} row(s) and ${snapshot.invalidMetrics} metric(s) " +
-                    "could not be read. Showing what the server sent.",
-            )
-        }
-    }
-    item { ClusterTotals(snapshot) }
-    if (snapshot.nodes.isNotEmpty()) {
-        item { SectionTitle("Nodes") }
-        items(snapshot.nodes, key = { "node-${it.name}" }) { node ->
-            NodeCard(node)
-        }
-    }
-}
-
-/** Storage and guests — the right pane on wide windows. */
-private fun LazyListScope.monitoringCapacity(
-    snapshot: LiveInventory,
-    onGuestClick: (LiveGuest) -> Unit,
-) {
-    if (snapshot.storages.isNotEmpty()) {
-        item { SectionTitle("Storage") }
-        items(snapshot.storages, key = { "storage-${it.target.node}-${it.target.storage}" }) {
-            StorageCard(it)
-        }
-    }
-    if (snapshot.guests.isNotEmpty()) {
-        item { SectionTitle("Guests") }
-        items(snapshot.guests, key = { it.key }) { guest ->
-            GuestRow(guest, onClick = { onGuestClick(guest) })
-        }
-    }
-}
-
 /** Rack: the cluster as nodes holding their guests. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RackScreen(
     onSignOut: () -> Unit,
     onNotifications: () -> Unit,
+    onStorage: () -> Unit,
+    onBackups: () -> Unit,
     onGuestClick: (LiveGuest) -> Unit,
     viewModel: InventoryViewModel = koinViewModel(),
 ) {
@@ -226,6 +96,8 @@ fun RackScreen(
         RackContent(
             state = state,
             onRefresh = viewModel::refreshNow,
+            onStorage = onStorage,
+            onBackups = onBackups,
             onGuestClick = onGuestClick,
             modifier = Modifier.padding(padding),
         )
@@ -237,6 +109,8 @@ fun RackContent(
     state: InventoryUiState,
     onRefresh: () -> Unit,
     onGuestClick: (LiveGuest) -> Unit,
+    onStorage: () -> Unit = {},
+    onBackups: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val snapshot = state.snapshot
@@ -263,6 +137,12 @@ fun RackContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) { FreshnessBanner(state) }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onStorage) { Text("Storage") }
+                OutlinedButton(onClick = onBackups) { Text("Backup schedules") }
+            }
+        }
         state.failure?.let { failure ->
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Notice("Refresh failed", failure.message ?: "The read did not finish.")
@@ -571,17 +451,5 @@ internal fun relative(from: kotlin.time.Instant, now: kotlin.time.Instant): Stri
         seconds < 3600 -> "${seconds / 60}m ago"
         seconds < 86400 -> "${seconds / 3600}h ago"
         else -> "${seconds / 86400}d ago"
-    }
-}
-
-@FormFactorPreviews
-@Composable
-private fun MonitoringContentPreview() {
-    ProxmieTheme {
-        MonitoringContent(
-            state = InventoryUiState(),
-            onRefresh = {},
-            onGuestClick = {},
-        )
     }
 }

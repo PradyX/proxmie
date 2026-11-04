@@ -244,6 +244,55 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
         return request(address, token, certificate, listOf(path))[path]
     }
 
+    override suspend fun nodeDisks(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+    ): Any? {
+        val path = "nodes/${requireNode(node)}/disks/list"
+        return request(address, token, certificate, listOf(path))[path]
+    }
+
+    override suspend fun diskSmart(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        device: String,
+    ): Any? {
+        if (!DEVICE_PATH.matches(device)) {
+            throw ConnectionFailure(
+                ConnectionProblem.address,
+                "Enter a device path such as /dev/sda. Proxmox reads SMART from one device at a time.",
+            )
+        }
+        val path = "nodes/${requireNode(node)}/disks/smart?disk=${encodeComponent(device)}"
+        return request(address, token, certificate, listOf(path))[path]
+    }
+
+    override suspend fun clusterBackupJobs(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+    ): Any? {
+        val path = "cluster/backup"
+        return request(address, token, certificate, listOf(path))[path]
+    }
+
+    override suspend fun clusterBackupJob(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        id: String,
+    ): Any? {
+        if (!BACKUP_JOB_ID.matches(id)) {
+            throw ConnectionFailure(ConnectionProblem.address, "Select a valid backup job.")
+        }
+        val path = "cluster/backup/${encodeComponent(id)}"
+        return request(address, token, certificate, listOf(path))[path]
+    }
+
     override suspend fun guestPreflight(
         address: ServerAddress,
         token: RequestAuthentication,
@@ -602,5 +651,7 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
 
     private companion object {
         private val NODE_SEGMENT = Regex("""^[A-Za-z0-9][A-Za-z0-9-]{0,63}$""")
+        private val DEVICE_PATH = Regex("""^/dev/[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$""")
+        private val BACKUP_JOB_ID = Regex("""^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$""")
     }
 }

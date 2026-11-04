@@ -46,6 +46,15 @@ enum class ProxmoxDestination(
     /** One node's live status detail. */
     NodeDetail("node-detail", "Node", RailGlyph.Activity, Level.Pushed, 7, "NodeDetail"),
 
+    /** Storage mounts and their backup content. */
+    Storage("storage", "Storage", RailGlyph.Server, Level.Pushed, 9, "Storage"),
+    StorageDetail("storage-detail", "Storage", RailGlyph.Server, Level.Pushed, 9, "StorageDetail"),
+    StorageSmart("storage-smart", "SMART", RailGlyph.Activity, Level.Pushed, 9, "StorageSmart"),
+
+    /** Server-owned backup schedules. */
+    Backups("backups", "Backups", RailGlyph.History, Level.Pushed, 9, "Backups"),
+    BackupDetail("backup-detail", "Backup", RailGlyph.History, Level.Pushed, 9, "BackupDetail"),
+
     /** Settings and appearance. */
     Settings("settings", "Settings", RailGlyph.Settings, Level.Rail, 8, "Settings"),
     ;

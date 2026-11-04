@@ -84,6 +84,38 @@ interface ProxmoxTransport {
         storage: String,
     ): Any?
 
+    /** `/nodes/{node}/disks/list` — the node's physical disks, read on demand. */
+    suspend fun nodeDisks(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+    ): Any?
+
+    /** `/nodes/{node}/disks/smart?disk=…` — one device's SMART report. */
+    suspend fun diskSmart(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        device: String,
+    ): Any?
+
+    /** `/cluster/backup` — server-owned backup schedules. */
+    suspend fun clusterBackupJobs(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+    ): Any?
+
+    /** `/cluster/backup/{id}` — one schedule's full configuration. */
+    suspend fun clusterBackupJob(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        id: String,
+    ): Any?
+
     /**
      * Permission and current-state check for a power action. Read before the
      * POST so a refused action never reaches the server.

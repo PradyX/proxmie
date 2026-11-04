@@ -25,6 +25,11 @@ import com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogScreen
 import com.prady.proxmie.presentation.screens.scripts.ScriptsScreen
 import com.prady.proxmie.presentation.screens.settings.SettingsScreen
 import com.prady.proxmie.presentation.screens.splash.SplashScreen
+import com.prady.proxmie.presentation.screens.storage.BackupDetailScreen
+import com.prady.proxmie.presentation.screens.storage.BackupsScreen
+import com.prady.proxmie.presentation.screens.storage.DiskSmartScreen
+import com.prady.proxmie.presentation.screens.storage.StorageDetailScreen
+import com.prady.proxmie.presentation.screens.storage.StorageScreen
 import org.koin.compose.koinInject
 
 /**
@@ -71,6 +76,19 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 is NavigationEvent.OpenConsole -> navController.navigate(Console(event.guestKey))
                 is NavigationEvent.OpenScripts -> navController.navigate(Scripts(event.guestKey))
                 is NavigationEvent.OpenNode -> navController.navigate(NodeDetail(event.node))
+                NavigationEvent.OpenStorage -> navController.navigate(Storage) {
+                    launchSingleTop = true
+                }
+                is NavigationEvent.OpenStorageDetail -> navController.navigate(
+                    StorageDetail(event.node, event.storage),
+                )
+                is NavigationEvent.OpenSmart -> navController.navigate(
+                    StorageSmart(event.node, event.storage),
+                )
+                NavigationEvent.OpenBackups -> navController.navigate(Backups) {
+                    launchSingleTop = true
+                }
+                is NavigationEvent.OpenBackup -> navController.navigate(BackupDetail(event.id))
             }
         }
     }
@@ -114,6 +132,8 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 RackScreen(
                     onSignOut = { navigation.send(NavigationEvent.ResetToConnections) },
                     onNotifications = { navigation.send(NavigationEvent.OpenNotifications) },
+                    onStorage = { navigation.send(NavigationEvent.OpenStorage) },
+                    onBackups = { navigation.send(NavigationEvent.OpenBackups) },
                     onGuestClick = { guest -> navigation.send(NavigationEvent.OpenGuest(guest.key)) },
                 )
             }
@@ -161,6 +181,49 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 val route = entry.toRoute<Scripts>()
                 ScriptsScreen(
                     guestKey = route.guestKey,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<Storage> {
+                StorageScreen(
+                    onBack = { navController.popBackStack() },
+                    onStorageClick = { target ->
+                        navigation.send(
+                            NavigationEvent.OpenStorageDetail(target.node, target.storage),
+                        )
+                    },
+                    onBackups = { navigation.send(NavigationEvent.OpenBackups) },
+                )
+            }
+            composable<StorageDetail> { entry ->
+                val route = entry.toRoute<StorageDetail>()
+                StorageDetailScreen(
+                    node = route.node,
+                    storage = route.storage,
+                    onBack = { navController.popBackStack() },
+                    onSmart = { node, storage ->
+                        navigation.send(NavigationEvent.OpenSmart(node, storage))
+                    },
+                )
+            }
+            composable<StorageSmart> { entry ->
+                val route = entry.toRoute<StorageSmart>()
+                DiskSmartScreen(
+                    node = route.node,
+                    storage = route.storage,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<Backups> {
+                BackupsScreen(
+                    onBack = { navController.popBackStack() },
+                    onJobClick = { id -> navigation.send(NavigationEvent.OpenBackup(id)) },
+                )
+            }
+            composable<BackupDetail> { entry ->
+                val route = entry.toRoute<BackupDetail>()
+                BackupDetailScreen(
+                    id = route.id,
                     onBack = { navController.popBackStack() },
                 )
             }

@@ -48,6 +48,23 @@ data object ScriptsCatalog
 @Serializable
 data class Scripts(val guestKey: String)
 
+/** Storage mounts and their backup content. */
+@Serializable
+data object Storage
+
+@Serializable
+data class StorageDetail(val node: String, val storage: String)
+
+@Serializable
+data class StorageSmart(val node: String, val storage: String)
+
+/** Server-owned backup schedules. */
+@Serializable
+data object Backups
+
+@Serializable
+data class BackupDetail(val id: String)
+
 /** The receipt timeline: every guarded mutation this app submitted. */
 @Serializable
 data object Notifications
