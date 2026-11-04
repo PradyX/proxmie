@@ -280,6 +280,8 @@ class FakeProxmoxTransport(
         return taskStatusPayload
     }
 
+    val createdBodies = mutableListOf<Map<String, Any?>>()
+
     override suspend fun createGuest(
         address: ServerAddress,
         token: RequestAuthentication,
@@ -289,6 +291,7 @@ class FakeProxmoxTransport(
         body: Map<String, Any?>,
     ): Any? {
         createCalls++
+        createdBodies.add(body)
         guard()
         return createPayload
     }

@@ -2,6 +2,7 @@ package com.prady.proxmie.data.changes
 
 import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.data.connections.ProxmoxTransport
+import com.prady.proxmie.domain.changes.CloudInitPreset
 import com.prady.proxmie.domain.changes.GuestChange
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestSnapshots
@@ -191,6 +192,24 @@ class GuestChangesRepository(
         if (raw !is String || raw.isEmpty()) throw ChangeParser.invalid
         return raw
     }
+
+    /**
+     * Creates a VM or LXC with a cloud-init preset merged in. The preset must
+     * belong to [connectionId]; anything else is refused before any request.
+     */
+    suspend fun createWithPreset(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        kind: GuestKind,
+        body: Map<String, Any?>,
+        preset: CloudInitPreset,
+        connectionId: String,
+    ): String = create(
+        address, token, certificate, node, kind,
+        ChangeParser.applyPreset(body, preset, connectionId),
+    )
 
     /** Creates a VM or LXC from a validated body, after reading the node. */
     suspend fun create(

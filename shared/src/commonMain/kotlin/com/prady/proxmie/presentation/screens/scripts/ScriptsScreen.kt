@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.domain.changes.CloudInitPreset
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestSnapshots
 import com.prady.proxmie.domain.changes.validSnapshotName
@@ -107,6 +108,9 @@ fun ScriptsScreen(
             onRequestClone = viewModel::requestClone,
             onConfirmClone = viewModel::confirmClone,
             onRequestProvision = viewModel::requestProvision,
+            presets = state.presets,
+            onSavePreset = viewModel::savePreset,
+            onDeletePreset = viewModel::deletePreset,
             onDismissPending = viewModel::dismissPending,
             onDismissReceipt = viewModel::dismissReceipt,
             modifier = Modifier.padding(padding),
@@ -130,7 +134,10 @@ fun ScriptsContent(
     onConfirmDelete: () -> Unit,
     onRequestClone: (Map<String, Any?>) -> Unit,
     onConfirmClone: () -> Unit,
-    onRequestProvision: (String, GuestKind, Map<String, Any?>) -> Unit,
+    onRequestProvision: (String, GuestKind, Map<String, Any?>, String?) -> Unit,
+    presets: List<CloudInitPreset>,
+    onSavePreset: (String, String, String, String, String, String, String) -> Unit,
+    onDeletePreset: (String) -> Unit,
     onDismissPending: () -> Unit,
     onDismissReceipt: () -> Unit,
     modifier: Modifier = Modifier,
@@ -138,6 +145,7 @@ fun ScriptsContent(
     var snapshotDialog by remember { mutableStateOf(false) }
     var cloneDialog by remember { mutableStateOf(false) }
     var provisionDialog by remember { mutableStateOf(false) }
+    var presetDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -177,6 +185,38 @@ fun ScriptsContent(
                     style = MaterialTheme.typography.bodySmall,
                 )
                 OutlinedButton(onClick = { cloneDialog = true }) { Text("Clone guest") }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Cloud-init presets", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Reusable cloud-init identities for new guests on this server. " +
+                        "Only public keys are stored — never passwords or private keys.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (presets.isEmpty()) {
+                    Text("No presets saved for this server.", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    presets.forEach { preset ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(preset.name, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "${preset.user} · ${preset.ipv4}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            TextButton(onClick = { onDeletePreset(preset.id) }) { Text("Delete") }
+                        }
+                    }
+                }
+                OutlinedButton(onClick = { presetDialog = true }) { Text("New preset") }
             }
         }
 
@@ -306,14 +346,24 @@ fun ScriptsContent(
             },
         )
     }
+    if (presetDialog) {
+        PresetDialog(
+            onDismiss = { presetDialog = false },
+            onConfirm = { name, user, sshKeys, ipv4, gateway, nameserver, searchDomain ->
+                presetDialog = false
+                onSavePreset(name, user, sshKeys, ipv4, gateway, nameserver, searchDomain)
+            },
+        )
+    }
     if (provisionDialog) {
         ProvisionDialog(
             node = guest.node,
             kind = guest.kind,
+            presets = presets,
             onDismiss = { provisionDialog = false },
-            onConfirm = { kind, body ->
+            onConfirm = { kind, body, presetId ->
                 provisionDialog = false
-                onRequestProvision(guest.node, kind, body)
+                onRequestProvision(guest.node, kind, body, presetId)
             },
         )
     }
@@ -548,15 +598,80 @@ private fun CloneDialog(node: String, onDismiss: () -> Unit, onConfirm: (Map<Str
 }
 
 @Composable
+private fun PresetDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String, String, String, String, String, String, String) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("") }
+    var sshKeys by remember { mutableStateOf("") }
+    var ipv4 by remember { mutableStateOf("dhcp") }
+    var gateway by remember { mutableStateOf("") }
+    var nameserver by remember { mutableStateOf("") }
+    var searchDomain by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New cloud-init preset") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it },
+                    label = { Text("Name") }, singleLine = true,
+                )
+                OutlinedTextField(
+                    value = user, onValueChange = { user = it },
+                    label = { Text("User") }, singleLine = true,
+                )
+                OutlinedTextField(
+                    value = sshKeys, onValueChange = { sshKeys = it },
+                    label = { Text("Public SSH keys") }, minLines = 2,
+                )
+                OutlinedTextField(
+                    value = ipv4, onValueChange = { ipv4 = it },
+                    label = { Text("IPv4 (dhcp or address/prefix)") }, singleLine = true,
+                )
+                OutlinedTextField(
+                    value = gateway, onValueChange = { gateway = it },
+                    label = { Text("Gateway (optional)") }, singleLine = true,
+                )
+                OutlinedTextField(
+                    value = nameserver, onValueChange = { nameserver = it },
+                    label = { Text("DNS servers (optional)") }, singleLine = true,
+                )
+                OutlinedTextField(
+                    value = searchDomain, onValueChange = { searchDomain = it },
+                    label = { Text("Search domain (optional)") }, singleLine = true,
+                )
+                Text(
+                    "Keys stay public-only: a pasted private key is refused, never stored.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirm(name, user, sshKeys, ipv4.trim(), gateway.trim(), nameserver.trim(), searchDomain.trim())
+                },
+                enabled = name.isNotBlank() && user.isNotBlank() && sshKeys.isNotBlank(),
+            ) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
 private fun ProvisionDialog(
     node: String,
     kind: GuestKind,
+    presets: List<CloudInitPreset>,
     onDismiss: () -> Unit,
-    onConfirm: (GuestKind, Map<String, Any?>) -> Unit,
+    onConfirm: (GuestKind, Map<String, Any?>, String?) -> Unit,
 ) {
     var vmid by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var storage by remember { mutableStateOf("local-lvm") }
+    var presetId by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("New guest on $node") },
@@ -574,6 +689,16 @@ private fun ProvisionDialog(
                     value = storage, onValueChange = { storage = it },
                     label = { Text("Storage") }, singleLine = true,
                 )
+                if (presets.isNotEmpty()) {
+                    Text("Cloud-init preset", style = MaterialTheme.typography.labelLarge)
+                    if (presetId == null) Button(onClick = {}) { Text("None") }
+                    else OutlinedButton(onClick = { presetId = null }) { Text("None") }
+                    presets.forEach { preset ->
+                        val label = "${preset.name} (${preset.user})"
+                        if (presetId == preset.id) Button(onClick = {}) { Text(label) }
+                        else OutlinedButton(onClick = { presetId = preset.id }) { Text(label) }
+                    }
+                }
                 Text(
                     "A 1 GiB disk and small defaults are used; adjust in Proxmox afterwards.",
                     style = MaterialTheme.typography.bodySmall,
@@ -597,7 +722,7 @@ private fun ProvisionDialog(
                             "net0" to "name=eth0,bridge=vmbr0,ip=dhcp",
                         )
                     }
-                    onConfirm(kind, body)
+                    onConfirm(kind, body, presetId)
                 },
                 enabled = vmid.trim().toLongOrNull() != null && name.isNotBlank(),
             ) { Text("Create") }
@@ -658,7 +783,8 @@ private fun ScriptsContentPreview() {
             onSelectScript = {}, onDismissPlan = {}, onNodeShell = {},
             onRequestChange = { _, _ -> }, onConfirmChange = {},
             onRequestDelete = {}, onConfirmDelete = {},
-            onRequestClone = {}, onConfirmClone = {}, onRequestProvision = { _, _, _ -> },
+            onRequestClone = {}, onConfirmClone = {}, onRequestProvision = { _, _, _, _ -> },
+            presets = emptyList(), onSavePreset = { _, _, _, _, _, _, _ -> }, onDeletePreset = {},
             onDismissPending = {}, onDismissReceipt = {},
         )
     }

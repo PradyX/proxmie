@@ -249,4 +249,34 @@ class ChangeParserTest {
             )
         }
     }
+
+    @Test
+    fun provisioningAcceptsCloudInitDnsAndImageType() {
+        ChangeParser.validateProvision(
+            "pve1", GuestKind.vm,
+            mapOf(
+                "vmid" to 200, "name" to "web", "memory" to 1024, "scsi0" to "local-lvm:1",
+                "ciuser" to "operator", "ipconfig0" to "ip=dhcp",
+                "nameserver" to "1.1.1.1 8.8.8.8", "citype" to "nocloud",
+            ),
+        )
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.validateProvision(
+                "pve1", GuestKind.vm,
+                mapOf(
+                    "vmid" to 200, "name" to "web", "memory" to 1024, "scsi0" to "local-lvm:1",
+                    "nameserver" to "not-an-address",
+                ),
+            )
+        }
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.validateProvision(
+                "pve1", GuestKind.vm,
+                mapOf(
+                    "vmid" to 200, "name" to "web", "memory" to 1024, "scsi0" to "local-lvm:1",
+                    "citype" to "configdrive2",
+                ),
+            )
+        }
+    }
 }

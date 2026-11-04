@@ -3,11 +3,13 @@ package com.prady.proxmie.presentation.screens.scripts
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prady.proxmie.core.common.nowInstant
+import com.prady.proxmie.data.changes.CloudInitPresetStore
 import com.prady.proxmie.data.changes.GuestChangesRepository
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.console.ConsoleRepository
 import com.prady.proxmie.data.history.OperationHistoryStore
 import com.prady.proxmie.data.scripts.CommunityScriptsRepository
+import com.prady.proxmie.domain.changes.CloudInitPreset
 import com.prady.proxmie.domain.changes.GuestChange
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestSnapshots
@@ -39,6 +41,7 @@ data class ScriptsUiState(
     val catalogLoading: Boolean = false,
     val query: String = "",
     val plan: InstallPlan? = null,
+    val presets: List<CloudInitPreset> = emptyList(),
     val nodeShell: ConsoleSession? = null,
     val shellBusy: Boolean = false,
     val pendingChange: PreparedGuestChange? = null,
@@ -77,6 +80,7 @@ class ScriptsViewModel(
     private val scripts: CommunityScriptsRepository,
     private val console: ConsoleRepository,
     private val history: OperationHistoryStore,
+    private val presetsStore: CloudInitPresetStore,
     private val now: () -> Instant = ::nowInstant,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ScriptsUiState())
@@ -108,6 +112,7 @@ class ScriptsViewModel(
 
     fun attach(target: GuestTarget, guestName: String, serverName: String) {
         if (_state.value.target == target) return
+        loadPresets()
         _state.update {
             it.copy(
                 target = target, guestName = guestName, serverName = serverName,
@@ -153,6 +158,66 @@ class ScriptsViewModel(
 
     fun search(query: String) {
         _state.update { it.copy(query = query) }
+    }
+
+    /** Lists this connection's saved cloud-init presets. Local only, no request. */
+    fun loadPresets() {
+        val saved = live.state.value.saved ?: return
+        viewModelScope.launch {
+            try {
+                presetsStore.load()
+                _state.update { it.copy(presets = presetsStore.forConnection(saved.id)) }
+            } catch (failure: ConnectionFailure) {
+                _state.update { it.copy(failure = failure.message) }
+            }
+        }
+    }
+
+    /** Saves a preset for the active connection; invalid fields are reported. */
+    fun savePreset(
+        name: String,
+        user: String,
+        sshKeys: String,
+        ipv4: String,
+        gateway: String,
+        nameserver: String,
+        searchDomain: String,
+    ) {
+        val saved = live.state.value.saved
+        if (saved == null) {
+            _state.update { it.copy(failure = "Reconnect to this server before saving a preset.") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update {
+                try {
+                    val preset = CloudInitPreset(
+                        id = CloudInitPreset.newPresetId(),
+                        connectionId = saved.id,
+                        name = name,
+                        user = user,
+                        sshKeys = sshKeys,
+                        ipv4 = ipv4.ifBlank { "dhcp" },
+                        gateway = gateway,
+                        nameserver = nameserver,
+                        searchDomain = searchDomain,
+                    )
+                    presetsStore.save(preset)
+                    it.copy(presets = presetsStore.forConnection(saved.id), failure = null)
+                } catch (failure: ConnectionFailure) {
+                    it.copy(failure = failure.message)
+                }
+            }
+        }
+    }
+
+    /** Forgets one preset. Unknown ids are a no-op. */
+    fun deletePreset(id: String) {
+        val saved = live.state.value.saved ?: return
+        viewModelScope.launch {
+            presetsStore.remove(id)
+            _state.update { it.copy(presets = presetsStore.forConnection(saved.id)) }
+        }
     }
 
     fun selectScript(slug: String) {
@@ -437,14 +502,28 @@ class ScriptsViewModel(
         }
     }
 
-    fun requestProvision(node: String, kind: GuestKind, body: Map<String, Any?>) {
+    fun requestProvision(node: String, kind: GuestKind, body: Map<String, Any?>, presetId: String? = null) {
         val found = requireContext() ?: return
         if (_state.value.submitting) return
         viewModelScope.launch {
             _state.update { it.copy(submitting = true, failure = null) }
             _state.update {
                 try {
-                    val taskId = changes.create(found.address, found.token, found.certificate, node, kind, body)
+                    val preset = presetId?.let { id ->
+                        _state.value.presets.firstOrNull { it.id == id }
+                            ?: throw ConnectionFailure(
+                                com.prady.proxmie.domain.connections.ConnectionProblem.response,
+                                "Pick a saved preset again before creating this guest.",
+                            )
+                    }
+                    val taskId = if (preset != null) {
+                        changes.createWithPreset(
+                            found.address, found.token, found.certificate, node, kind, body,
+                            preset, found.saved.id,
+                        )
+                    } else {
+                        changes.create(found.address, found.token, found.certificate, node, kind, body)
+                    }
                     history.record(
                         HistoryEntry.custom(
                             id = "$taskId@${now().toEpochMilliseconds()}",

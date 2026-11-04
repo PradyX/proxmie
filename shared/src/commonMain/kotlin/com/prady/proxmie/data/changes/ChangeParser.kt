@@ -1,5 +1,6 @@
 package com.prady.proxmie.data.changes
 
+import com.prady.proxmie.domain.changes.CloudInitPreset
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.taskType
 import com.prady.proxmie.domain.changes.validSnapshotName
@@ -50,6 +51,7 @@ object ChangeParser {
         "storage", "scsi0", "ide2", "net0", "net1", "ipconfig0", "sshkeys", "password",
         "description", "tags", "onboot", "unprivileged", "start", "features", "ostype",
         "arch", "bios", "machine", "pool", "swap", "disk", "ciuser", "cipassword", "searchdomain",
+        "nameserver", "citype",
     )
 
     /** Rejects a change whose body a server must never receive. */
@@ -147,12 +149,37 @@ object ChangeParser {
             val cores = (it as? Number)?.toInt() ?: throw invalid
             if (cores < 1 || cores > 128) throw invalid
         }
+        body["nameserver"]?.let {
+            val names = (it as? String)?.split(" ") ?: throw invalid
+            if (names.isEmpty() || names.any { name -> !CloudInitPreset.ipv4Address(name) }) throw invalid
+        }
+        body["citype"]?.let { if (it != "nocloud") throw invalid }
         val bootSource = if (kind == GuestKind.vm) body["scsi0"] ?: body["ide2"] else body["rootfs"]
         if (bootSource !is String || bootSource.isEmpty()) throw invalid
         if (kind == GuestKind.container) {
             val template = body["ostemplate"] as? String ?: throw invalid
             if (!TEMPLATE.matches(template)) throw invalid
         }
+    }
+
+    /**
+     * Merges a cloud-init preset into a provisioning body. The preset must belong
+     * to the connection being provisioned on, it only fills keys the body does
+     * not already carry, and a body that disagrees with the preset on a preset
+     * key is refused — two identities are never silently mixed into one guest.
+     */
+    fun applyPreset(
+        body: Map<String, Any?>,
+        preset: CloudInitPreset,
+        connectionId: String,
+    ): Map<String, Any?> {
+        if (preset.connectionId != connectionId) throw invalid
+        val cloud = preset.configuration
+        cloud.forEach { (key, value) ->
+            val existing = body[key]
+            if (existing != null && existing.toString() != value) throw invalid
+        }
+        return body + cloud.filterKeys { it !in body }
     }
 
     /**

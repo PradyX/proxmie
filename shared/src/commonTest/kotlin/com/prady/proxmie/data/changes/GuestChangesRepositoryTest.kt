@@ -24,6 +24,27 @@ private val TARGET = GuestTarget("conn-1", "pve1", GuestKind.vm, 100)
 private val DIGEST = "b".repeat(40)
 private val TASK = "UPID:pve1:0000ABCD:00000001:00000002:qmsnapshot:100:root@pam:"
 
+/** A syntactically valid public key: the wire blob names its own algorithm. */
+private fun fixtureKey(): String {
+    val algoBytes = "ssh-ed25519".encodeToByteArray()
+    val body = byteArrayOf(0, 0, 0, algoBytes.size.toByte()) + algoBytes +
+        byteArrayOf(0, 0, 0, 32) + ByteArray(32) { (it + 1).toByte() }
+    val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    val out = StringBuilder()
+    var i = 0
+    while (i < body.size) {
+        val b0 = body[i].toInt() and 0xFF
+        val b1 = if (i + 1 < body.size) body[i + 1].toInt() and 0xFF else 0
+        val b2 = if (i + 2 < body.size) body[i + 2].toInt() and 0xFF else 0
+        out.append(alphabet[b0 shr 2])
+        out.append(alphabet[((b0 and 0x3) shl 4) or (b1 shr 4)])
+        out.append(if (i + 1 < body.size) alphabet[((b1 and 0xF) shl 2) or (b2 shr 6)] else '=')
+        out.append(if (i + 2 < body.size) alphabet[b2 and 0x3F] else '=')
+        i += 3
+    }
+    return "ssh-ed25519 $out fixture"
+}
+
 private fun verification() = ConnectionVerification(
     version = "9.1.2",
     release = "9.1",
@@ -258,6 +279,50 @@ class GuestChangesRepositoryTest {
             repository.create(
                 ADDRESS, TOKEN, FAKE_CERT, "pve1", GuestKind.container,
                 mapOf("vmid" to 200, "hostname" to "tools", "memory" to 1024),
+            )
+        }
+        assertEquals(0, transport.createCalls)
+    }
+
+    @Test
+    fun aPresetMergesIntoTheProvisionBodyAndNothingElse() = runTest {
+        val transport = FakeProxmoxTransport().apply { createPayload = "new-guest" }
+        val repository = repo(transport)
+        val preset = com.prady.proxmie.domain.changes.CloudInitPreset(
+            id = "preset-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            connectionId = "server-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            name = "Linux DHCP",
+            user = "operator",
+            sshKeys = fixtureKey(),
+        )
+        repository.createWithPreset(
+            ADDRESS, TOKEN, FAKE_CERT, "pve1", GuestKind.vm,
+            mapOf("vmid" to 200, "name" to "web", "memory" to 1024, "scsi0" to "local-lvm:1"),
+            preset, "server-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        )
+        assertEquals(1, transport.createCalls)
+        val sent = transport.createdBodies.single()
+        assertEquals("operator", sent["ciuser"])
+        assertEquals("ip=dhcp", sent["ipconfig0"])
+        assertEquals("nocloud", sent["citype"])
+    }
+
+    @Test
+    fun aForeignPresetNeverReachesTheServer() = runTest {
+        val transport = FakeProxmoxTransport().apply { createPayload = "new-guest" }
+        val repository = repo(transport)
+        val preset = com.prady.proxmie.domain.changes.CloudInitPreset(
+            id = "preset-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            connectionId = "server-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            name = "Linux DHCP",
+            user = "operator",
+            sshKeys = fixtureKey(),
+        )
+        assertFailsWith<ConnectionFailure> {
+            repository.createWithPreset(
+                ADDRESS, TOKEN, FAKE_CERT, "pve1", GuestKind.vm,
+                mapOf("vmid" to 200, "name" to "web", "memory" to 1024, "scsi0" to "local-lvm:1"),
+                preset, "server-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             )
         }
         assertEquals(0, transport.createCalls)

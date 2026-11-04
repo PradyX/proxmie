@@ -1,6 +1,7 @@
 package com.prady.proxmie.presentation.screens.scripts
 
 import com.prady.proxmie.core.secure.SecureStorage
+import com.prady.proxmie.data.changes.CloudInitPresetStore
 import com.prady.proxmie.data.changes.GuestChangesRepository
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.connections.ProxmoxClient
@@ -64,6 +65,27 @@ private fun page(initData: String): String {
     return "<html><body><script>self.__next_f.push([1,$literal])</script></body></html>"
 }
 
+/** A syntactically valid public key: the wire blob names its own algorithm. */
+private fun fixtureKey(): String {
+    val algoBytes = "ssh-ed25519".encodeToByteArray()
+    val body = byteArrayOf(0, 0, 0, algoBytes.size.toByte()) + algoBytes +
+        byteArrayOf(0, 0, 0, 32) + ByteArray(32) { (it + 1).toByte() }
+    val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    val out = StringBuilder()
+    var i = 0
+    while (i < body.size) {
+        val b0 = body[i].toInt() and 0xFF
+        val b1 = if (i + 1 < body.size) body[i + 1].toInt() and 0xFF else 0
+        val b2 = if (i + 2 < body.size) body[i + 2].toInt() and 0xFF else 0
+        out.append(alphabet[b0 shr 2])
+        out.append(alphabet[((b0 and 0x3) shl 4) or (b1 shr 4)])
+        out.append(if (i + 1 < body.size) alphabet[((b1 and 0xF) shl 2) or (b2 shr 6)] else '=')
+        out.append(if (i + 2 < body.size) alphabet[b2 and 0x3F] else '=')
+        i += 3
+    }
+    return "ssh-ed25519 $out fixture"
+}
+
 private fun catalogBody(): String = page(
     "{\"categories\":[{\"id\":\"tools\",\"name\":\"Tools\",\"sort_order\":1}]," +
         "\"scripts\":[{\"id\":\"s1\",\"slug\":\"nginx\",\"name\":\"Nginx\"," +
@@ -105,12 +127,14 @@ class ScriptsViewModelTest {
         transport: FakeProxmoxTransport,
         live: LiveConnectionController,
         history: OperationHistoryStore = OperationHistoryStore(),
+        presets: CloudInitPresetStore = CloudInitPresetStore(),
     ) = ScriptsViewModel(
         live = live,
         changes = GuestChangesRepository(transport) { NOW },
         scripts = CommunityScriptsRepository(source = { CatalogPage(catalogBody()) }, now = { NOW }),
         console = ConsoleRepository(transport) { NOW },
         history = history,
+        presetsStore = presets,
     )
 
     private suspend fun kotlinx.coroutines.test.TestScope.attached(vm: ScriptsViewModel) {
@@ -251,6 +275,60 @@ class ScriptsViewModelTest {
         assertNull(vm.state.value.pendingDelete)
         assertEquals(listOf("before-upgrade"), transport.deletedSnapshots)
         assertEquals("Delete snapshot before-upgrade", history.entries.value.single().summary)
+    }
+
+    @Test
+    fun presetsAreSavedListedAndDeletedForThisConnection() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport()
+        val presets = CloudInitPresetStore()
+        val vm = viewModel(transport, connected(transport), presets = presets)
+        attached(vm)
+        assertTrue(vm.state.value.presets.isEmpty())
+        vm.savePreset("Linux DHCP", "operator", fixtureKey(), "dhcp", "", "", "")
+        advanceUntilIdle()
+        assertEquals(listOf("Linux DHCP"), vm.state.value.presets.map { it.name })
+        // An invalid user is reported, never stored.
+        vm.savePreset("Bad", "Operator", fixtureKey(), "dhcp", "", "", "")
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.failure)
+        assertEquals(1, vm.state.value.presets.size)
+        vm.deletePreset(vm.state.value.presets.single().id)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.presets.isEmpty())
+    }
+
+    @Test
+    fun provisioningWithAPresetSendsTheMergedBody() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply { createPayload = "new-guest" }
+        val presets = CloudInitPresetStore()
+        val vm = viewModel(transport, connected(transport), presets = presets)
+        attached(vm)
+        vm.savePreset("Linux DHCP", "operator", fixtureKey(), "dhcp", "", "", "")
+        advanceUntilIdle()
+        val id = vm.state.value.presets.single().id
+        vm.requestProvision(
+            "pve1", GuestKind.vm,
+            mapOf("vmid" to 200, "name" to "web", "memory" to 1024, "scsi0" to "local-lvm:1"),
+            id,
+        )
+        advanceUntilIdle()
+        assertEquals(1, transport.createCalls)
+        assertEquals("operator", transport.createdBodies.single()["ciuser"])
+    }
+
+    @Test
+    fun provisioningWithAnUnknownPresetIdFailsClosed() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply { createPayload = "new-guest" }
+        val vm = viewModel(transport, connected(transport))
+        attached(vm)
+        vm.requestProvision(
+            "pve1", GuestKind.vm,
+            mapOf("vmid" to 200, "name" to "web", "memory" to 1024, "scsi0" to "local-lvm:1"),
+            "preset-00000000000000000000000000000000",
+        )
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.failure)
+        assertEquals(0, transport.createCalls)
     }
 
     @Test
