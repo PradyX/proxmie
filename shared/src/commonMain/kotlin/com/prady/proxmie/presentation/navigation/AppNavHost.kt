@@ -21,6 +21,7 @@ import com.prady.proxmie.presentation.screens.inventory.RackScreen
 import com.prady.proxmie.presentation.screens.journal.NodeJournalScreen
 import com.prady.proxmie.presentation.screens.nodes.NodeDetailScreen
 import com.prady.proxmie.presentation.screens.nodes.NodesScreen
+import com.prady.proxmie.presentation.screens.activity.GuestActivityScreen
 import com.prady.proxmie.presentation.screens.operations.GuestDetailScreen
 import com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogScreen
 import com.prady.proxmie.presentation.screens.scripts.ScriptsScreen
@@ -77,6 +78,8 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 is NavigationEvent.OpenGuest -> navController.navigate(GuestDetail(event.guestKey))
                 is NavigationEvent.OpenConsole -> navController.navigate(Console(event.guestKey))
                 is NavigationEvent.OpenScripts -> navController.navigate(Scripts(event.guestKey))
+                is NavigationEvent.OpenGuestActivity ->
+                    navController.navigate(GuestActivity(event.guestKey))
                 is NavigationEvent.OpenNode -> navController.navigate(NodeDetail(event.node))
                 is NavigationEvent.OpenJournal -> navController.navigate(NodeJournal(event.node))
                 NavigationEvent.OpenStorage -> navController.navigate(Storage) {
@@ -179,6 +182,16 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     onScriptsClick = { guestKey ->
                         navigation.send(NavigationEvent.OpenScripts(guestKey))
                     },
+                    onActivityClick = { guestKey ->
+                        navigation.send(NavigationEvent.OpenGuestActivity(guestKey))
+                    },
+                )
+            }
+            composable<GuestActivity> { entry ->
+                val route = entry.toRoute<GuestActivity>()
+                GuestActivityScreen(
+                    guestKey = route.guestKey,
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable<Console> { entry ->

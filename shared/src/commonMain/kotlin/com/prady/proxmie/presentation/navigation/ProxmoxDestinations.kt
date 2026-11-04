@@ -40,6 +40,9 @@ enum class ProxmoxDestination(
     /** Snapshots, backups, clone, provisioning and installers for one guest. */
     GuestScripts("guest-scripts", "Guest scripts", RailGlyph.Script, Level.Pushed, 6, "Scripts"),
 
+    /** One guest's bounded, read-only server task history. */
+    GuestActivity("guest-activity", "Activity", RailGlyph.History, Level.Pushed, 7, "GuestActivity"),
+
     /** The receipt and alert timeline. */
     Notifications("notifications", "Notifications", RailGlyph.History, Level.Pushed, 7, "Notifications"),
 

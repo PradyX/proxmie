@@ -1,5 +1,6 @@
 package com.prady.proxmie.presentation.screens.operations
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +56,7 @@ fun GuestDetailScreen(
     onBack: () -> Unit,
     onConsoleClick: (String) -> Unit = {},
     onScriptsClick: (String) -> Unit = {},
+    onActivityClick: (String) -> Unit = {},
     inventoryViewModel: InventoryViewModel = koinViewModel(),
     actionsViewModel: GuestActionsViewModel = koinViewModel(),
 ) {
@@ -94,6 +96,7 @@ fun GuestDetailScreen(
             actions = actions,
             onConsoleClick = { onConsoleClick(guestKey) },
             onScriptsClick = { onScriptsClick(guestKey) },
+            onActivityClick = { onActivityClick(guestKey) },
             onAction = { actionsViewModel.requestAction(guest, it) },
             onConfirm = actionsViewModel::confirm,
             onDismissPreparation = actionsViewModel::dismissPreparation,
@@ -109,6 +112,7 @@ fun GuestDetailContent(
     actions: GuestActionsUiState,
     onConsoleClick: () -> Unit = {},
     onScriptsClick: () -> Unit = {},
+    onActivityClick: () -> Unit = {},
     onAction: (GuestAction) -> Unit,
     onConfirm: () -> Unit,
     onDismissPreparation: () -> Unit,
@@ -184,9 +188,13 @@ fun GuestDetailContent(
         }
 
         Text("Manage", style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             OutlinedButton(onClick = onConsoleClick) { Text("Console") }
             OutlinedButton(onClick = onScriptsClick) { Text("Snapshots & scripts") }
+            OutlinedButton(onClick = onActivityClick) { Text("Activity") }
         }
 
         actions.failure?.let { message ->

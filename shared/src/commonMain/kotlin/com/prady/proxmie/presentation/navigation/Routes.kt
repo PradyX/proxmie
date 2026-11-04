@@ -40,6 +40,10 @@ data class NodeJournal(val node: String)
 @Serializable
 data class GuestDetail(val guestKey: String)
 
+/** One guest's read-only task history. */
+@Serializable
+data class GuestActivity(val guestKey: String)
+
 /** The console of one guest. Pushed from the detail screen, closed with back. */
 @Serializable
 data class Console(val guestKey: String)

@@ -132,6 +132,20 @@ interface ProxmoxTransport {
         certificate: CertificateDetails,
     ): Any?
 
+    /**
+     * `GET nodes/{node}/tasks?vmid=…&start=…&limit=…` — one bounded page of
+     * this guest's recent task cache. Read-only; no task is started or changed.
+     */
+    suspend fun guestActivity(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        guestId: Long,
+        start: Int,
+        limit: Int,
+    ): Any?
+
     /** `/cluster/backup` — server-owned backup schedules. */
     suspend fun clusterBackupJobs(
         address: ServerAddress,

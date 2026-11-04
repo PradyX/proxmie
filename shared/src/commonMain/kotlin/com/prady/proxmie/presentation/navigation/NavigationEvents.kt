@@ -50,6 +50,9 @@ sealed interface NavigationEvent {
     /** Open one node's bounded journal. */
     data class OpenJournal(val node: String) : NavigationEvent
 
+    /** Open one guest's bounded, read-only activity timeline. */
+    data class OpenGuestActivity(val guestKey: String) : NavigationEvent
+
     /** Open the storage overview, one mount, or its physical disks. */
     data object OpenStorage : NavigationEvent
     data class OpenStorageDetail(val node: String, val storage: String) : NavigationEvent

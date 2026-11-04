@@ -25,11 +25,13 @@ import com.prady.proxmie.domain.connections.TicketAuthentication
 import com.prady.proxmie.domain.operations.GuestAction
 import com.prady.proxmie.domain.operations.GuestOperation
 import com.prady.proxmie.domain.operations.GuestTarget
+import com.prady.proxmie.data.activity.GuestActivityRequests
 import com.prady.proxmie.data.journal.NodeJournalRequests
 import com.prady.proxmie.data.storage.TaskLogParser
 import com.prady.proxmie.domain.storage.BackupActivityRequests
 import com.prady.proxmie.domain.storage.BackupJobRequests
 import com.prady.proxmie.domain.storage.StorageTarget
+import com.prady.proxmie.domain.activity.GuestActivityQuery
 import com.prady.proxmie.domain.storage.TaskLogRequests
 import com.prady.proxmie.data.changes.ChangeParser
 import com.prady.proxmie.data.operations.OperationParser
@@ -317,6 +319,22 @@ class KtorProxmoxTransport(
         return request(
             address, token, certificate, listOf(shape.path), method = shape.method,
         )[shape.path]
+    }
+
+    override suspend fun guestActivity(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        guestId: Long,
+        start: Int,
+        limit: Int,
+    ): Any? {
+        val path = GuestActivityRequests.list(
+            node,
+            GuestActivityQuery(guestId = guestId, start = start, limit = limit),
+        )
+        return request(address, token, certificate, listOf(path))[path]
     }
 
     override suspend fun clusterBackupJobs(

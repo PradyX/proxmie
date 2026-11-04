@@ -68,6 +68,10 @@ class FakeProxmoxTransport(
     var diskSmartPayload: Any? = null
     var backupTasksPayload: Any? = null
     var backupTasksCalls = 0
+    var guestActivityPayload: Any? = null
+    var failGuestActivity: ConnectionFailure? = null
+    var guestActivityCalls = 0
+    val guestActivityQueries = mutableListOf<Triple<String, Long, Pair<Int, Int>>>()
     var backupJobsPayload: Any? = null
     var backupJobPayload: Any? = null
     var backupMutationPayload: Any? = null
@@ -229,6 +233,22 @@ class FakeProxmoxTransport(
         backupTasksCalls++
         guard()
         return backupTasksPayload
+    }
+
+    override suspend fun guestActivity(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        guestId: Long,
+        start: Int,
+        limit: Int,
+    ): Any? {
+        guestActivityCalls++
+        guestActivityQueries.add(Triple(node, guestId, start to limit))
+        failGuestActivity?.let { throw it }
+        guard()
+        return guestActivityPayload
     }
 
     override suspend fun clusterBackupJobs(
