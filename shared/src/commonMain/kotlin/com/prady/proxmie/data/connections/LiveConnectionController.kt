@@ -82,7 +82,10 @@ class LiveConnectionController(
         approvedFingerprint: String?,
     ): Boolean {
         val profile = SavedConnection(
-            id = newId(),
+            // Setup is also the edit path for the one saved server. Reusing its
+            // id is what lets SecureConnectionStore replace the record it holds;
+            // a fresh id would be refused as a different connection.
+            id = savedProfileId() ?: newId(),
             name = name,
             primary = primary,
             kind = kind,
@@ -289,6 +292,14 @@ class LiveConnectionController(
         val details = failure.certificate ?: return null
         return if (details.isCurrentAt(now)) details else null
     }
+
+    private suspend fun savedProfileId(): String? =
+        _state.value.saved?.id ?: try {
+            store.load()?.id
+        } catch (_: Exception) {
+            // An unreadable catalog leaves the save path to report the failure.
+            null
+        }
 
     private fun newId(): String = buildString {
         append("server-")

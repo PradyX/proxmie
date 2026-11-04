@@ -98,6 +98,11 @@ kotlin {
     }
 }
 
+compose.resources {
+    // Stable package for the generated `Res`, shared by every target.
+    packageOfResClass = "com.prady.proxmie.resources"
+}
+
 sqldelight {
     databases {
         create("AppDatabase") {

@@ -4,11 +4,15 @@ import com.prady.proxmie.core.secure.SecureStorage
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.connections.ProxmoxClient
 import com.prady.proxmie.data.connections.SecureConnectionStore
+import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.testing.FakeProxmoxTransport
+import com.prady.proxmie.domain.connections.ApiToken
 import com.prady.proxmie.domain.connections.CertificateDetails
 import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.connections.ConnectionProblem
+import com.prady.proxmie.domain.connections.SavedConnection
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -140,5 +144,42 @@ class ConnectionsViewModelTest {
         assertEquals(ConnectionProblem.unreachable, vm.uiState.value.failure?.problem)
         assertNull(vm.uiState.value.certificate)
         assertTrue(storage.values.isEmpty())
+    }
+
+    /**
+     * A saved server already occupies secure storage, so setup updates that
+     * record. Before this regression test the controller always minted a new
+     * id and the store refused it as a different connection, which surfaced as
+     * "I couldn't access secure storage."
+     */
+    @Test
+    fun updatingTheSavedServerReusesItsIdInsteadOfFailingStorage() = runTest {
+        val storage = FakeStorage()
+        val store = SecureConnectionStore(storage, Json)
+        val saved = SavedConnection(
+            id = "server-" + "a".repeat(32),
+            name = "Home lab",
+            primary = ServerAddress.parse("https://pve.lab:8006"),
+            kind = AddressKind.other,
+            tokenId = "root@pve!companion",
+            primaryFingerprint = "d".repeat(64),
+        )
+        store.save(saved, ApiToken(saved.tokenId, "synthetic-previous-secret"))
+
+        val (vm, _) = viewModel(storage = storage)
+        vm.onAddressChange("https://pve.lab:8006")
+        vm.next()
+        vm.next()
+        vm.onTokenIdChange("root@pve!companion")
+        vm.onSecretChange("synthetic-replacement-secret")
+        vm.next()
+
+        vm.connect()
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.failure)
+        assertTrue(vm.uiState.value.connected)
+        val catalog = storage.values.getValue(SecureConnectionStore.CATALOG_KEY)
+        assertEquals(saved.id, SecureConnectionStore.decode(catalog).id)
     }
 }

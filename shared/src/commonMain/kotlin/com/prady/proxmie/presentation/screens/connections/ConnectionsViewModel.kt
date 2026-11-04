@@ -49,6 +49,10 @@ data class ConnectionsUiState(
     val factorError: String? = null,
     val connected: Boolean = false,
     val savedName: String? = null,
+    /** A profile is already on this device, so setup updates it. */
+    val editing: Boolean = false,
+    /** Address as validated on step 0, for the review panel. */
+    val normalizedAddress: String? = null,
 ) {
     val effectiveRealm: String get() = if (realm == "custom") customRealm.trim() else realm
 
@@ -105,6 +109,7 @@ class ConnectionsViewModel(
                         secondFactor = state.secondFactor,
                         factorSubmitting = state.factorSubmitting,
                         factorError = state.factorError,
+                        editing = state.saved != null,
                     )
                 }
             }
@@ -191,6 +196,7 @@ class ConnectionsViewModel(
                         step = 1,
                         formError = null,
                         kind = if (it.kindChosen) it.kind else address.hint,
+                        normalizedAddress = address.url,
                     )
                 }
             }
@@ -215,6 +221,12 @@ class ConnectionsViewModel(
 
     fun cancel() {
         viewModelScope.launch { _events.send(ConnectionsEvent.Cancelled) }
+    }
+
+    /** The review panel's "Edit addresses" returns to the first step. */
+    fun editAddresses() {
+        if (_uiState.value.busy) return
+        _uiState.update { it.copy(step = 0, formError = null) }
     }
 
     fun connect() {

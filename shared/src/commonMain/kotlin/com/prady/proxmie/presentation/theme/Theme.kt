@@ -117,44 +117,6 @@ internal val darkScheme = darkColorScheme(
 expect fun rememberDynamicColorScheme(darkTheme: Boolean): ColorScheme?
 
 /**
- * Proxmie type scale: the Material 3 defaults with the Flutter theme's weight and
- * tracking hierarchy — semibold, tightly tracked headings over a neutral body.
- * No Omarchy or other third-party font faces are bundled.
- */
-private val ProxmieTypography: Typography = AppTypography.copy(
-    displayLarge = AppTypography.displayLarge.copy(
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-2.2).sp,
-    ),
-    displayMedium = AppTypography.displayMedium.copy(
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-1.8).sp,
-    ),
-    displaySmall = AppTypography.displaySmall.copy(
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-1.4).sp,
-    ),
-    headlineLarge = AppTypography.headlineLarge.copy(
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-1.2).sp,
-    ),
-    headlineMedium = AppTypography.headlineMedium.copy(
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-1.0).sp,
-    ),
-    headlineSmall = AppTypography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-    titleLarge = AppTypography.titleLarge.copy(
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.3).sp,
-    ),
-    titleMedium = AppTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-    labelSmall = AppTypography.labelSmall.copy(
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.9.sp,
-    ),
-)
-
-/**
  * App theme — Material 3 scheme built from the Proxmie seed (brick `#BB3A29`).
  *
  * @param darkTheme follow system dark mode.
@@ -207,7 +169,7 @@ fun ProxmieTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = ProxmieTypography,
+            typography = proxmieTypography(),
             shapes = AppShapes,
             content = content,
         )

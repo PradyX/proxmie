@@ -18,7 +18,7 @@ fun main() {
         val state = rememberWindowState(size = DpSize(1280.dp, 800.dp))
         Window(
             onCloseRequest = ::exitApplication,
-            title = "App Base",
+            title = "Proxmie",
             state = state,
         ) {
             App()
