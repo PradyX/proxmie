@@ -25,6 +25,7 @@ import com.prady.proxmie.domain.connections.TicketAuthentication
 import com.prady.proxmie.domain.operations.GuestAction
 import com.prady.proxmie.domain.operations.GuestOperation
 import com.prady.proxmie.domain.operations.GuestTarget
+import com.prady.proxmie.data.journal.NodeJournalRequests
 import com.prady.proxmie.data.storage.TaskLogParser
 import com.prady.proxmie.domain.storage.BackupActivityRequests
 import com.prady.proxmie.domain.storage.BackupJobRequests
@@ -35,6 +36,7 @@ import com.prady.proxmie.data.operations.OperationParser
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.console.ConsoleMode
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
@@ -71,7 +73,15 @@ private const val PROXMOX_TIMEOUT_MILLIS = 10_000L
  * certificate established for its configured origin, and redirects are
  * never followed. Never logs request headers or bodies.
  */
-class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
+class KtorProxmoxTransport(
+    private val json: Json,
+    /**
+     * Engine seam for the HTTP-path tests. Production always uses the pinned
+     * [proxmoxEngine]; a fake engine must never weaken TLS outside tests.
+     */
+    private val engineFactory: (host: String, port: Int, fingerprint: String) -> HttpClientEngine =
+        { host, port, fingerprint -> proxmoxEngine(host, port, fingerprint).create {} },
+) : ProxmoxTransport {
 
     override suspend fun inspect(
         address: ServerAddress,
@@ -233,6 +243,27 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
         node: String,
     ): Any? {
         val path = "nodes/${requireNode(node)}/status"
+        return request(address, token, certificate, listOf(path))[path]
+    }
+
+    override suspend fun nodePermissions(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+    ): Any? {
+        val path = NodeJournalRequests.permissions(node)
+        return request(address, token, certificate, listOf(path))[path]
+    }
+
+    override suspend fun nodeJournal(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        query: String,
+    ): Any? {
+        val path = NodeJournalRequests.journal(node, query)
         return request(address, token, certificate, listOf(path))[path]
     }
 
@@ -693,7 +724,7 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
             HttpHeaders.Accept to listOf(ContentType.Application.Json.toString()),
             *extraHeaders.map { (name, value) -> name to listOf(value) }.toTypedArray(),
         )
-        val client = HttpClient(proxmoxEngine(host, port, certificate.fingerprint)) {
+        val client = HttpClient(engineFactory(host, port, certificate.fingerprint)) {
             install(ContentNegotiation) { json(json) }
             install(HttpTimeout) {
                 requestTimeoutMillis = PROXMOX_TIMEOUT_MILLIS

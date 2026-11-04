@@ -46,6 +46,9 @@ enum class ProxmoxDestination(
     /** One node's live status detail. */
     NodeDetail("node-detail", "Node", RailGlyph.Activity, Level.Pushed, 7, "NodeDetail"),
 
+    /** One node's bounded journal, pushed from its status detail. */
+    NodeJournal("node-journal", "Journal", RailGlyph.Script, Level.Pushed, 7, "NodeJournal"),
+
     /** Storage mounts and their backup content. */
     Storage("storage", "Storage", RailGlyph.Server, Level.Pushed, 9, "Storage"),
     StorageDetail("storage-detail", "Storage", RailGlyph.Server, Level.Pushed, 9, "StorageDetail"),

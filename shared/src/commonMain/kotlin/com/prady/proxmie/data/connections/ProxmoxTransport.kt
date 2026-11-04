@@ -75,6 +75,30 @@ interface ProxmoxTransport {
         node: String,
     ): Any?
 
+    /**
+     * `access/permissions?path=/nodes/{node}` — the effective permissions for
+     * one node. The journal uses it to distinguish "not monitored" from an
+     * empty log, never to infer that zero errors were logged.
+     */
+    suspend fun nodePermissions(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+    ): Any?
+
+    /**
+     * `GET nodes/{node}/journal?…` — one bounded, read-only journal window.
+     * The query is already validated and encoded; nothing here mutates.
+     */
+    suspend fun nodeJournal(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        query: String,
+    ): Any?
+
     /** `/nodes/{node}/storage/{storage}/content` — the volumes in one mount. */
     suspend fun storageContent(
         address: ServerAddress,

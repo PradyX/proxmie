@@ -56,6 +56,14 @@ class FakeProxmoxTransport(
     val taskLogStarts = mutableListOf<Int>()
     var snapshotsPayload: Any? = null
     var configurationPayload: Any? = null
+    var nodePermissionsPayload: Any? = null
+    var nodeJournalPayload: Any? = null
+    var failNodePermissions: ConnectionFailure? = null
+    var failNodeJournal: ConnectionFailure? = null
+    var nodePermissionCalls = 0
+    var nodeJournalCalls = 0
+    val nodeJournalQueries = mutableListOf<String>()
+    val nodeJournalNodes = mutableListOf<String>()
     var nodeDisksPayload: Any? = null
     var diskSmartPayload: Any? = null
     var backupTasksPayload: Any? = null
@@ -152,6 +160,33 @@ class FakeProxmoxTransport(
     ): Any? {
         guard()
         return nodeStatusPayload
+    }
+
+    override suspend fun nodePermissions(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+    ): Any? {
+        nodePermissionCalls++
+        failNodePermissions?.let { throw it }
+        guard()
+        return nodePermissionsPayload
+    }
+
+    override suspend fun nodeJournal(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        query: String,
+    ): Any? {
+        nodeJournalCalls++
+        nodeJournalQueries.add(query)
+        nodeJournalNodes.add(node)
+        failNodeJournal?.let { throw it }
+        guard()
+        return nodeJournalPayload
     }
 
     override suspend fun storageContent(

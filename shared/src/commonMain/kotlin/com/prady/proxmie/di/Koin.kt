@@ -82,6 +82,7 @@ fun appModules() = module {
     viewModel { com.prady.proxmie.presentation.screens.scripts.ScriptsViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.nodes.NodeDetailViewModel(get(), get(), get()) }
+    viewModel { com.prady.proxmie.presentation.screens.journal.NodeJournalViewModel(get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.storage.StorageDetailViewModel(get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.storage.DiskSmartViewModel(get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.storage.BackupJobsViewModel(get(), get(), get(), get()) }

@@ -32,6 +32,10 @@ data object Nodes
 @Serializable
 data class NodeDetail(val node: String)
 
+/** One node's bounded journal, reached from its status detail. */
+@Serializable
+data class NodeJournal(val node: String)
+
 /** One guest, addressed by connection + kind + id. */
 @Serializable
 data class GuestDetail(val guestKey: String)

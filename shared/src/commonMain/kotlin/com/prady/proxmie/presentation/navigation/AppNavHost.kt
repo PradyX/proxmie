@@ -18,6 +18,7 @@ import com.prady.proxmie.presentation.screens.console.ConsoleScreen
 import com.prady.proxmie.presentation.screens.guests.GuestsScreen
 import com.prady.proxmie.presentation.screens.history.NotificationsScreen
 import com.prady.proxmie.presentation.screens.inventory.RackScreen
+import com.prady.proxmie.presentation.screens.journal.NodeJournalScreen
 import com.prady.proxmie.presentation.screens.nodes.NodeDetailScreen
 import com.prady.proxmie.presentation.screens.nodes.NodesScreen
 import com.prady.proxmie.presentation.screens.operations.GuestDetailScreen
@@ -77,6 +78,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 is NavigationEvent.OpenConsole -> navController.navigate(Console(event.guestKey))
                 is NavigationEvent.OpenScripts -> navController.navigate(Scripts(event.guestKey))
                 is NavigationEvent.OpenNode -> navController.navigate(NodeDetail(event.node))
+                is NavigationEvent.OpenJournal -> navController.navigate(NodeJournal(event.node))
                 NavigationEvent.OpenStorage -> navController.navigate(Storage) {
                     launchSingleTop = true
                 }
@@ -154,6 +156,14 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             composable<NodeDetail> { entry ->
                 val route = entry.toRoute<NodeDetail>()
                 NodeDetailScreen(
+                    node = route.node,
+                    onBack = { navController.popBackStack() },
+                    onJournal = { navigation.send(NavigationEvent.OpenJournal(route.node)) },
+                )
+            }
+            composable<NodeJournal> { entry ->
+                val route = entry.toRoute<NodeJournal>()
+                NodeJournalScreen(
                     node = route.node,
                     onBack = { navController.popBackStack() },
                 )

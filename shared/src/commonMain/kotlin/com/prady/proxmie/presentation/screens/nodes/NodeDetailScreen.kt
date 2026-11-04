@@ -48,6 +48,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun NodeDetailScreen(
     node: String,
     onBack: () -> Unit,
+    onJournal: () -> Unit,
     viewModel: NodeDetailViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -70,6 +71,7 @@ fun NodeDetailScreen(
         NodeDetailContent(
             state = state,
             onRetry = { viewModel.load(node, force = true) },
+            onJournal = onJournal,
             modifier = Modifier.padding(padding),
         )
     }
@@ -79,6 +81,7 @@ fun NodeDetailScreen(
 fun NodeDetailContent(
     state: NodeDetailUiState,
     onRetry: () -> Unit,
+    onJournal: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val detail = state.detail
@@ -200,6 +203,18 @@ fun NodeDetailContent(
                 Text("Software", style = MaterialTheme.typography.titleMedium)
                 NodeRow("Kernel", detail.kernelVersion ?: UNAVAILABLE)
                 NodeRow("Proxmox VE", detail.pveVersion ?: UNAVAILABLE)
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Journal", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Reviewed system log observations for this host. The read is bounded; " +
+                        "missing journal permission is shown as not monitored, never as zero errors.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                TextButton(onClick = onJournal) { Text("View journal") }
             }
         }
     }
