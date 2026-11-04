@@ -1,6 +1,8 @@
 package com.prady.proxmie.presentation
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -22,8 +24,14 @@ fun App(modifier: Modifier = Modifier) {
     val appearance = koinInject<AppearanceRepository>()
     val preferences by appearance.state.collectAsStateWithLifecycle()
     ProxmieTheme(preferences = preferences) {
-        WindowSizeProvider {
-            AppNavHost(modifier.fillMaxSize())
+        Surface(
+            modifier = modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+        ) {
+            WindowSizeProvider {
+                AppNavHost(Modifier.fillMaxSize())
+            }
         }
     }
 }

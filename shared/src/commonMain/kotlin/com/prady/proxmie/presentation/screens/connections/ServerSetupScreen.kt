@@ -62,7 +62,6 @@ import com.prady.proxmie.presentation.components.MessagePanel
 import com.prady.proxmie.presentation.components.PrimaryButton
 import com.prady.proxmie.presentation.navigation.RailGlyph
 import com.prady.proxmie.presentation.navigation.RailIcon
-import com.prady.proxmie.presentation.theme.BrandColors
 import com.prady.proxmie.presentation.theme.ControlShape
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import com.prady.proxmie.presentation.theme.ProxmieWordmark
@@ -183,28 +182,30 @@ fun ServerSetupContent(
 /** Flutter's rose onboarding panel: wordmark, cottage glyph and the promise. */
 @Composable
 private fun RowScope.BrandPanel(modifier: Modifier) {
-    Box(modifier.background(BrandColors.Rose), contentAlignment = Alignment.Center) {
+    val panel = MaterialTheme.colorScheme.primaryContainer
+    val onPanel = MaterialTheme.colorScheme.onPrimaryContainer
+    Box(modifier.background(panel), contentAlignment = Alignment.Center) {
         Column(
             Modifier.padding(56.dp).widthIn(max = 420.dp),
             horizontalAlignment = Alignment.Start,
         ) {
             // Flutter sets the wordmark to 280 wide; the mark's own ratio is
             // 1016.1 × 206, so 57dp keeps the same width.
-            ProxmieWordmark(height = 57.dp)
+            ProxmieWordmark(height = 57.dp, tint = onPanel)
             Spacer(Modifier.height(68.dp))
-            RailIcon(RailGlyph.Home, size = 88.dp, tint = BrandColors.Ink)
+            RailIcon(RailGlyph.Home, size = 88.dp, tint = onPanel)
             Spacer(Modifier.height(30.dp))
             Text(
                 "Your lab.\nA familiar place.",
                 style = MaterialTheme.typography.displaySmall,
-                color = BrandColors.Ink,
+                color = onPanel,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-1.5).sp,
             )
             Spacer(Modifier.height(20.dp))
             Text(
                 "A little guidance. A clearer picture.\nAnd another way back when you need it.",
-                color = BrandColors.Ink,
+                color = onPanel,
                 fontSize = 18.sp,
                 lineHeight = 28.8.sp,
             )
@@ -350,11 +351,10 @@ private fun SetupForm(
 /** Flutter's `ConnectionStatusButton`, reduced to its label and status dot. */
 @Composable
 private fun ConnectionStatus(state: ConnectionsUiState) {
-    val online = Color(0xFF247B4F)
     val connected = state.connected && state.failure == null
     val dot = when {
-        connected -> online
-        state.busy -> MaterialTheme.colorScheme.primary
+        connected -> MaterialTheme.colorScheme.primary
+        state.busy -> MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.outline
     }
     val label = when {

@@ -26,7 +26,7 @@ compose.desktop {
             // Each OS packages on its own machine; *ForCurrentOS tasks pick the right one.
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Proxmie"
-            packageVersion = "1.14.0"
+            packageVersion = "1.14.1"
             description = "Proxmie (desktop)"
             // The SQLDelight cache runs on the JDBC driver, which needs
             // java.sql in the jlink'd runtime image; without it the packaged

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 fun ProxmieWordmark(
     modifier: Modifier = Modifier,
     height: Dp = 32.dp,
+    tint: Color? = null,
 ) {
     BrandArtwork(
         glyphs = BrandWordmark.glyphs,
@@ -32,6 +33,7 @@ fun ProxmieWordmark(
         designHeight = BrandWordmark.Height,
         label = "Proxmie",
         modifier = modifier.height(height),
+        tint = tint,
     )
 }
 
@@ -57,10 +59,11 @@ private fun BrandArtwork(
     designHeight: Float,
     label: String,
     modifier: Modifier = Modifier,
+    tint: Color? = null,
 ) {
-    val paths = remember(glyphs) {
+    val paths = remember(glyphs, tint) {
         glyphs.map { glyph ->
-            PathParser().parsePathString(glyph.path).toPath() to Color(glyph.color)
+            PathParser().parsePathString(glyph.path).toPath() to (tint ?: Color(glyph.color))
         }
     }
     Canvas(
