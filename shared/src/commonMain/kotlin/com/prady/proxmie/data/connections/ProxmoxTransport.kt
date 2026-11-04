@@ -101,6 +101,13 @@ interface ProxmoxTransport {
         device: String,
     ): Any?
 
+    /** `/cluster/tasks` — the server-wide recent task cache, filtered by the parser. */
+    suspend fun backupTasks(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+    ): Any?
+
     /** `/cluster/backup` — server-owned backup schedules. */
     suspend fun clusterBackupJobs(
         address: ServerAddress,

@@ -25,6 +25,7 @@ import com.prady.proxmie.domain.connections.TicketAuthentication
 import com.prady.proxmie.domain.operations.GuestAction
 import com.prady.proxmie.domain.operations.GuestOperation
 import com.prady.proxmie.domain.operations.GuestTarget
+import com.prady.proxmie.domain.storage.BackupActivityRequests
 import com.prady.proxmie.domain.storage.BackupJobRequests
 import com.prady.proxmie.domain.storage.StorageTarget
 import com.prady.proxmie.data.changes.ChangeParser
@@ -270,6 +271,17 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
         }
         val path = "nodes/${requireNode(node)}/disks/smart?disk=${encodeComponent(device)}"
         return request(address, token, certificate, listOf(path))[path]
+    }
+
+    override suspend fun backupTasks(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+    ): Any? {
+        val shape = BackupActivityRequests.list()
+        return request(
+            address, token, certificate, listOf(shape.path), method = shape.method,
+        )[shape.path]
     }
 
     override suspend fun clusterBackupJobs(

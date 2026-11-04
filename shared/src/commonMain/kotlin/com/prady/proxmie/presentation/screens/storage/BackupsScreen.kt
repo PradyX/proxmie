@@ -3,16 +3,20 @@ package com.prady.proxmie.presentation.screens.storage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -24,14 +28,24 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.data.storage.BackupJobParser
+import com.prady.proxmie.domain.storage.BackupActivity
+import com.prady.proxmie.domain.storage.BackupActivityFilter
+import com.prady.proxmie.domain.storage.BackupActivityLabels
+import com.prady.proxmie.domain.storage.BackupActivityOutcome
 import com.prady.proxmie.domain.storage.BackupJob
+import com.prady.proxmie.domain.storage.filteredBy
+import com.prady.proxmie.domain.storage.groupedByUtcDay
 import com.prady.proxmie.domain.storage.timestampLabel
+import com.prady.proxmie.presentation.components.CompanionPanel
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import org.koin.compose.viewmodel.koinViewModel
@@ -48,22 +62,34 @@ fun BackupsScreen(
     onJobClick: (String) -> Unit,
     onNewJob: () -> Unit,
     viewModel: BackupJobsViewModel = koinViewModel(),
+    activityViewModel: BackupActivityViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    val activity by activityViewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        viewModel.refresh()
+        activityViewModel.refresh()
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Backups and recovery") },
                 navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-                actions = { TextButton(onClick = viewModel::refresh) { Text("Refresh") } },
+                actions = {
+                    TextButton(onClick = {
+                        viewModel.refresh()
+                        activityViewModel.refresh()
+                    }) { Text("Refresh") }
+                },
             )
         },
     ) { padding ->
         BackupsContent(
             state = state,
+            activity = activity,
             onRefresh = viewModel::refresh,
+            onRefreshActivity = activityViewModel::refresh,
             onJobClick = onJobClick,
             onNewJob = onNewJob,
             modifier = Modifier.padding(padding),
@@ -77,6 +103,8 @@ fun BackupsContent(
     onRefresh: () -> Unit,
     onJobClick: (String) -> Unit,
     onNewJob: () -> Unit,
+    activity: BackupActivityUiState = BackupActivityUiState(),
+    onRefreshActivity: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -97,6 +125,9 @@ fun BackupsContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+        item {
+            BackupActivityPanel(state = activity, onRefresh = onRefreshActivity)
         }
         item {
             Card(Modifier.fillMaxWidth()) {
@@ -207,6 +238,180 @@ fun BackupsContent(
             }
         }
     }
+}
+
+@Composable
+private fun BackupActivityPanel(
+    state: BackupActivityUiState,
+    onRefresh: () -> Unit,
+) {
+    var filterName by rememberSaveable { mutableStateOf(BackupActivityFilter.all.name) }
+    var limit by rememberSaveable { mutableStateOf(BackupActivityLabels.defaultLimit) }
+    val filter = BackupActivityFilter.entries.firstOrNull { it.name == filterName }
+        ?: BackupActivityFilter.all
+    LaunchedEffect(filterName) { limit = BackupActivityLabels.defaultLimit }
+    val report = state.report
+    val all = report?.activities.orEmpty()
+    val filtered = all.filteredBy(filter)
+    val visible = filtered.take(limit)
+    CompanionPanel(
+        title = "Recent backup activity",
+        action = {
+            TextButton(
+                onClick = onRefresh,
+                enabled = !state.loading && state.blockedReason == null,
+            ) { Text("Refresh") }
+        },
+    ) {
+        if (state.loading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+        }
+        if (report != null) {
+            Text(
+                "${report.completeCount} of ${report.activities.size} complete · read " +
+                    BackupActivityLabels.readAt(state.checkedAt),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        state.blockedReason?.let { reason ->
+            BackupActivityNotice(reason)
+        }
+        state.failure?.let { failure ->
+            BackupActivityNotice(
+                if (state.permissionDenied) {
+                    "This activity read was denied. Sys.Audit at / allows server-wide recent activity. " +
+                        "Check both read-only permission entries in Connection settings."
+                } else {
+                    failure
+                },
+            )
+        }
+        if (state.stale) {
+            BackupActivityNotice(
+                "Activity is last-known. Refresh this list before relying on its results.",
+            )
+        }
+        if (report?.partial == true) {
+            BackupActivityNotice(
+                "Some activity records were invalid or incomplete. The visible list may be partial.",
+            )
+        }
+        if (report != null && all.isEmpty()) {
+            BackupActivityNotice(
+                "No recent backup tasks were returned. Older tasks or tasks hidden by permissions may still exist.",
+            )
+        }
+        if (report == null && state.failure == null && state.blockedReason == null && !state.loading) {
+            BackupActivityNotice("Activity has not been read yet.")
+        }
+        if (all.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BackupActivityFilter.entries.forEach { option ->
+                    FilterChip(
+                        selected = filter == option,
+                        onClick = { filterName = option.name },
+                        label = { Text(option.label) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+        if (report != null && all.isNotEmpty() && filtered.isEmpty()) {
+            BackupActivityNotice("No activity matches the ${filter.label.lowercase()} filter.")
+        }
+        for ((groupIndex, day) in visible.groupedByUtcDay().withIndex()) {
+            if (groupIndex > 0) Spacer(Modifier.height(12.dp))
+            Text(
+                day.label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            for ((index, task) in day.activities.withIndex()) {
+                if (index > 0) HorizontalDivider()
+                BackupActivityRow(task)
+            }
+        }
+        if (filtered.size > limit) {
+            TextButton(
+                onClick = { limit = BackupActivityLabels.nextLimit(limit) },
+            ) {
+                Text(
+                    "Show more · ${BackupActivityLabels.shown(limit, filtered.size)} of ${filtered.size}",
+                )
+            }
+        }
+        if (report != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Server-wide recent tasks · read ${BackupActivityLabels.readAt(state.checkedAt)} · " +
+                    "not a complete history or a list of restorable files.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BackupActivityRow(activity: BackupActivity) {
+    val statusColor = when (activity.outcome) {
+        BackupActivityOutcome.reportedOk -> MaterialTheme.colorScheme.primary
+        BackupActivityOutcome.reportedWarning,
+        BackupActivityOutcome.running,
+        -> MaterialTheme.colorScheme.tertiary
+        BackupActivityOutcome.reportedError -> MaterialTheme.colorScheme.error
+        BackupActivityOutcome.unknown -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                BackupActivityLabels.title(null, activity.guestId),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                BackupActivityLabels.status(activity.outcome),
+                style = MaterialTheme.typography.labelSmall,
+                color = statusColor,
+            )
+        }
+        Text(
+            BackupActivityLabels.timing(activity),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            BackupActivityLabels.duration(activity.duration),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun BackupActivityNotice(message: String) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            message,
+            modifier = Modifier.padding(12.dp),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    Spacer(Modifier.height(8.dp))
 }
 
 @Composable
