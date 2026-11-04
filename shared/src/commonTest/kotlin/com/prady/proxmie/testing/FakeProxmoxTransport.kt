@@ -72,6 +72,10 @@ class FakeProxmoxTransport(
     var changePayload: Any? = null
     var clonePayload: Any? = null
     var createPayload: Any? = null
+    var restorePayload: Any? = null
+    var failRestore: ConnectionFailure? = null
+    var restoreCalls = 0
+    val restoreBodies = mutableListOf<Map<String, Any?>>()
 
     var resourcesCalls = 0
     var actionCalls = 0
@@ -416,6 +420,21 @@ class FakeProxmoxTransport(
         createdBodies.add(body)
         guard()
         return createPayload
+    }
+
+    override suspend fun restoreGuest(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        kind: com.prady.proxmie.domain.storage.RestoreKind,
+        body: Map<String, Any?>,
+    ): Any? {
+        restoreCalls++
+        restoreBodies.add(body)
+        failRestore?.let { throw it }
+        guard()
+        return restorePayload
     }
 }
 

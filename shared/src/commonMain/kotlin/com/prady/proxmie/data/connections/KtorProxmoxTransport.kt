@@ -589,6 +589,20 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
         return request(address, token, certificate, listOf(path), method = "POST", body = body)[path]
     }
 
+    override suspend fun restoreGuest(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        kind: com.prady.proxmie.domain.storage.RestoreKind,
+        body: Map<String, Any?>,
+    ): Any? {
+        com.prady.proxmie.domain.storage.RestoreRules.validateBody(node, kind, body)
+        val safeNode = requireNode(node)
+        val path = "nodes/$safeNode/${if (kind == com.prady.proxmie.domain.storage.RestoreKind.vm) "qemu" else "lxc"}"
+        return request(address, token, certificate, listOf(path), method = "POST", body = body)[path]
+    }
+
     /** Node names are interpolated into paths, so validate before building one. */
     private fun requireNode(node: String): String {
         if (!NODE_SEGMENT.matches(node)) {

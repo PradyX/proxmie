@@ -68,6 +68,7 @@ fun appModules() = module {
     single { com.prady.proxmie.data.storage.DiskParser() }
     single { com.prady.proxmie.data.storage.BackupJobParser() }
     single { com.prady.proxmie.data.storage.BackupActivityParser() }
+    single { com.prady.proxmie.data.storage.RestoreJournal(get(), get()) }
     single { com.prady.proxmie.presentation.screens.storage.BackupJobsRefresh() }
 
     // Domain + data
@@ -85,6 +86,7 @@ fun appModules() = module {
     viewModel { com.prady.proxmie.presentation.screens.storage.DiskSmartViewModel(get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.storage.BackupJobsViewModel(get(), get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.storage.BackupActivityViewModel(get(), get(), get(), get()) }
+    viewModel { com.prady.proxmie.presentation.screens.storage.RestoreViewModel(get(), get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.storage.BackupJobEditorViewModel(get(), get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.history.HistoryViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.settings.SettingsViewModel(get()) }

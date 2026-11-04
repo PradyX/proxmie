@@ -27,16 +27,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.domain.monitoring.StorageVolume
+import com.prady.proxmie.domain.storage.RestoreKind
+import com.prady.proxmie.domain.storage.RestoreRecord
 import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.domain.storage.StorageStatus
 import com.prady.proxmie.domain.storage.backupBytes
 import com.prady.proxmie.domain.storage.backupVolumes
+import com.prady.proxmie.domain.storage.restoreKindFor
 import com.prady.proxmie.domain.storage.timestampLabel
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.screens.inventory.InventoryUiState
@@ -61,14 +67,30 @@ fun StorageDetailScreen(
     onSmart: (String, String) -> Unit,
     inventoryViewModel: InventoryViewModel = koinViewModel(),
     detailViewModel: StorageDetailViewModel = koinViewModel(),
+    restoreViewModel: RestoreViewModel = koinViewModel(),
 ) {
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
     val detail by detailViewModel.state.collectAsStateWithLifecycle()
+    val restore by restoreViewModel.state.collectAsStateWithLifecycle()
+    var restoreArchive by remember { mutableStateOf<StorageVolume?>(null) }
 
-    LaunchedEffect(node, storage) { detailViewModel.load(node, storage) }
+    LaunchedEffect(node, storage) {
+        restoreArchive = null
+        detailViewModel.load(node, storage)
+    }
+    LaunchedEffect(Unit) { restoreViewModel.setVisible(true) }
+    LaunchedEffect(restore.refreshRevision) {
+        if (restore.refreshRevision > 0) {
+            inventoryViewModel.refreshNow()
+            detailViewModel.refresh()
+        }
+    }
     DisposableEffect(inventoryViewModel) {
         inventoryViewModel.startMonitoring()
         onDispose { inventoryViewModel.stopMonitoring() }
+    }
+    DisposableEffect(restoreViewModel) {
+        onDispose { restoreViewModel.setVisible(false) }
     }
 
     Scaffold(
@@ -113,14 +135,29 @@ fun StorageDetailScreen(
         val nodeOnline = inventory.snapshot?.nodes?.any {
             it.name == node && it.status.name == "online"
         } == true
+        val fresh = inventory.fresh && nodeOnline
         StorageDetailContent(
             mount = mount,
             detail = detail,
-            fresh = inventory.fresh && nodeOnline,
+            fresh = fresh,
+            restore = restore,
             onRefresh = detailViewModel::refresh,
             onSmart = { onSmart(node, storage) },
+            onRestore = { restoreArchive = it },
+            onCheckRestore = restoreViewModel::check,
+            onResolveRestore = restoreViewModel::resolve,
             modifier = Modifier.padding(padding),
         )
+        restoreArchive?.let { archive ->
+            RestoreDialog(
+                target = mount.target,
+                archive = archive,
+                inventory = inventory.snapshot,
+                fresh = fresh,
+                viewModel = restoreViewModel,
+                onDismiss = { restoreArchive = null },
+            )
+        }
     }
 }
 
@@ -129,8 +166,12 @@ fun StorageDetailContent(
     mount: StorageMount,
     detail: StorageDetailUiState,
     fresh: Boolean,
+    restore: RestoreUiState = RestoreUiState(),
     onRefresh: () -> Unit,
     onSmart: () -> Unit,
+    onRestore: (StorageVolume) -> Unit = {},
+    onCheckRestore: (String) -> Unit = {},
+    onResolveRestore: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -218,7 +259,16 @@ fun StorageDetailContent(
         }
 
         if (mount.supportsBackups) {
-            BackupFilesCard(detail = detail, onRefresh = onRefresh)
+            BackupFilesCard(
+                connectionId = mount.target.connectionId,
+                detail = detail,
+                fresh = fresh,
+                restore = restore,
+                onRefresh = onRefresh,
+                onRestore = onRestore,
+                onCheckRestore = onCheckRestore,
+                onResolveRestore = onResolveRestore,
+            )
         } else {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -234,9 +284,25 @@ fun StorageDetailContent(
 }
 
 @Composable
-private fun BackupFilesCard(detail: StorageDetailUiState, onRefresh: () -> Unit) {
+private fun BackupFilesCard(
+    connectionId: String,
+    detail: StorageDetailUiState,
+    fresh: Boolean,
+    restore: RestoreUiState,
+    onRefresh: () -> Unit,
+    onRestore: (StorageVolume) -> Unit,
+    onCheckRestore: (String) -> Unit,
+    onResolveRestore: (String) -> Unit,
+) {
     val content = detail.content
     val files = content?.backupVolumes().orEmpty()
+    val blocking = restore.blocking(connectionId)
+    val commonBlocked = when {
+        !restore.ready -> restore.failure ?: "The restore journal could not be verified."
+        !fresh -> "Refresh this storage before restoring an archive."
+        blocking != null -> "Finish or resolve the restore already in progress."
+        else -> null
+    }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -273,6 +339,29 @@ private fun BackupFilesCard(detail: StorageDetailUiState, onRefresh: () -> Unit)
                     }
                 }
             }
+            restore.failure?.let { message ->
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            val orphaned = restore.records.filter {
+                it.connectionId == connectionId &&
+                    it.blocks &&
+                    files.none { file -> file.volumeId == it.volume }
+            }
+            if (orphaned.isNotEmpty()) {
+                Text("Tracked restore", style = MaterialTheme.typography.titleSmall)
+                orphaned.forEach { record ->
+                    RestoreRecordLine(
+                        record = record,
+                        onCheck = { onCheckRestore(record.id) },
+                        onResolve = { onResolveRestore(record.id) },
+                    )
+                }
+                HorizontalDivider()
+            }
             content?.takeIf { it.partial }?.let {
                 Text(
                     "Some backup information is incomplete. ${it.skippedRows} row(s) could not be read.",
@@ -297,14 +386,30 @@ private fun BackupFilesCard(detail: StorageDetailUiState, onRefresh: () -> Unit)
             }
             files.forEachIndexed { index, volume ->
                 if (index > 0) HorizontalDivider()
-                BackupFileRow(volume)
+                BackupFileRow(
+                    volume = volume,
+                    record = restore.active(connectionId, volume.node, volume.volumeId),
+                    kind = restoreKindFor(volume),
+                    blocked = commonBlocked,
+                    onRestore = { onRestore(volume) },
+                    onCheckRestore = onCheckRestore,
+                    onResolveRestore = onResolveRestore,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun BackupFileRow(volume: StorageVolume) {
+private fun BackupFileRow(
+    volume: StorageVolume,
+    record: RestoreRecord?,
+    kind: RestoreKind?,
+    blocked: String?,
+    onRestore: () -> Unit,
+    onCheckRestore: (String) -> Unit,
+    onResolveRestore: (String) -> Unit,
+) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text(volume.displayName, style = MaterialTheme.typography.bodyMedium)
         Text(
@@ -324,6 +429,71 @@ private fun BackupFileRow(volume: StorageVolume) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (kind == null) {
+            Text(
+                "This archive’s format cannot be classified as a VM or LXC, so it is not offered for restore.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(enabled = blocked == null, onClick = onRestore) {
+                    Text(if (blocked == null) "Restore…" else "Unavailable")
+                }
+                Text(
+                    "as ${kind.label}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            blocked?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        record?.let {
+            RestoreRecordLine(
+                record = it,
+                onCheck = { onCheckRestore(it.id) },
+                onResolve = { onResolveRestore(it.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RestoreRecordLine(
+    record: RestoreRecord,
+    onCheck: () -> Unit,
+    onResolve: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Text(
+            record.label,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = if (record.warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            "As ${record.kind.label} ${record.vmid} on ${record.storage}",
+            style = MaterialTheme.typography.labelSmall,
+        )
+        record.message?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall)
+        }
+        if (record.blocks && record.taskId != null) {
+            TextButton(onClick = onCheck) { Text("Check the server now") }
+        }
+        if (record.phase == com.prady.proxmie.domain.operations.OperationPhase.uncertain) {
+            TextButton(onClick = onResolve) { Text("I checked this in Proxmox") }
+        }
     }
 }
 

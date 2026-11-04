@@ -267,4 +267,18 @@ interface ProxmoxTransport {
         kind: GuestKind,
         body: Map<String, Any?>,
     ): Any?
+
+    /**
+     * POSTs one reviewed restore to the create endpoint. A VM uses the qemu
+     * create endpoint with `archive`; a container uses lxc with `ostemplate`
+     * and `restore=1`. One request, no retries.
+     */
+    suspend fun restoreGuest(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        kind: com.prady.proxmie.domain.storage.RestoreKind,
+        body: Map<String, Any?>,
+    ): Any?
 }
