@@ -49,6 +49,11 @@ class FakeProxmoxTransport(
     var preflightPayload: Any? = null
     var actionPayload: Any? = null
     var taskStatusPayload: Any? = null
+    var taskLogPayload: Any? = null
+    var taskLogPages: Map<Int, Any?> = emptyMap()
+    var failTaskLog: ConnectionFailure? = null
+    var taskLogCalls = 0
+    val taskLogStarts = mutableListOf<Int>()
     var snapshotsPayload: Any? = null
     var configurationPayload: Any? = null
     var nodeDisksPayload: Any? = null
@@ -391,6 +396,22 @@ class FakeProxmoxTransport(
         deletedSnapshots.add(name)
         guard()
         return deleteSnapshotPayload
+    }
+
+    override suspend fun taskLog(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        taskId: String,
+        start: Int,
+        limit: Int,
+    ): Any? {
+        taskLogCalls++
+        taskLogStarts.add(start)
+        failTaskLog?.let { throw it }
+        guard()
+        return taskLogPages[start] ?: taskLogPayload
     }
 
     override suspend fun changeTaskStatus(

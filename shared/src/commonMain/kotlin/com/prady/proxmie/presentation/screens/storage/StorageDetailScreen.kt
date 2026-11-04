@@ -68,10 +68,12 @@ fun StorageDetailScreen(
     inventoryViewModel: InventoryViewModel = koinViewModel(),
     detailViewModel: StorageDetailViewModel = koinViewModel(),
     restoreViewModel: RestoreViewModel = koinViewModel(),
+    taskLogViewModel: TaskLogViewModel = koinViewModel(),
 ) {
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
     val detail by detailViewModel.state.collectAsStateWithLifecycle()
     val restore by restoreViewModel.state.collectAsStateWithLifecycle()
+    val taskLog by taskLogViewModel.state.collectAsStateWithLifecycle()
     var restoreArchive by remember { mutableStateOf<StorageVolume?>(null) }
 
     LaunchedEffect(node, storage) {
@@ -146,6 +148,15 @@ fun StorageDetailScreen(
             onRestore = { restoreArchive = it },
             onCheckRestore = restoreViewModel::check,
             onResolveRestore = restoreViewModel::resolve,
+            onOpenTaskLog = { record ->
+                record.taskId?.let { taskId ->
+                    taskLogViewModel.open(
+                        node = record.node,
+                        taskId = taskId,
+                        title = "Restore ${record.kind.label} ${record.vmid}",
+                    )
+                }
+            },
             modifier = Modifier.padding(padding),
         )
         restoreArchive?.let { archive ->
@@ -156,6 +167,14 @@ fun StorageDetailScreen(
                 fresh = fresh,
                 viewModel = restoreViewModel,
                 onDismiss = { restoreArchive = null },
+            )
+        }
+        if (taskLog.visible) {
+            TaskLogDialog(
+                state = taskLog,
+                onRefresh = taskLogViewModel::refresh,
+                onLoadMore = taskLogViewModel::loadMore,
+                onDismiss = taskLogViewModel::close,
             )
         }
     }
@@ -172,6 +191,7 @@ fun StorageDetailContent(
     onRestore: (StorageVolume) -> Unit = {},
     onCheckRestore: (String) -> Unit = {},
     onResolveRestore: (String) -> Unit = {},
+    onOpenTaskLog: (RestoreRecord) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -268,6 +288,7 @@ fun StorageDetailContent(
                 onRestore = onRestore,
                 onCheckRestore = onCheckRestore,
                 onResolveRestore = onResolveRestore,
+                onOpenTaskLog = onOpenTaskLog,
             )
         } else {
             Card(Modifier.fillMaxWidth()) {
@@ -293,6 +314,7 @@ private fun BackupFilesCard(
     onRestore: (StorageVolume) -> Unit,
     onCheckRestore: (String) -> Unit,
     onResolveRestore: (String) -> Unit,
+    onOpenTaskLog: (RestoreRecord) -> Unit,
 ) {
     val content = detail.content
     val files = content?.backupVolumes().orEmpty()
@@ -358,6 +380,7 @@ private fun BackupFilesCard(
                         record = record,
                         onCheck = { onCheckRestore(record.id) },
                         onResolve = { onResolveRestore(record.id) },
+                        onOpenLog = { onOpenTaskLog(record) },
                     )
                 }
                 HorizontalDivider()
@@ -394,6 +417,7 @@ private fun BackupFilesCard(
                     onRestore = { onRestore(volume) },
                     onCheckRestore = onCheckRestore,
                     onResolveRestore = onResolveRestore,
+                    onOpenTaskLog = onOpenTaskLog,
                 )
             }
         }
@@ -409,6 +433,7 @@ private fun BackupFileRow(
     onRestore: () -> Unit,
     onCheckRestore: (String) -> Unit,
     onResolveRestore: (String) -> Unit,
+    onOpenTaskLog: (RestoreRecord) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text(volume.displayName, style = MaterialTheme.typography.bodyMedium)
@@ -463,6 +488,7 @@ private fun BackupFileRow(
                 record = it,
                 onCheck = { onCheckRestore(it.id) },
                 onResolve = { onResolveRestore(it.id) },
+                onOpenLog = { onOpenTaskLog(it) },
             )
         }
     }
@@ -473,6 +499,7 @@ private fun RestoreRecordLine(
     record: RestoreRecord,
     onCheck: () -> Unit,
     onResolve: () -> Unit,
+    onOpenLog: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         Text(
@@ -490,6 +517,9 @@ private fun RestoreRecordLine(
         }
         if (record.blocks && record.taskId != null) {
             TextButton(onClick = onCheck) { Text("Check the server now") }
+        }
+        if (record.taskId != null) {
+            TextButton(onClick = onOpenLog) { Text("View task log") }
         }
         if (record.phase == com.prady.proxmie.domain.operations.OperationPhase.uncertain) {
             TextButton(onClick = onResolve) { Text("I checked this in Proxmox") }

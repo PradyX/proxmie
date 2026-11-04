@@ -32,6 +32,7 @@ class ConnectionFailure(
     val problem: ConnectionProblem,
     message: String,
     val certificate: CertificateDetails? = null,
+    val httpStatus: Int? = null,
 ) : Exception(message) {
     override fun toString(): String = "ConnectionFailure(${problem.name})"
 }

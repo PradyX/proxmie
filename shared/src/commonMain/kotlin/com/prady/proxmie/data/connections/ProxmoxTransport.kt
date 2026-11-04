@@ -249,6 +249,20 @@ interface ProxmoxTransport {
         name: String,
     ): Any?
 
+    /**
+     * Reads one page of a node task's log. The response preserves Proxmox's
+     * top-level `total` result attribute so the caller can page honestly.
+     */
+    suspend fun taskLog(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        taskId: String,
+        start: Int,
+        limit: Int,
+    ): Any?
+
     /** Reads a change task's status by node and task id. */
     suspend fun changeTaskStatus(
         address: ServerAddress,

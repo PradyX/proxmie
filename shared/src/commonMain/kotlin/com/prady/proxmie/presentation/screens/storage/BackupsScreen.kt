@@ -63,9 +63,11 @@ fun BackupsScreen(
     onNewJob: () -> Unit,
     viewModel: BackupJobsViewModel = koinViewModel(),
     activityViewModel: BackupActivityViewModel = koinViewModel(),
+    taskLogViewModel: TaskLogViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val activity by activityViewModel.state.collectAsStateWithLifecycle()
+    val taskLog by taskLogViewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
         viewModel.refresh()
         activityViewModel.refresh()
@@ -92,8 +94,17 @@ fun BackupsScreen(
             onRefreshActivity = activityViewModel::refresh,
             onJobClick = onJobClick,
             onNewJob = onNewJob,
+            onOpenTaskLog = taskLogViewModel::open,
             modifier = Modifier.padding(padding),
         )
+        if (taskLog.visible) {
+            TaskLogDialog(
+                state = taskLog,
+                onRefresh = taskLogViewModel::refresh,
+                onLoadMore = taskLogViewModel::loadMore,
+                onDismiss = taskLogViewModel::close,
+            )
+        }
     }
 }
 
@@ -105,6 +116,7 @@ fun BackupsContent(
     onNewJob: () -> Unit,
     activity: BackupActivityUiState = BackupActivityUiState(),
     onRefreshActivity: () -> Unit = {},
+    onOpenTaskLog: (String, String, String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -127,7 +139,11 @@ fun BackupsContent(
             }
         }
         item {
-            BackupActivityPanel(state = activity, onRefresh = onRefreshActivity)
+            BackupActivityPanel(
+                state = activity,
+                onRefresh = onRefreshActivity,
+                onOpenTaskLog = onOpenTaskLog,
+            )
         }
         item {
             Card(Modifier.fillMaxWidth()) {
@@ -244,6 +260,7 @@ fun BackupsContent(
 private fun BackupActivityPanel(
     state: BackupActivityUiState,
     onRefresh: () -> Unit,
+    onOpenTaskLog: (String, String, String) -> Unit,
 ) {
     var filterName by rememberSaveable { mutableStateOf(BackupActivityFilter.all.name) }
     var limit by rememberSaveable { mutableStateOf(BackupActivityLabels.defaultLimit) }
@@ -334,7 +351,16 @@ private fun BackupActivityPanel(
             )
             for ((index, task) in day.activities.withIndex()) {
                 if (index > 0) HorizontalDivider()
-                BackupActivityRow(task)
+                BackupActivityRow(
+                    activity = task,
+                    onOpenLog = {
+                        onOpenTaskLog(
+                            task.node,
+                            task.taskId,
+                            BackupActivityLabels.title(null, task.guestId),
+                        )
+                    },
+                )
             }
         }
         if (filtered.size > limit) {
@@ -359,7 +385,10 @@ private fun BackupActivityPanel(
 }
 
 @Composable
-private fun BackupActivityRow(activity: BackupActivity) {
+private fun BackupActivityRow(
+    activity: BackupActivity,
+    onOpenLog: () -> Unit,
+) {
     val statusColor = when (activity.outcome) {
         BackupActivityOutcome.reportedOk -> MaterialTheme.colorScheme.primary
         BackupActivityOutcome.reportedWarning,
@@ -389,11 +418,18 @@ private fun BackupActivityRow(activity: BackupActivity) {
             BackupActivityLabels.timing(activity),
             style = MaterialTheme.typography.bodySmall,
         )
-        Text(
-            BackupActivityLabels.duration(activity.duration),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Text(
+                BackupActivityLabels.duration(activity.duration),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = onOpenLog) { Text("View task log") }
+        }
     }
 }
 

@@ -25,9 +25,11 @@ import com.prady.proxmie.domain.connections.TicketAuthentication
 import com.prady.proxmie.domain.operations.GuestAction
 import com.prady.proxmie.domain.operations.GuestOperation
 import com.prady.proxmie.domain.operations.GuestTarget
+import com.prady.proxmie.data.storage.TaskLogParser
 import com.prady.proxmie.domain.storage.BackupActivityRequests
 import com.prady.proxmie.domain.storage.BackupJobRequests
 import com.prady.proxmie.domain.storage.StorageTarget
+import com.prady.proxmie.domain.storage.TaskLogRequests
 import com.prady.proxmie.data.changes.ChangeParser
 import com.prady.proxmie.data.operations.OperationParser
 import com.prady.proxmie.domain.changes.GuestChangeKind
@@ -56,7 +58,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
 import kotlin.time.Instant
 
 private const val PROXMOX_TIMEOUT_MILLIS = 10_000L
@@ -565,6 +569,30 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
         return request(address, token, certificate, listOf(path), method = "DELETE")[path]
     }
 
+    override suspend fun taskLog(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        taskId: String,
+        start: Int,
+        limit: Int,
+    ): Any? {
+        TaskLogParser.taskId(node, taskId)
+        TaskLogParser.pageParameters(start, limit)
+        val request = TaskLogRequests.page(node, taskId, start, limit)
+        val envelope = requestEnvelopes(
+            address,
+            token,
+            certificate,
+            listOf(request.path),
+        )[request.path] ?: throw TaskLogParser.invalid
+        return mapOf(
+            "lines" to envelope.data.toPlain(),
+            "total" to envelope.total,
+        )
+    }
+
     override suspend fun changeTaskStatus(
         address: ServerAddress,
         token: RequestAuthentication,
@@ -621,6 +649,8 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
     ): Map<String, Any?> = requestElements(address, token, certificate, paths, method, body)
         .mapValues { (_, value) -> value.toPlain() }
 
+    private data class ApiEnvelope(val data: JsonElement, val total: Long?)
+
     private suspend fun requestElements(
         address: ServerAddress,
         token: RequestAuthentication?,
@@ -628,7 +658,23 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
         paths: List<String>,
         method: String = "GET",
         body: Map<String, Any?>? = null,
-    ): Map<String, JsonElement> {
+    ): Map<String, JsonElement> = requestEnvelopes(
+        address,
+        token,
+        certificate,
+        paths,
+        method,
+        body,
+    ).mapValues { (_, envelope) -> envelope.data }
+
+    private suspend fun requestEnvelopes(
+        address: ServerAddress,
+        token: RequestAuthentication?,
+        certificate: CertificateDetails,
+        paths: List<String>,
+        method: String = "GET",
+        body: Map<String, Any?>? = null,
+    ): Map<String, ApiEnvelope> {
         if (address.scheme != "https") {
             throw ConnectionFailure(
                 ConnectionProblem.address,
@@ -659,7 +705,7 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
                 headers.appendAll(allHeaders)
             }
         }
-        suspend fun get(path: String): JsonElement {
+        suspend fun get(path: String): ApiEnvelope {
             val response: HttpResponse = client.request("/api2/json/$path") {
                 this.method = HttpMethod.parse(method)
                 if (body != null) {
@@ -669,10 +715,10 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
                     }))
                 }
             }
-            return readElement(response)
+            return readEnvelope(response)
         }
         try {
-            val result = LinkedHashMap<String, JsonElement>()
+            val result = LinkedHashMap<String, ApiEnvelope>()
             for (path in paths) result[path] = get(path)
             return result
         } catch (e: CancellationException) {
@@ -691,24 +737,34 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
         }
     }
 
-    private suspend fun readElement(response: HttpResponse): JsonElement {
+    private suspend fun readEnvelope(response: HttpResponse): ApiEnvelope {
         val status = response.status.value
         if (status == 401) {
             throw ConnectionFailure(
                 ConnectionProblem.authentication,
                 "Sign-in was rejected or expired. Check your credentials, realm and enabled user status.",
+                httpStatus = status,
             )
         }
         if (status == 403) {
             throw ConnectionFailure(
                 ConnectionProblem.permission,
                 "The server denied this request. Review the permissions assigned to this sign-in.",
+                httpStatus = status,
             )
         }
         if (status in 300..399) {
             throw ConnectionFailure(
                 ConnectionProblem.address,
                 "This address redirects elsewhere. Enter the final HTTPS address; credentials will not follow redirects.",
+                httpStatus = status,
+            )
+        }
+        if (status != 200) {
+            throw ConnectionFailure(
+                ConnectionProblem.response,
+                "The server did not return a valid Proxmox VE response. Check the address and reverse proxy.",
+                httpStatus = status,
             )
         }
         val element = try {
@@ -719,18 +775,18 @@ class KtorProxmoxTransport(private val json: Json) : ProxmoxTransport {
                 "The server did not return a valid Proxmox VE response. Check the address and reverse proxy.",
             )
         }
-        val data = (element as? JsonObject)?.get("data")
+        val body = element as? JsonObject
             ?: throw ConnectionFailure(
                 ConnectionProblem.response,
                 "The server did not return a valid Proxmox VE response. Check the address and reverse proxy.",
             )
-        if (status != 200) {
-            throw ConnectionFailure(
+        val data = body["data"]
+            ?: throw ConnectionFailure(
                 ConnectionProblem.response,
                 "The server did not return a valid Proxmox VE response. Check the address and reverse proxy.",
             )
-        }
-        return data
+        val total = (body["total"] as? JsonPrimitive)?.longOrNull
+        return ApiEnvelope(data, total)
     }
 
     private fun com.prady.proxmie.core.network.TlsLeaf.toDetails(): CertificateDetails =
