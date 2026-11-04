@@ -59,7 +59,9 @@ class GuestActivityParserTest {
         assertEquals(GuestActivityOutcome.warning, page.entries[0].outcome)
         assertEquals(GuestActivityOutcome.succeeded, page.entries[1].outcome)
         assertEquals(0, page.skipped)
+        assertEquals("UPID:pve:60000000:qmstart:100", page.entries[1].taskId)
         assertTrue(page.entries.none { it.taskId.contains("root@pam") })
+        assertTrue(page.entries.none { it.taskId.contains("0001A2B3") })
     }
 
     @Test

@@ -147,8 +147,9 @@ object GuestActivityParser {
         return Identity(
             type = parts[5],
             start = Instant.fromEpochMilliseconds(seconds * 1000),
-            taskId = "UPID:${parts[1]}:${parts[2]}:${parts[3]}:${parts[4]}:" +
-                "${parts[5]}:${parts[6]}",
+            // Node/start/type/guest is enough to identify the guest task;
+            // the UPID process fields are validated but not retained.
+            taskId = "UPID:${parts[1]}:${parts[4]}:${parts[5]}:${parts[6]}",
         )
     }
 
