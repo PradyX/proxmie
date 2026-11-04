@@ -28,8 +28,8 @@ data class BackupActivityUiState(
     val permissionDenied: Boolean = false,
     val blockedReason: String? = null,
 ) {
-    /** A successful report kept after a failed refresh is last-known activity. */
-    val stale: Boolean get() = report != null && failure != null
+    /** A successful report kept after a failed refresh or lost session is last-known. */
+    val stale: Boolean get() = report != null && (failure != null || blockedReason != null)
 }
 
 /**
