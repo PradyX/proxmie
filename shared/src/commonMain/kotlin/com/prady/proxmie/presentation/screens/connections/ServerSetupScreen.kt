@@ -1,5 +1,6 @@
 package com.prady.proxmie.presentation.screens.connections
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -40,7 +43,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -60,8 +71,6 @@ import com.prady.proxmie.presentation.components.CompanionPanel
 import com.prady.proxmie.presentation.components.DetailLine
 import com.prady.proxmie.presentation.components.MessagePanel
 import com.prady.proxmie.presentation.components.PrimaryButton
-import com.prady.proxmie.presentation.navigation.RailGlyph
-import com.prady.proxmie.presentation.navigation.RailIcon
 import com.prady.proxmie.presentation.theme.ControlShape
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import com.prady.proxmie.presentation.theme.ProxmieWordmark
@@ -193,7 +202,7 @@ private fun RowScope.BrandPanel(modifier: Modifier) {
             // 1016.1 × 206, so 57dp keeps the same width.
             ProxmieWordmark(height = 57.dp, tint = onPanel)
             Spacer(Modifier.height(68.dp))
-            RailIcon(RailGlyph.Home, size = 88.dp, tint = onPanel)
+            CottageGlyph(tint = onPanel)
             Spacer(Modifier.height(30.dp))
             Text(
                 "Your lab.\nA familiar place.",
@@ -209,6 +218,49 @@ private fun RowScope.BrandPanel(modifier: Modifier) {
                 fontSize = 18.sp,
                 lineHeight = 28.8.sp,
             )
+        }
+    }
+}
+
+/** A cottage outline instead of the rail's solid-looking house at 88dp. */
+@Composable
+private fun CottageGlyph(tint: Color) {
+    Canvas(
+        Modifier
+            .size(88.dp)
+            .semantics { contentDescription = "Cottage" },
+    ) {
+        val factor = size.minDimension / 24f
+        val stroke = Stroke(
+            width = 2f,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
+        fun path(block: Path.() -> Unit) = Path().apply(block)
+        val frame = path {
+            moveTo(3.5f, 10.5f)
+            lineTo(12f, 3.5f)
+            lineTo(20.5f, 10.5f)
+            moveTo(5.5f, 9.5f)
+            lineTo(5.5f, 20.5f)
+            lineTo(18.5f, 20.5f)
+            lineTo(18.5f, 9.5f)
+        }
+        val door = path {
+            moveTo(14f, 20.5f)
+            lineTo(14f, 14f)
+            lineTo(9.5f, 14f)
+            lineTo(9.5f, 20.5f)
+        }
+        val window = path {
+            moveTo(8.5f, 10.5f)
+            lineTo(12f, 10.5f)
+            lineTo(12f, 13f)
+        }
+        scale(factor, factor, pivot = Offset.Zero) {
+            listOf(frame, door, window).forEach {
+                drawPath(it, color = tint, style = stroke)
+            }
         }
     }
 }
@@ -238,18 +290,24 @@ private fun SetupForm(
     modifier: Modifier,
     wide: Boolean,
 ) {
-    Box(
-        modifier.verticalScroll(rememberScrollState()).padding(if (wide) 48.dp else 24.dp),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .padding(if (wide) 40.dp else 20.dp),
+        ) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Flutter draws the 120dp wordmark here; 24dp keeps that width.
                 ProxmieWordmark(height = 24.dp)
                 Spacer(Modifier.weight(1f))
                 ConnectionStatus(state)
             }
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(28.dp))
             Text(
                 "YOUR HOME LAB, A LITTLE CLOSER",
                 style = MaterialTheme.typography.labelMedium,
@@ -279,7 +337,7 @@ private fun SetupForm(
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(20.dp))
 
             when (state.step) {
                 0 -> AddressStep(state, onNameChange, onAddressChange)
@@ -291,52 +349,29 @@ private fun SetupForm(
                 else -> ReviewStep(state, onEditAddresses)
             }
 
-            Spacer(Modifier.height(28.dp))
-            PrimaryButton(
-                text = when {
-                    state.busy && state.secondFactor != null -> "Waiting for verification…"
-                    state.busy -> "Checking your server…"
-                    state.step == FINAL_SETUP_STEP -> "Connect and save"
-                    else -> "Continue"
-                },
-                onClick = if (state.step == FINAL_SETUP_STEP) onConnect else onNext,
-                loading = state.busy,
-                leadingArrow = !state.busy,
-            )
-            Spacer(Modifier.height(10.dp))
-            if (state.step > 0) {
-                TextButton(onClick = onBack) { Text("Back") }
-            } else if (!state.editing) {
-                TextButton(onClick = onCancel) { Text("Cancel") }
+            Spacer(Modifier.height(24.dp))
+            val problem = state.formError ?: if (
+                state.step == FINAL_SETUP_STEP && state.certificate == null
+            ) {
+                state.failure?.message
+            } else {
+                null
             }
-
-            val problem = state.formError ?: state.failure?.message
             if (problem != null) {
-                Spacer(Modifier.height(18.dp))
                 MessagePanel("Let’s check this connection", problem)
-            }
-
-            state.certificate?.let { certificate ->
                 Spacer(Modifier.height(18.dp))
-                CertificateReview(
-                    address = state.address,
-                    certificate = certificate,
-                    onApprove = onApproveCertificate,
-                    onDismiss = onDismissCertificate,
-                )
             }
 
             state.secondFactor?.let { prompt ->
-                Spacer(Modifier.height(18.dp))
                 SecondFactorPromptCard(
                     prompt = prompt,
                     submitting = state.factorSubmitting,
                     error = state.factorError,
                     onSubmit = onSecondFactor,
                 )
+                Spacer(Modifier.height(18.dp))
             }
 
-            Spacer(Modifier.height(18.dp))
             Text(
                 "Your credentials stay in this device’s secure storage.\nNo hosted account is needed.",
                 textAlign = TextAlign.Center,
@@ -344,7 +379,73 @@ private fun SetupForm(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
             )
+            }
+            Spacer(Modifier.height(14.dp))
+            SetupActions(
+                step = state.step,
+                editing = state.editing,
+                busy = state.busy,
+                waitingForSecondFactor = state.secondFactor != null,
+                onBack = onBack,
+                onCancel = onCancel,
+                onNext = onNext,
+                onConnect = onConnect,
+            )
         }
+    }
+    state.certificate?.let { certificate ->
+        CertificateReviewDialog(
+            address = state.address,
+            certificate = certificate,
+            onApprove = onApproveCertificate,
+            onDismiss = onDismissCertificate,
+        )
+    }
+}
+
+@Composable
+private fun SetupActions(
+    step: Int,
+    editing: Boolean,
+    busy: Boolean,
+    waitingForSecondFactor: Boolean,
+    onBack: () -> Unit,
+    onCancel: () -> Unit,
+    onNext: () -> Unit,
+    onConnect: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (step > 0) {
+            OutlinedButton(
+                onClick = onBack,
+                enabled = !busy,
+                shape = ControlShape,
+                modifier = Modifier.weight(0.38f).heightIn(min = 56.dp),
+            ) { Text("Back") }
+        } else if (!editing) {
+            OutlinedButton(
+                onClick = onCancel,
+                enabled = !busy,
+                shape = ControlShape,
+                modifier = Modifier.weight(0.38f).heightIn(min = 56.dp),
+            ) { Text("Cancel") }
+        }
+        PrimaryButton(
+            text = when {
+                busy && waitingForSecondFactor -> "Waiting for verification…"
+                busy -> "Checking your server…"
+                step == FINAL_SETUP_STEP -> "Connect and save"
+                else -> "Continue"
+            },
+            onClick = if (step == FINAL_SETUP_STEP) onConnect else onNext,
+            loading = busy,
+            leadingArrow = !busy,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -483,6 +584,18 @@ private fun CredentialStep(
     var helpOpen by remember { mutableStateOf(false) }
     val password = state.method == AuthenticationMethod.password
 
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Sign-in method", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.weight(1f))
+        TextButton(
+            onClick = { helpOpen = true },
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+        ) { Text("Connection help") }
+    }
+    Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         MethodChoice(
             text = "API token · Recommended",
@@ -497,12 +610,6 @@ private fun CredentialStep(
             modifier = Modifier.weight(1f),
         )
     }
-    Spacer(Modifier.height(20.dp))
-    OutlinedButton(
-        onClick = { helpOpen = true },
-        shape = ControlShape,
-        modifier = Modifier.heightIn(min = 52.dp),
-    ) { Text("Connection help") }
     Spacer(Modifier.height(20.dp))
 
     if (password) {
@@ -627,24 +734,15 @@ private fun ReviewStep(state: ConnectionsUiState, onEditAddresses: () -> Unit) {
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Spacer(Modifier.height(8.dp))
-        Text(
-            "One server, with its primary and optional backup address. The backup will only " +
-                "be enabled when its certificate matches the primary.",
-        )
-        Spacer(Modifier.height(10.dp))
         DetailLine(
-            "Authentication",
             if (password) "Username & password" else "API token",
-        )
-        DetailLine(
-            if (password) "Username" else "API token ID",
             if (password) {
                 "${state.username.trim()}@${state.effectiveRealm}"
             } else {
                 state.tokenId.trim()
             },
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(4.dp))
         TextButton(onClick = onEditAddresses) { Text("Edit addresses") }
     }
 }
@@ -738,45 +836,52 @@ private fun PickerField(
 }
 
 @Composable
-private fun CertificateReview(
+private fun CertificateReviewDialog(
     address: String,
     certificate: CertificateDetails,
     onApprove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    CompanionPanel {
-        Text("Check your server certificate", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(8.dp))
-        Text(address, style = MaterialTheme.typography.bodySmall)
-        Spacer(Modifier.height(12.dp))
-        Text(
-            "Compare this SHA-256 fingerprint with the certificate on your Proxmox server. " +
-                "Trust applies only to this address and certificate.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(certificate.fingerprint, style = MaterialTheme.typography.bodySmall)
-        Spacer(Modifier.height(12.dp))
-        Text("Issuer: ${certificate.issuer}", style = MaterialTheme.typography.bodySmall)
-        Text(
-            "Valid until ${formatInstant(certificate.validUntil)}",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            "No credentials were sent to this unverified certificate.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Check your server certificate") },
+        text = {
+            Column(
+                Modifier
+                    .widthIn(max = 520.dp)
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SelectionContainer { Text(address, style = MaterialTheme.typography.bodySmall) }
+                Text(
+                    "Compare this SHA-256 fingerprint with the certificate on your Proxmox server. " +
+                        "Trust applies only to this address and certificate.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                SelectionContainer {
+                    Text(certificate.fingerprint, style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Issuer: ${certificate.issuer}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Valid until ${formatInstant(certificate.validUntil)}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "No credentials were sent to this unverified certificate.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onApprove, shape = ControlShape) {
+                Text("Trust this certificate")
+            }
+        },
+        dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
-            PrimaryButton(
-                text = "Trust this certificate",
-                onClick = onApprove,
-                modifier = Modifier.widthIn(max = 260.dp),
-            )
-        }
-    }
+        },
+    )
 }
 
 @Composable

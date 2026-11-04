@@ -85,7 +85,7 @@ fun RailIcon(
     Canvas(modifier.size(size)) {
         val factor = this.size.minDimension / 24f
         val stroke = Stroke(
-            width = 2f * factor,
+            width = 2f,
             cap = StrokeCap.Round,
             join = StrokeJoin.Round,
         )

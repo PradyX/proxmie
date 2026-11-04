@@ -172,6 +172,7 @@ fun RackContent(
                 OutlinedButton(onClick = onBackups) { Text("Backup schedules") }
             }
         }
+        item(span = { GridItemSpan(maxLineSpan) }) { ClusterTotals(snapshot) }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
@@ -214,12 +215,20 @@ fun RackContent(
                 )
             }
         }
-        items(snapshot.nodes, key = { "rack-${it.name}" }) { node ->
-            NodeRackCard(
-                node = node,
-                guests = byNode[node.name].orEmpty(),
-                onGuestClick = onGuestClick,
-            )
+        val singleNode = snapshot.nodes.size == 1
+        snapshot.nodes.forEach { node ->
+            item(
+                key = "rack-${node.name}",
+                span = {
+                    GridItemSpan(if (singleNode) maxLineSpan else 1)
+                },
+            ) {
+                NodeRackCard(
+                    node = node,
+                    guests = byNode[node.name].orEmpty(),
+                    onGuestClick = onGuestClick,
+                )
+            }
         }
         val orphaned = snapshot.guests.filter { guest ->
             snapshot.nodes.none { it.name == guest.node }
