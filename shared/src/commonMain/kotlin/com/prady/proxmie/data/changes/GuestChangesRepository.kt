@@ -118,6 +118,20 @@ class GuestChangesRepository(
         return base.copy(phase = OperationPhase.accepted, taskId = taskId)
     }
 
+    /** Reads a create/clone task's receipt with the same strict status rules. */
+    suspend fun trackTask(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        taskId: String,
+        taskType: String,
+        guestId: Long,
+    ): com.prady.proxmie.domain.changes.TrackedTaskState {
+        val data = transport.changeTaskStatus(address, token, certificate, node, taskId)
+        return TaskFollowParser.status(data, taskId, node, taskType, guestId)
+    }
+
     /** Reads the receipt of a submitted change. */
     suspend fun track(
         address: ServerAddress,

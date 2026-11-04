@@ -16,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -24,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +38,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.domain.changes.CloudInitPreset
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestSnapshots
+import com.prady.proxmie.domain.changes.TrackedTask
+import com.prady.proxmie.domain.changes.TrackedTaskState
 import com.prady.proxmie.domain.changes.validSnapshotName
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.inventory.LiveGuest
@@ -74,6 +78,10 @@ fun ScriptsScreen(
             )
         }
     }
+    DisposableEffect(viewModel) {
+        viewModel.setVisible(true)
+        onDispose { viewModel.setVisible(false) }
+    }
 
     Scaffold(
         topBar = {
@@ -108,6 +116,7 @@ fun ScriptsScreen(
             onRequestClone = viewModel::requestClone,
             onConfirmClone = viewModel::confirmClone,
             onRequestProvision = viewModel::requestProvision,
+            onCheckTask = viewModel::checkTrackedTask,
             presets = state.presets,
             onSavePreset = viewModel::savePreset,
             onDeletePreset = viewModel::deletePreset,
@@ -135,6 +144,7 @@ fun ScriptsContent(
     onRequestClone: (Map<String, Any?>) -> Unit,
     onConfirmClone: () -> Unit,
     onRequestProvision: (String, GuestKind, Map<String, Any?>, String?) -> Unit,
+    onCheckTask: () -> Unit,
     presets: List<CloudInitPreset>,
     onSavePreset: (String, String, String, String, String, String, String) -> Unit,
     onDeletePreset: (String) -> Unit,
@@ -307,17 +317,12 @@ fun ScriptsContent(
                 }
             }
         }
-        (state.cloneTask ?: state.provisionTask)?.let { task ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Submitted", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "The server accepted this. Check Proxmox for the finished guest.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    TextButton(onClick = onDismissReceipt) { Text("Dismiss") }
-                }
-            }
+        state.trackedTask?.let { task ->
+            TrackedTaskCard(
+                task = task,
+                onCheck = onCheckTask,
+                onDismiss = onDismissReceipt,
+            )
         }
     }
 
@@ -427,6 +432,43 @@ fun ScriptsContent(
             onNodeShell = onNodeShell,
             onDismiss = onDismissPlan,
         )
+    }
+}
+
+@Composable
+private fun TrackedTaskCard(
+    task: TrackedTask,
+    onCheck: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                "${task.kind.label} · ${task.state.label}",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            if (task.state.active) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(
+                    "The server is working on this task. This screen checks again only while it is open.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            task.failure?.let {
+                Text(
+                    it.label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            task.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if (task.canCheck) {
+                TextButton(onClick = onCheck) { Text("Check status") }
+            }
+            if (task.state.terminal) {
+                TextButton(onClick = onDismiss) { Text("Dismiss") }
+            }
+        }
     }
 }
 
@@ -784,6 +826,7 @@ private fun ScriptsContentPreview() {
             onRequestChange = { _, _ -> }, onConfirmChange = {},
             onRequestDelete = {}, onConfirmDelete = {},
             onRequestClone = {}, onConfirmClone = {}, onRequestProvision = { _, _, _, _ -> },
+            onCheckTask = {},
             presets = emptyList(), onSavePreset = { _, _, _, _, _, _, _ -> }, onDeletePreset = {},
             onDismissPending = {}, onDismissReceipt = {},
         )

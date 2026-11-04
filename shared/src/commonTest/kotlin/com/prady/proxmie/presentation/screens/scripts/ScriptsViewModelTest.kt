@@ -12,6 +12,7 @@ import com.prady.proxmie.data.scripts.CatalogPage
 import com.prady.proxmie.data.scripts.CommunityScriptsRepository
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestSnapshots
+import com.prady.proxmie.domain.changes.TrackedTaskState
 import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.companion.ServerAddress
@@ -299,7 +300,17 @@ class ScriptsViewModelTest {
 
     @Test
     fun provisioningWithAPresetSendsTheMergedBody() = runTest(dispatcher) {
-        val transport = FakeProxmoxTransport().apply { createPayload = "new-guest" }
+        val transport = FakeProxmoxTransport().apply {
+            createPayload = "UPID:pve1:0000ABCD:00000001:00000002:vzcreate:200:root@pam:"
+            taskStatusPayload = mapOf(
+                "upid" to createPayload,
+                "node" to "pve1",
+                "id" to 200,
+                "type" to "vzcreate",
+                "status" to "stopped",
+                "exitstatus" to "OK",
+            )
+        }
         val presets = CloudInitPresetStore()
         val vm = viewModel(transport, connected(transport), presets = presets)
         attached(vm)
@@ -318,7 +329,9 @@ class ScriptsViewModelTest {
 
     @Test
     fun provisioningWithAnUnknownPresetIdFailsClosed() = runTest(dispatcher) {
-        val transport = FakeProxmoxTransport().apply { createPayload = "new-guest" }
+        val transport = FakeProxmoxTransport().apply {
+            createPayload = "UPID:pve1:0000ABCD:00000001:00000002:vzcreate:200:root@pam:"
+        }
         val vm = viewModel(transport, connected(transport))
         attached(vm)
         vm.requestProvision(
@@ -335,7 +348,15 @@ class ScriptsViewModelTest {
     fun aCloneIsValidatedBeforeConfirm() = runTest(dispatcher) {
         val transport = FakeProxmoxTransport().apply {
             configurationPayload = configurationPayload()
-            clonePayload = "UPID:pve1:0000ABCD:00000001:00000002:vzclone:117:root@pam:"
+            clonePayload = "UPID:pve1:0000ABCD:00000001:00000002:qmclone:100:root@pam:"
+            taskStatusPayload = mapOf(
+                "upid" to clonePayload,
+                "node" to "pve1",
+                "id" to 100,
+                "type" to "qmclone",
+                "status" to "stopped",
+                "exitstatus" to "OK",
+            )
         }
         val history = OperationHistoryStore()
         val vm = viewModel(transport, connected(transport), history)
@@ -345,7 +366,7 @@ class ScriptsViewModelTest {
         assertNotNull(vm.state.value.pendingClone)
         vm.confirmClone()
         advanceUntilIdle()
-        assertNotNull(vm.state.value.cloneTask)
+        assertEquals(TrackedTaskState.succeeded, vm.state.value.trackedTask?.state)
         assertEquals(1, transport.cloneCalls)
         assertEquals("Clone guest", history.entries.value.single().summary)
     }

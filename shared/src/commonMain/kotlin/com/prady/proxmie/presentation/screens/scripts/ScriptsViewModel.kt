@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.data.changes.CloudInitPresetStore
 import com.prady.proxmie.data.changes.GuestChangesRepository
+import com.prady.proxmie.data.changes.TaskFollowParser
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.console.ConsoleRepository
 import com.prady.proxmie.data.history.OperationHistoryStore
@@ -15,6 +16,10 @@ import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestSnapshots
 import com.prady.proxmie.domain.changes.PreparedClone
 import com.prady.proxmie.domain.changes.PreparedGuestChange
+import com.prady.proxmie.domain.changes.TaskPollFailure
+import com.prady.proxmie.domain.changes.TrackedTask
+import com.prady.proxmie.domain.changes.TrackedTaskKind
+import com.prady.proxmie.domain.changes.TrackedTaskState
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.console.ConsoleSession
@@ -23,6 +28,7 @@ import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.domain.scripts.CommunityScriptCatalog
 import com.prady.proxmie.domain.scripts.InstallPlan
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,8 +56,7 @@ data class ScriptsUiState(
     val submitting: Boolean = false,
     val receipt: GuestChange? = null,
     val deletePhase: OperationPhase? = null,
-    val cloneTask: String? = null,
-    val provisionTask: String? = null,
+    val trackedTask: TrackedTask? = null,
     val failure: String? = null,
 ) {
     val busy: Boolean get() = snapshotsLoading || catalogLoading || submitting || shellBusy
@@ -86,6 +91,10 @@ class ScriptsViewModel(
     private val _state = MutableStateFlow(ScriptsUiState())
     val state: StateFlow<ScriptsUiState> = _state.asStateFlow()
 
+    private var visible = true
+    private var pollJob: Job? = null
+    private var pollGeneration = 0
+
     private data class Context(
         val address: com.prady.proxmie.domain.companion.ServerAddress,
         val token: com.prady.proxmie.domain.connections.RequestAuthentication,
@@ -112,13 +121,16 @@ class ScriptsViewModel(
 
     fun attach(target: GuestTarget, guestName: String, serverName: String) {
         if (_state.value.target == target) return
+        pollJob?.cancel()
+        pollJob = null
+        pollGeneration++
         loadPresets()
         _state.update {
             it.copy(
                 target = target, guestName = guestName, serverName = serverName,
                 snapshots = null, pendingChange = null, pendingClone = null,
                 pendingDelete = null, receipt = null, deletePhase = null,
-                cloneTask = null, provisionTask = null, failure = null,
+                trackedTask = null, failure = null,
             )
         }
         loadSnapshots()
@@ -312,14 +324,16 @@ class ScriptsViewModel(
                 return@launch
             }
             _state.update { it.copy(submitting = false, receipt = submitted) }
-            follow(submitted, found)
+            startPolling { follow(submitted, found) }
         }
     }
 
     private suspend fun follow(change: GuestChange, found: Context) {
         var current = change
         repeat(MAX_POLLS) {
+            if (!visible) return
             delay(POLL_INTERVAL_MILLIS)
+            if (!visible) return
             val phase = try {
                 changes.track(found.address, found.token, found.certificate, current)
             } catch (failure: ConnectionFailure) {
@@ -370,10 +384,13 @@ class ScriptsViewModel(
     }
 
     fun dismissReceipt() {
+        pollJob?.cancel()
+        pollJob = null
+        pollGeneration++
         _state.update {
             it.copy(
                 receipt = null, deletePhase = null,
-                cloneTask = null, provisionTask = null, failure = null,
+                trackedTask = null, failure = null,
             )
         }
     }
@@ -405,7 +422,7 @@ class ScriptsViewModel(
             _state.update {
                 it.copy(submitting = false, deletePhase = OperationPhase.accepted)
             }
-            followDeletion(target, taskId, found, name)
+            startPolling { followDeletion(target, taskId, found, name) }
         }
     }
 
@@ -417,7 +434,9 @@ class ScriptsViewModel(
     ) {
         var phase = OperationPhase.accepted
         repeat(MAX_POLLS) {
+            if (!visible) return
             delay(POLL_INTERVAL_MILLIS)
+            if (!visible) return
             phase = try {
                 changes.trackDeletion(found.address, found.token, found.certificate, target, taskId)
             } catch (failure: ConnectionFailure) {
@@ -482,23 +501,37 @@ class ScriptsViewModel(
         if (_state.value.submitting) return
         viewModelScope.launch {
             _state.update { it.copy(pendingClone = null, submitting = true, failure = null) }
-            _state.update {
-                try {
-                    val taskId = changes.clone(found.address, found.token, found.certificate, prepared)
-                    history.record(
-                        HistoryEntry.custom(
-                            id = "$taskId@${now().toEpochMilliseconds()}",
-                            at = now(), serverName = prepared.serverName,
-                            guestName = _state.value.guestName,
-                            summary = "Clone guest", phase = OperationPhase.accepted,
-                        ),
-                    )
-                    history.persist()
-                    it.copy(submitting = false, cloneTask = taskId)
-                } catch (failure: ConnectionFailure) {
-                    it.copy(submitting = false, failure = failure.message)
-                }
+            val taskType = if (prepared.source.apiKind == "qemu") "qmclone" else "vzclone"
+            val task = try {
+                val raw = changes.clone(found.address, found.token, found.certificate, prepared)
+                val taskId = TaskFollowParser.receipt(
+                    raw, prepared.source.node, taskType, prepared.source.id,
+                )
+                TrackedTask(
+                    taskId = taskId,
+                    node = prepared.source.node,
+                    guestId = prepared.source.id,
+                    taskType = taskType,
+                    kind = TrackedTaskKind.clone,
+                    serverName = prepared.serverName,
+                    guestName = prepared.description.ifBlank {
+                        "VM/LXC ${prepared.source.id}"
+                    },
+                )
+            } catch (failure: ConnectionFailure) {
+                _state.update { it.copy(submitting = false, failure = failure.message) }
+                return@launch
             }
+            history.record(
+                HistoryEntry.custom(
+                    id = task.taskId, at = now(), serverName = task.serverName,
+                    guestName = task.guestName, summary = task.kind.label,
+                    phase = OperationPhase.accepted,
+                ),
+            )
+            history.persist()
+            _state.update { it.copy(submitting = false, trackedTask = task) }
+            startTaskFollow(task, found)
         }
     }
 
@@ -507,44 +540,198 @@ class ScriptsViewModel(
         if (_state.value.submitting) return
         viewModelScope.launch {
             _state.update { it.copy(submitting = true, failure = null) }
-            _state.update {
-                try {
-                    val preset = presetId?.let { id ->
-                        _state.value.presets.firstOrNull { it.id == id }
-                            ?: throw ConnectionFailure(
-                                com.prady.proxmie.domain.connections.ConnectionProblem.response,
-                                "Pick a saved preset again before creating this guest.",
-                            )
-                    }
-                    val taskId = if (preset != null) {
-                        changes.createWithPreset(
-                            found.address, found.token, found.certificate, node, kind, body,
-                            preset, found.saved.id,
+            val task = try {
+                val vmid = (body["vmid"] as? Number)?.toLong()
+                    ?: (body["vmid"] as? String)?.toLongOrNull()
+                    ?: throw TaskFollowParser.invalid
+                val preset = presetId?.let { id ->
+                    _state.value.presets.firstOrNull { it.id == id }
+                        ?: throw ConnectionFailure(
+                            com.prady.proxmie.domain.connections.ConnectionProblem.response,
+                            "Pick a saved preset again before creating this guest.",
                         )
-                    } else {
-                        changes.create(found.address, found.token, found.certificate, node, kind, body)
-                    }
-                    history.record(
-                        HistoryEntry.custom(
-                            id = "$taskId@${now().toEpochMilliseconds()}",
-                            at = now(), serverName = found.saved.name,
-                            guestName = body["name"]?.toString()
-                                ?: body["hostname"]?.toString().orEmpty(),
-                            summary = "Provision ${if (kind == GuestKind.vm) "VM" else "LXC"}",
-                            phase = OperationPhase.accepted,
-                        ),
-                    )
-                    history.persist()
-                    it.copy(submitting = false, provisionTask = taskId)
-                } catch (failure: ConnectionFailure) {
-                    it.copy(submitting = false, failure = failure.message)
                 }
+                val raw = if (preset != null) {
+                    changes.createWithPreset(
+                        found.address, found.token, found.certificate, node, kind, body,
+                        preset, found.saved.id,
+                    )
+                } else {
+                    changes.create(found.address, found.token, found.certificate, node, kind, body)
+                }
+                val taskType = if (kind == GuestKind.vm) "qmcreate" else "vzcreate"
+                val taskId = TaskFollowParser.receipt(raw, node, taskType, vmid)
+                TrackedTask(
+                    taskId = taskId,
+                    node = node,
+                    guestId = vmid,
+                    taskType = taskType,
+                    kind = if (kind == GuestKind.vm) {
+                        TrackedTaskKind.createVm
+                    } else {
+                        TrackedTaskKind.createLxc
+                    },
+                    serverName = found.saved.name,
+                    guestName = body["name"]?.toString()
+                        ?: body["hostname"]?.toString().orEmpty(),
+                )
+            } catch (failure: ConnectionFailure) {
+                _state.update { it.copy(submitting = false, failure = failure.message) }
+                return@launch
             }
+            history.record(
+                HistoryEntry.custom(
+                    id = task.taskId, at = now(), serverName = task.serverName,
+                    guestName = task.guestName, summary = task.kind.label,
+                    phase = OperationPhase.accepted,
+                ),
+            )
+            history.persist()
+            _state.update { it.copy(submitting = false, trackedTask = task) }
+            startTaskFollow(task, found)
         }
     }
 
+    /** Only the visible Scripts screen polls; leaving it cancels every loop. */
+    fun setVisible(value: Boolean) {
+        if (visible == value) return
+        visible = value
+        if (!value) {
+            pollGeneration++
+            pollJob?.cancel()
+            pollJob = null
+            return
+        }
+        val task = _state.value.trackedTask
+        if (task != null && task.state.active) checkTrackedTask()
+    }
+
+    /** Explicit retry after a status read failed or the bounded wait ended. */
+    fun checkTrackedTask() {
+        val task = _state.value.trackedTask ?: return
+        if (!task.state.active && !task.canCheck) return
+        val found = requireContext() ?: return
+        pollJob?.cancel()
+        val generation = ++pollGeneration
+        val current = task.copy(
+            state = TrackedTaskState.accepted, failure = null, message = null,
+        )
+        _state.update { it.copy(trackedTask = current) }
+        pollJob = viewModelScope.launch { followTask(current, found, generation) }
+    }
+
+    private fun startPolling(block: suspend () -> Unit) {
+        pollJob?.cancel()
+        pollJob = viewModelScope.launch { block() }
+    }
+
+    private fun startTaskFollow(task: TrackedTask, found: Context) {
+        pollJob?.cancel()
+        val generation = ++pollGeneration
+        pollJob = viewModelScope.launch { followTask(task, found, generation) }
+    }
+
+    private suspend fun followTask(task: TrackedTask, found: Context, generation: Int) {
+        var current = task
+        repeat(MAX_POLLS) { attempt ->
+            if (!visible || generation != pollGeneration) return
+            if (attempt > 0) delay(POLL_INTERVAL_MILLIS)
+            if (!visible || generation != pollGeneration) return
+            current = try {
+                val state = changes.trackTask(
+                    found.address, found.token, found.certificate,
+                    task.node, task.taskId, task.taskType, task.guestId,
+                )
+                current.copy(
+                    state = state,
+                    failure = null,
+                    message = taskMessage(task, state),
+                )
+            } catch (failure: ConnectionFailure) {
+                val ended = current.copy(
+                    state = TrackedTaskState.uncertain,
+                    failure = mapTaskFailure(failure),
+                    message = "Task status could not be confirmed: ${failure.message}",
+                )
+                _state.update { it.copy(trackedTask = ended) }
+                recordTracked(ended)
+                return
+            }
+            _state.update { it.copy(trackedTask = current) }
+            if (current.state.terminal) {
+                recordTracked(current)
+                return
+            }
+        }
+        val ended = current.copy(
+            state = TrackedTaskState.uncertain,
+            message = "This task is still running after $MAX_POLLS checks. " +
+                "Press Check status to read it again; it will not be resent.",
+        )
+        _state.update { it.copy(trackedTask = ended) }
+        recordTracked(ended)
+    }
+
+    private fun mapTaskFailure(failure: ConnectionFailure): TaskPollFailure =
+        when (failure.problem) {
+            com.prady.proxmie.domain.connections.ConnectionProblem.permission,
+            com.prady.proxmie.domain.connections.ConnectionProblem.authentication,
+            -> TaskPollFailure.notAuthorized
+
+            com.prady.proxmie.domain.connections.ConnectionProblem.unreachable ->
+                TaskPollFailure.offline
+
+            com.prady.proxmie.domain.connections.ConnectionProblem.cancelled ->
+                TaskPollFailure.reconnect
+
+            else -> TaskPollFailure.unreadable
+        }
+
+    private suspend fun recordTracked(task: TrackedTask) {
+        val phase = when (task.state) {
+            TrackedTaskState.succeeded -> OperationPhase.succeeded
+            TrackedTaskState.failed -> OperationPhase.failed
+            TrackedTaskState.unreported,
+            TrackedTaskState.uncertain,
+            -> OperationPhase.uncertain
+
+            TrackedTaskState.accepted,
+            TrackedTaskState.running,
+            -> OperationPhase.accepted
+        }
+        history.record(
+            HistoryEntry.custom(
+                id = task.taskId, at = now(), serverName = task.serverName,
+                guestName = task.guestName, summary = task.kind.label,
+                phase = phase, message = task.message,
+            ),
+        )
+        history.persist()
+    }
+
+    private fun taskMessage(task: TrackedTask, state: TrackedTaskState): String? =
+        when (state) {
+            TrackedTaskState.succeeded -> if (task.kind == TrackedTaskKind.clone) {
+                "The clone task completed. Confirm the new guest reads back before relying on it."
+            } else {
+                "The server task completed. Confirm the new guest reads back before relying on it."
+            }
+
+            TrackedTaskState.failed ->
+                "The server reported this task failed. Check Proxmox; a partial guest may exist."
+
+            TrackedTaskState.unreported ->
+                "The server stopped this task without reporting an outcome. " +
+                    "Check Proxmox; Proxmie will not resend it."
+
+            TrackedTaskState.accepted,
+            TrackedTaskState.running,
+            TrackedTaskState.uncertain,
+            -> null
+        }
+
     companion object {
         private const val MAX_POLLS = 30
-        private const val POLL_INTERVAL_MILLIS = 2_000L
+        private const val POLL_INTERVAL_MILLIS = 3_000L
     }
 }
