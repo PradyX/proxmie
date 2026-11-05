@@ -1,6 +1,6 @@
 ## Proxmie agent entrypoint
 
-Read and follow [Project Instructions](</Users/prady/Vault/Projects/proxmie/Project Instructions.md>), then [Project Map](</Users/prady/Vault/Projects/proxmie/Project Map.md>) and the notes relevant to the task.
+Read and follow [Product](</Users/prady/Vault/Projects/proxmie/PRODUCT.md>), the [architecture and runtime notes](</Users/prady/Vault/Projects/proxmie/Architecture and Runtime.md>) and the [code repository map](</Users/prady/Vault/Projects/proxmie/Code Repository.md>), then [Project Status](</Users/prady/Vault/Projects/proxmie/Project Status.md>) and the current [Roadmap](</Users/prady/Vault/Projects/proxmie/Roadmap 10.md>) and the notes relevant to the task.
 
 All project Markdown documentation belongs only in `/Users/prady/Vault/Projects/proxmie/`. Do not create repository documentation, or duplicate notes. This file is only the operational pointer to the vault. Keep generated logs, JSON reports, screenshots, preview PNGs and fixtures in temporary storage outside the vault. Retain a specific attachment only when the user explicitly requests it.
 

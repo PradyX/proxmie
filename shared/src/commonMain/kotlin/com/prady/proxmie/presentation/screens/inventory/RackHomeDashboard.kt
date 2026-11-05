@@ -47,11 +47,8 @@ fun RackHomeDashboard(
     model: HomeModel,
     onGuestClick: (LiveGuest) -> Unit,
     onStorage: () -> Unit,
-    onBackups: () -> Unit,
     onServices: () -> Unit,
     onOpenService: (ServiceLink) -> Unit,
-    onNotifications: () -> Unit = {},
-    onSignOut: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
@@ -63,7 +60,7 @@ fun RackHomeDashboard(
         val wide = maxWidth >= 900.dp
         if (wide) {
             Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                RackChrome(model, onBackups, onNotifications, onSignOut)
+                RackChrome(model)
                 Spacer(Modifier.height(design.gap))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     GuestRack(
@@ -96,7 +93,7 @@ fun RackHomeDashboard(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(design.gap),
             ) {
-                RackChrome(model, onBackups, onNotifications, onSignOut)
+                RackChrome(model)
                 GuestRack(
                     guests = model.guests,
                     onGuestClick = onGuestClick,
@@ -113,18 +110,8 @@ fun RackHomeDashboard(
 }
 
 @Composable
-private fun RackChrome(
-    model: HomeModel,
-    onBackups: () -> Unit,
-    onNotifications: () -> Unit,
-    onSignOut: () -> Unit,
-) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        HomeStatusLine(model, Modifier.weight(1f))
-        HomeAction("Backups", onBackups)
-        HomeAction("Alerts", onNotifications)
-        HomeAction("Disconnect", onSignOut)
-    }
+private fun RackChrome(model: HomeModel) {
+    HomeStatusLine(model, Modifier.fillMaxWidth())
 }
 
 @Composable
@@ -390,12 +377,19 @@ private fun RackNodeMetric(value: String, text: String, fraction: Double?, modif
 @Composable
 private fun StoragePanel(storages: List<StorageMount>, onStorage: () -> Unit) {
     val design = homeDesign()
-    if (storages.isEmpty()) return
     HomePanelFrame(
         title = "Storage",
+        meta = if (storages.size == 1) "1 datastore" else "${storages.size} datastores",
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        action = { HomeAction("All storage", onStorage) },
+        action = { HomeAction("Storage and backups", onStorage) },
     ) {
+        if (storages.isEmpty()) {
+            Text(
+                "No storage is visible yet.",
+                style = design.body.copy(color = design.inkMuted),
+            )
+            return@HomePanelFrame
+        }
         Column {
             storages.take(4).forEachIndexed { index, storage ->
                 Column(Modifier.padding(vertical = 7.dp)) {

@@ -16,6 +16,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.presentation.adaptive.ProxmieScaffold
+import com.prady.proxmie.presentation.screens.about.LicenceDetailScreen
+import com.prady.proxmie.presentation.screens.about.LicenceScreen
 import com.prady.proxmie.presentation.screens.connections.ServerSetupScreen
 import com.prady.proxmie.presentation.screens.console.ConsoleScreen
 import com.prady.proxmie.presentation.screens.guests.GuestsScreen
@@ -93,6 +95,10 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 NavigationEvent.OpenObserverSetup -> navController.navigate(ObserverSetup) {
                     launchSingleTop = true
                 }
+                NavigationEvent.OpenLicences -> navController.navigate(Licences) {
+                    launchSingleTop = true
+                }
+                is NavigationEvent.OpenLicence -> navController.navigate(LicenceDetail(event.id))
                 NavigationEvent.OpenSettings -> navController.switchSection(Settings)
                 NavigationEvent.OpenServices -> navController.navigate(Services) {
                     launchSingleTop = true
@@ -168,10 +174,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             }
             composable<Rack> {
                 RackScreen(
-                    onSignOut = { navigation.send(NavigationEvent.ResetToConnections) },
-                    onNotifications = { navigation.send(NavigationEvent.OpenNotifications) },
                     onStorage = { navigation.send(NavigationEvent.OpenStorage) },
-                    onBackups = { navigation.send(NavigationEvent.OpenBackups) },
                     onServices = { navigation.send(NavigationEvent.OpenServices) },
                     onGuestClick = { guest -> navigation.send(NavigationEvent.OpenGuest(guest.key)) },
                 )
@@ -305,15 +308,32 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             composable<ObserverSetup> {
                 ObserverSetupScreen(onBack = { navController.popBackStack() })
             }
+            composable<Licences> {
+                LicenceScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenLicence = { id ->
+                        navigation.send(NavigationEvent.OpenLicence(id))
+                    },
+                )
+            }
+            composable<LicenceDetail> { entry ->
+                val route = entry.toRoute<LicenceDetail>()
+                LicenceDetailScreen(
+                    id = route.id,
+                    onBack = { navController.popBackStack() },
+                )
+            }
             composable<Settings> {
                 SettingsScreen(
                     onEditServer = { navigation.send(NavigationEvent.OpenConnections) },
+                    onDisconnect = { navigation.send(NavigationEvent.ResetToConnections) },
                     onNotifications = { navigation.send(NavigationEvent.OpenNotifications) },
                     onAlertPreferences = {
                         navigation.send(NavigationEvent.OpenNotificationPreferences)
                     },
                     onObserverSetup = { navigation.send(NavigationEvent.OpenObserverSetup) },
                     onServices = { navigation.send(NavigationEvent.OpenServices) },
+                    onLicences = { navigation.send(NavigationEvent.OpenLicences) },
                 )
             }
         }

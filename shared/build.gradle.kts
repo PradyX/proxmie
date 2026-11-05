@@ -9,6 +9,58 @@ plugins {
     alias(libs.plugins.sqldelight)
 }
 
+val appVersionName = providers.gradleProperty("proxmie.versionName").get()
+val appVersionCode = providers.gradleProperty("proxmie.versionCode").get().toInt()
+val generatedMetadataDir = layout.buildDirectory.dir("generated/proxmie/commonMain/kotlin")
+
+val licenceSources = listOf(
+    "proxmie.txt" to "proxmie",
+    "apache-2.0.txt" to "apache",
+    "lucide-isc.txt" to "lucide",
+    "ofl-archivo.txt" to "oflArchivo",
+    "ofl-bricolage-grotesque.txt" to "oflBricolage",
+    "ofl-hanken-grotesk.txt" to "oflHanken",
+    "ofl-ibm-plex-mono.txt" to "oflIbmPlexMono",
+    "omarchy.txt" to "omarchy",
+    "community-scripts.txt" to "communityScripts",
+)
+
+val generateMetadata = tasks.register("generateMetadata") {
+    inputs.property("versionName", appVersionName)
+    inputs.property("versionCode", appVersionCode)
+    inputs.files(licenceSources.map { rootProject.layout.projectDirectory.file("LICENSES/${it.first}") })
+    outputs.dir(generatedMetadataDir)
+    doLast {
+        val packageDir = generatedMetadataDir.get().asFile.resolve("com/prady/proxmie/domain/about")
+        packageDir.mkdirs()
+        packageDir.resolve("AppVersion.kt").writeText(
+            """
+            package com.prady.proxmie.domain.about
+
+            /** Generated from gradle.properties; Android and desktop share this version. */
+            object AppVersion {
+                const val name: String = "$appVersionName"
+                const val code: Int = $appVersionCode
+            }
+            """.trimIndent() + "\n",
+        )
+        val noticeTexts = licenceSources.joinToString("\n\n") { (file, property) ->
+            val text = rootProject.file("LICENSES/$file").readText()
+                .replace("$", "\${'$'}")
+                .replace("\"\"\"", "\\\"\\\"\\\"")
+            "    val $property: String = \"\"\"$text\"\"\""
+        }
+        packageDir.resolve("LicenceTexts.kt").writeText(
+            """
+            package com.prady.proxmie.domain.about
+
+            /** Generated from the LICENSES text files; do not edit. */
+            internal object LicenceTexts {
+            """.trimIndent() + "\n" + noticeTexts + "\n}\n",
+        )
+    }
+}
+
 kotlin {
     android {
         namespace = "com.prady.proxmie.shared"
@@ -30,6 +82,9 @@ kotlin {
     }
 
     sourceSets {
+        commonMain {
+            kotlin.srcDir(generatedMetadataDir)
+        }
         commonMain.dependencies {
             // Compose Multiplatform
             implementation(libs.compose.runtime)
@@ -96,6 +151,12 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.ktor.client.mock)
         }
+    }
+}
+
+tasks.configureEach {
+    if (name.startsWith("compile")) {
+        dependsOn(generateMetadata)
     }
 }
 

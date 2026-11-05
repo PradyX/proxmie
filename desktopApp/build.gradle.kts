@@ -7,6 +7,8 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+val appVersionName = providers.gradleProperty("proxmie.versionName").get()
+
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
@@ -26,7 +28,7 @@ compose.desktop {
             // Each OS packages on its own machine; *ForCurrentOS tasks pick the right one.
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Proxmie"
-            packageVersion = "1.19.7"
+            packageVersion = appVersionName
             description = "Proxmie (desktop)"
             // The SQLDelight cache runs on the JDBC driver, which needs
             // java.sql in the jlink'd runtime image; without it the packaged

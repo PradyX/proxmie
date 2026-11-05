@@ -50,11 +50,8 @@ fun BentoHomeDashboard(
     title: String = "Home lab",
     onGuestClick: (LiveGuest) -> Unit,
     onStorage: () -> Unit,
-    onBackups: () -> Unit,
     onServices: () -> Unit,
     onOpenService: (ServiceLink) -> Unit,
-    onNotifications: () -> Unit = {},
-    onSignOut: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
@@ -69,14 +66,7 @@ fun BentoHomeDashboard(
                 .padding(padding),
             verticalArrangement = Arrangement.spacedBy(design.gap),
         ) {
-            BentoHeader(
-                model = model,
-                title = title,
-                onStorage = onStorage,
-                onBackups = onBackups,
-                onNotifications = onNotifications,
-                onSignOut = onSignOut,
-            )
+            BentoHeader(model = model, title = title)
             model.failure?.let { message -> NeedsYouTile(message) }
             if (wide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(design.gap)) {
@@ -100,33 +90,17 @@ fun BentoHomeDashboard(
 }
 
 @Composable
-private fun BentoHeader(
-    model: HomeModel,
-    title: String,
-    onStorage: () -> Unit,
-    onBackups: () -> Unit,
-    onNotifications: () -> Unit,
-    onSignOut: () -> Unit,
-) {
+private fun BentoHeader(model: HomeModel, title: String) {
     val design = homeDesign()
     Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                title,
-                style = design.display,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            HomeAction("Alerts", onNotifications)
-            HomeAction("Disconnect", onSignOut)
-        }
+        Text(
+            title,
+            style = design.display,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            HomeStatusLine(model, Modifier.weight(1f))
-            HomeAction("Storage", onStorage)
-            HomeAction("Backups", onBackups)
-        }
+        HomeStatusLine(model, Modifier.fillMaxWidth())
     }
 }
 
@@ -447,13 +421,20 @@ private fun NodeStat(label: String, text: String, fraction: Double?, modifier: M
 @Composable
 private fun StoragePanel(storages: List<StorageMount>, onStorage: () -> Unit, modifier: Modifier = Modifier) {
     val design = homeDesign()
-    if (storages.isEmpty()) return
     HomePanelFrame(
         title = "Storage",
+        meta = if (storages.size == 1) "1 datastore" else "${storages.size} datastores",
         modifier = modifier,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-        action = { HomeAction("All storage", onStorage) },
+        action = { HomeAction("Storage and backups", onStorage) },
     ) {
+        if (storages.isEmpty()) {
+            Text(
+                "No storage is visible yet.",
+                style = design.body.copy(color = design.inkMuted),
+            )
+            return@HomePanelFrame
+        }
         Column {
             storages.take(4).forEachIndexed { index, storage ->
                 Column(Modifier.padding(vertical = 8.dp)) {

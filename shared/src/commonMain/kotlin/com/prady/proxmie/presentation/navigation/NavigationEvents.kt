@@ -72,6 +72,12 @@ sealed interface NavigationEvent {
     /** Open the saved server's self-hosted observer setup. */
     data object OpenObserverSetup : NavigationEvent
 
+    /** Open the application and package licence browser. */
+    data object OpenLicences : NavigationEvent
+
+    /** Open one package's full licence text. */
+    data class OpenLicence(val id: String) : NavigationEvent
+
     /** Open the saved service links and guest discovery. */
     data object OpenServices : NavigationEvent
 

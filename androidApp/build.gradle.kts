@@ -5,6 +5,9 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+val appVersionName = providers.gradleProperty("proxmie.versionName").get()
+val appVersionCode = providers.gradleProperty("proxmie.versionCode").get().toInt()
+
 android {
     namespace = "com.prady.proxmie"
     compileSdk = 37
@@ -13,8 +16,8 @@ android {
         applicationId = "com.prady.proxmie"
         minSdk = 24
         targetSdk = 35
-        versionCode = 29
-        versionName = "1.19.7"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     buildTypes {

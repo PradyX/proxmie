@@ -46,10 +46,7 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RackScreen(
-    onSignOut: () -> Unit,
-    onNotifications: () -> Unit,
     onStorage: () -> Unit,
-    onBackups: () -> Unit,
     onServices: () -> Unit,
     onGuestClick: (LiveGuest) -> Unit,
     viewModel: InventoryViewModel = koinViewModel(),
@@ -76,10 +73,7 @@ fun RackScreen(
         onRefresh = viewModel::refreshNow,
         onGuestClick = onGuestClick,
         onStorage = onStorage,
-        onBackups = onBackups,
         onServices = onServices,
-        onNotifications = onNotifications,
-        onSignOut = onSignOut,
         onOpenService = { link ->
             runCatching { uriHandler.openUri(link.url) }
         },
@@ -99,10 +93,7 @@ fun RackHomePage(
     onRefresh: () -> Unit,
     onGuestClick: (LiveGuest) -> Unit,
     onStorage: () -> Unit,
-    onBackups: () -> Unit,
     onServices: () -> Unit,
-    onNotifications: () -> Unit,
-    onSignOut: () -> Unit,
     onOpenService: (ServiceLink) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -115,13 +106,10 @@ fun RackHomePage(
             state = state,
             onRefresh = onRefresh,
             onStorage = onStorage,
-            onBackups = onBackups,
             serviceLinks = serviceLinks,
             onManageServices = onServices,
             onOpenService = onOpenService,
             onGuestClick = onGuestClick,
-            onNotifications = onNotifications,
-            onSignOut = onSignOut,
             title = serverName,
             modifier = Modifier.padding(padding),
         )
@@ -134,12 +122,9 @@ fun RackContent(
     onRefresh: () -> Unit,
     onGuestClick: (LiveGuest) -> Unit,
     onStorage: () -> Unit = {},
-    onBackups: () -> Unit = {},
     serviceLinks: List<ServiceLink> = emptyList(),
     onManageServices: () -> Unit = {},
     onOpenService: (ServiceLink) -> Unit = {},
-    onNotifications: () -> Unit = {},
-    onSignOut: () -> Unit = {},
     title: String = "Home lab",
     modifier: Modifier = Modifier,
 ) {
@@ -161,11 +146,8 @@ fun RackContent(
             model = model,
             onGuestClick = onGuestClick,
             onStorage = onStorage,
-            onBackups = onBackups,
             onServices = onManageServices,
             onOpenService = onOpenService,
-            onNotifications = onNotifications,
-            onSignOut = onSignOut,
             title = title,
             modifier = modifier,
         )
@@ -174,11 +156,8 @@ fun RackContent(
             model = model,
             onGuestClick = onGuestClick,
             onStorage = onStorage,
-            onBackups = onBackups,
             onServices = onManageServices,
             onOpenService = onOpenService,
-            onNotifications = onNotifications,
-            onSignOut = onSignOut,
             modifier = modifier,
         )
     }

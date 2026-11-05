@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,10 +55,12 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun SettingsScreen(
     onEditServer: () -> Unit,
+    onDisconnect: () -> Unit,
     onNotifications: () -> Unit,
     onAlertPreferences: () -> Unit,
     onObserverSetup: () -> Unit,
     onServices: () -> Unit,
+    onLicences: () -> Unit,
     viewModel: SettingsViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
 ) {
@@ -80,10 +81,12 @@ fun SettingsScreen(
             onGlass = viewModel::setGlassOpacity,
             onTextScale = viewModel::setTextScale,
             onEditServer = onEditServer,
+            onDisconnect = onDisconnect,
             onNotifications = onNotifications,
             onAlertPreferences = onAlertPreferences,
             onObserverSetup = onObserverSetup,
             onServices = onServices,
+            onLicences = onLicences,
             modifier = Modifier.padding(padding),
         )
     }
@@ -101,10 +104,12 @@ fun SettingsContent(
     onGlass: (Float) -> Unit,
     onTextScale: (Float) -> Unit,
     onEditServer: () -> Unit,
+    onDisconnect: () -> Unit,
     onNotifications: () -> Unit,
     onAlertPreferences: () -> Unit,
     onObserverSetup: () -> Unit,
     onServices: () -> Unit,
+    onLicences: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -147,7 +152,10 @@ fun SettingsContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(onClick = onEditServer) { Text("Edit server") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onEditServer) { Text("Edit server") }
+                        TextButton(onClick = onDisconnect) { Text("Disconnect") }
+                    }
                 }
             }
         }
@@ -309,8 +317,7 @@ fun SettingsContent(
                     "Your server connection and token stay in secure storage on this device. No hosted account is needed.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                TextButton(onClick = {}) { Text("Compose Multiplatform build") }
-                Spacer(Modifier.height(0.dp))
+                TextButton(onClick = onLicences) { Text("Open-source licences") }
             }
         }
     }
@@ -339,10 +346,12 @@ private fun SettingsContentPreview() {
             onGlass = {},
             onTextScale = {},
             onEditServer = {},
+            onDisconnect = {},
             onNotifications = {},
             onAlertPreferences = {},
             onObserverSetup = {},
             onServices = {},
+            onLicences = {},
         )
     }
 }

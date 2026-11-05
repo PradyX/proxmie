@@ -52,6 +52,12 @@ enum class ProxmoxDestination(
     /** Self-hosted observer setup and its status. */
     ObserverSetup("observer-setup", "Observer setup", RailGlyph.Activity, Level.Pushed, 9, "ObserverSetup"),
 
+    /** The application and package licence browser. */
+    Licences("licences", "Licences", RailGlyph.Script, Level.Pushed, 9, "Licences"),
+
+    /** One package's full licence text. */
+    LicenceDetail("licence-detail", "Licence", RailGlyph.Script, Level.Pushed, 9, "LicenceDetail"),
+
     /** One node's live status detail. */
     NodeDetail("node-detail", "Node", RailGlyph.Activity, Level.Pushed, 7, "NodeDetail"),
 

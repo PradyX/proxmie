@@ -89,6 +89,14 @@ data object NotificationPreferences
 @Serializable
 data object ObserverSetup
 
+/** The application and package licence browser. */
+@Serializable
+data object Licences
+
+/** One package's full licence text. */
+@Serializable
+data class LicenceDetail(val id: String)
+
 /** The connection's saved service links and guest discovery. */
 @Serializable
 data object Services
