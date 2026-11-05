@@ -50,6 +50,13 @@ private class FakeStorage : SecureStorage {
     }
 }
 
+private data class FailedChangedRestore(
+    val live: LiveConnectionController,
+    val saved: SavedConnection,
+    val transport: FakeProxmoxTransport,
+    val store: SecureConnectionStore,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConnectionsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -100,6 +107,62 @@ class ConnectionsViewModelTest {
         )
         assertFalse(live.restore())
         return live to saved
+    }
+
+    private suspend fun failedChangedCertificateRestore(): FailedChangedRestore {
+        val store = SecureConnectionStore(FakeStorage(), Json)
+        val saved = SavedConnection(
+            id = "server-" + "c".repeat(32),
+            name = "Home lab",
+            primary = ServerAddress.parse("https://pve.lab:8006"),
+            kind = AddressKind.other,
+            tokenId = "root@pve!companion",
+            primaryFingerprint = "a".repeat(64),
+        )
+        store.save(saved, ApiToken(saved.tokenId, "synthetic-old-secret"))
+        val transport = FakeProxmoxTransport().apply {
+            failEverything = ConnectionFailure(
+                ConnectionProblem.certificateChanged,
+                "The server presented a different certificate.",
+                FAKE_CERT,
+            )
+        }
+        val live = LiveConnectionController(ProxmoxClient(transport), store)
+
+        assertFalse(live.restore())
+        assertEquals(saved.primaryFingerprint, transport.inspectFingerprints.single())
+
+        return FailedChangedRestore(live, saved, transport, store)
+    }
+
+    /**
+     * The whole recovery path must send the newly reviewed leaf, not the pin
+     * still stored from the previous certificate, and the save must persist it.
+     */
+    @Test
+    fun approvingAChangedCertificateUsesThatPinForTheVerifiedReconnect() = runTest {
+        val failed = failedChangedCertificateRestore()
+        val vm = ConnectionsViewModel(failed.live)
+
+        vm.reviewCertificate()
+        assertNotNull(vm.uiState.value.certificate)
+        vm.approveCertificate()
+        assertEquals(2, vm.uiState.value.step)
+
+        vm.onSecretChange("synthetic-replacement-secret")
+        vm.next()
+        assertEquals(FINAL_SETUP_STEP, vm.uiState.value.step)
+
+        failed.transport.failEverything = null
+        vm.connect()
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertNull(state.failure)
+        assertTrue(state.connected)
+        assertEquals(FAKE_CERT.fingerprint, failed.transport.inspectFingerprints.last())
+        assertTrue(failed.transport.inspectFingerprints.last() != failed.saved.primaryFingerprint)
+        assertEquals(FAKE_CERT.fingerprint, failed.store.load()?.primaryFingerprint)
     }
 
     @Test
