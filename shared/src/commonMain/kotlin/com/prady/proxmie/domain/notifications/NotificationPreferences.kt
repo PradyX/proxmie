@@ -17,9 +17,21 @@ enum class NotificationSeverity(val label: String) {
 }
 
 /**
+ * Why an alert was not admitted. The evaluator keeps a suppressed condition
+ * active but unannounced, so ending a break can surface it later.
+ */
+enum class AlertDecision {
+    Allowed,
+    CategoryMuted,
+    BelowMinimumSeverity,
+    Snoozed,
+    Maintenance,
+    QuietHours,
+}
+
+/**
  * Connection-owned, opt-in thresholds. Values are percentages, not rates.
- * The alert engine is not part of this build, but the thresholds and the
- * confirm/cooldown rules are stored so they cannot drift from Flutter's model.
+ * The evaluator consumes these rules together with fresh inventory readings.
  */
 data class HealthPolicy(
     val storagePressure: Boolean = false,
@@ -81,6 +93,43 @@ data class NotificationPreferences(
         retentionDays = if (retentionDays in RetentionOptions) retentionDays else DefaultRetentionDays,
         health = health.normalised(),
     )
+
+    /**
+     * Decision order mirrors Flutter: category mute, severity floor, critical
+     * bypass, maintenance, snooze and finally quiet hours. A successful backup
+     * is the one result allowed through the severity floor by its own switch.
+     */
+    fun decide(
+        category: NotificationCategory,
+        severity: NotificationSeverity,
+        now: Instant,
+        minuteOfDay: Int,
+        successfulBackup: Boolean = false,
+    ): AlertDecision {
+        if (category in mutedCategories) return AlertDecision.CategoryMuted
+        val admitted = severity.ordinal >= minimumSeverity.ordinal ||
+            (successfulBackup && backupResults)
+        if (!admitted) return AlertDecision.BelowMinimumSeverity
+        if (severity == NotificationSeverity.Critical && criticalBypass) {
+            return AlertDecision.Allowed
+        }
+        maintenanceUntil?.let { if (now < it) return AlertDecision.Maintenance }
+        snoozedUntil?.let { if (now < it) return AlertDecision.Snoozed }
+        if (quietHours && inQuietHours(minuteOfDay)) return AlertDecision.QuietHours
+        return AlertDecision.Allowed
+    }
+
+    /** Start is inclusive and end exclusive; a range may wrap over midnight. */
+    fun inQuietHours(minuteOfDay: Int): Boolean {
+        val minute = minuteOfDay.coerceIn(0, LastMinuteOfDay)
+        val start = quietStartMinutes.coerceIn(0, LastMinuteOfDay)
+        val end = quietEndMinutes.coerceIn(0, LastMinuteOfDay)
+        return if (start < end) {
+            minute >= start && minute < end
+        } else {
+            minute >= start || minute < end
+        }
+    }
 
     companion object {
         const val DefaultQuietStart = 22 * 60

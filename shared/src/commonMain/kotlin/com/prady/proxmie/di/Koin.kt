@@ -62,6 +62,7 @@ fun appModules() = module {
     single { com.prady.proxmie.data.changes.CloudInitPresetStore(store = get()) }
     single { com.prady.proxmie.data.services.ServiceLinkStore(store = get()) }
     single { com.prady.proxmie.data.notifications.NotificationPreferencesStore(store = get()) }
+    single { com.prady.proxmie.data.notifications.AlertStore(store = get()) }
     single<com.prady.proxmie.data.services.ServiceProbe> {
         com.prady.proxmie.data.services.KtorServiceProbe()
     }
@@ -97,6 +98,7 @@ fun appModules() = module {
     viewModel { com.prady.proxmie.presentation.screens.storage.TaskLogViewModel(get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.storage.BackupJobEditorViewModel(get(), get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.history.HistoryViewModel(get()) }
+    viewModel { com.prady.proxmie.presentation.screens.history.NotificationsViewModel(get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.notifications.NotificationPreferencesViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.settings.SettingsViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.services.ServiceLinksViewModel(get(), get(), get(), get()) }

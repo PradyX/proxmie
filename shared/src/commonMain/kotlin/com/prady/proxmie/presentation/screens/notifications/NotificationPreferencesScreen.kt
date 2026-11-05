@@ -144,9 +144,9 @@ fun NotificationPreferencesContent(
 
         PreferencesCard("Preferences for ${saved.name}") {
             Text(
-                "Saved on this device. System alerts and background monitoring are not " +
-                    "available in this build; these choices are ready for the notification " +
-                    "engine, and operation receipts remain in History.",
+                "Saved on this device. Alerts are evaluated while Notifications is open; " +
+                    "system notification delivery and background monitoring are not part of " +
+                    "this build. Operation receipts remain separate in History.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -203,10 +203,10 @@ fun NotificationPreferencesContent(
 
         PreferencesCard("Backup and health monitoring") {
             Text(
-                "Opt-in thresholds for visible cluster reads. The notification engine will " +
-                    "evaluate them only while a read is available; background collection is " +
-                    "not part of this build. Guest-specific state and backup-age expectations " +
-                    "are not selectable yet.",
+                "Opt-in thresholds are evaluated against fresh cluster reads while the " +
+                    "Notifications screen is open. Background collection is not part of this " +
+                    "build. Guest-specific state and backup-age expectations are not " +
+                    "selectable yet.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -381,8 +381,9 @@ fun NotificationPreferencesContent(
 
         PreferencesCard("History retention") {
             Text(
-                "The notification engine will keep up to 200 events on this device. " +
-                    "Power-operation receipts remain separate and are not removed by this setting.",
+                "Keep up to 200 alert events on this device. Resolved alerts older than " +
+                    "this window are removed; active conditions stay visible. Power-operation " +
+                    "receipts remain separate and are not removed by this setting.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

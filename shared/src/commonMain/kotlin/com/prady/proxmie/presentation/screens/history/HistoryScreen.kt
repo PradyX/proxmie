@@ -110,7 +110,7 @@ fun HistoryContent(
 }
 
 @Composable
-private fun HistoryRow(entry: HistoryEntry) {
+internal fun HistoryRow(entry: HistoryEntry) {
     val warning = entry.phase == OperationPhase.uncertain ||
         entry.phase == OperationPhase.failed
     Card(
