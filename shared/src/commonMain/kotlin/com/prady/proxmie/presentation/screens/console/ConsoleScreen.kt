@@ -14,10 +14,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -31,6 +29,7 @@ import com.prady.proxmie.domain.console.label
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import org.koin.compose.viewmodel.koinViewModel
@@ -52,13 +51,9 @@ fun ConsoleScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val guest = inventory.snapshot?.guests?.firstOrNull { it.key == guestKey }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(guest?.name?.let { "$it console" } ?: "Console") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-            )
-        },
+    PushedPage(
+        title = guest?.name?.let { "$it console" } ?: "Console",
+        onBack = onBack,
     ) { padding ->
         if (guest == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
@@ -67,7 +62,7 @@ fun ConsoleScreen(
                     else "This guest is no longer in the cluster. Go back and refresh.",
                 )
             }
-            return@Scaffold
+            return@PushedPage
         }
         ConsoleContent(
             guest = guest,

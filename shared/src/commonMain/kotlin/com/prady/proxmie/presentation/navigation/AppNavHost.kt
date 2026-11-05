@@ -147,6 +147,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         activeAlertCount = alerts.alerts.count { it.active },
         onNotifications = { navigation.send(NavigationEvent.OpenNotifications) },
         onServerSettings = { navigation.send(NavigationEvent.OpenSettings) },
+        onRecheckConnection = { live.recheckSaved() },
         onSelect = { destination ->
             when (destination) {
                 ProxmoxDestination.Home -> navController.switchSection(Rack)

@@ -37,8 +37,9 @@ import com.prady.proxmie.presentation.theme.homeDesign
 /**
  * The app shell: a bottom bar on phones and a side rail from Medium up, both
  * driven by the same destination list so the graph stays identical everywhere.
- * Root sections share the Flutter shell's wordmark, notification and
- * connection-status bar; pushed screens keep their own back/title bar.
+ * Every session route shares the Flutter shell's wordmark, notification and
+ * connection-status bar. Pushed screens put their back control and heading in
+ * the page content, so the shell is not duplicated by a second top bar.
  */
 @Composable
 fun ProxmieScaffold(
@@ -50,10 +51,14 @@ fun ProxmieScaffold(
     activeAlertCount: Int = 0,
     onNotifications: () -> Unit = {},
     onServerSettings: () -> Unit = {},
+    onRecheckConnection: suspend () -> com.prady.proxmie.domain.connections.ConnectionRecheckResult? = {
+        null
+    },
     content: @Composable () -> Unit,
 ) {
-    // Splash and setup are pre-session routes; pushed screens own their top bar.
-    if (!showNavigation || selected?.level != ProxmoxDestination.Level.Rail) {
+    // Splash and setup are pre-session routes. Every route after them, including
+    // pushed detail screens, sits under the shared shell bar.
+    if (selected == null || selected.level == ProxmoxDestination.Level.Root) {
         content()
         return
     }
@@ -69,18 +74,24 @@ fun ProxmieScaffold(
                 activeAlertCount = activeAlertCount,
                 onNotifications = onNotifications,
                 onServerSettings = onServerSettings,
+                onRecheckConnection = onRecheckConnection,
             )
         },
     ) { padding ->
-        ShellFrame(
-            selected = selected,
-            onSelect = onSelect,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .consumeWindowInsets(padding),
-        ) {
-            content()
+        val body = Modifier
+            .fillMaxSize()
+            .padding(padding)
+            .consumeWindowInsets(padding)
+        if (!showNavigation) {
+            Box(body) { content() }
+        } else {
+            ShellFrame(
+                selected = selected,
+                onSelect = onSelect,
+                modifier = body,
+            ) {
+                content()
+            }
         }
     }
 }

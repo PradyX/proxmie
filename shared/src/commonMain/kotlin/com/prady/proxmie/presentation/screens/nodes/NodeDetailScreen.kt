@@ -18,10 +18,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.domain.monitoring.NodeStatusDetail
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.screens.inventory.UNAVAILABLE
 import com.prady.proxmie.presentation.screens.inventory.bytes
 import com.prady.proxmie.presentation.screens.inventory.percent
@@ -55,17 +54,13 @@ fun NodeDetailScreen(
 
     LaunchedEffect(node) { viewModel.load(node) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(node) },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-                actions = {
-                    TextButton(onClick = { viewModel.load(node, force = true) }) {
-                        Text("Refresh")
-                    }
-                },
-            )
+    PushedPage(
+        title = node,
+        onBack = onBack,
+        actions = {
+            TextButton(onClick = { viewModel.load(node, force = true) }) {
+                Text("Refresh")
+            }
         },
     ) { padding ->
         NodeDetailContent(

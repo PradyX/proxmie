@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,9 +47,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.prady.proxmie.domain.connections.ConnectionRecheckResult
+import com.prady.proxmie.domain.connections.ConnectionRoute
 import com.prady.proxmie.domain.connections.LiveConnectionState
 import com.prady.proxmie.presentation.theme.ProxmieWordmark
 import com.prady.proxmie.presentation.theme.homeDesign
+import kotlinx.coroutines.launch
 
 /**
  * Flutter's global companion app bar: the wordmark, notification history and
@@ -61,6 +66,7 @@ internal fun ShellAppBar(
     activeAlertCount: Int,
     onNotifications: () -> Unit,
     onServerSettings: () -> Unit,
+    onRecheckConnection: suspend () -> ConnectionRecheckResult?,
 ) {
     val design = homeDesign()
     val compact = LocalWindowWidthClass.current == WindowWidthClass.Compact
@@ -93,6 +99,7 @@ internal fun ShellAppBar(
                 connection = connection,
                 tint = design.chromeInk,
                 onServerSettings = onServerSettings,
+                onRecheckConnection = onRecheckConnection,
             )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(design.hairline))
@@ -156,8 +163,11 @@ private fun ConnectionAction(
     connection: LiveConnectionState,
     tint: Color,
     onServerSettings: () -> Unit,
+    onRecheckConnection: suspend () -> ConnectionRecheckResult?,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var recheck by remember { mutableStateOf<ConnectionCheckUi?>(null) }
+    val scope = rememberCoroutineScope()
     val design = homeDesign()
     val activeUrl = connection.verification?.activeUrl
     val localRoute = activeUrl != null && activeUrl == connection.saved?.localBackup?.url
@@ -232,6 +242,98 @@ private fun ConnectionAction(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+                if (connection.saved != null) {
+                    TextButton(
+                        onClick = {
+                            recheck = ConnectionCheckUi(
+                                running = true,
+                                backupAttempted = connection.saved.backupVerified,
+                            )
+                            scope.launch {
+                                val result = onRecheckConnection()
+                                recheck = if (result == null) {
+                                    ConnectionCheckUi(
+                                        success = false,
+                                        message = "No saved server is available to check.",
+                                    )
+                                } else {
+                                    ConnectionCheckUi(
+                                        route = result.route,
+                                        success = result.success,
+                                        message = result.failure,
+                                        backupAttempted = result.backupAttempted,
+                                    )
+                                }
+                            }
+                        },
+                        enabled = !connection.busy && recheck?.running != true,
+                        contentPadding = PaddingValues(horizontal = 0.dp),
+                    ) {
+                        if (recheck?.running == true) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (recheck?.backupAttempted == true) {
+                                    "Checking saved routes…"
+                                } else {
+                                    "Checking primary…"
+                                },
+                            )
+                        } else {
+                            Text("Re-check connection")
+                        }
+                    }
+                    recheck?.let { state ->
+                        if (state.running) {
+                            Text(
+                                if (state.backupAttempted) {
+                                    "Trying the primary, then the verified local backup."
+                                } else {
+                                    "Trying the saved primary route."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else if (state.success != null) {
+                            val label = state.route?.label ?: "saved"
+                            Text(
+                                if (state.success) {
+                                    "${label.replaceFirstChar { it.uppercase() }} route verified."
+                                } else if (state.backupAttempted) {
+                                    "Primary and local-backup routes failed."
+                                } else {
+                                    "${label.replaceFirstChar { it.uppercase() }} route failed."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (state.success) {
+                                    design.positive
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                },
+                            )
+                            if (state.success && state.backupAttempted) {
+                                Text(
+                                    "The primary did not respond; the verified local backup answered.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (!state.success &&
+                                state.message != null &&
+                                state.message != connection.failure?.message
+                            ) {
+                                Text(
+                                    state.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
+                }
                 TextButton(
                     onClick = {
                         expanded = false
@@ -245,6 +347,20 @@ private fun ConnectionAction(
         }
     }
 }
+
+private data class ConnectionCheckUi(
+    val running: Boolean = false,
+    val route: ConnectionRoute? = null,
+    val success: Boolean? = null,
+    val message: String? = null,
+    val backupAttempted: Boolean = false,
+)
+
+private val ConnectionRoute.label: String
+    get() = when (this) {
+        ConnectionRoute.primary -> "primary"
+        ConnectionRoute.localBackup -> "local-backup"
+    }
 
 /**
  * The bell is drawn from the Lucide outline already covered by the bundled

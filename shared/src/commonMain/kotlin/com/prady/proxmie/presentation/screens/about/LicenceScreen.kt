@@ -19,10 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +32,7 @@ import com.prady.proxmie.domain.about.LicenceCatalog
 import com.prady.proxmie.domain.about.LicenceEntry
 import com.prady.proxmie.domain.about.currentAppBuild
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.theme.ProxmieMark
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 
@@ -49,14 +48,7 @@ fun LicenceScreen(
     onOpenLicence: (String) -> Unit,
     build: AppBuild = currentAppBuild,
 ) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Licences") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-            )
-        },
-    ) { padding ->
+    PushedPage(title = "Licences", onBack = onBack) { padding ->
         LicenceList(
             build = build,
             onOpenLicence = onOpenLicence,
@@ -163,20 +155,10 @@ private fun LicenceNoticeRow(entry: LicenceEntry, onClick: () -> Unit) {
 @Composable
 fun LicenceDetailScreen(id: String, onBack: () -> Unit) {
     val entry = LicenceCatalog.byId(id)
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(entry?.title ?: "Licence")
-                        if (entry != null) {
-                            Text("1 licence", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-            )
-        },
+    PushedPage(
+        title = entry?.title ?: "Licence",
+        onBack = onBack,
+        subtitle = entry?.let { "1 licence" },
     ) { padding ->
         if (entry == null) {
             Box(

@@ -20,10 +20,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +36,7 @@ import com.prady.proxmie.domain.storage.StorageStatus
 import com.prady.proxmie.domain.storage.StorageTarget
 import com.prady.proxmie.domain.storage.groupedByNode
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.screens.inventory.FreshnessBanner
 import com.prady.proxmie.presentation.screens.inventory.InventoryUiState
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
@@ -64,14 +63,10 @@ fun StorageScreen(
         onDispose { viewModel.stopMonitoring() }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Storage") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-                actions = { TextButton(onClick = viewModel::refreshNow) { Text("Refresh") } },
-            )
-        },
+    PushedPage(
+        title = "Storage",
+        onBack = onBack,
+        actions = { TextButton(onClick = viewModel::refreshNow) { Text("Refresh") } },
     ) { padding ->
         StorageContent(
             state = state,

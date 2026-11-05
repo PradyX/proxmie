@@ -20,11 +20,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +44,7 @@ import com.prady.proxmie.domain.notifications.NotificationCategory
 import com.prady.proxmie.domain.notifications.NotificationPreferences
 import com.prady.proxmie.domain.notifications.NotificationSeverity
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -69,14 +68,7 @@ fun NotificationPreferencesScreen(
     val connection by live.state.collectAsStateWithLifecycle()
     LaunchedEffect(connection.saved) { viewModel.bind(connection.saved) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Alert preferences") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-            )
-        },
-    ) { padding ->
+    PushedPage(title = "Alert preferences", onBack = onBack) { padding ->
         NotificationPreferencesContent(
             state = state,
             onUpdate = viewModel::update,

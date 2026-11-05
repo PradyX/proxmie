@@ -10,6 +10,20 @@ enum class LivePhase {
     failed,
 }
 
+/** The saved route a connection check used. */
+enum class ConnectionRoute {
+    primary,
+    localBackup,
+}
+
+/** Result of an in-place shell recheck, kept after the probe finishes. */
+data class ConnectionRecheckResult(
+    val route: ConnectionRoute,
+    val success: Boolean,
+    val failure: String? = null,
+    val backupAttempted: Boolean = false,
+)
+
 data class LiveConnectionState(
     val saved: SavedConnection? = null,
     val phase: LivePhase = LivePhase.idle,

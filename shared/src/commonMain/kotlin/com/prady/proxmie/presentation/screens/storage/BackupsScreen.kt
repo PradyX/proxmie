@@ -21,10 +21,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +44,7 @@ import com.prady.proxmie.domain.storage.filteredBy
 import com.prady.proxmie.domain.storage.groupedByUtcDay
 import com.prady.proxmie.domain.storage.timestampLabel
 import com.prady.proxmie.presentation.components.CompanionPanel
+import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import org.koin.compose.viewmodel.koinViewModel
@@ -73,18 +72,14 @@ fun BackupsScreen(
         activityViewModel.refresh()
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Backups and recovery") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-                actions = {
-                    TextButton(onClick = {
-                        viewModel.refresh()
-                        activityViewModel.refresh()
-                    }) { Text("Refresh") }
-                },
-            )
+    PushedPage(
+        title = "Backups and recovery",
+        onBack = onBack,
+        actions = {
+            TextButton(onClick = {
+                viewModel.refresh()
+                activityViewModel.refresh()
+            }) { Text("Refresh") }
         },
     ) { padding ->
         BackupsContent(

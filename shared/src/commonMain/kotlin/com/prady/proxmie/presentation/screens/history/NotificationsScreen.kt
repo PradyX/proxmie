@@ -16,10 +16,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.domain.notifications.Alert
 import com.prady.proxmie.domain.notifications.NotificationSeverity
 import com.prady.proxmie.domain.operations.OperationPhase
+import com.prady.proxmie.presentation.components.PushedPage
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Instant
 
@@ -55,16 +54,10 @@ fun NotificationsScreen(
     }
     LaunchedEffect(Unit) { viewModel.reloadPreferences() }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Notifications") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-                actions = {
-                    TextButton(onClick = onPreferences) { Text("Preferences") }
-                },
-            )
-        },
+    PushedPage(
+        title = "Notifications",
+        onBack = onBack,
+        actions = { TextButton(onClick = onPreferences) { Text("Preferences") } },
     ) { padding ->
         NotificationsContent(
             state = state,

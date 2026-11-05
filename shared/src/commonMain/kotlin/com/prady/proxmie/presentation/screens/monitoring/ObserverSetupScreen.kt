@@ -20,10 +20,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +43,7 @@ import com.prady.proxmie.domain.monitoring.ObserverConfig
 import com.prady.proxmie.domain.monitoring.ObserverEvent
 import com.prady.proxmie.domain.monitoring.ObserverStatus
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -66,14 +65,7 @@ fun ObserverSetupScreen(
     val connection by live.state.collectAsStateWithLifecycle()
     LaunchedEffect(connection.saved) { viewModel.bind(connection.saved) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Observer setup") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-            )
-        },
-    ) { padding ->
+    PushedPage(title = "Observer setup", onBack = onBack) { padding ->
         ObserverSetupContent(
             state = state,
             onSave = viewModel::save,

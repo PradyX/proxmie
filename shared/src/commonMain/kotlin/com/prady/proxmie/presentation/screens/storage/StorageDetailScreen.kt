@@ -19,10 +19,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +43,7 @@ import com.prady.proxmie.domain.storage.backupVolumes
 import com.prady.proxmie.domain.storage.restoreKindFor
 import com.prady.proxmie.domain.storage.timestampLabel
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.screens.inventory.InventoryUiState
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
 import com.prady.proxmie.presentation.screens.inventory.UNAVAILABLE
@@ -95,18 +94,14 @@ fun StorageDetailScreen(
         onDispose { restoreViewModel.setVisible(false) }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Storage") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-                actions = {
-                    TextButton(onClick = {
-                        inventoryViewModel.refreshNow()
-                        detailViewModel.refresh()
-                    }) { Text("Refresh") }
-                },
-            )
+    PushedPage(
+        title = "Storage",
+        onBack = onBack,
+        actions = {
+            TextButton(onClick = {
+                inventoryViewModel.refreshNow()
+                detailViewModel.refresh()
+            }) { Text("Refresh") }
         },
     ) { padding ->
         val mount = inventory.snapshot?.storages?.firstOrNull {
@@ -132,7 +127,7 @@ fun StorageDetailScreen(
                     )
                 }
             }
-            return@Scaffold
+            return@PushedPage
         }
         val nodeOnline = inventory.snapshot?.nodes?.any {
             it.name == node && it.status.name == "online"

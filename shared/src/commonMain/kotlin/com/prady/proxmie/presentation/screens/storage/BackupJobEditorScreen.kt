@@ -24,11 +24,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +45,7 @@ import com.prady.proxmie.domain.storage.BackupJobDraft
 import com.prady.proxmie.domain.storage.JobSelection
 import com.prady.proxmie.domain.storage.describeBackupChange
 import com.prady.proxmie.domain.storage.planBackupRun
+import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -99,17 +98,13 @@ fun BackupJobEditorScreen(
         if (jobId == null) storageOptions.firstOrNull()?.let(viewModel::setDefaultStorage)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(state.original?.id ?: "New backup job") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-                actions = {
-                    if (jobId != null && !state.saving && !state.deleting && !state.running) {
-                        TextButton(onClick = { viewModel.load(jobId) }) { Text("Refresh") }
-                    }
-                },
-            )
+    PushedPage(
+        title = state.original?.id ?: "New backup job",
+        onBack = onBack,
+        actions = {
+            if (jobId != null && !state.saving && !state.deleting && !state.running) {
+                TextButton(onClick = { viewModel.load(jobId) }) { Text("Refresh") }
+            }
         },
     ) { padding ->
         val draft = state.draft
@@ -117,7 +112,7 @@ fun BackupJobEditorScreen(
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            return@Scaffold
+            return@PushedPage
         }
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),

@@ -7,6 +7,7 @@ import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.CertificateDetails
 import com.prady.proxmie.domain.connections.ConnectionFailure
+import com.prady.proxmie.domain.connections.ConnectionProblem
 import com.prady.proxmie.domain.connections.PasswordCredential
 import com.prady.proxmie.domain.connections.RequestAuthentication
 import com.prady.proxmie.domain.connections.SecondFactor
@@ -115,10 +116,17 @@ class FakeProxmoxTransport(
 
     val inspectAddresses = mutableListOf<ServerAddress>()
     val inspectFingerprints = mutableListOf<String?>()
+    var failInspectAddress: String? = null
 
     override suspend fun inspect(address: ServerAddress, expectedFingerprint: String?): CertificateDetails {
         inspectAddresses += address
         inspectFingerprints += expectedFingerprint
+        if (address.url == failInspectAddress) {
+            throw ConnectionFailure(
+                ConnectionProblem.unreachable,
+                "Synthetic endpoint unreachable.",
+            )
+        }
         return FAKE_CERT
     }
 

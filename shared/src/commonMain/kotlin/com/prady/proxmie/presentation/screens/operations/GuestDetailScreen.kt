@@ -22,10 +22,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +39,7 @@ import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.domain.operations.consequence
 import com.prady.proxmie.domain.operations.label
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
 import com.prady.proxmie.presentation.screens.inventory.bytes
 import com.prady.proxmie.presentation.screens.inventory.memory
@@ -70,13 +69,9 @@ fun GuestDetailScreen(
 
     val guest = inventory.snapshot?.guests?.firstOrNull { it.key == guestKey }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(guest?.name ?: "Guest") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-            )
-        },
+    PushedPage(
+        title = guest?.name ?: "Guest",
+        onBack = onBack,
     ) { padding ->
         if (guest == null) {
             Box(
@@ -89,7 +84,7 @@ fun GuestDetailScreen(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            return@Scaffold
+            return@PushedPage
         }
         GuestDetailContent(
             guest = guest,

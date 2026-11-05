@@ -19,10 +19,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,6 +32,7 @@ import com.prady.proxmie.domain.storage.SmartAttribute
 import com.prady.proxmie.domain.storage.SmartHealth
 import com.prady.proxmie.domain.storage.SmartReport
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -53,17 +52,13 @@ fun DiskSmartScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(node) { viewModel.loadDisks(node) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("SMART") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-                actions = {
-                    TextButton(onClick = { viewModel.loadDisks(node, force = true) }) {
-                        Text("Refresh")
-                    }
-                },
-            )
+    PushedPage(
+        title = "SMART",
+        onBack = onBack,
+        actions = {
+            TextButton(onClick = { viewModel.loadDisks(node, force = true) }) {
+                Text("Refresh")
+            }
         },
     ) { padding ->
         Column(

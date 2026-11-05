@@ -4,12 +4,15 @@ import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.ApiToken
 import com.prady.proxmie.domain.connections.ConnectionCredential
+import com.prady.proxmie.domain.connections.ConnectionRoute
 import com.prady.proxmie.domain.connections.LivePhase
 import com.prady.proxmie.domain.connections.SavedConnection
 import com.prady.proxmie.testing.FakeProxmoxTransport
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 private const val SAVED_PIN =
@@ -33,13 +36,19 @@ private class SavedStore(private val saved: SavedConnection) : ConnectionStore {
 }
 
 class LiveConnectionControllerTest {
-    private fun saved(fingerprint: String) = SavedConnection(
+    private fun saved(
+        fingerprint: String,
+        localBackup: ServerAddress? = null,
+        backupFingerprint: String? = null,
+    ) = SavedConnection(
         id = "server-" + "a".repeat(32),
         name = "Home lab",
         primary = ServerAddress.parse("https://pve.lab:8006"),
         kind = AddressKind.other,
         tokenId = "root@pve!companion",
         primaryFingerprint = fingerprint,
+        localBackup = localBackup,
+        backupFingerprint = backupFingerprint,
         autoConnect = true,
     )
 
@@ -81,5 +90,62 @@ class LiveConnectionControllerTest {
 
         assertEquals(placeholder, transport.inspectFingerprints.single())
         assertEquals(LivePhase.connected, controller.state.value.phase)
+    }
+
+    @Test
+    fun recheckUsesPrimaryAndReportsPrimaryRoute() = runTest {
+        val transport = FakeProxmoxTransport()
+        val controller = controller(saved(SAVED_PIN), transport)
+        assertTrue(controller.restore())
+
+        val result = assertNotNull(controller.recheckSaved())
+
+        assertTrue(result.success)
+        assertEquals(ConnectionRoute.primary, result.route)
+        assertFalse(result.backupAttempted)
+        assertEquals("https://pve.lab:8006", transport.inspectAddresses.last().url)
+    }
+
+    /** A fallback is only useful if the verified backup can actually become active. */
+    @Test
+    fun recheckFallsBackToVerifiedBackupWhenPrimaryIsUnreachable() = runTest {
+        val backup = ServerAddress.parse("https://backup.lab:8006")
+        val transport = FakeProxmoxTransport()
+        val controller = controller(
+            saved(SAVED_PIN, localBackup = backup, backupFingerprint = SAVED_PIN),
+            transport,
+        )
+        assertTrue(controller.restore())
+        transport.failInspectAddress = "https://pve.lab:8006"
+
+        val result = assertNotNull(controller.recheckSaved())
+
+        assertTrue(result.success)
+        assertEquals(ConnectionRoute.localBackup, result.route)
+        assertTrue(result.backupAttempted)
+        assertEquals("https://backup.lab:8006", controller.state.value.verification?.activeUrl)
+        assertEquals(backup, transport.inspectAddresses.last())
+    }
+
+    @Test
+    fun recheckDoesNotFallBackAfterAnAuthenticationFailure() = runTest {
+        val backup = ServerAddress.parse("https://backup.lab:8006")
+        val transport = FakeProxmoxTransport()
+        val controller = controller(
+            saved(SAVED_PIN, localBackup = backup, backupFingerprint = SAVED_PIN),
+            transport,
+        )
+        assertTrue(controller.restore())
+        transport.failEverything = com.prady.proxmie.domain.connections.ConnectionFailure(
+            com.prady.proxmie.domain.connections.ConnectionProblem.authentication,
+            "Synthetic sign-in failure.",
+        )
+
+        val result = assertNotNull(controller.recheckSaved())
+
+        assertFalse(result.success)
+        assertEquals(ConnectionRoute.primary, result.route)
+        assertFalse(result.backupAttempted)
+        assertEquals("https://pve.lab:8006", transport.inspectAddresses.last().url)
     }
 }

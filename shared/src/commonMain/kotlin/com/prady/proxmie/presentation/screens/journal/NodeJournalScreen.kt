@@ -19,10 +19,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +40,7 @@ import com.prady.proxmie.domain.journal.JournalSourceFilter
 import com.prady.proxmie.domain.journal.JournalViewFilter
 import com.prady.proxmie.domain.storage.timestampLabel
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.screens.connections.ApiConnectionHelpDialog
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import kotlin.time.Instant
@@ -64,27 +63,15 @@ fun NodeJournalScreen(
 
     LaunchedEffect(node) { viewModel.load(node) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Journal · $node")
-                        Text(
-                            "Reviewed system log observations for this host.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-                actions = {
-                    TextButton(
-                        onClick = { viewModel.load(node, force = true) },
-                        enabled = !state.loading,
-                    ) { Text("Refresh") }
-                },
-            )
+    PushedPage(
+        title = "Journal · $node",
+        subtitle = "Reviewed system log observations for this host.",
+        onBack = onBack,
+        actions = {
+            TextButton(
+                onClick = { viewModel.load(node, force = true) },
+                enabled = !state.loading,
+            ) { Text("Refresh") }
         },
     ) { padding ->
         NodeJournalContent(

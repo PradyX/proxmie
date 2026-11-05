@@ -16,10 +16,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,6 +32,7 @@ import com.prady.proxmie.domain.activity.GuestActivityOutcome
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.storage.timestampLabel
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import kotlin.time.Instant
@@ -59,18 +58,14 @@ fun GuestActivityScreen(
         guest?.let { viewModel.load(it.node, it.id, it.name) }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(guest?.name?.let { "Activity · $it" } ?: "Activity") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-                actions = {
-                    TextButton(
-                        onClick = viewModel::refresh,
-                        enabled = guest != null && !state.loading,
-                    ) { Text(if (state.loading) "Reading…" else "Refresh") }
-                },
-            )
+    PushedPage(
+        title = guest?.name?.let { "Activity · $it" } ?: "Activity",
+        onBack = onBack,
+        actions = {
+            TextButton(
+                onClick = viewModel::refresh,
+                enabled = guest != null && !state.loading,
+            ) { Text(if (state.loading) "Reading…" else "Refresh") }
         },
     ) { padding ->
         if (guest == null) {
@@ -84,7 +79,7 @@ fun GuestActivityScreen(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            return@Scaffold
+            return@PushedPage
         }
         GuestActivityContent(
             state = state,

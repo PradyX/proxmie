@@ -7,6 +7,8 @@ import com.prady.proxmie.domain.connections.CertificateDetails
 import com.prady.proxmie.domain.connections.ConnectionCredential
 import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.connections.ConnectionProblem
+import com.prady.proxmie.domain.connections.ConnectionRecheckResult
+import com.prady.proxmie.domain.connections.ConnectionRoute
 import com.prady.proxmie.domain.connections.ConnectionVerification
 import com.prady.proxmie.domain.connections.LiveConnectionState
 import com.prady.proxmie.domain.connections.LivePhase
@@ -162,7 +164,75 @@ class LiveConnectionController(
     /** Reconnects the saved profile, preserving its reviewed fingerprint. */
     suspend fun reconnect(): Boolean {
         val saved = _state.value.saved ?: store.load() ?: return false
-        return connect(saved, saved.primary, saved.primaryFingerprint)
+        return reconnectSaved(saved).success
+    }
+
+    /**
+     * Re-probes the saved server from the shell. The primary is tried first;
+     * only an unreachable primary falls through to the verified local backup,
+     * matching Flutter's reconnect path. This reuses [connect] for both probes,
+     * so the shell has no second certificate/credential/failure implementation.
+     */
+    suspend fun recheckSaved(): ConnectionRecheckResult? {
+        val saved = _state.value.saved ?: return null
+        return reconnectSaved(saved)
+    }
+
+    private suspend fun reconnectSaved(saved: SavedConnection): ConnectionRecheckResult {
+        val primarySucceeded = connect(saved, saved.primary, saved.primaryFingerprint)
+        if (primarySucceeded) {
+            return ConnectionRecheckResult(route = ConnectionRoute.primary, success = true)
+        }
+        val primaryFailure = _state.value.failure
+        val backup = saved.localBackup
+        if (primaryFailure?.problem != ConnectionProblem.unreachable ||
+            backup == null ||
+            !saved.backupVerified
+        ) {
+            return connectionRecheckFailure(
+                route = ConnectionRoute.primary,
+                backupAttempted = false,
+            )
+        }
+        val backupSucceeded = connect(
+            saved,
+            backup,
+            saved.backupFingerprint ?: saved.primaryFingerprint,
+        )
+        if (backupSucceeded) {
+            return ConnectionRecheckResult(
+                route = ConnectionRoute.localBackup,
+                success = true,
+                backupAttempted = true,
+            )
+        }
+        return connectionRecheckFailure(
+            route = ConnectionRoute.localBackup,
+            backupAttempted = true,
+            bothUnreachable = primaryFailure.problem == ConnectionProblem.unreachable &&
+                _state.value.failure?.problem == ConnectionProblem.unreachable,
+        )
+    }
+
+    private fun connectionRecheckFailure(
+        route: ConnectionRoute,
+        backupAttempted: Boolean,
+        bothUnreachable: Boolean = false,
+    ): ConnectionRecheckResult {
+        val failure = when {
+            _state.value.phase == LivePhase.secondFactor ->
+                "Two-factor verification is required."
+            bothUnreachable ->
+                "Neither your primary address nor your verified local backup is reachable. " +
+                    "Check your network and server, then retry."
+            else -> _state.value.failure?.message ?: "The connection check did not finish."
+        }
+        return ConnectionRecheckResult(
+            route = route,
+            success = false,
+            failure = failure,
+            backupAttempted = backupAttempted,
+        )
     }
 
     private suspend fun connect(

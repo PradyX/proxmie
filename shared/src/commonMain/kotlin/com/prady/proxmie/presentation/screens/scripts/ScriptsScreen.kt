@@ -20,10 +20,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +45,7 @@ import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.domain.scripts.InstallPlan
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import org.koin.compose.viewmodel.koinViewModel
@@ -83,13 +82,9 @@ fun ScriptsScreen(
         onDispose { viewModel.setVisible(false) }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(guest?.name?.let { "$it scripts" } ?: "Scripts") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-            )
-        },
+    PushedPage(
+        title = guest?.name?.let { "$it scripts" } ?: "Scripts",
+        onBack = onBack,
     ) { padding ->
         if (guest == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
@@ -98,7 +93,7 @@ fun ScriptsScreen(
                     else "This guest is no longer in the cluster. Go back and refresh.",
                 )
             }
-            return@Scaffold
+            return@PushedPage
         }
         ScriptsContent(
             guest = guest,
