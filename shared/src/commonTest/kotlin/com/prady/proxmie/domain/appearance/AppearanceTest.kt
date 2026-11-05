@@ -25,6 +25,12 @@ class AppearancePreferencesTest {
     }
 
     @Test
+    fun bentoIsTheDefaultHomeStyle() {
+        assertEquals(HomeStyle.bento, AppearancePreferences.Default.homeStyle)
+        assertEquals(HomeStyle.bento, AppearancePreferences().normalised().homeStyle)
+    }
+
+    @Test
     fun contrastAndGlassFollowTheFlutterRanges() {
         assertEquals(1f, AppearancePreferences.DefaultContrast)
         assertEquals(2f, AppearancePreferences.MaxContrast)

@@ -158,6 +158,8 @@ fun ProxmieTheme(
     } else {
         base
     }
+    val typography = proxmieTypography()
+    val home = rememberHomeDesign(colorScheme, requested.homeStyle, dark)
     val density = androidx.compose.ui.platform.LocalDensity.current
     val scaled = androidx.compose.ui.unit.Density(
         density = density.density,
@@ -166,10 +168,11 @@ fun ProxmieTheme(
 
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalDensity provides scaled,
+        LocalHomeDesign provides home,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = proxmieTypography(),
+            typography = typography,
             shapes = AppShapes,
             content = content,
         )

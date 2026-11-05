@@ -13,8 +13,8 @@ android {
         applicationId = "com.prady.proxmie"
         minSdk = 24
         targetSdk = 35
-        versionCode = 24
-        versionName = "1.19.2"
+        versionCode = 25
+        versionName = "1.19.3"
     }
 
     buildTypes {

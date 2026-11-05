@@ -146,14 +146,21 @@ private fun faces(resource: FontResource): FontFamily = FontFamily(
     Font(resource, FontWeight.Bold),
 )
 
-/**
- * Faces kept for the Rack Home style and mono labels. Flutter switches to
- * Archivo and IBM Plex Mono in Rack; the shared theme only renders Bento so
- * far, so these are declared but not yet selected.
- */
-@Suppress("unused")
+/** Bento's display face (Bricolage Grotesque). */
 @Composable
-private fun rackFaces(): Pair<FontFamily, FontFamily> = faces(Res.font.archivo) to FontFamily(
+internal fun bentoDisplayFamily(): FontFamily = faces(Res.font.bricolage)
+
+/** Bento's body face (Hanken Grotesk). */
+@Composable
+internal fun bentoBodyFamily(): FontFamily = faces(Res.font.hanken_grotesk)
+
+/** Rack's display and body face (Archivo). */
+@Composable
+internal fun rackFamily(): FontFamily = faces(Res.font.archivo)
+
+/** Instrument labels and numerals (IBM Plex Mono), shared by both styles. */
+@Composable
+internal fun monoFamily(): FontFamily = FontFamily(
     Font(Res.font.ibm_plex_mono_regular, FontWeight.Normal),
     Font(Res.font.ibm_plex_mono_medium, FontWeight.Medium),
     Font(Res.font.ibm_plex_mono_semibold, FontWeight.SemiBold),

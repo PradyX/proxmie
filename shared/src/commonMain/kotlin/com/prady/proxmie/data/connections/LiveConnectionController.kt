@@ -66,7 +66,10 @@ class LiveConnectionController(
         }
         _state.update { it.copy(saved = saved) }
         if (!saved.autoConnect) return false
-        return connect(saved, saved.primary, null)
+        // Restore must reuse the leaf the user reviewed. Without it, a
+        // self-signed server is checked against the system roots, fails, and
+        // every cold start falls back to setup despite a saved login.
+        return connect(saved, saved.primary, saved.primaryFingerprint)
     }
 
     /**
@@ -188,7 +191,7 @@ class LiveConnectionController(
             false
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             session = null
             _state.update { it.copy(phase = LivePhase.failed, failure = unexpectedFailure()) }
             false

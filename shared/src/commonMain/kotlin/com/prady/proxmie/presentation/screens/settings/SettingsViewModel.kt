@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.prady.proxmie.data.appearance.AppearanceRepository
 import com.prady.proxmie.domain.appearance.Accent
 import com.prady.proxmie.domain.appearance.AppearancePreferences
+import com.prady.proxmie.domain.appearance.HomeStyle
 import com.prady.proxmie.domain.appearance.SurfaceStyle
 import com.prady.proxmie.domain.appearance.ThemeMode
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +35,11 @@ class SettingsViewModel(private val appearance: AppearanceRepository) : ViewMode
 
     fun setSurface(surface: SurfaceStyle) {
         appearance.setSurface(surface)
+        save()
+    }
+
+    fun setHomeStyle(style: HomeStyle) {
+        appearance.setHomeStyle(style)
         save()
     }
 

@@ -3,6 +3,7 @@ package com.prady.proxmie.data.appearance
 import com.prady.proxmie.data.preferences.PreferenceStore
 import com.prady.proxmie.domain.appearance.Accent
 import com.prady.proxmie.domain.appearance.AppearancePreferences
+import com.prady.proxmie.domain.appearance.HomeStyle
 import com.prady.proxmie.domain.appearance.SurfaceStyle
 import com.prady.proxmie.domain.appearance.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +36,8 @@ class AppearanceRepository(
 
     fun setSurface(surface: SurfaceStyle) = _state.update { it.copy(surface = surface).normalised() }
 
+    fun setHomeStyle(style: HomeStyle) = _state.update { it.copy(homeStyle = style).normalised() }
+
     fun setContrast(contrast: Float) = _state.update { it.copy(contrast = contrast).normalised() }
 
     fun setGlassOpacity(opacity: Float) =
@@ -58,6 +61,9 @@ class AppearanceRepository(
                 accent = Accent.byStorageId(row.string("accent")),
                 surface = row.string("surface")?.let { runCatching { SurfaceStyle.valueOf(it) }.getOrNull() }
                     ?: AppearancePreferences.Default.surface,
+                homeStyle = row.string("homeStyle")?.let { name ->
+                    HomeStyle.entries.firstOrNull { it.name == name }
+                } ?: HomeStyle.bento,
                 contrast = row.float("contrast") ?: AppearancePreferences.DefaultContrast,
                 glassOpacity = row.float("glassOpacity") ?: AppearancePreferences.DefaultGlassOpacity,
                 textScale = row.float("textScale") ?: 1f,
@@ -78,6 +84,7 @@ class AppearanceRepository(
                     "mode" to JsonPrimitive(current.mode.name),
                     "accent" to JsonPrimitive(current.accent.storageId),
                     "surface" to JsonPrimitive(current.surface.name),
+                    "homeStyle" to JsonPrimitive(current.homeStyle.name),
                     "contrast" to JsonPrimitive(current.contrast),
                     "glassOpacity" to JsonPrimitive(current.glassOpacity),
                     "textScale" to JsonPrimitive(current.textScale),

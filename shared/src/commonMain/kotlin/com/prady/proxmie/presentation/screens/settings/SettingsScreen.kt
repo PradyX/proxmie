@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.appearance.Accent
 import com.prady.proxmie.domain.appearance.AppearancePreferences
+import com.prady.proxmie.domain.appearance.HomeStyle
 import com.prady.proxmie.domain.appearance.SurfaceStyle
 import com.prady.proxmie.domain.appearance.ThemeMode
 import com.prady.proxmie.domain.connections.SavedConnection
@@ -73,6 +74,7 @@ fun SettingsScreen(
             onMode = viewModel::setMode,
             onAccent = viewModel::setAccent,
             onSurface = viewModel::setSurface,
+            onHomeStyle = viewModel::setHomeStyle,
             onContrast = viewModel::setContrast,
             onGlass = viewModel::setGlassOpacity,
             onTextScale = viewModel::setTextScale,
@@ -92,6 +94,7 @@ fun SettingsContent(
     onMode: (ThemeMode) -> Unit,
     onAccent: (Accent) -> Unit,
     onSurface: (SurfaceStyle) -> Unit,
+    onHomeStyle: (HomeStyle) -> Unit,
     onContrast: (Float) -> Unit,
     onGlass: (Float) -> Unit,
     onTextScale: (Float) -> Unit,
@@ -169,6 +172,24 @@ fun SettingsContent(
                         )
                     }
                 }
+                Text("Home style", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeStyle.entries.forEach { style ->
+                        FilterChip(
+                            selected = state.homeStyle == style,
+                            onClick = { onHomeStyle(style) },
+                            label = {
+                                Text(if (style == HomeStyle.bento) "Bento" else "Rack")
+                            },
+                        )
+                    }
+                }
+                Text(
+                    "Bento is a soft editorial grid; Rack is a graphite instrument panel. " +
+                        "Both follow light/dark, your accent and the surface setting.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
@@ -298,6 +319,7 @@ private fun SettingsContentPreview() {
             onMode = {},
             onAccent = {},
             onSurface = {},
+            onHomeStyle = {},
             onContrast = {},
             onGlass = {},
             onTextScale = {},

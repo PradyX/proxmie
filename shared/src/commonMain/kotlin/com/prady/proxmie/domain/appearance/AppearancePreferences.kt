@@ -8,6 +8,9 @@ enum class ThemeMode { system, light, dark }
 /** Solid or Frosted surfaces, as the Flutter appearance record stores it. */
 enum class SurfaceStyle { solid, frosted }
 
+/** Home's two visual languages, as the Flutter appearance record stores them. */
+enum class HomeStyle { bento, rack }
+
 /**
  * The accent collection, 1:1 with Flutter's `AccentColor`: nine plain seeds plus
  * the 23 Omarchy palettes, each as a colour only — no fonts, artwork or palette
@@ -65,6 +68,7 @@ data class AppearancePreferences(
     val mode: ThemeMode = ThemeMode.system,
     val accent: Accent = Accent.proxmie,
     val surface: SurfaceStyle = SurfaceStyle.solid,
+    val homeStyle: HomeStyle = HomeStyle.bento,
     val contrast: Float = DefaultContrast,
     val glassOpacity: Float = DefaultGlassOpacity,
     val textScale: Float = 1f,

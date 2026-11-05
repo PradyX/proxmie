@@ -18,7 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,9 +33,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.data.connections.LiveConnectionController
+import com.prady.proxmie.domain.appearance.HomeStyle
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.services.ServiceLink
 import com.prady.proxmie.presentation.screens.services.ServiceLinksViewModel
+import com.prady.proxmie.presentation.theme.homeDesign
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Duration.Companion.seconds
@@ -105,18 +106,10 @@ fun RackHomePage(
     onOpenService: (ServiceLink) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val design = homeDesign()
     Scaffold(
         modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text(serverName) },
-                actions = {
-                    TextButton(onClick = onServices) { Text("Services") }
-                    TextButton(onClick = onNotifications) { Text("Alerts") }
-                    TextButton(onClick = onSignOut) { Text("Disconnect") }
-                },
-            )
-        },
+        containerColor = design.field,
     ) { padding ->
         RackContent(
             state = state,
@@ -127,6 +120,9 @@ fun RackHomePage(
             onManageServices = onServices,
             onOpenService = onOpenService,
             onGuestClick = onGuestClick,
+            onNotifications = onNotifications,
+            onSignOut = onSignOut,
+            title = serverName,
             modifier = Modifier.padding(padding),
         )
     }
@@ -142,29 +138,50 @@ fun RackContent(
     serviceLinks: List<ServiceLink> = emptyList(),
     onManageServices: () -> Unit = {},
     onOpenService: (ServiceLink) -> Unit = {},
+    onNotifications: () -> Unit = {},
+    onSignOut: () -> Unit = {},
+    title: String = "Home lab",
     modifier: Modifier = Modifier,
 ) {
+    val design = homeDesign()
     val snapshot = state.snapshot
     if (snapshot == null) {
         if (state.loading) {
-            Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+            Box(modifier.fillMaxSize().background(design.field), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = design.signal)
             }
         } else {
-            EmptyCluster(state, onRefresh, modifier)
+            EmptyCluster(state, onRefresh, modifier.background(design.field))
         }
         return
     }
-    RackHomeDashboard(
-        state = state,
-        serviceLinks = serviceLinks,
-        onGuestClick = onGuestClick,
-        onStorage = onStorage,
-        onBackups = onBackups,
-        onServices = onManageServices,
-        onOpenService = onOpenService,
-        modifier = modifier,
-    )
+    val model = homeModelOf(state, serviceLinks) ?: return
+    when (design.style) {
+        HomeStyle.bento -> BentoHomeDashboard(
+            model = model,
+            onGuestClick = onGuestClick,
+            onStorage = onStorage,
+            onBackups = onBackups,
+            onServices = onManageServices,
+            onOpenService = onOpenService,
+            onNotifications = onNotifications,
+            onSignOut = onSignOut,
+            title = title,
+            modifier = modifier,
+        )
+
+        HomeStyle.rack -> RackHomeDashboard(
+            model = model,
+            onGuestClick = onGuestClick,
+            onStorage = onStorage,
+            onBackups = onBackups,
+            onServices = onManageServices,
+            onOpenService = onOpenService,
+            onNotifications = onNotifications,
+            onSignOut = onSignOut,
+            modifier = modifier,
+        )
+    }
 }
 
 /** Starts the shared read while the screen is on screen, and stops after. */
@@ -211,21 +228,19 @@ fun FreshnessBanner(state: InventoryUiState) {
         state.fresh -> "Live · updated ${relative(snapshot.checkedAt, now)}"
         else -> "Last known · ${relative(snapshot.checkedAt, now)}"
     }
+    val design = homeDesign()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(
-                    if (state.fresh) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.outline,
-                ),
+                .background(if (state.fresh) design.positive else design.inkMuted),
         )
         Spacer(Modifier.widthIn(min = 8.dp))
-        Text(text, style = MaterialTheme.typography.bodySmall)
+        Text(text, style = design.body.copy(color = design.inkMuted))
         if (state.loading) {
             Spacer(Modifier.widthIn(min = 8.dp))
-            Text("· reading…", style = MaterialTheme.typography.bodySmall)
+            Text("· reading…", style = design.body.copy(color = design.inkMuted))
         }
     }
 }
