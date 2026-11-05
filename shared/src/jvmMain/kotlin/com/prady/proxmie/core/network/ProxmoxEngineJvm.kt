@@ -16,6 +16,7 @@ import java.security.KeyStore
 import java.security.SecureRandom
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
+import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLSocket
@@ -89,6 +90,9 @@ actual suspend fun fetchLeafCertificate(
             throw TlsUnreachable("I can't reach this address. Check your network, server and port, then retry.")
         }
         socket.soTimeout = timeoutMillis.toInt()
+        // A shared endpoint (a reverse proxy or Tailscale HTTPS) picks its
+        // certificate from SNI, and an unconnected SSLSocket sends none.
+        applyServerName(socket, host)
         ensureActive()
         try {
             socket.startHandshake()
@@ -140,6 +144,15 @@ internal actual fun classifyEngineError(e: Exception): ConnectionFailure = when 
         com.prady.proxmie.domain.connections.ConnectionProblem.response,
         "I couldn't read the server information. Check the server and retry.",
     )
+}
+
+private fun applyServerName(socket: SSLSocket, host: String) {
+    // SNI is defined for DNS names only; IP literals must not send it.
+    val ipv4 = Regex("""\d{1,3}(\.\d{1,3}){3}""").matches(host)
+    if (ipv4 || ':' in host) return
+    socket.sslParameters = socket.sslParameters.apply {
+        serverNames = listOf(SNIHostName(host))
+    }
 }
 
 private fun defaultTrustManager(): X509TrustManager {
