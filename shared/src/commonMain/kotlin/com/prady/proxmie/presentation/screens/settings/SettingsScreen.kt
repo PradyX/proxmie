@@ -56,6 +56,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun SettingsScreen(
     onEditServer: () -> Unit,
     onNotifications: () -> Unit,
+    onAlertPreferences: () -> Unit,
     onServices: () -> Unit,
     viewModel: SettingsViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
@@ -77,6 +78,7 @@ fun SettingsScreen(
             onTextScale = viewModel::setTextScale,
             onEditServer = onEditServer,
             onNotifications = onNotifications,
+            onAlertPreferences = onAlertPreferences,
             onServices = onServices,
             modifier = Modifier.padding(padding),
         )
@@ -95,6 +97,7 @@ fun SettingsContent(
     onTextScale: (Float) -> Unit,
     onEditServer: () -> Unit,
     onNotifications: () -> Unit,
+    onAlertPreferences: () -> Unit,
     onServices: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -252,7 +255,10 @@ fun SettingsContent(
                     "History, category preferences and quiet hours for your saved server.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                OutlinedButton(onClick = onNotifications) { Text("Open notifications") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onAlertPreferences) { Text("Alert preferences") }
+                    TextButton(onClick = onNotifications) { Text("View history") }
+                }
             }
         }
 
@@ -297,6 +303,7 @@ private fun SettingsContentPreview() {
             onTextScale = {},
             onEditServer = {},
             onNotifications = {},
+            onAlertPreferences = {},
             onServices = {},
         )
     }

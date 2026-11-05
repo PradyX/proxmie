@@ -81,6 +81,10 @@ data object BackupCreate
 @Serializable
 data object Notifications
 
+/** Per-connection alert categories, thresholds, quiet hours and retention. */
+@Serializable
+data object NotificationPreferences
+
 /** The connection's saved service links and guest discovery. */
 @Serializable
 data object Services

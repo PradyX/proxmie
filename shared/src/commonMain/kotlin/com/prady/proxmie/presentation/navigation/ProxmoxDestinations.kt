@@ -46,6 +46,9 @@ enum class ProxmoxDestination(
     /** The receipt and alert timeline. */
     Notifications("notifications", "Notifications", RailGlyph.History, Level.Pushed, 7, "Notifications"),
 
+    /** Per-connection alert categories, thresholds, breaks and retention. */
+    NotificationPreferences("notification-preferences", "Alert preferences", RailGlyph.History, Level.Pushed, 8, "NotificationPreferences"),
+
     /** One node's live status detail. */
     NodeDetail("node-detail", "Node", RailGlyph.Activity, Level.Pushed, 7, "NodeDetail"),
 

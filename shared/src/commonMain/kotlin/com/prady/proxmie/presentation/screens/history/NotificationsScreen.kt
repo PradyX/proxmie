@@ -21,6 +21,7 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun NotificationsScreen(
     onBack: () -> Unit,
+    onPreferences: () -> Unit,
     viewModel: HistoryViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -30,6 +31,9 @@ fun NotificationsScreen(
             TopAppBar(
                 title = { Text("Notifications") },
                 navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                actions = {
+                    TextButton(onClick = onPreferences) { Text("Preferences") }
+                },
             )
         },
     ) { padding ->
