@@ -5,7 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.prady.proxmie.core.common.Result
 import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.data.connections.LiveConnectionController
-import com.prady.proxmie.data.inventory.InventoryRepository
+import com.prady.proxmie.data.inventory.InventorySnapshot
+import com.prady.proxmie.data.inventory.InventorySource
 import com.prady.proxmie.data.inventory.ResourceRefreshEvents
 import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.connections.ConnectionProblem
@@ -63,7 +64,7 @@ data class InventoryUiState(
  */
 class InventoryViewModel(
     private val live: LiveConnectionController,
-    private val repository: InventoryRepository,
+    private val inventory: InventorySource,
     private val refreshEvents: ResourceRefreshEvents = ResourceRefreshEvents(),
     private val policy: RefreshPolicy = RefreshPolicy(),
 ) : ViewModel() {
@@ -85,8 +86,8 @@ class InventoryViewModel(
         _uiState.update { it.copy(monitoring = true) }
         generation++
         refreshJob = viewModelScope.launch {
-            refreshEvents.events.collect {
-                if (_uiState.value.monitoring) refreshNow()
+            refreshEvents.events.collect { snapshot ->
+                if (_uiState.value.monitoring) applySnapshot(snapshot)
             }
         }
         scheduleExpiry()
@@ -157,6 +158,28 @@ class InventoryViewModel(
         }
     }
 
+    /**
+     * Applies a read completed by the shell without asking the server again.
+     * This is the same result the coordinator already published, so a stale
+     * fallback is shown as last known rather than triggering a second retry.
+     */
+    private fun applySnapshot(snapshot: InventorySnapshot) {
+        // The shell may have completed a read while the user switched profiles.
+        // Never show one server's inventory under another server's session.
+        if (snapshot.inventory.connectionId != live.state.value.saved?.id) return
+        failures = 0
+        _uiState.update {
+            it.copy(
+                snapshot = snapshot.inventory,
+                loading = false,
+                fresh = !snapshot.stale,
+                failure = null,
+                lastKnownAt = snapshot.cachedAtMillis,
+            )
+        }
+        scheduleExpiry()
+    }
+
     /** One read: the cluster, through the cache, into the UI state. */
     suspend fun pollOnce() {
         if (running) return
@@ -180,7 +203,7 @@ class InventoryViewModel(
         running = true
         _uiState.update { it.copy(loading = true) }
         try {
-            val result = repository.load(
+            val result = inventory.load(
                 connectionId = saved.id,
                 address = saved.primary,
                 token = token,

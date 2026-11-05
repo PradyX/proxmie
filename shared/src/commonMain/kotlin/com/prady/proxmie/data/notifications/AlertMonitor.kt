@@ -7,6 +7,7 @@ import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.history.OperationHistoryStore
 import com.prady.proxmie.data.inventory.InventoryRepository
+import com.prady.proxmie.data.inventory.InventorySource
 import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.connections.ConnectionProblem
 import com.prady.proxmie.domain.connections.LiveConnectionState
@@ -66,8 +67,9 @@ interface AlertStream {
  *
  * It owns the same [AlertEvaluator] and the same [AlertStore] ledger the
  * foreground Notifications screen renders. Inventory comes from the shared
- * [InventoryRepository] (and therefore the same offline cache) and is only
- * polled while a real session is connected. Newly admitted alerts are persisted
+ * [InventorySource] read coordinator (and therefore the same offline cache and
+ * app-wide last-read state) and is only polled while a real session is
+ * connected. Newly admitted alerts are persisted
  * before they are handed to the platform delivery seam, so opening
  * Notifications afterwards reads exactly what was announced.
  *
@@ -77,7 +79,7 @@ interface AlertStream {
  */
 class AlertMonitor(
     private val live: LiveConnectionController,
-    private val inventory: InventoryRepository,
+    private val inventory: InventorySource,
     private val preferencesStore: NotificationPreferencesStore,
     private val alertStore: AlertStore,
     private val historyStore: OperationHistoryStore,

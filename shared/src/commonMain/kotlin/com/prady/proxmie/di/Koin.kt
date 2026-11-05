@@ -94,8 +94,13 @@ fun appModules() = module {
     // Proxmox read path (nodes, guests, storage) behind the offline cache
     single { com.prady.proxmie.data.inventory.ResourceParser() }
     single { com.prady.proxmie.data.inventory.InventoryRepository(get(), get(), get()) }
+    single {
+        com.prady.proxmie.data.inventory.InventoryReadCoordinator(
+            source = get<com.prady.proxmie.data.inventory.InventoryRepository>(),
+        )
+    }
     single<com.prady.proxmie.data.inventory.InventorySource> {
-        get<com.prady.proxmie.data.inventory.InventoryRepository>()
+        get<com.prady.proxmie.data.inventory.InventoryReadCoordinator>()
     }
     single { com.prady.proxmie.data.inventory.ResourceRefreshEvents() }
     single { com.prady.proxmie.data.inventory.ResourceRefreshController(get(), get(), get()) }

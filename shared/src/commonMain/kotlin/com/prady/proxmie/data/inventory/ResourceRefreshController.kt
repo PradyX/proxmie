@@ -7,14 +7,10 @@ import com.prady.proxmie.domain.inventory.ResourceRefreshState
 import com.prady.proxmie.domain.inventory.needsResourceAccessRecheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlin.time.Duration
-import kotlin.time.Instant
 
 /**
  * Fan-out for reads that should reach whichever inventory screen is visible.
@@ -22,11 +18,11 @@ import kotlin.time.Instant
  * inventory provider, so the shell's refresh has to announce the new data.
  */
 class ResourceRefreshEvents {
-    private val _events = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val events: SharedFlow<Unit> = _events.asSharedFlow()
+    private val _events = MutableSharedFlow<InventorySnapshot>(extraBufferCapacity = 1)
+    val events: SharedFlow<InventorySnapshot> = _events.asSharedFlow()
 
-    suspend fun emit() {
-        _events.emit(Unit)
+    suspend fun emit(snapshot: InventorySnapshot) {
+        _events.emit(snapshot)
     }
 }
 
@@ -36,18 +32,20 @@ class ResourceRefreshEvents {
  * with the required audit permissions is read directly; a disconnected or
  * access-limited session is rechecked first, then read through the active
  * route with the cache bypassed.
+ *
+ * The read itself goes through [InventoryReadCoordinator], whose state is the
+ * state this controller exposes: screen polls and shell refreshes therefore
+ * update the same menu label.
  */
 class ResourceRefreshController(
     private val live: LiveConnectionController,
-    private val inventory: InventorySource,
+    private val reads: InventoryReadCoordinator,
     private val events: ResourceRefreshEvents,
 ) {
-    private val _state = MutableStateFlow(ResourceRefreshState())
-    val state: StateFlow<ResourceRefreshState> = _state.asStateFlow()
+    val state: StateFlow<ResourceRefreshState> = reads.state
 
     suspend fun refresh(): Boolean {
-        if (_state.value.running) return false
-        _state.update { it.copy(running = true, failure = null) }
+        if (!reads.beginShellRefresh()) return false
         try {
             val before = live.state.value
             val saved = before.saved ?: return fail(
@@ -75,7 +73,7 @@ class ResourceRefreshController(
             }
             val address = runCatching { ServerAddress.parse(verification.activeUrl) }
                 .getOrElse { activeSaved.primary }
-            val result = inventory.load(
+            val result = reads.load(
                 connectionId = activeSaved.id,
                 address = address,
                 token = token,
@@ -84,16 +82,7 @@ class ResourceRefreshController(
             )
             return when (result) {
                 is Result.Success -> {
-                    val snapshot = result.data
-                    _state.update {
-                        it.copy(
-                            running = false,
-                            lastReadAt = Instant.fromEpochMilliseconds(snapshot.cachedAtMillis),
-                            stale = snapshot.stale,
-                            failure = null,
-                        )
-                    }
-                    events.emit()
+                    events.emit(result.data)
                     true
                 }
 
@@ -105,12 +94,12 @@ class ResourceRefreshController(
         } catch (failure: Exception) {
             return fail(failure.message ?: "The resource refresh did not finish.")
         } finally {
-            _state.update { it.copy(running = false) }
+            reads.endShellRefresh()
         }
     }
 
     private fun fail(message: String): Boolean {
-        _state.update { it.copy(running = false, failure = message) }
+        reads.failShellRefresh(message)
         return false
     }
 }

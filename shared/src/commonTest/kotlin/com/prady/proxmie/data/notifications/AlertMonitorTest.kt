@@ -10,6 +10,7 @@ import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.connections.ProxmoxClient
 import com.prady.proxmie.data.connections.SecureConnectionStore
 import com.prady.proxmie.data.history.OperationHistoryStore
+import com.prady.proxmie.data.inventory.InventoryReadCoordinator
 import com.prady.proxmie.data.inventory.InventoryRepository
 import com.prady.proxmie.data.inventory.ResourceParser
 import com.prady.proxmie.data.preferences.PreferenceStore
@@ -162,11 +163,14 @@ class AlertMonitorTest {
         inventoryClock: () -> Instant = { NOW },
     ) = AlertMonitor(
         live = live,
-        inventory = InventoryRepository(
-            transport,
-            ResourceParser(),
-            cache(),
-            clock = inventoryClock,
+        inventory = InventoryReadCoordinator(
+            InventoryRepository(
+                transport,
+                ResourceParser(),
+                cache(),
+                clock = inventoryClock,
+            ),
+            clock = { inventoryClock().toEpochMilliseconds() },
         ),
         preferencesStore = NotificationPreferencesStore(memory),
         alertStore = AlertStore(memory),

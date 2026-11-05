@@ -27,6 +27,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 private const val PIN = "5c3f4286ef69fba4947ade638a6c058a6ae8a2637cabfe01c54319aca6cd25d7"
@@ -102,7 +103,7 @@ class ResourceRefreshControllerTest {
         val live = liveConnection(saved(), transport)
         assertTrue(live.restore())
         val source = FakeInventorySource()
-        val controller = ResourceRefreshController(live, source, ResourceRefreshEvents())
+        val controller = ResourceRefreshController(live, InventoryReadCoordinator(source), ResourceRefreshEvents())
 
         assertTrue(controller.refresh())
 
@@ -115,13 +116,35 @@ class ResourceRefreshControllerTest {
     }
 
     @Test
+    fun aScreenPollUpdatesTheStateTheShellMenuReads() = runTest {
+        val transport = FakeProxmoxTransport()
+        val live = liveConnection(saved(), transport)
+        assertTrue(live.restore())
+        val reads = InventoryReadCoordinator(FakeInventorySource())
+        val controller = ResourceRefreshController(live, reads, ResourceRefreshEvents())
+        val active = assertNotNull(live.state.value.saved)
+
+        reads.load(
+            connectionId = active.id,
+            address = ADDRESS,
+            token = assertNotNull(live.activeSession),
+            certificate = assertNotNull(live.activeCertificate),
+            ttl = 1.minutes,
+        )
+
+        assertEquals(Instant.fromEpochMilliseconds(READ_AT), controller.state.value.lastReadAt)
+        assertFalse(controller.state.value.stale)
+        assertNull(controller.state.value.failure)
+    }
+
+    @Test
     fun disconnectedRefreshReconnectsBeforeReading() = runTest {
         val transport = FakeProxmoxTransport()
         val live = liveConnection(saved(autoConnect = false), transport)
         assertFalse(live.restore())
         assertFalse(live.state.value.connected)
         val source = FakeInventorySource()
-        val controller = ResourceRefreshController(live, source, ResourceRefreshEvents())
+        val controller = ResourceRefreshController(live, InventoryReadCoordinator(source), ResourceRefreshEvents())
 
         assertTrue(controller.refresh())
 
@@ -137,7 +160,7 @@ class ResourceRefreshControllerTest {
         assertTrue(live.restore())
         assertEquals(1, transport.inspectAddresses.size)
         val source = FakeInventorySource()
-        val controller = ResourceRefreshController(live, source, ResourceRefreshEvents())
+        val controller = ResourceRefreshController(live, InventoryReadCoordinator(source), ResourceRefreshEvents())
 
         assertTrue(controller.refresh())
 
@@ -152,7 +175,7 @@ class ResourceRefreshControllerTest {
         val transport = FakeProxmoxTransport()
         val live = liveConnection(null, transport)
         val source = FakeInventorySource()
-        val controller = ResourceRefreshController(live, source, ResourceRefreshEvents())
+        val controller = ResourceRefreshController(live, InventoryReadCoordinator(source), ResourceRefreshEvents())
 
         assertFalse(controller.refresh())
 
@@ -169,7 +192,7 @@ class ResourceRefreshControllerTest {
         val source = FakeInventorySource().apply {
             result = Result.Error(UiText.Dynamic("Synthetic read failure"))
         }
-        val controller = ResourceRefreshController(live, source, ResourceRefreshEvents())
+        val controller = ResourceRefreshController(live, InventoryReadCoordinator(source), ResourceRefreshEvents())
 
         assertFalse(controller.refresh())
 
@@ -186,7 +209,7 @@ class ResourceRefreshControllerTest {
         val source = FakeInventorySource().apply {
             result = Result.Success(snapshot(stale = true))
         }
-        val controller = ResourceRefreshController(live, source, ResourceRefreshEvents())
+        val controller = ResourceRefreshController(live, InventoryReadCoordinator(source), ResourceRefreshEvents())
 
         assertTrue(controller.refresh())
 
@@ -201,16 +224,18 @@ class ResourceRefreshControllerTest {
         val live = liveConnection(saved(), transport)
         assertTrue(live.restore())
         val events = ResourceRefreshEvents()
-        val notified = CompletableDeferred<Unit>()
+        val notified = CompletableDeferred<InventorySnapshot>()
         val subscription = async(UnconfinedTestDispatcher(testScheduler)) {
-            events.events.first()
-            notified.complete(Unit)
+            notified.complete(events.events.first())
         }
-        val controller = ResourceRefreshController(live, FakeInventorySource(), events)
+        val controller = ResourceRefreshController(
+            live,
+            InventoryReadCoordinator(FakeInventorySource()),
+            events,
+        )
 
         assertTrue(controller.refresh())
-        notified.await()
-        assertTrue(notified.isCompleted)
+        assertEquals(READ_AT, notified.await().cachedAtMillis)
         subscription.cancel()
     }
 }

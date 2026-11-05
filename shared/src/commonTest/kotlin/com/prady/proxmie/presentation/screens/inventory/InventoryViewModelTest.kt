@@ -9,7 +9,10 @@ import com.prady.proxmie.core.secure.SecureStorage
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.connections.ProxmoxClient
 import com.prady.proxmie.data.connections.SecureConnectionStore
+import com.prady.proxmie.data.inventory.InventoryReadCoordinator
 import com.prady.proxmie.data.inventory.InventoryRepository
+import com.prady.proxmie.data.inventory.InventorySnapshot
+import com.prady.proxmie.data.inventory.InventorySource
 import com.prady.proxmie.data.inventory.ResourceParser
 import com.prady.proxmie.data.inventory.ResourceRefreshEvents
 import com.prady.proxmie.domain.companion.AddressKind
@@ -119,9 +122,13 @@ class InventoryViewModelTest {
         live: LiveConnectionController,
         transport: FakeProxmoxTransport,
         refreshEvents: ResourceRefreshEvents = ResourceRefreshEvents(),
+        reads: InventorySource = InventoryReadCoordinator(
+            InventoryRepository(transport, ResourceParser(), cache()),
+            clock = { nowMillis },
+        ),
     ) = InventoryViewModel(
         live,
-        InventoryRepository(transport, ResourceParser(), cache()),
+        reads,
         refreshEvents = refreshEvents,
         policy = RefreshPolicy(interval = 10.seconds, freshFor = 30.seconds, maxBackoff = 60.seconds),
     )
@@ -146,22 +153,88 @@ class InventoryViewModelTest {
     }
 
     @Test
-    fun aShellRefreshReadsTheActiveScreenAgain() = runTest(dispatcher) {
+    fun aScreenPollUpdatesTheShellReadState() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport(inventoryPayload())
+        val reads = InventoryReadCoordinator(
+            InventoryRepository(transport, ResourceParser(), cache()),
+            clock = { nowMillis },
+        )
+        val vm = viewModel(connected(transport), transport, reads = reads)
+
+        vm.pollOnce()
+
+        assertNotNull(reads.state.value.lastReadAt)
+        assertFalse(reads.state.value.stale)
+        assertNull(reads.state.value.failure)
+    }
+
+    @Test
+    fun aStalePollUpdatesTheShellStaleState() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport(inventoryPayload())
+        val reads = InventoryReadCoordinator(
+            InventoryRepository(transport, ResourceParser(), cache()),
+            clock = { nowMillis },
+        )
+        val vm = viewModel(connected(transport), transport, reads = reads)
+        vm.pollOnce()
+        transport.failEverything = ConnectionFailure(
+            ConnectionProblem.unreachable,
+            "Synthetic offline",
+        )
+        nowMillis += 31_000
+
+        vm.pollOnce()
+
+        assertNotNull(reads.state.value.lastReadAt)
+        assertTrue(reads.state.value.stale)
+        assertNull(reads.state.value.failure)
+    }
+
+    @Test
+    fun aShellRefreshAppliesWithoutAnotherRead() = runTest(dispatcher) {
         val transport = FakeProxmoxTransport(inventoryPayload())
         val events = ResourceRefreshEvents()
         val vm = viewModel(connected(transport), transport, events)
         vm.startMonitoring()
         dispatcher.scheduler.runCurrent()
         assertEquals(1, transport.resourcesCalls)
+        val current = assertNotNull(vm.uiState.value.snapshot)
 
-        // The shell's fresh read has already updated the cache; moving past the
-        // screen's TTL makes the follow-up read observable here.
-        nowMillis += 31_000
-        events.emit()
+        events.emit(
+            InventorySnapshot(
+                inventory = current,
+                stale = false,
+                cachedAtMillis = nowMillis,
+            ),
+        )
         dispatcher.scheduler.runCurrent()
 
-        assertEquals(2, transport.resourcesCalls)
+        assertEquals(1, transport.resourcesCalls)
+        assertTrue(vm.uiState.value.fresh)
         assertTrue(vm.uiState.value.monitoring)
+        vm.stopMonitoring()
+    }
+
+    @Test
+    fun aShellSnapshotForAnotherConnectionIsIgnored() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport(inventoryPayload())
+        val events = ResourceRefreshEvents()
+        val vm = viewModel(connected(transport), transport, events)
+        vm.startMonitoring()
+        dispatcher.scheduler.runCurrent()
+        val current = assertNotNull(vm.uiState.value.snapshot)
+
+        events.emit(
+            InventorySnapshot(
+                inventory = current.copy(connectionId = "server-" + "b".repeat(32)),
+                stale = false,
+                cachedAtMillis = nowMillis,
+            ),
+        )
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(current, vm.uiState.value.snapshot)
+        assertEquals(1, transport.resourcesCalls)
         vm.stopMonitoring()
     }
 
