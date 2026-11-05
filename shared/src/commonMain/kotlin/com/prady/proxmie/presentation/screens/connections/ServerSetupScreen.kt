@@ -113,6 +113,8 @@ fun ServerSetupScreen(
         onCancel = viewModel::cancel,
         onEditAddresses = viewModel::editAddresses,
         onConnect = viewModel::connect,
+        onRetrySaved = viewModel::retrySaved,
+        onReviewCertificate = viewModel::reviewCertificate,
         onApproveCertificate = viewModel::approveCertificate,
         onDismissCertificate = viewModel::dismissCertificate,
         onSecondFactor = viewModel::submitSecondFactor,
@@ -143,6 +145,8 @@ fun ServerSetupContent(
     onCancel: () -> Unit,
     onEditAddresses: () -> Unit,
     onConnect: () -> Unit,
+    onRetrySaved: () -> Unit = {},
+    onReviewCertificate: () -> Unit = {},
     onApproveCertificate: () -> Unit,
     onDismissCertificate: () -> Unit,
     onSecondFactor: (SecondFactor, String) -> Unit,
@@ -170,6 +174,8 @@ fun ServerSetupContent(
                 onCancel = onCancel,
                 onEditAddresses = onEditAddresses,
                 onConnect = onConnect,
+                onRetrySaved = onRetrySaved,
+                onReviewCertificate = onReviewCertificate,
                 onApproveCertificate = onApproveCertificate,
                 onDismissCertificate = onDismissCertificate,
                 onSecondFactor = onSecondFactor,
@@ -284,6 +290,8 @@ private fun SetupForm(
     onCancel: () -> Unit,
     onEditAddresses: () -> Unit,
     onConnect: () -> Unit,
+    onRetrySaved: () -> Unit,
+    onReviewCertificate: () -> Unit,
     onApproveCertificate: () -> Unit,
     onDismissCertificate: () -> Unit,
     onSecondFactor: (SecondFactor, String) -> Unit,
@@ -351,7 +359,8 @@ private fun SetupForm(
 
             Spacer(Modifier.height(24.dp))
             val problem = state.formError ?: if (
-                state.step == FINAL_SETUP_STEP && state.certificate == null
+                state.certificate == null &&
+                (state.step == FINAL_SETUP_STEP || state.editing)
             ) {
                 state.failure?.message
             } else {
@@ -359,6 +368,23 @@ private fun SetupForm(
             }
             if (problem != null) {
                 MessagePanel("Let’s check this connection", problem)
+                Spacer(Modifier.height(18.dp))
+            }
+            if (state.editing && state.failure != null && state.step == 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onRetrySaved,
+                        enabled = !state.busy,
+                        shape = ControlShape,
+                    ) { Text("Retry saved connection") }
+                    if (state.canReviewCertificate) {
+                        OutlinedButton(
+                            onClick = onReviewCertificate,
+                            enabled = !state.busy,
+                            shape = ControlShape,
+                        ) { Text("Review new certificate") }
+                    }
+                }
                 Spacer(Modifier.height(18.dp))
             }
 

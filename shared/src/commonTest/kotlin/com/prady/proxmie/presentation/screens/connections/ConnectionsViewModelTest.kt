@@ -6,6 +6,7 @@ import com.prady.proxmie.data.connections.ProxmoxClient
 import com.prady.proxmie.data.connections.SecureConnectionStore
 import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.ServerAddress
+import com.prady.proxmie.testing.FAKE_CERT
 import com.prady.proxmie.testing.FakeProxmoxTransport
 import com.prady.proxmie.domain.connections.ApiToken
 import com.prady.proxmie.domain.connections.CertificateDetails
@@ -24,6 +25,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -71,6 +73,61 @@ class ConnectionsViewModelTest {
             SecureConnectionStore(storage, kotlinx.serialization.json.Json),
         )
         return ConnectionsViewModel(controller) to storage
+    }
+
+    private suspend fun failedRestore(): Pair<LiveConnectionController, SavedConnection> {
+        val store = SecureConnectionStore(FakeStorage(), Json)
+        val saved = SavedConnection(
+            id = "server-" + "b".repeat(32),
+            name = "Home lab",
+            primary = ServerAddress.parse("https://pve.lab:8006"),
+            kind = AddressKind.other,
+            tokenId = "root@pve!companion",
+            primaryFingerprint = FAKE_CERT.fingerprint,
+        )
+        store.save(saved, ApiToken(saved.tokenId, "synthetic-not-a-real-token"))
+        val live = LiveConnectionController(
+            ProxmoxClient(
+                FakeProxmoxTransport().apply {
+                    failEverything = ConnectionFailure(
+                        ConnectionProblem.certificate,
+                        "The certificate needs review.",
+                        FAKE_CERT,
+                    )
+                },
+            ),
+            store,
+        )
+        assertFalse(live.restore())
+        return live to saved
+    }
+
+    @Test
+    fun aFailedRestoreSeedsSetupWithTheSavedServerAndFailure() = runTest {
+        val (live, saved) = failedRestore()
+
+        val state = ConnectionsViewModel(live).uiState.value
+
+        assertEquals(saved.primary.url, state.address)
+        assertEquals(saved.name, state.name)
+        assertEquals(saved.tokenId, state.tokenId)
+        assertTrue(state.editing)
+        assertNotNull(state.failure)
+        assertTrue(state.canReviewCertificate)
+    }
+
+    @Test
+    fun approvingARestoreCertificateReturnsToCredentialsInsteadOfConnecting() = runTest {
+        val (live, _) = failedRestore()
+        val vm = ConnectionsViewModel(live)
+
+        vm.reviewCertificate()
+        assertNotNull(vm.uiState.value.certificate)
+        vm.approveCertificate()
+
+        assertEquals(2, vm.uiState.value.step)
+        assertNull(vm.uiState.value.certificate)
+        assertNotNull(vm.uiState.value.formError)
     }
 
     @Test

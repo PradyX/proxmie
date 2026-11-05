@@ -53,6 +53,8 @@ data class ConnectionsUiState(
     val editing: Boolean = false,
     /** Address as validated on step 0, for the review panel. */
     val normalizedAddress: String? = null,
+    /** A failed saved restore presented a certificate that can be reviewed. */
+    val canReviewCertificate: Boolean = false,
 ) {
     val effectiveRealm: String get() = if (realm == "custom") customRealm.trim() else realm
 
@@ -100,6 +102,33 @@ class ConnectionsViewModel(
     private var approvedOrigin: String? = null
 
     init {
+        // A failed launch lands here with the saved profile still in memory.
+        // Seed the form so the failure is visible and editing does not start blank.
+        live.state.value.saved?.let { saved ->
+            parsed = saved.primary
+            val at = saved.username.lastIndexOf('@')
+            val savedRealm = if (at >= 0) saved.username.substring(at + 1) else "pam"
+            val knownRealm = savedRealm == "pam" || savedRealm == "pve"
+            _uiState.update {
+                it.copy(
+                    name = saved.name,
+                    address = saved.primary.url,
+                    backup = saved.localBackup?.url ?: "",
+                    addBackup = saved.localBackup != null,
+                    kind = saved.kind,
+                    kindChosen = true,
+                    method = saved.authenticationMethod,
+                    tokenId = saved.tokenId,
+                    username = if (at >= 0) saved.username.substring(0, at) else saved.username,
+                    realm = if (knownRealm) savedRealm else "custom",
+                    customRealm = if (knownRealm) "" else savedRealm,
+                    editing = true,
+                    normalizedAddress = saved.primary.url,
+                    failure = live.state.value.failure,
+                    canReviewCertificate = live.reviewableCertificate() != null,
+                )
+            }
+        }
         viewModelScope.launch {
             live.state.collect { state ->
                 _uiState.update {
@@ -110,6 +139,7 @@ class ConnectionsViewModel(
                         factorSubmitting = state.factorSubmitting,
                         factorError = state.factorError,
                         editing = state.saved != null,
+                        canReviewCertificate = live.reviewableCertificate() != null,
                     )
                 }
             }
@@ -223,6 +253,30 @@ class ConnectionsViewModel(
         viewModelScope.launch { _events.send(ConnectionsEvent.Cancelled) }
     }
 
+    /** Retries the saved profile after a failed launch. */
+    fun retrySaved() {
+        if (_uiState.value.busy) return
+        viewModelScope.launch {
+            if (live.reconnect()) {
+                _uiState.update { it.copy(connected = true, formError = null) }
+                _events.send(ConnectionsEvent.Connected)
+            } else {
+                _uiState.update {
+                    it.copy(
+                        failure = live.state.value.failure,
+                        canReviewCertificate = live.reviewableCertificate() != null,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Opens the changed certificate carried by a failed saved restore. */
+    fun reviewCertificate() {
+        val certificate = live.reviewableCertificate() ?: return
+        _uiState.update { it.copy(certificate = certificate) }
+    }
+
     /** The review panel's "Edit addresses" returns to the first step. */
     fun editAddresses() {
         if (_uiState.value.busy) return
@@ -273,6 +327,17 @@ class ConnectionsViewModel(
         approvedOrigin = address.url
         approvedFingerprint = certificate.fingerprint
         _uiState.update { it.copy(certificate = null) }
+        // A restore failure has no secret in the form. A changed leaf must not
+        // resend one automatically, so approval returns to the credentials step.
+        if (_uiState.value.editing && _uiState.value.secret.isBlank()) {
+            _uiState.update {
+                it.copy(
+                    step = 2,
+                    formError = "Certificate approved. Enter your secret again to reconnect.",
+                )
+            }
+            return
+        }
         connect()
     }
 
