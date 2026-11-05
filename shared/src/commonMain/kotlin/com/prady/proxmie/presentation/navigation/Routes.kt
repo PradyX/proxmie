@@ -85,6 +85,10 @@ data object Notifications
 @Serializable
 data object NotificationPreferences
 
+/** Self-hosted observer configuration and its last status read. */
+@Serializable
+data object ObserverSetup
+
 /** The connection's saved service links and guest discovery. */
 @Serializable
 data object Services

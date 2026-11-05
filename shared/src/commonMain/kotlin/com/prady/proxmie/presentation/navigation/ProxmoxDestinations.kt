@@ -49,6 +49,9 @@ enum class ProxmoxDestination(
     /** Per-connection alert categories, thresholds, breaks and retention. */
     NotificationPreferences("notification-preferences", "Alert preferences", RailGlyph.History, Level.Pushed, 8, "NotificationPreferences"),
 
+    /** Self-hosted observer setup and its status. */
+    ObserverSetup("observer-setup", "Observer setup", RailGlyph.Activity, Level.Pushed, 9, "ObserverSetup"),
+
     /** One node's live status detail. */
     NodeDetail("node-detail", "Node", RailGlyph.Activity, Level.Pushed, 7, "NodeDetail"),
 

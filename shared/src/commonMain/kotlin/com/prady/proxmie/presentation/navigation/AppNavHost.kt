@@ -20,6 +20,7 @@ import com.prady.proxmie.presentation.screens.connections.ServerSetupScreen
 import com.prady.proxmie.presentation.screens.console.ConsoleScreen
 import com.prady.proxmie.presentation.screens.guests.GuestsScreen
 import com.prady.proxmie.presentation.screens.history.NotificationsScreen
+import com.prady.proxmie.presentation.screens.monitoring.ObserverSetupScreen
 import com.prady.proxmie.presentation.screens.notifications.NotificationPreferencesScreen
 import com.prady.proxmie.presentation.screens.inventory.RackScreen
 import com.prady.proxmie.presentation.screens.journal.NodeJournalScreen
@@ -89,6 +90,9 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     navController.navigate(NotificationPreferences) {
                         launchSingleTop = true
                     }
+                NavigationEvent.OpenObserverSetup -> navController.navigate(ObserverSetup) {
+                    launchSingleTop = true
+                }
                 NavigationEvent.OpenSettings -> navController.switchSection(Settings)
                 NavigationEvent.OpenServices -> navController.navigate(Services) {
                     launchSingleTop = true
@@ -298,6 +302,9 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             composable<NotificationPreferences> {
                 NotificationPreferencesScreen(onBack = { navController.popBackStack() })
             }
+            composable<ObserverSetup> {
+                ObserverSetupScreen(onBack = { navController.popBackStack() })
+            }
             composable<Settings> {
                 SettingsScreen(
                     onEditServer = { navigation.send(NavigationEvent.OpenConnections) },
@@ -305,6 +312,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     onAlertPreferences = {
                         navigation.send(NavigationEvent.OpenNotificationPreferences)
                     },
+                    onObserverSetup = { navigation.send(NavigationEvent.OpenObserverSetup) },
                     onServices = { navigation.send(NavigationEvent.OpenServices) },
                 )
             }

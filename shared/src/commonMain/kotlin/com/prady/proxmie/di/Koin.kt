@@ -66,6 +66,11 @@ fun appModules() = module {
     single { com.prady.proxmie.data.history.OperationHistoryStore(store = get()) }
     single { com.prady.proxmie.data.changes.CloudInitPresetStore(store = get()) }
     single { com.prady.proxmie.data.services.ServiceLinkStore(store = get()) }
+    single { com.prady.proxmie.data.monitoring.ObserverStore(storage = get(), json = get()) }
+    single<com.prady.proxmie.data.monitoring.ObserverTransport> {
+        com.prady.proxmie.data.monitoring.KtorObserverTransport(json = get())
+    }
+    single { com.prady.proxmie.data.monitoring.ObserverClient(get()) }
     single { com.prady.proxmie.data.notifications.NotificationPreferencesStore(store = get()) }
     single { com.prady.proxmie.data.notifications.AlertStore(store = get()) }
     single<AlertNotificationDelivery> { platformAlertNotificationDelivery() }
@@ -119,6 +124,7 @@ fun appModules() = module {
     viewModel { com.prady.proxmie.presentation.screens.history.HistoryViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.history.NotificationsViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.notifications.NotificationPreferencesViewModel(get(), get()) }
+    viewModel { com.prady.proxmie.presentation.screens.monitoring.ObserverSetupViewModel(get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.settings.SettingsViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.services.ServiceLinksViewModel(get(), get(), get(), get()) }
 }

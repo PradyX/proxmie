@@ -58,6 +58,7 @@ fun SettingsScreen(
     onEditServer: () -> Unit,
     onNotifications: () -> Unit,
     onAlertPreferences: () -> Unit,
+    onObserverSetup: () -> Unit,
     onServices: () -> Unit,
     viewModel: SettingsViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
@@ -81,6 +82,7 @@ fun SettingsScreen(
             onEditServer = onEditServer,
             onNotifications = onNotifications,
             onAlertPreferences = onAlertPreferences,
+            onObserverSetup = onObserverSetup,
             onServices = onServices,
             modifier = Modifier.padding(padding),
         )
@@ -101,6 +103,7 @@ fun SettingsContent(
     onEditServer: () -> Unit,
     onNotifications: () -> Unit,
     onAlertPreferences: () -> Unit,
+    onObserverSetup: () -> Unit,
     onServices: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -259,6 +262,18 @@ fun SettingsContent(
 
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Continuous monitoring", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Run your own observer to watch backups while this app is closed. " +
+                        "Events go to your own ntfy or Gotify — nothing through a Proxmie service.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedButton(onClick = onObserverSetup) { Text("Observer setup & status") }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Your services", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Saved links open exactly where you point them. Discovery reads guest IPs " +
@@ -326,6 +341,7 @@ private fun SettingsContentPreview() {
             onEditServer = {},
             onNotifications = {},
             onAlertPreferences = {},
+            onObserverSetup = {},
             onServices = {},
         )
     }

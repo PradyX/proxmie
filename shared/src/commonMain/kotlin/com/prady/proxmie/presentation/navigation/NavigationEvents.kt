@@ -69,6 +69,9 @@ sealed interface NavigationEvent {
     /** Open the saved server's alert preferences. */
     data object OpenNotificationPreferences : NavigationEvent
 
+    /** Open the saved server's self-hosted observer setup. */
+    data object OpenObserverSetup : NavigationEvent
+
     /** Open the saved service links and guest discovery. */
     data object OpenServices : NavigationEvent
 
