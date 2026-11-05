@@ -21,15 +21,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -62,7 +59,6 @@ import org.koin.compose.viewmodel.koinViewModel
  * filters as Flutter's inventory view. Native search field, filter chips and
  * list rows; no custom-drawn controls.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GuestsScreen(
     onGuestClick: (LiveGuest) -> Unit,
@@ -75,23 +71,13 @@ fun GuestsScreen(
     }
     var filter by remember { mutableStateOf(GuestRosterFilter()) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("VMs & LXCs") },
-                actions = { TextButton(onClick = viewModel::refreshNow) { Text("Refresh") } },
-            )
-        },
-    ) { padding ->
-        GuestsContent(
-            state = state,
-            filter = filter,
-            onFilter = { filter = it },
-            onRefresh = viewModel::refreshNow,
-            onGuestClick = onGuestClick,
-            modifier = Modifier.padding(padding),
-        )
-    }
+    GuestsContent(
+        state = state,
+        filter = filter,
+        onFilter = { filter = it },
+        onRefresh = viewModel::refreshNow,
+        onGuestClick = onGuestClick,
+    )
 }
 
 @Composable
@@ -131,6 +117,18 @@ fun GuestsContent(
 
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "VMs & LXCs",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onRefresh) { Text("Refresh") }
+        }
         FreshnessBanner(state)
         state.failure?.let { failure ->
             Spacer(Modifier.height(8.dp))

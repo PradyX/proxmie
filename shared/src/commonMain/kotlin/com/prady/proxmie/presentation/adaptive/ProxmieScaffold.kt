@@ -1,11 +1,13 @@
 package com.prady.proxmie.presentation.adaptive
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +20,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,15 +28,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.prady.proxmie.domain.connections.LiveConnectionState
 import com.prady.proxmie.presentation.navigation.ProxmoxDestination
 import com.prady.proxmie.presentation.navigation.RailGlyph
 import com.prady.proxmie.presentation.navigation.RailIcon
-import com.prady.proxmie.presentation.theme.ProxmieMark
+import com.prady.proxmie.presentation.theme.homeDesign
 
 /**
  * The app shell: a bottom bar on phones and a side rail from Medium up, both
  * driven by the same destination list so the graph stays identical everywhere.
- * Section screens keep their own Scaffold and top bar inside [content].
+ * Root sections share the Flutter shell's wordmark, notification and
+ * connection-status bar; pushed screens keep their own back/title bar.
  */
 @Composable
 fun ProxmieScaffold(
@@ -41,18 +46,57 @@ fun ProxmieScaffold(
     onSelect: (ProxmoxDestination) -> Unit,
     modifier: Modifier = Modifier,
     showNavigation: Boolean = true,
+    connection: LiveConnectionState = LiveConnectionState(),
+    activeAlertCount: Int = 0,
+    onNotifications: () -> Unit = {},
+    onServerSettings: () -> Unit = {},
+    content: @Composable () -> Unit,
+) {
+    // Splash and setup are pre-session routes; pushed screens own their top bar.
+    if (!showNavigation || selected?.level != ProxmoxDestination.Level.Rail) {
+        content()
+        return
+    }
+
+    val design = homeDesign()
+    Scaffold(
+        modifier = modifier,
+        containerColor = design.field,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            ShellAppBar(
+                connection = connection,
+                activeAlertCount = activeAlertCount,
+                onNotifications = onNotifications,
+                onServerSettings = onServerSettings,
+            )
+        },
+    ) { padding ->
+        ShellFrame(
+            selected = selected,
+            onSelect = onSelect,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding),
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ShellFrame(
+    selected: ProxmoxDestination?,
+    onSelect: (ProxmoxDestination) -> Unit,
+    modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
     val widthClass = LocalWindowWidthClass.current
     val destinations = ProxmoxDestination.railDestinations
 
-    if (!showNavigation || destinations.isEmpty()) {
-        content()
-        return
-    }
-
     if (!widthClass.usesRail) {
-        Column(modifier.fillMaxSize()) {
+        Column(modifier) {
             Box(Modifier.weight(1f)) { content() }
             NavigationBar {
                 destinations.forEach { destination ->
@@ -68,19 +112,9 @@ fun ProxmieScaffold(
         return
     }
 
-    Row(modifier.fillMaxSize()) {
+    Row(modifier) {
         if (widthClass == WindowWidthClass.Medium) {
-            NavigationRail(
-                header = {
-                    Column(
-                        Modifier.padding(top = 12.dp, bottom = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        ProxmieMark(size = 32.dp)
-                        Spacer(Modifier.height(8.dp))
-                    }
-                },
-            ) {
+            NavigationRail {
                 destinations.forEach { destination ->
                     NavigationRailItem(
                         selected = destination == selected,
@@ -110,15 +144,7 @@ private fun ExpandedRail(
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(horizontal = 12.dp, vertical = 16.dp),
     ) {
-        Row(
-            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ProxmieMark(size = 28.dp)
-            Spacer(Modifier.width(10.dp))
-            Text("Proxmie", style = MaterialTheme.typography.titleMedium)
-        }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(8.dp))
         ProxmoxDestination.railDestinations.forEach { destination ->
             val active = destination == selected
             Row(

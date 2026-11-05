@@ -14,13 +14,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -48,7 +45,6 @@ import org.koin.compose.viewmodel.koinViewModel
  * guests it carries. Tapping a node opens its status detail; a node that is
  * offline says so instead of showing stale counters as live.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NodesScreen(
     onNodeClick: (String) -> Unit,
@@ -60,21 +56,11 @@ fun NodesScreen(
         onDispose { viewModel.stopMonitoring() }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Nodes") },
-                actions = { TextButton(onClick = viewModel::refreshNow) { Text("Refresh") } },
-            )
-        },
-    ) { padding ->
-        NodesContent(
-            state = state,
-            onRefresh = viewModel::refreshNow,
-            onNodeClick = onNodeClick,
-            modifier = Modifier.padding(padding),
-        )
-    }
+    NodesContent(
+        state = state,
+        onRefresh = viewModel::refreshNow,
+        onNodeClick = onNodeClick,
+    )
 }
 
 @Composable
@@ -112,6 +98,20 @@ fun NodesContent(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Nodes",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onRefresh) { Text("Refresh") }
+            }
+        }
         item { FreshnessBanner(state) }
         state.failure?.let { failure ->
             item {

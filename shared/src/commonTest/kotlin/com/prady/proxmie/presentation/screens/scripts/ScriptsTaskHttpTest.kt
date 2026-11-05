@@ -187,6 +187,7 @@ class ScriptsTaskHttpTest {
     private suspend fun TestScope.startProvision(server: TaskHttpServer, vm: ScriptsViewModel) {
         vm.requestProvision("pve1", GuestKind.container, provisionBody())
         awaitTask(vm) { it != TrackedTaskState.accepted }
+        awaitStatusCalls(server, 1)
     }
 
     /**
@@ -212,13 +213,28 @@ class ScriptsTaskHttpTest {
         vm: ScriptsViewModel,
         done: (TrackedTaskState) -> Boolean,
     ) {
-        repeat(1_000) {
+        repeat(5_000) {
             runCurrent()
             val state = vm.state.value.trackedTask?.state
             if (state != null && done(state)) return
             // Stay below both the 3 s poll interval and the 10 s HTTP timeout.
             advanceTimeBy(1)
+            // The MockEngine completes on another dispatcher, so virtual time
+            // alone can outrun the response on a loaded test host.
+            Thread.sleep(1)
         }
+        error("Task state did not arrive")
+    }
+
+    /** Wait for the status request itself, not just the state transition it feeds. */
+    private suspend fun TestScope.awaitStatusCalls(server: TaskHttpServer, expected: Int) {
+        repeat(5_000) {
+            runCurrent()
+            if (server.statusCalls() >= expected) return
+            advanceTimeBy(1)
+            Thread.sleep(1)
+        }
+        error("Task status request did not arrive")
     }
 
     @Test

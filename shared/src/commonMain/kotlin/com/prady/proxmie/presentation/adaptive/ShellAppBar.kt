@@ -1,0 +1,277 @@
+package com.prady.proxmie.presentation.adaptive
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.prady.proxmie.domain.connections.LiveConnectionState
+import com.prady.proxmie.presentation.theme.ProxmieWordmark
+import com.prady.proxmie.presentation.theme.homeDesign
+
+/**
+ * Flutter's global companion app bar: the wordmark, notification history and
+ * the active/saved server connection. It belongs to the shell rather than a
+ * page, so the controls survive section changes and the Home dashboard no
+ * longer has to invent text actions for them.
+ */
+@Composable
+internal fun ShellAppBar(
+    connection: LiveConnectionState,
+    activeAlertCount: Int,
+    onNotifications: () -> Unit,
+    onServerSettings: () -> Unit,
+) {
+    val design = homeDesign()
+    val compact = LocalWindowWidthClass.current == WindowWidthClass.Compact
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(design.field)
+            .windowInsetsPadding(WindowInsets.statusBars),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(if (compact) 52.dp else 60.dp)
+                .padding(
+                    start = if (compact) 12.dp else 18.dp,
+                    end = if (compact) 6.dp else 14.dp,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProxmieWordmark(height = if (compact) 18.dp else 22.dp)
+            Spacer(Modifier.weight(1f))
+            NotificationAction(
+                count = activeAlertCount,
+                tint = design.chromeInk,
+                badge = design.negative,
+                onClick = onNotifications,
+            )
+            Spacer(Modifier.width(2.dp))
+            ConnectionAction(
+                connection = connection,
+                tint = design.chromeInk,
+                onServerSettings = onServerSettings,
+            )
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(design.hairline))
+    }
+}
+
+@Composable
+private fun NotificationAction(
+    count: Int,
+    tint: Color,
+    badge: Color,
+    onClick: () -> Unit,
+) {
+    val label = if (count <= 0) {
+        "Notifications"
+    } else {
+        "Notifications, $count ${if (count == 1) "alert" else "alerts"} need attention"
+    }
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .size(48.dp)
+                .semantics { contentDescription = label },
+        ) {
+            BellIcon(tint = tint)
+        }
+        notificationCountLabel(count)?.let { text ->
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 5.dp, end = 3.dp)
+                    .size(16.dp)
+                    .background(badge, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.sp,
+                        lineHeight = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.sp,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+/** Compact count for the badge; null hides it rather than showing a zero. */
+internal fun notificationCountLabel(count: Int): String? = when {
+    count <= 0 -> null
+    count > 99 -> "99+"
+    else -> count.toString()
+}
+
+@Composable
+private fun ConnectionAction(
+    connection: LiveConnectionState,
+    tint: Color,
+    onServerSettings: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val design = homeDesign()
+    val activeUrl = connection.verification?.activeUrl
+    val localRoute = activeUrl != null && activeUrl == connection.saved?.localBackup?.url
+    val shownUrl = activeUrl ?: connection.saved?.primary?.url
+    val dot = when {
+        connection.connected -> design.positive
+        connection.busy -> design.signal
+        connection.failure != null -> design.warning
+        else -> design.inkMuted
+    }
+    Box(Modifier.widthIn(max = 150.dp)) {
+        TextButton(
+            onClick = { expanded = true },
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = tint),
+            modifier = Modifier.semantics {
+                contentDescription = "Server connection details, ${connection.label}"
+            },
+        ) {
+            Box(Modifier.size(8.dp).background(dot, CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                connection.label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.widthIn(min = 260.dp, max = 340.dp),
+        ) {
+            Column(
+                Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    connection.saved?.name ?: "No server selected",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                shownUrl?.let { url ->
+                    Text(
+                        when {
+                            !connection.connected -> "Saved primary address"
+                            localRoute -> "Active · local backup"
+                            else -> "Active · primary"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(url, style = MaterialTheme.typography.bodySmall)
+                }
+                Text(
+                    when {
+                        connection.saved == null ->
+                            "Add your Proxmox server to get started."
+                        connection.connected ->
+                            "Verified Proxmox VE connection."
+                        connection.busy ->
+                            "Connecting to the saved server."
+                        else ->
+                            "Saved connection · currently ${connection.label.lowercase()}."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                connection.failure?.message?.let { message ->
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        expanded = false
+                        onServerSettings()
+                    },
+                    contentPadding = PaddingValues(horizontal = 0.dp),
+                ) {
+                    Text(if (connection.saved == null) "Add a server" else "Server settings")
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The bell is drawn from the Lucide outline already covered by the bundled
+ * ISC notice. Compose Multiplatform has no icon artifact, and this keeps the
+ * shell's glyph consistent with the rail icons instead of using an emoji.
+ */
+@Composable
+private fun BellIcon(tint: Color) {
+    Canvas(Modifier.size(21.dp)) {
+        val extent = size.minDimension
+        val factor = extent / 24f
+        val stroke = Stroke(
+            width = 1.9f,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
+        scale(factor, factor, pivot = Offset.Zero) {
+            drawPath(BellBody, tint, style = stroke)
+            drawPath(BellClapper, tint, style = stroke)
+        }
+    }
+}
+
+private val BellBody: Path = PathParser()
+    .parsePathString("M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9")
+    .toPath()
+
+private val BellClapper: Path = PathParser()
+    .parsePathString("M10.3 21a1.94 1.94 0 0 0 3.4 0")
+    .toPath()

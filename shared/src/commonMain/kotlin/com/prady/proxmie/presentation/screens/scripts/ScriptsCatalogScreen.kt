@@ -17,22 +17,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,30 +47,19 @@ import org.koin.compose.viewmodel.koinViewModel
  * runs it here — it needs a node shell, and pretending otherwise would hide
  * where the command is going.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScriptsCatalogScreen(
     viewModel: ScriptsCatalogViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Scripts") },
-                actions = { TextButton(onClick = viewModel::refresh) { Text("Refresh") } },
-            )
-        },
-    ) { padding ->
-        ScriptsCatalogContent(
-            state = state,
-            onQuery = viewModel::setQuery,
-            onCategory = viewModel::setCategory,
-            onScript = { viewModel.stage(it.slug) },
-            onRefresh = viewModel::refresh,
-            modifier = Modifier.padding(padding),
-        )
-    }
+    ScriptsCatalogContent(
+        state = state,
+        onQuery = viewModel::setQuery,
+        onCategory = viewModel::setCategory,
+        onScript = { viewModel.stage(it.slug) },
+        onRefresh = viewModel::refresh,
+    )
 
     state.plan?.let { plan ->
         InstallPlanDialog(plan = plan, onDismiss = viewModel::dismissPlan)
@@ -88,6 +76,19 @@ fun ScriptsCatalogContent(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Community Scripts",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onRefresh) { Text("Refresh") }
+        }
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = state.query,

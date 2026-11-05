@@ -17,15 +17,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -51,7 +48,6 @@ import org.koin.compose.viewmodel.koinViewModel
  * appearance record, the notification entry and the About copy. Appearance
  * writes through one repository so the app theme and this preview never drift.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     onEditServer: () -> Unit,
@@ -67,29 +63,24 @@ fun SettingsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val connection by live.state.collectAsStateWithLifecycle()
 
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("Settings") }) },
-    ) { padding ->
-        SettingsContent(
-            state = state,
-            saved = connection.saved,
-            onMode = viewModel::setMode,
-            onAccent = viewModel::setAccent,
-            onSurface = viewModel::setSurface,
-            onHomeStyle = viewModel::setHomeStyle,
-            onContrast = viewModel::setContrast,
-            onGlass = viewModel::setGlassOpacity,
-            onTextScale = viewModel::setTextScale,
-            onEditServer = onEditServer,
-            onDisconnect = onDisconnect,
-            onNotifications = onNotifications,
-            onAlertPreferences = onAlertPreferences,
-            onObserverSetup = onObserverSetup,
-            onServices = onServices,
-            onLicences = onLicences,
-            modifier = Modifier.padding(padding),
-        )
-    }
+    SettingsContent(
+        state = state,
+        saved = connection.saved,
+        onMode = viewModel::setMode,
+        onAccent = viewModel::setAccent,
+        onSurface = viewModel::setSurface,
+        onHomeStyle = viewModel::setHomeStyle,
+        onContrast = viewModel::setContrast,
+        onGlass = viewModel::setGlassOpacity,
+        onTextScale = viewModel::setTextScale,
+        onEditServer = onEditServer,
+        onDisconnect = onDisconnect,
+        onNotifications = onNotifications,
+        onAlertPreferences = onAlertPreferences,
+        onObserverSetup = onObserverSetup,
+        onServices = onServices,
+        onLicences = onLicences,
+    )
 }
 
 @Composable
