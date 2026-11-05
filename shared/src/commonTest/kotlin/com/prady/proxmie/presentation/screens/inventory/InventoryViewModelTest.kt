@@ -11,6 +11,7 @@ import com.prady.proxmie.data.connections.ProxmoxClient
 import com.prady.proxmie.data.connections.SecureConnectionStore
 import com.prady.proxmie.data.inventory.InventoryRepository
 import com.prady.proxmie.data.inventory.ResourceParser
+import com.prady.proxmie.data.inventory.ResourceRefreshEvents
 import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.ApiToken
@@ -117,10 +118,12 @@ class InventoryViewModelTest {
     private fun viewModel(
         live: LiveConnectionController,
         transport: FakeProxmoxTransport,
+        refreshEvents: ResourceRefreshEvents = ResourceRefreshEvents(),
     ) = InventoryViewModel(
         live,
         InventoryRepository(transport, ResourceParser(), cache()),
-        RefreshPolicy(interval = 10.seconds, freshFor = 30.seconds, maxBackoff = 60.seconds),
+        refreshEvents = refreshEvents,
+        policy = RefreshPolicy(interval = 10.seconds, freshFor = 30.seconds, maxBackoff = 60.seconds),
     )
 
     @Test
@@ -140,6 +143,26 @@ class InventoryViewModelTest {
         assertNull(state.failure)
         assertFalse(state.loading)
         assertNotNull(state.lastKnownAt)
+    }
+
+    @Test
+    fun aShellRefreshReadsTheActiveScreenAgain() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport(inventoryPayload())
+        val events = ResourceRefreshEvents()
+        val vm = viewModel(connected(transport), transport, events)
+        vm.startMonitoring()
+        dispatcher.scheduler.runCurrent()
+        assertEquals(1, transport.resourcesCalls)
+
+        // The shell's fresh read has already updated the cache; moving past the
+        // screen's TTL makes the follow-up read observable here.
+        nowMillis += 31_000
+        events.emit()
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(2, transport.resourcesCalls)
+        assertTrue(vm.uiState.value.monitoring)
+        vm.stopMonitoring()
     }
 
     @Test

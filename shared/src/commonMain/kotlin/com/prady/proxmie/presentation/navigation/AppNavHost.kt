@@ -15,6 +15,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.prady.proxmie.data.connections.LiveConnectionController
+import com.prady.proxmie.data.inventory.ResourceRefreshController
 import com.prady.proxmie.data.notifications.AlertStream
 import com.prady.proxmie.presentation.adaptive.ProxmieScaffold
 import com.prady.proxmie.presentation.screens.about.LicenceDetailScreen
@@ -56,6 +57,8 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     val navController = rememberNavController()
     val live = koinInject<LiveConnectionController>()
     val connection by live.state.collectAsStateWithLifecycle()
+    val resourceRefresh = koinInject<ResourceRefreshController>()
+    val resourceRefreshState by resourceRefresh.state.collectAsStateWithLifecycle()
     val alertStream = koinInject<AlertStream>()
     val alerts by alertStream.state.collectAsStateWithLifecycle()
     val notificationLaunch = koinInject<NotificationLaunch>()
@@ -148,6 +151,8 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         onNotifications = { navigation.send(NavigationEvent.OpenNotifications) },
         onServerSettings = { navigation.send(NavigationEvent.OpenSettings) },
         onRecheckConnection = { live.recheckSaved() },
+        resourceRefresh = resourceRefreshState,
+        onRefreshResources = { resourceRefresh.refresh() },
         onSelect = { destination ->
             when (destination) {
                 ProxmoxDestination.Home -> navController.switchSection(Rack)

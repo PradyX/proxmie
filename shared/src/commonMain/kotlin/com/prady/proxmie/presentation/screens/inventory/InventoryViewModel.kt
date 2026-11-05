@@ -6,6 +6,7 @@ import com.prady.proxmie.core.common.Result
 import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.inventory.InventoryRepository
+import com.prady.proxmie.data.inventory.ResourceRefreshEvents
 import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.connections.ConnectionProblem
 import com.prady.proxmie.domain.inventory.LiveInventory
@@ -63,6 +64,7 @@ data class InventoryUiState(
 class InventoryViewModel(
     private val live: LiveConnectionController,
     private val repository: InventoryRepository,
+    private val refreshEvents: ResourceRefreshEvents = ResourceRefreshEvents(),
     private val policy: RefreshPolicy = RefreshPolicy(),
 ) : ViewModel() {
 
@@ -71,6 +73,7 @@ class InventoryViewModel(
 
     private var pollJob: Job? = null
     private var expiryJob: Job? = null
+    private var refreshJob: Job? = null
     private var running = false
     private var queued = false
     private var failures = 0
@@ -81,6 +84,11 @@ class InventoryViewModel(
         if (_uiState.value.monitoring) return
         _uiState.update { it.copy(monitoring = true) }
         generation++
+        refreshJob = viewModelScope.launch {
+            refreshEvents.events.collect {
+                if (_uiState.value.monitoring) refreshNow()
+            }
+        }
         scheduleExpiry()
         requestSoon()
     }
@@ -90,6 +98,8 @@ class InventoryViewModel(
         if (!_uiState.value.monitoring) return
         generation++
         cancelTimers()
+        refreshJob?.cancel()
+        refreshJob = null
         queued = false
         _uiState.update { it.copy(monitoring = false, loading = false) }
     }

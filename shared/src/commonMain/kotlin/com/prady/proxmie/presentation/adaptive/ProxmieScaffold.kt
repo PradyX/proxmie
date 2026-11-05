@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.prady.proxmie.domain.connections.LiveConnectionState
+import com.prady.proxmie.domain.inventory.ResourceRefreshState
 import com.prady.proxmie.presentation.navigation.ProxmoxDestination
 import com.prady.proxmie.presentation.navigation.RailGlyph
 import com.prady.proxmie.presentation.navigation.RailIcon
@@ -54,6 +55,8 @@ fun ProxmieScaffold(
     onRecheckConnection: suspend () -> com.prady.proxmie.domain.connections.ConnectionRecheckResult? = {
         null
     },
+    resourceRefresh: ResourceRefreshState = ResourceRefreshState(),
+    onRefreshResources: suspend () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     // Splash and setup are pre-session routes. Every route after them, including
@@ -75,6 +78,8 @@ fun ProxmieScaffold(
                 onNotifications = onNotifications,
                 onServerSettings = onServerSettings,
                 onRecheckConnection = onRecheckConnection,
+                resourceRefresh = resourceRefresh,
+                onRefreshResources = onRefreshResources,
             )
         },
     ) { padding ->

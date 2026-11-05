@@ -47,9 +47,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.domain.connections.ConnectionRecheckResult
 import com.prady.proxmie.domain.connections.ConnectionRoute
 import com.prady.proxmie.domain.connections.LiveConnectionState
+import com.prady.proxmie.domain.inventory.ResourceRefreshState
+import com.prady.proxmie.domain.inventory.needsResourceAccessRecheck
+import com.prady.proxmie.presentation.screens.inventory.relative
 import com.prady.proxmie.presentation.theme.ProxmieWordmark
 import com.prady.proxmie.presentation.theme.homeDesign
 import kotlinx.coroutines.launch
@@ -67,6 +71,8 @@ internal fun ShellAppBar(
     onNotifications: () -> Unit,
     onServerSettings: () -> Unit,
     onRecheckConnection: suspend () -> ConnectionRecheckResult?,
+    resourceRefresh: ResourceRefreshState,
+    onRefreshResources: suspend () -> Unit,
 ) {
     val design = homeDesign()
     val compact = LocalWindowWidthClass.current == WindowWidthClass.Compact
@@ -100,6 +106,8 @@ internal fun ShellAppBar(
                 tint = design.chromeInk,
                 onServerSettings = onServerSettings,
                 onRecheckConnection = onRecheckConnection,
+                resourceRefresh = resourceRefresh,
+                onRefreshResources = onRefreshResources,
             )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(design.hairline))
@@ -164,6 +172,8 @@ private fun ConnectionAction(
     tint: Color,
     onServerSettings: () -> Unit,
     onRecheckConnection: suspend () -> ConnectionRecheckResult?,
+    resourceRefresh: ResourceRefreshState,
+    onRefreshResources: suspend () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var recheck by remember { mutableStateOf<ConnectionCheckUi?>(null) }
@@ -266,7 +276,9 @@ private fun ConnectionAction(
                                 }
                             }
                         },
-                        enabled = !connection.busy && recheck?.running != true,
+                        enabled = !connection.busy &&
+                            recheck?.running != true &&
+                            !resourceRefresh.running,
                         contentPadding = PaddingValues(horizontal = 0.dp),
                     ) {
                         if (recheck?.running == true) {
@@ -333,6 +345,57 @@ private fun ConnectionAction(
                             }
                         }
                     }
+                    TextButton(
+                        onClick = {
+                            scope.launch { onRefreshResources() }
+                        },
+                        enabled = !connection.busy &&
+                            recheck?.running != true &&
+                            !resourceRefresh.running,
+                        contentPadding = PaddingValues(horizontal = 0.dp),
+                    ) {
+                        if (resourceRefresh.running) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Refreshing inventory…")
+                        } else {
+                            Text(resourceRefreshLabel(connection))
+                        }
+                    }
+                    if (resourceRefresh.running) {
+                        Text(
+                            "Reading the cluster again through the active route.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        resourceRefresh.lastReadAt?.let { readAt ->
+                            Text(
+                                "Last successful read ${relative(readAt, nowInstant())}.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (resourceRefresh.stale) {
+                            Text(
+                                "Showing the last known resources.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        resourceRefresh.failure?.let { message ->
+                            if (message != connection.failure?.message) {
+                                Text(
+                                    message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
                 }
                 TextButton(
                     onClick = {
@@ -346,6 +409,12 @@ private fun ConnectionAction(
             }
         }
     }
+}
+
+private fun resourceRefreshLabel(connection: LiveConnectionState): String = when {
+    !connection.connected -> "Reconnect and refresh"
+    needsResourceAccessRecheck(connection) -> "Recheck access"
+    else -> "Refresh now"
 }
 
 private data class ConnectionCheckUi(

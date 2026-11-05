@@ -23,6 +23,17 @@ data class InventorySnapshot(
     val cachedAtMillis: Long,
 )
 
+/** The read contract the shell refresh uses, kept small so it can be faked. */
+interface InventorySource {
+    suspend fun load(
+        connectionId: String,
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        ttl: Duration,
+    ): Result<InventorySnapshot>
+}
+
 /**
  * The Proxmox read path for nodes, guests and storage. Every load goes
  * through [ApiCache]: a fresh cache answers instantly, a stale one is
@@ -34,13 +45,13 @@ class InventoryRepository(
     private val parser: ResourceParser,
     private val cache: ApiCache,
     private val clock: () -> Instant = ::nowInstant,
-) {
-    suspend fun load(
+) : InventorySource {
+    override suspend fun load(
         connectionId: String,
         address: ServerAddress,
         token: RequestAuthentication,
         certificate: CertificateDetails,
-        ttl: Duration = LiveTtl,
+        ttl: Duration,
     ): Result<InventorySnapshot> {
         val result = cache.getOrFetchTracked(
             key = cacheKey(connectionId),
