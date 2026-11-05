@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.prady.proxmie.domain.notifications.AndroidNotificationRoute
+import com.prady.proxmie.presentation.App as ProxmieApp
 
 /** Single-activity host — all UI lives in shared commonMain. */
 class MainActivity : ComponentActivity() {
@@ -23,7 +24,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AndroidNotificationRoute.handle(intent)
         enableEdgeToEdge()
-        setContent { App() }
+        setContent { ProxmieApp() }
         requestNotificationPermission()
     }
 
