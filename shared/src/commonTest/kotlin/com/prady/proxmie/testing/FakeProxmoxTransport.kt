@@ -113,7 +113,14 @@ class FakeProxmoxTransport(
         failEverything?.let { throw it }
     }
 
-    override suspend fun inspect(address: ServerAddress, expectedFingerprint: String?) = FAKE_CERT
+    val inspectAddresses = mutableListOf<ServerAddress>()
+    val inspectFingerprints = mutableListOf<String?>()
+
+    override suspend fun inspect(address: ServerAddress, expectedFingerprint: String?): CertificateDetails {
+        inspectAddresses += address
+        inspectFingerprints += expectedFingerprint
+        return FAKE_CERT
+    }
 
     override suspend fun login(
         address: ServerAddress,
