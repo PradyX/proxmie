@@ -2,6 +2,7 @@ package com.prady.proxmie.presentation.screens.notifications
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.prady.proxmie.data.notifications.AlertStream
 import com.prady.proxmie.data.notifications.NotificationPreferencesStore
 import com.prady.proxmie.domain.connections.SavedConnection
 import com.prady.proxmie.domain.notifications.NotificationPreferences
@@ -29,6 +30,7 @@ data class NotificationPreferencesUiState(
  */
 class NotificationPreferencesViewModel(
     private val store: NotificationPreferencesStore,
+    private val alerts: AlertStream,
 ) : ViewModel() {
     private val _state = MutableStateFlow(NotificationPreferencesUiState())
     val state: StateFlow<NotificationPreferencesUiState> = _state.asStateFlow()
@@ -83,6 +85,9 @@ class NotificationPreferencesViewModel(
         viewModelScope.launch {
             try {
                 saves.withLock { store.save(id, next) }
+                // The monitor is app-wide; apply the saved record immediately
+                // instead of waiting for the screen to be reopened.
+                alerts.reloadPreferences()
             } catch (_: Exception) {
                 if (connectionId == id) {
                     _state.update {

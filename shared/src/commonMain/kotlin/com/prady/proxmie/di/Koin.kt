@@ -12,6 +12,11 @@ import com.prady.proxmie.data.connections.ProxmoxClient
 import com.prady.proxmie.data.connections.ProxmoxTransport
 import com.prady.proxmie.data.connections.SecureConnectionStore
 import com.prady.proxmie.core.database.createDatabase
+import com.prady.proxmie.data.notifications.AlertMonitor
+import com.prady.proxmie.data.notifications.AlertStream
+import com.prady.proxmie.domain.notifications.AlertNotificationDelivery
+import com.prady.proxmie.domain.notifications.platformAlertNotificationDelivery
+import com.prady.proxmie.presentation.navigation.NotificationLaunch
 import com.prady.proxmie.presentation.screens.splash.SplashViewModel
 import kotlinx.serialization.json.Json
 import org.koin.core.KoinApplication
@@ -63,6 +68,20 @@ fun appModules() = module {
     single { com.prady.proxmie.data.services.ServiceLinkStore(store = get()) }
     single { com.prady.proxmie.data.notifications.NotificationPreferencesStore(store = get()) }
     single { com.prady.proxmie.data.notifications.AlertStore(store = get()) }
+    single<AlertNotificationDelivery> { platformAlertNotificationDelivery() }
+    single {
+        AlertMonitor(
+            live = get(),
+            inventory = get(),
+            preferencesStore = get(),
+            alertStore = get(),
+            historyStore = get(),
+            delivery = get(),
+            dispatchers = get(),
+        )
+    }
+    single<AlertStream> { get<AlertMonitor>() }
+    single { NotificationLaunch() }
     single<com.prady.proxmie.data.services.ServiceProbe> {
         com.prady.proxmie.data.services.KtorServiceProbe()
     }
@@ -98,8 +117,8 @@ fun appModules() = module {
     viewModel { com.prady.proxmie.presentation.screens.storage.TaskLogViewModel(get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.storage.BackupJobEditorViewModel(get(), get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.history.HistoryViewModel(get()) }
-    viewModel { com.prady.proxmie.presentation.screens.history.NotificationsViewModel(get(), get(), get()) }
-    viewModel { com.prady.proxmie.presentation.screens.notifications.NotificationPreferencesViewModel(get()) }
+    viewModel { com.prady.proxmie.presentation.screens.history.NotificationsViewModel(get()) }
+    viewModel { com.prady.proxmie.presentation.screens.notifications.NotificationPreferencesViewModel(get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.settings.SettingsViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.services.ServiceLinksViewModel(get(), get(), get(), get()) }
 }

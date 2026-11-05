@@ -1,5 +1,7 @@
 package com.prady.proxmie.presentation.screens.notifications
 
+import com.prady.proxmie.data.notifications.AlertMonitorState
+import com.prady.proxmie.data.notifications.AlertStream
 import com.prady.proxmie.data.notifications.NotificationPreferencesStore
 import com.prady.proxmie.data.preferences.PreferenceStore
 import com.prady.proxmie.domain.companion.AddressKind
@@ -10,6 +12,8 @@ import com.prady.proxmie.domain.notifications.NotificationPreferences
 import com.prady.proxmie.domain.notifications.NotificationSeverity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -30,6 +34,15 @@ private class MemoryPreferences : PreferenceStore {
     }
     override suspend fun remove(key: String) {
         values.remove(key)
+    }
+}
+
+private class PreferencesAlertStream : AlertStream {
+    override val state: StateFlow<AlertMonitorState> = MutableStateFlow(AlertMonitorState())
+    var reloads = 0
+    override fun setVisible(visible: Boolean) = Unit
+    override fun reloadPreferences() {
+        reloads++
     }
 }
 
@@ -68,7 +81,8 @@ class NotificationPreferencesViewModelTest {
             ),
         )
 
-        val viewModel = NotificationPreferencesViewModel(store)
+        val alerts = PreferencesAlertStream()
+        val viewModel = NotificationPreferencesViewModel(store, alerts)
         viewModel.bind(SAVED)
         advanceUntilIdle()
 
@@ -96,7 +110,10 @@ class NotificationPreferencesViewModelTest {
     @Test
     fun noConnectionLeavesThePageDisabledAndWritesNothing() = runTest(dispatcher) {
         val memory = MemoryPreferences()
-        val viewModel = NotificationPreferencesViewModel(NotificationPreferencesStore(memory))
+        val viewModel = NotificationPreferencesViewModel(
+            NotificationPreferencesStore(memory),
+            PreferencesAlertStream(),
+        )
         viewModel.bind(null)
         advanceUntilIdle()
 
@@ -117,7 +134,7 @@ class NotificationPreferencesViewModelTest {
             name = "Other lab",
         )
 
-        val viewModel = NotificationPreferencesViewModel(store)
+        val viewModel = NotificationPreferencesViewModel(store, PreferencesAlertStream())
         viewModel.bind(SAVED)
         advanceUntilIdle()
         assertTrue(viewModel.state.value.preferences.quietHours)

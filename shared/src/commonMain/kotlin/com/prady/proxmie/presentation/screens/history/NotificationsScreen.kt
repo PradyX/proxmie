@@ -28,20 +28,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.notifications.Alert
 import com.prady.proxmie.domain.notifications.NotificationSeverity
 import com.prady.proxmie.domain.operations.OperationPhase
-import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
-import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Instant
 
 /**
  * The alert surface: evaluated alerts above the operation receipts that feed
- * them. The screen owns the foreground inventory monitor, so thresholds only
- * see fresh reads made while it is visible; system notification delivery and
- * background observation are deliberately not claimed here.
+ * them. Evaluation belongs to the app-wide alert monitor, so this screen only
+ * presents its state and marks the surface visible to suppress duplicate OS
+ * notifications while the user is already looking at the list.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,21 +46,14 @@ fun NotificationsScreen(
     onBack: () -> Unit,
     onPreferences: () -> Unit,
     viewModel: NotificationsViewModel = koinViewModel(),
-    inventory: InventoryViewModel = koinViewModel(),
-    live: LiveConnectionController = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val inventoryState by inventory.uiState.collectAsStateWithLifecycle()
-    val connection by live.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(connection.saved) { viewModel.bind(connection.saved) }
-    LaunchedEffect(connection) { viewModel.observeConnection(connection) }
-    LaunchedEffect(inventoryState) { viewModel.observeInventory(inventoryState) }
-    LaunchedEffect(Unit) { viewModel.reloadPreferences() }
-    DisposableEffect(inventory) {
-        inventory.startMonitoring()
-        onDispose { inventory.stopMonitoring() }
+    DisposableEffect(viewModel) {
+        viewModel.setVisible(true)
+        onDispose { viewModel.setVisible(false) }
     }
+    LaunchedEffect(Unit) { viewModel.reloadPreferences() }
 
     Scaffold(
         topBar = {
@@ -102,9 +92,10 @@ fun NotificationsContent(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "Saved preferences decide what appears here. Alerts are evaluated while this " +
-                        "screen is open; system notification delivery and background monitoring " +
-                        "are not part of this build.",
+                    "Saved preferences decide what appears here. Alerts are evaluated while " +
+                        "Proxmie is running, including when this screen is closed. Android posts " +
+                        "system notifications when notification permission is allowed; desktop " +
+                        "and iOS keep alerts in-app only. Checks stop when the app process stops.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

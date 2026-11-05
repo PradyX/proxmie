@@ -3,8 +3,11 @@ package com.prady.proxmie.presentation.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -48,17 +51,23 @@ import org.koin.compose.koinInject
 fun AppNavHost(modifier: Modifier = Modifier) {
     val navController = rememberNavController()
     val live = koinInject<LiveConnectionController>()
+    val notificationLaunch = koinInject<NotificationLaunch>()
+    val pendingNotification by notificationLaunch.pending.collectAsStateWithLifecycle()
     val navigation = remember { NavigationEvents() }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val current = ProxmoxDestination.forRouteName(backStackEntry?.destination?.route)
+    var entryResolved by remember { mutableStateOf(false) }
 
     LaunchedEffect(navController, navigation) {
         navigation.events.collect { event ->
             when (event) {
-                is NavigationEvent.Session -> navController.navigate(
-                    if (event.hasSession) Rack else ServerSetup,
-                ) {
-                    popUpTo<Splash> { inclusive = true }
+                is NavigationEvent.Session -> {
+                    entryResolved = true
+                    navController.navigate(
+                        if (event.hasSession) Rack else ServerSetup,
+                    ) {
+                        popUpTo<Splash> { inclusive = true }
+                    }
                 }
 
                 NavigationEvent.OpenConnections -> navController.navigate(ServerSetup) {
@@ -108,6 +117,13 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     launchSingleTop = true
                 }
             }
+        }
+    }
+
+    LaunchedEffect(pendingNotification, entryResolved) {
+        if (pendingNotification && entryResolved) {
+            notificationLaunch.consume()
+            navigation.send(NavigationEvent.OpenNotifications)
         }
     }
 

@@ -56,8 +56,7 @@ import kotlin.time.Instant
 /**
  * Per-connection alert choices. This is the local half of Flutter's
  * notification preferences: categories, severity, health thresholds, breaks,
- * quiet hours and retention are stored even though system delivery and
- * background observation are not part of this build yet.
+ * quiet hours and retention are stored and evaluated by the app-wide monitor.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -144,9 +143,11 @@ fun NotificationPreferencesContent(
 
         PreferencesCard("Preferences for ${saved.name}") {
             Text(
-                "Saved on this device. Alerts are evaluated while Notifications is open; " +
-                    "system notification delivery and background monitoring are not part of " +
-                    "this build. Operation receipts remain separate in History.",
+                "Saved on this device. Alerts are evaluated while Proxmie is running, " +
+                    "including when Notifications is closed. Android posts system " +
+                    "notifications when permission is allowed; desktop and iOS keep alerts " +
+                    "in-app only. Checks stop when the app process stops. Operation receipts " +
+                    "remain separate in History.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -204,9 +205,9 @@ fun NotificationPreferencesContent(
         PreferencesCard("Backup and health monitoring") {
             Text(
                 "Opt-in thresholds are evaluated against fresh cluster reads while the " +
-                    "Notifications screen is open. Background collection is not part of this " +
-                    "build. Guest-specific state and backup-age expectations are not " +
-                    "selectable yet.",
+                    "app is running, even when Notifications is closed. Checks stop when " +
+                    "the app process stops. Guest-specific state and backup-age expectations " +
+                    "are not selectable yet.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

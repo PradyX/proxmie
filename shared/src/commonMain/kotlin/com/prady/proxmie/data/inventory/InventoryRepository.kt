@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /** Inventory plus its provenance, so the UI can label last-known data. */
 data class InventorySnapshot(
@@ -32,6 +33,7 @@ class InventoryRepository(
     private val transport: ProxmoxTransport,
     private val parser: ResourceParser,
     private val cache: ApiCache,
+    private val clock: () -> Instant = ::nowInstant,
 ) {
     suspend fun load(
         connectionId: String,
@@ -62,7 +64,7 @@ class InventoryRepository(
                                     element.toPlain(),
                                     connectionId = connectionId,
                                     sourceUrl = address.url,
-                                    checkedAt = nowInstant(),
+                                    checkedAt = clock(),
                                 ),
                                 stale = result.data.stale,
                                 cachedAtMillis = result.data.cachedAt,
