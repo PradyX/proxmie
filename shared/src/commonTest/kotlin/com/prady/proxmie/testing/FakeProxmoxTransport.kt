@@ -150,13 +150,16 @@ class FakeProxmoxTransport(
         certificate: CertificateDetails,
     ): TicketAuthentication = throw UnsupportedOperationException()
 
+    /** Overrides the fixed version/permission payload when a test needs a grant. */
+    var readPayload: Any? = null
+
     override suspend fun read(
         address: ServerAddress,
         token: RequestAuthentication,
         certificate: CertificateDetails,
     ): Map<String, Any?> {
         guard()
-        return fixtureReadData()
+        return readPayload as? Map<String, Any?> ?: fixtureReadData()
     }
 
     override suspend fun resources(

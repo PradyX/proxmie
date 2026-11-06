@@ -23,32 +23,43 @@ private val NOW = Instant.parse("2026-11-03T12:00:00Z")
 private val VM = GuestTarget("conn-1", "pve1", GuestKind.vm, 100)
 private val LXC = GuestTarget("conn-1", "pve1", GuestKind.container, 101)
 
-private fun payload() = mapOf("ticket" to "pve-root@pam-0-abc123", "port" to 5900, "user" to "root@pam")
+private fun payload(password: String? = null) = buildMap<String, Any?> {
+    put("ticket", "pve-root@pam-0-abc123")
+    put("port", 5900)
+    put("user", "root@pam")
+    if (password != null) put("password", password)
+}
 
 class ConsoleRepositoryTest {
 
     @Test
     fun aTerminalTicketOpensForAVm() = runTest {
         val transport = FakeProxmoxTransport().apply { consolePayload = payload() }
-        val session = ConsoleRepository(transport) { NOW }.openGuest(ADDRESS, TOKEN, FAKE_CERT, VM, ConsoleMode.terminal)
+        val session = ConsoleRepository(transport) { NOW }
+            .openGuest(ADDRESS, TOKEN, FAKE_CERT, VM, ConsoleMode.terminal)
         assertEquals(5900, session.port)
         assertEquals(ConsoleMode.terminal, session.mode)
+        assertEquals("pve-root@pam-0-abc123", session.ticket)
         assertFalse(session.nodeShell)
         assertEquals(listOf(ConsoleMode.terminal), transport.consoleModes)
     }
 
     @Test
-    fun aGraphicalTicketOpensForAVm() = runTest {
-        val transport = FakeProxmoxTransport().apply { consolePayload = payload() }
-        val session = ConsoleRepository(transport) { NOW }.openGuest(ADDRESS, TOKEN, FAKE_CERT, VM, ConsoleMode.graphical)
+    fun aGraphicalTicketOpensForAVmWithItsPassword() = runTest {
+        val transport = FakeProxmoxTransport().apply { consolePayload = payload("rfb-secret") }
+        val session = ConsoleRepository(transport) { NOW }
+            .openGuest(ADDRESS, TOKEN, FAKE_CERT, VM, ConsoleMode.graphical)
         assertEquals(ConsoleMode.graphical, session.mode)
+        assertEquals("rfb-secret", session.password)
+        assertEquals(listOf(ConsoleMode.graphical), transport.consoleModes)
     }
 
     @Test
     fun aGraphicalConsoleIsRefusedForALxcBeforeAnyRequest() = runTest {
-        val transport = FakeProxmoxTransport().apply { consolePayload = payload() }
+        val transport = FakeProxmoxTransport().apply { consolePayload = payload("rfb-secret") }
         val failure = assertFailsWith<ConnectionFailure> {
-            ConsoleRepository(transport) { NOW }.openGuest(ADDRESS, TOKEN, FAKE_CERT, LXC, ConsoleMode.graphical)
+            ConsoleRepository(transport) { NOW }
+                .openGuest(ADDRESS, TOKEN, FAKE_CERT, LXC, ConsoleMode.graphical)
         }
         assertEquals(ConnectionProblem.unsupported, failure.problem)
         assertEquals(0, transport.consoleCalls)
@@ -57,7 +68,8 @@ class ConsoleRepositoryTest {
     @Test
     fun aNodeShellTicketIsMarkedAsOne() = runTest {
         val transport = FakeProxmoxTransport().apply { consolePayload = payload() }
-        val session = ConsoleRepository(transport) { NOW }.openNodeShell(ADDRESS, TOKEN, FAKE_CERT, "pve1", "conn-1")
+        val session = ConsoleRepository(transport) { NOW }
+            .openNodeShell(ADDRESS, TOKEN, FAKE_CERT, "pve1", "conn-1")
         assertTrue(session.nodeShell)
         assertEquals(ConsoleMode.terminal, session.mode)
         assertEquals(1, transport.consoleCalls)
@@ -67,8 +79,19 @@ class ConsoleRepositoryTest {
     fun anUnusableTicketSurfacesAsAResponseFailure() = runTest {
         val transport = FakeProxmoxTransport().apply { consolePayload = mapOf("port" to 1) }
         val failure = assertFailsWith<ConnectionFailure> {
-            ConsoleRepository(transport) { NOW }.openGuest(ADDRESS, TOKEN, FAKE_CERT, VM, ConsoleMode.terminal)
+            ConsoleRepository(transport) { NOW }
+                .openGuest(ADDRESS, TOKEN, FAKE_CERT, VM, ConsoleMode.terminal)
         }
         assertEquals(ConnectionProblem.response, failure.problem)
+    }
+
+    @Test
+    fun anUnsupportedGraphicalAnswerKeepsItsProblem() = runTest {
+        val transport = FakeProxmoxTransport().apply { consolePayload = payload() }
+        val failure = assertFailsWith<ConnectionFailure> {
+            ConsoleRepository(transport) { NOW }
+                .openGuest(ADDRESS, TOKEN, FAKE_CERT, VM, ConsoleMode.graphical)
+        }
+        assertEquals(ConnectionProblem.unsupported, failure.problem)
     }
 }

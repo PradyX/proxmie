@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.operations.GuestAction
@@ -191,9 +192,28 @@ fun GuestDetailContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedButton(onClick = onConfigurationClick) { Text("Configuration") }
-            OutlinedButton(onClick = onConsoleClick) { Text("Console") }
+            OutlinedButton(
+                onClick = onConsoleClick,
+                enabled = guest.status == GuestStatus.running && !guest.template,
+            ) {
+                Text(
+                    if (guest.kind == GuestKind.container) "Open terminal"
+                    else "Graphical console",
+                )
+            }
             OutlinedButton(onClick = onScriptsClick) { Text("Snapshots & scripts") }
             OutlinedButton(onClick = onActivityClick) { Text("Activity") }
+        }
+        if (guest.template) {
+            Text(
+                "Templates have no console session.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        } else if (guest.status != GuestStatus.running) {
+            Text(
+                "Start it first; opening a console never starts a guest.",
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
 
         actions.failure?.let { message ->

@@ -5,18 +5,29 @@ import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.connections.ProxmoxClient
 import com.prady.proxmie.data.connections.SecureConnectionStore
 import com.prady.proxmie.data.console.ConsoleRepository
+import com.prady.proxmie.data.console.ConsoleSocket
+import com.prady.proxmie.data.console.ConsoleSocketFactory
+import com.prady.proxmie.data.console.ConsoleSocketFailure
+import com.prady.proxmie.data.console.ConsoleSocketRequest
 import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.ApiToken
+import com.prady.proxmie.domain.connections.CertificateDetails
+import com.prady.proxmie.domain.connections.ConnectionFailure
+import com.prady.proxmie.domain.connections.ConnectionProblem
 import com.prady.proxmie.domain.console.ConsoleMode
-import com.prady.proxmie.domain.operations.GuestTarget
+import com.prady.proxmie.domain.inventory.GuestStatus
+import com.prady.proxmie.domain.inventory.LiveGuest
+import com.prady.proxmie.domain.inventory.ResourceMetrics
 import com.prady.proxmie.testing.FakeProxmoxTransport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
@@ -24,10 +35,10 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Instant
 
 private class MemoryStorage : SecureStorage {
     private val values = mutableMapOf<String, String>()
@@ -36,7 +47,34 @@ private class MemoryStorage : SecureStorage {
     override suspend fun delete(key: String) { values.remove(key) }
 }
 
-private val TARGET = GuestTarget("conn-1", "pve1", GuestKind.vm, 100)
+private val TICKET = "pve-root@pam-0-abc123"
+
+private fun ticketPayload() = mapOf(
+    "ticket" to TICKET,
+    "port" to 5900,
+    "user" to "root@pam",
+)
+
+private class FakeSocketFactory : ConsoleSocketFactory {
+    val requests = mutableListOf<ConsoleSocketRequest>()
+    val sent = mutableListOf<ByteArray>()
+    val frames = Channel<ByteArray>(Channel.UNLIMITED)
+    var failWith: ConnectionFailure? = null
+    var closes = 0
+
+    override suspend fun open(
+        request: ConsoleSocketRequest,
+        certificate: CertificateDetails,
+    ): ConsoleSocket {
+        requests += request
+        failWith?.let { throw ConsoleSocketFailure(it) }
+        return object : ConsoleSocket {
+            override val incoming = frames.receiveAsFlow()
+            override suspend fun send(bytes: ByteArray) { sent += bytes }
+            override suspend fun close() { closes++ }
+        }
+    }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConsoleViewModelTest {
@@ -53,6 +91,10 @@ class ConsoleViewModelTest {
     }
 
     private suspend fun connected(transport: FakeProxmoxTransport): LiveConnectionController {
+        transport.readPayload = mapOf(
+            "version" to mapOf("version" to "9.1.2", "release" to "9.1"),
+            "permissions" to mapOf("/" to mapOf("VM.Console" to 1)),
+        )
         val live = LiveConnectionController(
             ProxmoxClient(transport),
             SecureConnectionStore(MemoryStorage(), Json),
@@ -68,54 +110,283 @@ class ConsoleViewModelTest {
         return live
     }
 
+    private fun guest(
+        live: LiveConnectionController,
+        kind: GuestKind = GuestKind.container,
+        status: GuestStatus = GuestStatus.running,
+    ) = LiveGuest(
+        connectionId = live.state.value.saved!!.id,
+        id = 101,
+        kind = kind,
+        node = "pve1",
+        name = "adguard",
+        status = status,
+        template = false,
+        metrics = ResourceMetrics(),
+    )
+
     @Test
-    fun openingWithoutAConnectionFailsClosed() = runTest(dispatcher) {
+    fun openingWithoutAConnectionIsBlockedBeforeAnyRequest() = runTest {
         val transport = FakeProxmoxTransport()
-        val live = LiveConnectionController(ProxmoxClient(transport), SecureConnectionStore(MemoryStorage(), Json))
-        val vm = ConsoleViewModel(ConsoleRepository(transport), live)
-        vm.open(TARGET)
-        advanceUntilIdle()
-        assertNull(vm.state.value.session)
-        assertNotNull(vm.state.value.failure)
+        val live = LiveConnectionController(
+            ProxmoxClient(transport),
+            SecureConnectionStore(MemoryStorage(), Json),
+        )
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, FakeSocketFactory())
+        val guest = LiveGuest(
+            connectionId = "conn-1",
+            id = 101,
+            kind = GuestKind.container,
+            node = "pve1",
+            name = "adguard",
+            status = GuestStatus.running,
+            template = false,
+            metrics = ResourceMetrics(),
+        )
+        vm.sync(guest, fresh = true)
+        vm.open(guest)
+        dispatcher.scheduler.runCurrent()
+        assertNull(vm.state.value.failure)
+        assertNotNull(vm.state.value.blockedReason)
         assertEquals(0, transport.consoleCalls)
     }
 
     @Test
-    fun aTicketBecomesAReadySession() = runTest(dispatcher) {
-        val transport = FakeProxmoxTransport().apply {
-            consolePayload = mapOf("ticket" to "t", "port" to 5900, "user" to "root@pam")
-        }
-        val vm = ConsoleViewModel(ConsoleRepository(transport), connected(transport))
-        vm.open(TARGET)
-        advanceUntilIdle()
-        assertTrue(vm.state.value.ready)
-        assertEquals(5900, vm.state.value.session?.port)
-        assertNull(vm.state.value.failure)
+    fun aStoppedGuestIsBlockedBeforeAnyTicket() = runTest {
+        val transport = FakeProxmoxTransport().apply { consolePayload = ticketPayload() }
+        val live = connected(transport)
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, FakeSocketFactory())
+        val stopped = guest(live, status = GuestStatus.stopped)
+        vm.sync(stopped, fresh = true)
+        vm.open(stopped)
+        dispatcher.scheduler.runCurrent()
+        assertTrue(vm.state.value.blockedReason!!.contains("not running"))
+        assertEquals(0, transport.consoleCalls)
     }
 
     @Test
-    fun aContainerGraphicalRequestExplainsItself() = runTest(dispatcher) {
-        val transport = FakeProxmoxTransport().apply {
-            consolePayload = mapOf("ticket" to "t", "port" to 5900, "user" to "root@pam")
+    fun aTicketThenOkBecomesAConnectedTerminal() = runTest {
+        val transport = FakeProxmoxTransport().apply { consolePayload = ticketPayload() }
+        val live = connected(transport)
+        val sockets = FakeSocketFactory()
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, sockets)
+        val target = guest(live)
+        vm.sync(target, fresh = true)
+        vm.open(target)
+        dispatcher.scheduler.runCurrent()
+
+        try {
+            assertEquals(1, transport.consoleCalls)
+            assertEquals(1, sockets.requests.size)
+            val request = sockets.requests.single()
+            assertTrue(
+                request.url.startsWith(
+                    "wss://pve.lab:8006/api2/json/nodes/pve1/lxc/101/vncwebsocket?port=5900",
+                ),
+                request.url,
+            )
+            assertEquals("https://pve.lab:8006", request.headers.getValue("Origin"))
+            assertEquals(
+                "root@pam:$TICKET\n",
+                sockets.sent.single().decodeToString(),
+            )
+
+            sockets.frames.send("OK".encodeToByteArray())
+            sockets.frames.send("adguard login:\n".encodeToByteArray())
+            dispatcher.scheduler.runCurrent()
+
+            assertEquals(ConsolePhase.connected, vm.state.value.phase)
+            assertEquals("adguard login:", vm.output.value.lines.first())
+        } finally {
+            // A live session keeps a 30 s keepalive timer on this scheduler;
+            // closing it before teardown keeps the test clock idle.
+            vm.close()
+            dispatcher.scheduler.runCurrent()
         }
-        val vm = ConsoleViewModel(ConsoleRepository(transport), connected(transport))
-        vm.chooseMode(ConsoleMode.graphical)
-        vm.open(GuestTarget("conn-1", "pve1", GuestKind.container, 101))
-        advanceUntilIdle()
-        assertNull(vm.state.value.session)
-        assertTrue(vm.state.value.failure?.contains("terminal") == true)
     }
 
     @Test
-    fun closingClearsTheSession() = runTest(dispatcher) {
-        val transport = FakeProxmoxTransport().apply {
-            consolePayload = mapOf("ticket" to "t", "port" to 5900, "user" to "root@pam")
+    fun typedInputIsFramedWithItsUtf8Length() = runTest {
+        val transport = FakeProxmoxTransport().apply { consolePayload = ticketPayload() }
+        val live = connected(transport)
+        val sockets = FakeSocketFactory()
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, sockets)
+        val target = guest(live)
+        vm.sync(target, fresh = true)
+        vm.open(target)
+        dispatcher.scheduler.runCurrent()
+        sockets.frames.send("OK".encodeToByteArray())
+        dispatcher.scheduler.runCurrent()
+        sockets.sent.clear()
+
+        try {
+            assertTrue(vm.sendText("ls\n"))
+            dispatcher.scheduler.runCurrent()
+            assertEquals("0:3:ls\n", sockets.sent.single().decodeToString())
+        } finally {
+            vm.close()
+            dispatcher.scheduler.runCurrent()
         }
-        val vm = ConsoleViewModel(ConsoleRepository(transport), connected(transport))
-        vm.open(TARGET)
-        advanceUntilIdle()
+    }
+
+    @Test
+    fun aResizeIsSentOncePerSize() = runTest {
+        val transport = FakeProxmoxTransport().apply { consolePayload = ticketPayload() }
+        val live = connected(transport)
+        val sockets = FakeSocketFactory()
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, sockets)
+        val target = guest(live)
+        vm.sync(target, fresh = true)
+        vm.open(target)
+        dispatcher.scheduler.runCurrent()
+        sockets.frames.send("OK".encodeToByteArray())
+        dispatcher.scheduler.runCurrent()
+        sockets.sent.clear()
+
+        try {
+            vm.resize(80, 24)
+            vm.resize(80, 24)
+            vm.resize(0, 24)
+            dispatcher.scheduler.runCurrent()
+            assertEquals(listOf("1:80:24:"), sockets.sent.map { it.decodeToString() })
+        } finally {
+            vm.close()
+            dispatcher.scheduler.runCurrent()
+        }
+    }
+
+    @Test
+    fun inputIsRefusedBeforeTheSessionIsConnected() = runTest {
+        val transport = FakeProxmoxTransport().apply { consolePayload = ticketPayload() }
+        val live = connected(transport)
+        val sockets = FakeSocketFactory()
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, sockets)
+        val target = guest(live)
+        vm.sync(target, fresh = true)
+        vm.open(target)
+        dispatcher.scheduler.runCurrent()
+        assertFalse(vm.sendText("rm -rf /"))
+        assertNull(sockets.sent.firstOrNull { it.decodeToString() == "0:9:rm -rf /" })
+    }
+
+    @Test
+    fun aRefusedFirstFrameBecomesUnavailable() = runTest {
+        val transport = FakeProxmoxTransport().apply { consolePayload = ticketPayload() }
+        val live = connected(transport)
+        val sockets = FakeSocketFactory()
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, sockets)
+        val target = guest(live)
+        vm.sync(target, fresh = true)
+        vm.open(target)
+        dispatcher.scheduler.runCurrent()
+        sockets.frames.send("NO".encodeToByteArray())
+        dispatcher.scheduler.runCurrent()
+        assertEquals(ConsolePhase.unavailable, vm.state.value.phase)
+        assertTrue(vm.state.value.failure!!.contains("did not allow a console"))
+    }
+
+    @Test
+    fun aCertificateFailureStopsTheAttemptWithItsOwnMessage() = runTest {
+        val transport = FakeProxmoxTransport().apply { consolePayload = ticketPayload() }
+        val live = connected(transport)
+        val sockets = FakeSocketFactory().apply {
+            failWith = ConnectionFailure(
+                ConnectionProblem.certificateChanged,
+                "The console endpoint could not be verified.",
+            )
+        }
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, sockets)
+        val target = guest(live)
+        vm.sync(target, fresh = true)
+        vm.open(target)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(ConsolePhase.failed, vm.state.value.phase)
+        assertTrue(vm.state.value.failure!!.contains("could not be verified"))
+    }
+
+    @Test
+    fun aServerCloseEndsTheSession() = runTest {
+        val transport = FakeProxmoxTransport().apply { consolePayload = ticketPayload() }
+        val live = connected(transport)
+        val sockets = FakeSocketFactory()
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, sockets)
+        val target = guest(live)
+        vm.sync(target, fresh = true)
+        vm.open(target)
+        dispatcher.scheduler.runCurrent()
+        sockets.frames.send("OK".encodeToByteArray())
+        dispatcher.scheduler.runCurrent()
+        sockets.frames.close()
+        dispatcher.scheduler.runCurrent()
+        assertEquals(ConsolePhase.ended, vm.state.value.phase)
+        assertTrue(vm.state.value.message!!.contains("ended on the server"))
+    }
+
+    @Test
+    fun aDroppedConnectionEndsWithAnInterruptionMessage() = runTest {
+        val transport = FakeProxmoxTransport().apply { consolePayload = ticketPayload() }
+        val live = connected(transport)
+        val sockets = FakeSocketFactory()
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, sockets)
+        val target = guest(live)
+        vm.sync(target, fresh = true)
+        vm.open(target)
+        dispatcher.scheduler.runCurrent()
+        sockets.frames.send("OK".encodeToByteArray())
+        dispatcher.scheduler.runCurrent()
+        sockets.frames.close(RuntimeException("synthetic drop"))
+        dispatcher.scheduler.runCurrent()
+        assertEquals(ConsolePhase.ended, vm.state.value.phase)
+        assertTrue(vm.state.value.message!!.contains("interrupted"))
+    }
+
+    @Test
+    fun aVmGraphicalConsoleIsUnavailableWithoutIssuingATicket() = runTest {
+        val transport = FakeProxmoxTransport().apply { consolePayload = ticketPayload() }
+        val live = connected(transport)
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, FakeSocketFactory())
+        val target = guest(live, kind = GuestKind.vm)
+        vm.sync(target, fresh = true)
+        vm.open(target)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(ConsoleMode.graphical, vm.state.value.mode)
+        assertTrue(vm.state.value.blockedReason!!.contains("RFB"))
+        assertEquals(0, transport.consoleCalls)
+    }
+
+    @Test
+    fun closingEndsTheSessionAndReleasesTheSocket() = runTest {
+        val transport = FakeProxmoxTransport().apply { consolePayload = ticketPayload() }
+        val live = connected(transport)
+        val sockets = FakeSocketFactory()
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, sockets)
+        val target = guest(live)
+        vm.sync(target, fresh = true)
+        vm.open(target)
+        dispatcher.scheduler.runCurrent()
+        sockets.frames.send("OK".encodeToByteArray())
+        dispatcher.scheduler.runCurrent()
+
         vm.close()
-        assertNull(vm.state.value.session)
-        assertNull(vm.state.value.failure)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(ConsolePhase.ended, vm.state.value.phase)
+        assertTrue(vm.state.value.message!!.contains("You closed"))
+        assertTrue(sockets.closes >= 1)
+        assertFalse(vm.sendText("x"))
+    }
+
+    @Test
+    fun aReconnectUpdatesAnIdleConsoleReason() = runTest {
+        val transport = FakeProxmoxTransport().apply { consolePayload = ticketPayload() }
+        val live = connected(transport)
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, FakeSocketFactory())
+        val target = guest(live)
+        vm.sync(target, fresh = true)
+        dispatcher.scheduler.runCurrent()
+        assertNull(vm.state.value.blockedReason)
+
+        live.disconnect()
+        dispatcher.scheduler.runCurrent()
+        assertTrue(vm.state.value.blockedReason!!.contains("Reconnect"))
     }
 }
