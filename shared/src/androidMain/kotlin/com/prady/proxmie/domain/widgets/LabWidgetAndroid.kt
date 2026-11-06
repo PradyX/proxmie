@@ -6,10 +6,10 @@ import com.prady.proxmie.platform.AndroidContext
 
 /**
  * Contract shared between the shared publisher and `androidApp`'s widget
- * provider. The shared layer only broadcasts a display projection; the app
+ * providers. The shared layer only broadcasts one display projection; the app
  * module owns the AppWidget views, per-instance binding and configuration.
  */
-object AndroidLabWidgetContract {
+object AndroidHomeWidgetContract {
     const val ActionSnapshot = "com.prady.proxmie.action.LAB_WIDGET_SNAPSHOT"
     const val ExtraSnapshot = "com.prady.proxmie.extra.LAB_WIDGET_SNAPSHOT"
     const val ExtraClear = "com.prady.proxmie.extra.LAB_WIDGET_CLEAR"
@@ -18,24 +18,24 @@ object AndroidLabWidgetContract {
 }
 
 /**
- * Android's publisher writes nothing itself: it hands the validated display
+ * Android's publisher writes nothing itself: it hands the validated schema-3
  * projection to the manifest widget receiver, which is the single owner of the
- * persisted record and of redrawing every instance.
+ * persisted record and of redrawing every instance of all three widgets.
  */
-class AndroidLabWidgetPublisher(
+class AndroidHomeWidgetPublisher(
     private val context: Context = AndroidContext.app,
-) : LabWidgetPublisher {
+) : HomeWidgetPublisher {
 
-    override fun publish(snapshot: LabWidgetSnapshot?) {
-        val intent = Intent(AndroidLabWidgetContract.ActionSnapshot)
+    override fun publish(projection: HomeWidgetProjection?) {
+        val intent = Intent(AndroidHomeWidgetContract.ActionSnapshot)
             .setPackage(context.packageName)
-        if (snapshot == null) {
-            intent.putExtra(AndroidLabWidgetContract.ExtraClear, true)
+        if (projection == null) {
+            intent.putExtra(AndroidHomeWidgetContract.ExtraClear, true)
         } else {
-            intent.putExtra(AndroidLabWidgetContract.ExtraSnapshot, snapshot.encode())
+            intent.putExtra(AndroidHomeWidgetContract.ExtraSnapshot, projection.encode())
         }
         context.sendBroadcast(intent)
     }
 }
 
-actual fun platformLabWidgetPublisher(): LabWidgetPublisher = AndroidLabWidgetPublisher()
+actual fun platformHomeWidgetPublisher(): HomeWidgetPublisher = AndroidHomeWidgetPublisher()

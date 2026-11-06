@@ -157,14 +157,15 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         val request = pendingWidget ?: return@LaunchedEffect
         if (!entryResolved || connection.busy) return@LaunchedEffect
         widgetLaunch.consume()
-        navigation.send(
-            if (connection.saved == null) {
-                NavigationEvent.OpenConnections
-            } else {
-                NavigationEvent.OpenHome
-            },
-        )
-        if (request.refresh && connection.saved != null) resourceRefresh.refresh()
+        val saved = connection.saved
+        val guest = request.guest
+        when {
+            guest != null && saved != null ->
+                navigation.send(NavigationEvent.OpenGuest("${saved.id}/$guest"))
+            saved == null -> navigation.send(NavigationEvent.OpenConnections)
+            else -> navigation.send(NavigationEvent.OpenHome)
+        }
+        if (request.refresh && guest == null && saved != null) resourceRefresh.refresh()
     }
 
     ProxmieScaffold(

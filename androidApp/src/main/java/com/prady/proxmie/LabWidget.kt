@@ -16,24 +16,25 @@ import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.RemoteViews
 import android.widget.TextView
-import com.prady.proxmie.domain.widgets.AndroidLabWidgetContract
+import com.prady.proxmie.domain.widgets.AndroidHomeWidgetContract
 import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Date
 
 /**
  * App-private widget display store shared by widget instances. Mirrors
- * Flutter's `WidgetStore`: schema 1 holds only the lab display projection,
+ * Flutter's `WidgetStore`: schema 3 carries the lab projection, guest rows and
+ * backup evidence; schema 1–2 records from earlier builds still load. It
  * refuses to replace a record it cannot validate, and never stores a
  * credential, route or raw failure.
  */
 object WidgetStore {
     fun prefs(context: Context) =
-        context.getSharedPreferences(AndroidLabWidgetContract.Preferences, Context.MODE_PRIVATE)
+        context.getSharedPreferences(AndroidHomeWidgetContract.Preferences, Context.MODE_PRIVATE)
 
     fun snapshot(context: Context): JSONObject? = try {
         prefs(context)
-            .getString(AndroidLabWidgetContract.SnapshotKey, null)
+            .getString(AndroidHomeWidgetContract.SnapshotKey, null)
             ?.let { JSONObject(it) }
             ?.takeIf { valid(it) }
     } catch (_: Exception) {
@@ -44,9 +45,9 @@ object WidgetStore {
     fun publish(context: Context, encoded: String?): Boolean {
         val prefs = prefs(context)
         if (encoded == null) {
-            return prefs.edit().remove(AndroidLabWidgetContract.SnapshotKey).commit()
+            return prefs.edit().remove(AndroidHomeWidgetContract.SnapshotKey).commit()
         }
-        val existing = prefs.getString(AndroidLabWidgetContract.SnapshotKey, null)
+        val existing = prefs.getString(AndroidHomeWidgetContract.SnapshotKey, null)
         if (existing != null) {
             val record = try {
                 JSONObject(existing)
@@ -62,7 +63,7 @@ object WidgetStore {
         }
         if (!valid(raw)) return false
         val safe = JSONObject()
-            .put("schema", 1)
+            .put("schema", raw.optInt("schema"))
             .put("connectionId", raw.getString("connectionId"))
             .put("name", raw.getString("name").take(80))
             .put("status", raw.getString("status"))
@@ -71,13 +72,23 @@ object WidgetStore {
             val value = raw.opt(key)
             safe.put(key, if (value == null || value == JSONObject.NULL) JSONObject.NULL else value)
         }
-        return prefs.edit().putString(AndroidLabWidgetContract.SnapshotKey, safe.toString()).commit()
+        if (raw.optInt("schema") >= 2) {
+            safe.put("guests", raw.opt("guests"))
+            safe.put("guestsTruncated", raw.optBoolean("guestsTruncated"))
+        }
+        if (raw.optInt("schema") >= 3) {
+            safe.put("backup", raw.opt("backup"))
+        }
+        return prefs.edit().putString(AndroidHomeWidgetContract.SnapshotKey, safe.toString()).commit()
     }
 
     private val connectionId = Regex("^server-[a-f0-9]{32}$")
 
+    private val guestKey = Regex("^(vm|container)-\\d+$")
+
     private fun valid(raw: JSONObject): Boolean {
-        if (raw.optInt("schema") != 1) return false
+        val schema = raw.optInt("schema")
+        if (schema !in 1..3) return false
         if (!raw.optString("connectionId").matches(connectionId)) return false
         if (raw.optString("status") !in setOf("observed", "lastKnown", "unavailable")) return false
         if (raw.opt("name") !is String || raw.optString("name").length > 80) return false
@@ -88,8 +99,78 @@ object WidgetStore {
             if (value == null || value == JSONObject.NULL) continue
             if (value !is Number || value.toLong() < 0) return false
         }
+        if (schema >= 2) {
+            if (!raw.has("guests") || !raw.has("guestsTruncated")) return false
+            if (raw.opt("guestsTruncated") !is Boolean) return false
+            if (!raw.isNull("guests")) {
+                val guests = raw.optJSONArray("guests") ?: return false
+                if (guests.length() > 150) return false
+                for (index in 0 until guests.length()) {
+                    if (!validGuest(guests.optJSONObject(index) ?: return false)) return false
+                }
+            }
+        }
+        if (schema >= 3) {
+            if (!raw.has("backup")) return false
+            if (!raw.isNull("backup") && !validBackup(raw.optJSONObject("backup") ?: return false)) {
+                return false
+            }
+        }
         return true
     }
+
+    private fun validGuest(raw: JSONObject): Boolean {
+        if (!raw.optString("id").matches(guestKey)) return false
+        if (raw.optString("kind") !in setOf("vm", "container")) return false
+        if (raw.optString("status") !in setOf("running", "stopped", "unknown")) return false
+        if (raw.opt("name") !is String || raw.optString("name").length > 80) return false
+        if (!numberOrNull(raw.opt("cpu"))) return false
+        val cpu = raw.opt("cpu")
+        if (cpu is Number && (cpu.toDouble() < 0 || cpu.toDouble() > 1)) return false
+        for (key in listOf("memory", "maxMemory")) {
+            val value = raw.opt(key)
+            if (value == null || value == JSONObject.NULL) continue
+            if (value !is Number || value.toLong() < 0) return false
+        }
+        return true
+    }
+
+    private fun validBackup(raw: JSONObject): Boolean {
+        if (raw.optString("status") !in setOf(
+                "running", "succeeded", "warning", "failed", "unknown", "unavailable",
+            )
+        ) {
+            return false
+        }
+        if (!raw.isNull("reason") && raw.optString("reason") !in setOf("permission", "unreachable", "unknown")) {
+            return false
+        }
+        if (raw.optString("coverage") !in setOf("complete", "partial", "unknown")) return false
+        if (!raw.isNull("guestId") && !raw.optString("guestId").matches(guestKey)) return false
+        if (!raw.isNull("guestName") &&
+            (raw.opt("guestName") !is String || raw.optString("guestName").length > 80)
+        ) {
+            return false
+        }
+        if (!raw.isNull("node") && (raw.opt("node") !is String || raw.optString("node").length > 64)) {
+            return false
+        }
+        for (key in listOf("checkedAt", "startedAt", "endedAt")) {
+            val value = raw.opt(key)
+            if (value == null || value == JSONObject.NULL) continue
+            if (value !is Number || value.toLong() <= 0) return false
+        }
+        val duration = raw.opt("durationSeconds")
+        if (duration != null && duration != JSONObject.NULL &&
+            (duration !is Number || duration.toLong() < 0)
+        ) {
+            return false
+        }
+        return true
+    }
+
+    private fun numberOrNull(value: Any?): Boolean =
+        value == null || value == JSONObject.NULL || value is Number
 }
 
 /**
@@ -115,13 +196,15 @@ class LabWidget : AppWidgetProvider() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == AndroidLabWidgetContract.ActionSnapshot) {
-            val clear = intent.getBooleanExtra(AndroidLabWidgetContract.ExtraClear, false)
+        if (intent.action == AndroidHomeWidgetContract.ActionSnapshot) {
+            val clear = intent.getBooleanExtra(AndroidHomeWidgetContract.ExtraClear, false)
             WidgetStore.publish(
                 context,
-                if (clear) null else intent.getStringExtra(AndroidLabWidgetContract.ExtraSnapshot),
+                if (clear) null else intent.getStringExtra(AndroidHomeWidgetContract.ExtraSnapshot),
             )
             updateAll(context)
+            FavoritesWidget.updateAll(context)
+            BackupWidget.updateAll(context)
             return
         }
         super.onReceive(context, intent)
@@ -337,17 +420,22 @@ class LabWidgetConfiguration : Activity() {
 
 /** Intent contract shared with [MainActivity]; no credentials or routes here. */
 object AndroidWidgetRoute {
-    private const val ActionPrefix = "com.prady.proxmie.WIDGET.LAB."
+    private val ActionPrefixes = listOf(
+        "com.prady.proxmie.WIDGET.LAB.",
+        "com.prady.proxmie.WIDGET.FAVORITES.",
+        "com.prady.proxmie.WIDGET.BACKUP.",
+    )
 
-    /** Returns true when this intent came from the lab widget. */
+    /** Returns true when this intent came from one of the lab widgets. */
     fun handle(intent: Intent?): Boolean {
         val action = intent?.action ?: return false
-        if (!action.startsWith(ActionPrefix)) return false
+        if (ActionPrefixes.none { action.startsWith(it) }) return false
         val refresh = intent.getBooleanExtra("proxmie.widgetRefresh", false)
+        val guest = intent.getStringExtra("proxmie.widgetGuest")
         runCatching {
             org.koin.core.context.GlobalContext.get()
                 .get<com.prady.proxmie.presentation.navigation.WidgetLaunch>()
-                .request(refresh)
+                .request(refresh, guest)
         }
         return true
     }

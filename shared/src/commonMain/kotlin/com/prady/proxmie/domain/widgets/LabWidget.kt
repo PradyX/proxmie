@@ -120,16 +120,3 @@ private val BlockingProblems = setOf(
     ConnectionProblem.certificateChanged,
 )
 
-/**
- * Platform seam for the widget record. Android renders its AppWidgets from
- * this; desktop and iOS have no widget host in this port and use the no-op.
- */
-interface LabWidgetPublisher {
-    fun publish(snapshot: LabWidgetSnapshot?)
-}
-
-object NoopLabWidgetPublisher : LabWidgetPublisher {
-    override fun publish(snapshot: LabWidgetSnapshot?) = Unit
-}
-
-expect fun platformLabWidgetPublisher(): LabWidgetPublisher

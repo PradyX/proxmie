@@ -56,6 +56,8 @@ data class AlertMonitorState(
     val loading: Boolean = false,
     val evaluatedAt: Instant? = null,
     val problem: String? = null,
+    /** Last backup evidence read for this connection; feeds the backup widget. */
+    val backup: BackupEvidence? = null,
 )
 
 /** The read side used by the Notifications surface; the monitor owns evaluation. */
@@ -353,6 +355,7 @@ class AlertMonitor(
             evidence.connectionId == saved.id -> evidence
             else -> backupEvidence
         }
+        _state.update { it.copy(backup = backupEvidence) }
     }
 
     private suspend fun evaluate(

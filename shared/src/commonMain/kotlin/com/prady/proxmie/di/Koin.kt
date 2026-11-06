@@ -97,8 +97,8 @@ fun appModules() = module {
         )
     }
     single<AlertStream> { get<AlertMonitor>() }
-    single<com.prady.proxmie.domain.widgets.LabWidgetPublisher> {
-        com.prady.proxmie.domain.widgets.platformLabWidgetPublisher()
+    single<com.prady.proxmie.domain.widgets.HomeWidgetPublisher> {
+        com.prady.proxmie.domain.widgets.platformHomeWidgetPublisher()
     }
     single { com.prady.proxmie.presentation.navigation.WidgetLaunch() }
     single { NotificationLaunch() }

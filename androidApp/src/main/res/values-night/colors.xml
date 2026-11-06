@@ -3,6 +3,9 @@
     <color name="background">#0E1513</color>
     <!-- Home-screen widget palette (ported from Flutter's night widget colors). -->
     <color name="lab_text">#FFF5F7</color>
+    <color name="widget_running">#81C784</color>
+    <color name="widget_stopped">#EF9A9A</color>
+    <color name="widget_unknown">#C9B3BE</color>
     <color name="widget_card_start">#2C1B23</color>
     <color name="widget_card_end">#201319</color>
     <color name="widget_muted">#C7B0BA</color>

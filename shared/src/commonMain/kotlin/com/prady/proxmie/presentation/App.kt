@@ -13,9 +13,9 @@ import com.prady.proxmie.data.appearance.AppearanceRepository
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.inventory.InventoryReadCoordinator
 import com.prady.proxmie.data.notifications.AlertMonitor
-import com.prady.proxmie.domain.widgets.LabWidgetPublisher
+import com.prady.proxmie.domain.widgets.HomeWidgetPublisher
 import com.prady.proxmie.domain.widgets.encode
-import com.prady.proxmie.domain.widgets.labWidgetSnapshot
+import com.prady.proxmie.domain.widgets.homeWidgetProjection
 import com.prady.proxmie.presentation.adaptive.WindowSizeProvider
 import com.prady.proxmie.presentation.navigation.AppNavHost
 import com.prady.proxmie.presentation.theme.ProxmieTheme
@@ -34,7 +34,7 @@ fun App(modifier: Modifier = Modifier) {
     val alerts = koinInject<AlertMonitor>()
     val live = koinInject<LiveConnectionController>()
     val inventoryReads = koinInject<InventoryReadCoordinator>()
-    val widgetPublisher = koinInject<LabWidgetPublisher>()
+    val widgetPublisher = koinInject<HomeWidgetPublisher>()
     val preferences by appearance.state.collectAsStateWithLifecycle()
     LaunchedEffect(appearance) { appearance.load() }
     // The widget bridge, 1:1 with Flutter's root LabWidgetBridge: publish only
@@ -52,13 +52,14 @@ fun App(modifier: Modifier = Modifier) {
         }.collect { (connection, snapshot, alertState) ->
             if (connection.busy || connection.saved != null) restorationStarted = true
             if (connection.busy || !restorationStarted) return@collect
-            val projection = labWidgetSnapshot(
+            val projection = homeWidgetProjection(
                 live = connection,
                 inventory = snapshot?.inventory,
                 inventoryFresh = snapshot?.stale == false,
                 attention = alertState.alerts.count { it.active },
+                backup = alertState.backup,
             )
-            if (projection != null && projection.isPlaceholder) return@collect
+            if (projection != null && projection.lab.isPlaceholder) return@collect
             val encoded = projection?.encode()
             if (encoded == published) return@collect
             published = encoded
