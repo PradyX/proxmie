@@ -1,15 +1,21 @@
 package com.prady.proxmie.data.connections
 
+import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.ApiToken
+import com.prady.proxmie.domain.connections.AuthenticationMethod
 import com.prady.proxmie.domain.connections.ConnectionCredential
 import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.connections.ConnectionProblem
 import com.prady.proxmie.domain.connections.ConnectionRoute
 import com.prady.proxmie.domain.connections.LiveConnectionState
 import com.prady.proxmie.domain.connections.LivePhase
+import com.prady.proxmie.domain.connections.PasswordCredential
 import com.prady.proxmie.domain.connections.SavedConnection
+import com.prady.proxmie.domain.connections.SecondFactor
+import com.prady.proxmie.domain.connections.SecondFactorChallenge
+import com.prady.proxmie.domain.connections.TicketAuthentication
 import com.prady.proxmie.testing.FAKE_CERT
 import com.prady.proxmie.testing.FakeProxmoxTransport
 import kotlinx.coroutines.test.runTest
@@ -18,6 +24,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 private const val SAVED_PIN =
@@ -27,7 +34,7 @@ private const val SAVED_PIN =
  * The saved inventory and credential are all restore needs; the transport is
  * the boundary where the reviewed leaf has to appear.
  */
-private class SavedStore(initial: SavedConnection) : ConnectionStore {
+private class SavedStore(initial: SavedConnection?) : ConnectionStore {
     var saved: SavedConnection? = initial
     var removed: String? = null
     var failRemove: ConnectionFailure? = null
@@ -36,7 +43,12 @@ private class SavedStore(initial: SavedConnection) : ConnectionStore {
     override suspend fun load(): SavedConnection? = saved
 
     override suspend fun credentialFor(profile: SavedConnection): ConnectionCredential =
-        ApiToken(profile.tokenId, "synthetic-not-a-real-token")
+        when (profile.authenticationMethod) {
+            AuthenticationMethod.apiToken ->
+                ApiToken(profile.tokenId, "synthetic-not-a-real-token")
+            AuthenticationMethod.password ->
+                PasswordCredential(profile.username, "synthetic-password")
+        }
 
     override suspend fun save(profile: SavedConnection, credential: ConnectionCredential) {
         saved = profile
@@ -71,6 +83,47 @@ class LiveConnectionControllerTest {
         backupFingerprint = backupFingerprint,
         autoConnect = autoConnect,
     )
+
+    private fun savedPassword(
+        fingerprint: String,
+        localBackup: ServerAddress? = null,
+        backupFingerprint: String? = null,
+        autoConnect: Boolean = true,
+    ): SavedConnection = saved(fingerprint, localBackup, backupFingerprint, autoConnect).copy(
+        authenticationMethod = AuthenticationMethod.password,
+        tokenId = "",
+        username = "root@pve",
+    )
+
+    private fun ticket(username: String = "root@pve"): TicketAuthentication {
+        val now = nowInstant()
+        val stamp = (now.toEpochMilliseconds() / 1000).toString(16).padStart(8, '0')
+        return TicketAuthentication.parse(
+            mapOf(
+                "ticket" to "PVE:$username:$stamp::c3ludGhldGlj",
+                "CSRFPreventionToken" to "ABCDEF12:c3ludGhldGlj",
+                "username" to username,
+            ),
+            username,
+            now,
+        )
+    }
+
+    private fun challenge(username: String = "root@pve"): SecondFactorChallenge {
+        val now = nowInstant()
+        val stamp = (now.toEpochMilliseconds() / 1000).toString(16).padStart(8, '0')
+        return assertNotNull(
+            SecondFactorChallenge.fromLogin(
+                mapOf(
+                    "ticket" to "PVE:!tfa!%7B%22totp%22%3Atrue%7D:$stamp::c3ludGhldGlj",
+                    "NeedTFA" to true,
+                    "username" to username,
+                ),
+                username,
+                now,
+            ),
+        )
+    }
 
     private fun controller(
         saved: SavedConnection,
@@ -378,5 +431,239 @@ class LiveConnectionControllerTest {
         )
         assertNull(assertNotNull(store.saved).backupFingerprint)
         assertEquals(0, store.metadataWrites)
+    }
+
+    @Test
+    fun restoreFallsBackToTheVerifiedBackupAfterAnUnreachablePrimary() = runTest {
+        val backup = ServerAddress.parse("https://backup.lab:8006")
+        val transport = FakeProxmoxTransport().apply { loginSession = ticket() }
+        val store = SavedStore(
+            savedPassword(
+                FAKE_CERT.fingerprint,
+                localBackup = backup,
+                backupFingerprint = FAKE_CERT.fingerprint,
+            ),
+        )
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+        transport.failInspectAddresses += "https://pve.lab:8006"
+
+        assertTrue(controller.restore())
+
+        assertEquals("https://backup.lab:8006", controller.state.value.verification?.activeUrl)
+        assertEquals(1, transport.loginCalls)
+        assertEquals(LivePhase.connected, controller.state.value.phase)
+    }
+
+    @Test
+    fun savedCardReconnectReusesTheOwnersSessionWithoutSigningInAgain() = runTest {
+        val transport = FakeProxmoxTransport().apply { loginSession = ticket() }
+        val store = SavedStore(null)
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+        assertTrue(
+            controller.connectAndSave(
+                name = "Home lab",
+                primary = ServerAddress.parse("https://pve.lab:8006"),
+                kind = AddressKind.other,
+                localBackup = null,
+                credential = PasswordCredential("root@pve", "synthetic-password"),
+                approvedFingerprint = null,
+            ),
+        )
+        val first = assertNotNull(controller.activeSession)
+        assertEquals(1, transport.loginCalls)
+
+        assertTrue(controller.reconnect())
+
+        assertEquals(1, transport.loginCalls)
+        assertSame(first, controller.activeSession)
+        assertEquals(LivePhase.connected, controller.state.value.phase)
+    }
+
+    @Test
+    fun savedCardReconnectKeepsTheOwnersSessionForTheBackupFallback() = runTest {
+        val backup = ServerAddress.parse("https://backup.lab:8006")
+        val transport = FakeProxmoxTransport().apply { loginSession = ticket() }
+        val store = SavedStore(null)
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+        assertTrue(
+            controller.connectAndSave(
+                name = "Home lab",
+                primary = ServerAddress.parse("https://pve.lab:8006"),
+                kind = AddressKind.other,
+                localBackup = backup,
+                credential = PasswordCredential("root@pve", "synthetic-password"),
+                approvedFingerprint = null,
+            ),
+        )
+        assertEquals(1, transport.loginCalls)
+        transport.failInspectAddresses += "https://pve.lab:8006"
+
+        assertTrue(controller.reconnect())
+
+        assertEquals(1, transport.loginCalls)
+        assertEquals(backup.url, controller.state.value.verification?.activeUrl)
+    }
+
+    @Test
+    fun savedCardReconnectSignsInAgainAfterTheBackupFingerprintChanges() = runTest {
+        val backup = ServerAddress.parse("https://backup.lab:8006")
+        val transport = FakeProxmoxTransport().apply { loginSession = ticket() }
+        val store = SavedStore(savedPassword(FAKE_CERT.fingerprint, localBackup = backup))
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+        assertTrue(controller.restore())
+        assertEquals(1, transport.loginCalls)
+
+        assertTrue(controller.verifyBackup())
+        assertEquals(FAKE_CERT.fingerprint, assertNotNull(store.saved).backupFingerprint)
+
+        assertTrue(controller.reconnect())
+
+        assertEquals(2, transport.loginCalls)
+    }
+
+    @Test
+    fun connectAndSaveClearsAPreviousSessionBeforeAChallengedSignIn() = runTest {
+        val transport = FakeProxmoxTransport().apply { loginSession = ticket() }
+        val store = SavedStore(null)
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+        assertTrue(
+            controller.connectAndSave(
+                name = "Home lab",
+                primary = ServerAddress.parse("https://pve.lab:8006"),
+                kind = AddressKind.other,
+                localBackup = null,
+                credential = PasswordCredential("root@pve", "synthetic-password"),
+                approvedFingerprint = null,
+            ),
+        )
+        assertNotNull(controller.activeSession)
+        transport.loginChallenge = challenge()
+
+        assertFalse(
+            controller.connectAndSave(
+                name = "Home lab",
+                primary = ServerAddress.parse("https://pve.lab:8006"),
+                kind = AddressKind.other,
+                localBackup = null,
+                credential = PasswordCredential("root@pve", "synthetic-password"),
+                approvedFingerprint = null,
+            ),
+        )
+
+        assertNull(controller.activeSession)
+        assertEquals(LivePhase.secondFactor, controller.state.value.phase)
+    }
+
+    @Test
+    fun firstRunSecondFactorSavesTheCompletedSessionWithoutSigningInAgain() = runTest {
+        val transport = FakeProxmoxTransport().apply {
+            loginChallenge = challenge()
+            completedSession = ticket()
+        }
+        val store = SavedStore(null)
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+        assertFalse(
+            controller.connectAndSave(
+                name = "Home lab",
+                primary = ServerAddress.parse("https://pve.lab:8006"),
+                kind = AddressKind.other,
+                localBackup = null,
+                credential = PasswordCredential("root@pve", "synthetic-password"),
+                approvedFingerprint = null,
+            ),
+        )
+        assertEquals(LivePhase.secondFactor, controller.state.value.phase)
+        assertNull(controller.activeSession)
+
+        assertTrue(controller.submitSecondFactor(SecondFactor.totp, "123456"))
+
+        assertEquals(1, transport.loginCalls)
+        assertEquals(1, transport.completeSecondFactorCalls)
+        assertEquals(LivePhase.connected, controller.state.value.phase)
+        assertNotNull(controller.activeSession)
+        assertEquals(FAKE_CERT.fingerprint, assertNotNull(store.saved).primaryFingerprint)
+    }
+
+    @Test
+    fun connectAndSaveSavesAnUnreachableBackupAsUnverified() = runTest {
+        val backup = ServerAddress.parse("https://backup.lab:8006")
+        val transport = FakeProxmoxTransport().apply {
+            failInspectAddresses += backup.url
+        }
+        val store = SavedStore(saved(SAVED_PIN))
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+
+        assertTrue(
+            controller.connectAndSave(
+                name = "Home lab",
+                primary = ServerAddress.parse("https://pve.lab:8006"),
+                kind = AddressKind.other,
+                localBackup = backup,
+                credential = ApiToken("root@pve!companion", "synthetic-not-a-real-token"),
+                approvedFingerprint = null,
+            ),
+        )
+
+        assertNull(assertNotNull(store.saved).backupFingerprint)
+        assertEquals(
+            "Local backup is saved but unverified. Automatic fallback is off until its " +
+                "certificate matches the primary.",
+            controller.state.value.backupNote,
+        )
+        assertEquals(1, transport.readCalls)
+        assertEquals(LivePhase.connected, controller.state.value.phase)
+    }
+
+    @Test
+    fun connectAndSaveVerifiesTheBackupWithoutAnAuthenticatedRead() = runTest {
+        val backup = ServerAddress.parse("https://backup.lab:8006")
+        val transport = FakeProxmoxTransport()
+        val store = SavedStore(saved(SAVED_PIN))
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+
+        assertTrue(
+            controller.connectAndSave(
+                name = "Home lab",
+                primary = ServerAddress.parse("https://pve.lab:8006"),
+                kind = AddressKind.other,
+                localBackup = backup,
+                credential = ApiToken("root@pve!companion", "synthetic-not-a-real-token"),
+                approvedFingerprint = null,
+            ),
+        )
+
+        assertEquals(1, transport.readCalls)
+        assertEquals(FAKE_CERT.fingerprint, assertNotNull(store.saved).backupFingerprint)
+        assertEquals(
+            listOf<String?>(null, FAKE_CERT.fingerprint),
+            transport.inspectFingerprints,
+        )
+    }
+
+    @Test
+    fun savedCardReconnectClearsTheSessionAfterAnAuthenticationFailure() = runTest {
+        val transport = FakeProxmoxTransport().apply { loginSession = ticket() }
+        val store = SavedStore(null)
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+        assertTrue(
+            controller.connectAndSave(
+                name = "Home lab",
+                primary = ServerAddress.parse("https://pve.lab:8006"),
+                kind = AddressKind.other,
+                localBackup = null,
+                credential = PasswordCredential("root@pve", "synthetic-password"),
+                approvedFingerprint = null,
+            ),
+        )
+        assertNotNull(controller.activeSession)
+        transport.failEverything = ConnectionFailure(
+            ConnectionProblem.authentication,
+            "Synthetic sign-in failure.",
+        )
+
+        assertFalse(controller.reconnect())
+
+        assertNull(controller.activeSession)
+        assertEquals(LivePhase.failed, controller.state.value.phase)
     }
 }

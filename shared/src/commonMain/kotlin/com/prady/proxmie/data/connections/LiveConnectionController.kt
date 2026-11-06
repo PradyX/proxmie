@@ -3,6 +3,7 @@ package com.prady.proxmie.data.connections
 import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.ServerAddress
+import com.prady.proxmie.domain.connections.AuthenticationMethod
 import com.prady.proxmie.domain.connections.CertificateDetails
 import com.prady.proxmie.domain.connections.ConnectionCredential
 import com.prady.proxmie.domain.connections.ConnectionFailure
@@ -41,6 +42,7 @@ class LiveConnectionController(
 
     /** In-memory session for reads. Never persisted; never logged. */
     private var session: RequestAuthentication? = null
+    private var sessionOwner: SessionOwner? = null
     private var certificate: CertificateDetails? = null
 
     /** A pending two-factor challenge, held in memory only. */
@@ -54,8 +56,13 @@ class LiveConnectionController(
     val activeSession: RequestAuthentication? get() = session
     val activeCertificate: CertificateDetails? get() = certificate
 
-    /** Reconnects a saved connection when auto-connect is enabled. */
+    /**
+     * Restores the saved profile and, when auto-connect is enabled, runs the
+     * same primary-then-verified-backup reconnect Flutter uses. The reviewed
+     * leaf is always supplied so a self-signed server can restore.
+     */
     suspend fun restore(): Boolean {
+        forgetSession()
         val saved = try {
             store.load()
         } catch (failure: ConnectionFailure) {
@@ -66,12 +73,12 @@ class LiveConnectionController(
             _state.value = LiveConnectionState()
             return false
         }
-        _state.update { it.copy(saved = saved) }
+        _state.value = LiveConnectionState(
+            saved = saved,
+            phase = if (saved.autoConnect) LivePhase.restoring else LivePhase.disconnected,
+        )
         if (!saved.autoConnect) return false
-        // Restore must reuse the leaf the user reviewed. Without it, a
-        // self-signed server is checked against the system roots, fails, and
-        // every cold start falls back to setup despite a saved login.
-        return connect(saved, saved.primary, saved.primaryFingerprint)
+        return reconnect()
     }
 
     /**
@@ -86,29 +93,10 @@ class LiveConnectionController(
         credential: ConnectionCredential,
         approvedFingerprint: String?,
     ): Boolean {
-        val profile = SavedConnection(
-            // Setup is also the edit path for the one saved server. Reusing its
-            // id is what lets SecureConnectionStore replace the record it holds;
-            // a fresh id would be refused as a different connection.
-            id = savedProfileId() ?: newId(),
-            name = name,
-            primary = primary,
-            kind = kind,
-            tokenId = if (credential.method == com.prady.proxmie.domain.connections.AuthenticationMethod.apiToken) {
-                credential.id
-            } else {
-                ""
-            },
-            authenticationMethod = credential.method,
-            username = if (credential.method == com.prady.proxmie.domain.connections.AuthenticationMethod.password) {
-                credential.id
-            } else {
-                ""
-            },
-            primaryFingerprint = approvedFingerprint ?: "0".repeat(64),
-            localBackup = localBackup,
-            backupFingerprint = null,
-        )
+        // Setup and edit both start a new identity. A ticket from the old
+        // profile must never survive a failed or challenged replacement.
+        forgetSession()
+        val profile = profileFor(name, primary, kind, localBackup, credential, approvedFingerprint)
         _state.update { it.copy(phase = LivePhase.connecting, failure = null, saved = profile) }
         return try {
             val verified = try {
@@ -120,27 +108,10 @@ class LiveConnectionController(
                 challengeBackup = localBackup
                 return false
             }
-            val saved = profile.copy(
-                primaryFingerprint = verified.verification.certificate.fingerprint,
-                backupFingerprint = localBackup?.let { backup ->
-                    // The backup must present the same leaf, or trust would be
-                    // silently weaker on the fallback route.
-                    client.verify(backup, verified.authentication).certificate.fingerprint
-                },
-            )
-            // Validate before persisting: a rejected profile must never land.
-            SavedConnection.fromMap(saved.toMap())
-            store.save(saved, credential)
-            session = verified.authentication
-            certificate = verified.verification.certificate
-            _state.value = LiveConnectionState(
-                saved = saved,
-                phase = LivePhase.connected,
-                verification = verified.verification,
-            )
+            persistVerified(profile, credential, verified)
             true
         } catch (failure: ConnectionFailure) {
-            session = null
+            forgetSession()
             certificate = failure.certificate
             _state.update { it.copy(phase = LivePhase.failed, failure = failure) }
             false
@@ -148,12 +119,85 @@ class LiveConnectionController(
             throw e
         } catch (_: Exception) {
             // An unexpected failure must never crash the screen or claim a save.
-            session = null
+            forgetSession()
             _state.update {
                 it.copy(phase = LivePhase.failed, failure = unexpectedFailure())
             }
             false
         }
+    }
+
+    private suspend fun profileFor(
+        name: String,
+        primary: ServerAddress,
+        kind: AddressKind,
+        localBackup: ServerAddress?,
+        credential: ConnectionCredential,
+        approvedFingerprint: String?,
+    ): SavedConnection = SavedConnection(
+        // Setup is also the edit path for the one saved server. Reusing its
+        // id is what lets SecureConnectionStore replace the record it holds;
+        // a fresh id would be refused as a different connection.
+        id = savedProfileId() ?: newId(),
+        name = name,
+        primary = primary,
+        kind = kind,
+        tokenId = if (credential.method == AuthenticationMethod.apiToken) credential.id else "",
+        authenticationMethod = credential.method,
+        username = if (credential.method == AuthenticationMethod.password) credential.id else "",
+        primaryFingerprint = approvedFingerprint ?: "0".repeat(64),
+        localBackup = localBackup,
+        backupFingerprint = null,
+    )
+
+    /**
+     * Saves a profile only after proving the primary identity and, when one is
+     * configured, checking the backup leaf without sending a credential. An
+     * unreachable or different backup is saved as unverified, not fatal.
+     */
+    private suspend fun persistVerified(
+        profile: SavedConnection,
+        credential: ConnectionCredential,
+        verified: ProxmoxClient.VerifiedConnection,
+    ) {
+        val primaryFingerprint = verified.verification.certificate.fingerprint
+        var backupFingerprint: String? = null
+        var backupNote: String? = null
+        if (profile.localBackup != null) {
+            try {
+                val certificate = client.inspect(
+                    profile.localBackup,
+                    expectedFingerprint = primaryFingerprint,
+                )
+                if (certificate.fingerprint != primaryFingerprint) {
+                    throw ConnectionFailure(
+                        ConnectionProblem.certificateChanged,
+                        "Different certificate.",
+                    )
+                }
+                backupFingerprint = certificate.fingerprint
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                backupNote = BACKUP_SAVED_UNVERIFIED_NOTE
+            }
+        }
+        val saved = profile.copy(
+            primaryFingerprint = primaryFingerprint,
+            backupFingerprint = backupFingerprint,
+        )
+        // Validate before persisting: a rejected profile must never land.
+        SavedConnection.fromMap(saved.toMap())
+        store.save(saved, credential)
+        session = verified.authentication
+        certificate = verified.verification.certificate
+        sessionOwner = ownerFor(saved)
+        _state.value = LiveConnectionState(
+            saved = saved,
+            phase = LivePhase.connected,
+            verification = verified.verification,
+            backupNote = backupNote,
+        )
     }
 
     private fun unexpectedFailure() = ConnectionFailure(
@@ -168,9 +212,10 @@ class LiveConnectionController(
      */
     suspend fun reconnect(): Boolean {
         val saved = _state.value.saved ?: return false
+        val reusable = reusableSession(saved)
         _state.value = LiveConnectionState(saved = saved, phase = LivePhase.connecting)
         return try {
-            if (!connect(saved, saved.primary, saved.primaryFingerprint)) {
+            if (!connect(saved, saved.primary, saved.primaryFingerprint, reusable)) {
                 val primaryFailure = _state.value.failure
                 val backup = saved.localBackup
                 if (primaryFailure?.problem != ConnectionProblem.unreachable ||
@@ -188,6 +233,7 @@ class LiveConnectionController(
                         saved,
                         backup,
                         saved.backupFingerprint ?: saved.primaryFingerprint,
+                        reusable,
                     )
                 ) {
                     if (_state.value.failure?.problem == ConnectionProblem.unreachable) {
@@ -206,6 +252,7 @@ class LiveConnectionController(
             val verification = _state.value.verification ?: return false
             val updated = saved.copy(autoConnect = true)
             store.saveMetadata(updated)
+            sessionOwner = ownerFor(updated)
             _state.value = LiveConnectionState(
                 saved = updated,
                 phase = LivePhase.connected,
@@ -218,6 +265,7 @@ class LiveConnectionController(
             )
             true
         } catch (failure: ConnectionFailure) {
+            if (failure.problem != ConnectionProblem.unreachable) forgetSession()
             _state.value = LiveConnectionState(
                 saved = saved,
                 phase = LivePhase.failed,
@@ -227,6 +275,7 @@ class LiveConnectionController(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            forgetSession()
             _state.value = LiveConnectionState(
                 saved = saved,
                 phase = LivePhase.failed,
@@ -307,7 +356,8 @@ class LiveConnectionController(
     }
 
     private suspend fun reconnectSaved(saved: SavedConnection): ConnectionRecheckResult {
-        val primarySucceeded = connect(saved, saved.primary, saved.primaryFingerprint)
+        val reusable = reusableSession(saved)
+        val primarySucceeded = connect(saved, saved.primary, saved.primaryFingerprint, reusable)
         if (primarySucceeded) {
             return ConnectionRecheckResult(route = ConnectionRoute.primary, success = true)
         }
@@ -326,6 +376,7 @@ class LiveConnectionController(
             saved,
             backup,
             saved.backupFingerprint ?: saved.primaryFingerprint,
+            reusable,
         )
         if (backupSucceeded) {
             return ConnectionRecheckResult(
@@ -367,12 +418,18 @@ class LiveConnectionController(
         saved: SavedConnection,
         address: ServerAddress,
         expectedFingerprint: String?,
+        reusable: RequestAuthentication? = null,
     ): Boolean {
         _state.update { it.copy(phase = LivePhase.connecting, failure = null) }
         return try {
             val credential = store.credentialFor(saved)
             val verified = try {
-                client.connect(address, credential, expectedFingerprint = expectedFingerprint)
+                client.connect(
+                    address,
+                    credential,
+                    session = reusable,
+                    expectedFingerprint = expectedFingerprint,
+                )
             } catch (required: SecondFactorRequired) {
                 holdChallenge(required.challenge, address, credential)
                 challengeName = null
@@ -383,14 +440,14 @@ class LiveConnectionController(
             finishConnect(saved, verified.verification)
             true
         } catch (failure: ConnectionFailure) {
-            session = null
+            if (failure.problem != ConnectionProblem.unreachable) forgetSession()
             certificate = failure.certificate
             _state.update { it.copy(phase = LivePhase.failed, failure = failure) }
             false
         } catch (e: CancellationException) {
             throw e
         } catch (error: Exception) {
-            session = null
+            forgetSession()
             _state.update { it.copy(phase = LivePhase.failed, failure = unexpectedFailure()) }
             false
         }
@@ -428,30 +485,8 @@ class LiveConnectionController(
         val address = challengeAddress ?: return false
         val credential = challengeCredential ?: return false
         _state.update { it.copy(factorSubmitting = true, factorError = null) }
-        return try {
-            val verification = client.completeSecondFactor(address, pending, factor, code)
-            session = verification.authentication
-            certificate = verification.verification.certificate
-            challenge = null
-            challengeAddress = null
-            challengeCredential = null
-            val name = challengeName
-            if (name != null) {
-                // A first-run sign-in has no saved profile yet: persist it now that
-                // the second factor is confirmed and the identity is known.
-                connectAndSave(
-                    name = name,
-                    primary = address,
-                    kind = challengeKind ?: AddressKind.other,
-                    localBackup = challengeBackup,
-                    credential = credential,
-                    approvedFingerprint = verification.verification.certificate.fingerprint,
-                )
-            } else {
-                val saved = _state.value.saved ?: store.load()
-                if (saved != null) finishConnect(saved, verification.verification)
-            }
-            true
+        val verified = try {
+            client.completeSecondFactor(address, pending, factor, code)
         } catch (failure: ConnectionFailure) {
             _state.update {
                 it.copy(
@@ -460,11 +495,75 @@ class LiveConnectionController(
                     factorError = failure.message,
                 )
             }
+            return false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            _state.update {
+                it.copy(
+                    phase = LivePhase.secondFactor,
+                    factorSubmitting = false,
+                    factorError = unexpectedFailure().message,
+                )
+            }
+            return false
+        }
+        session = verified.authentication
+        certificate = verified.verification.certificate
+        challenge = null
+        challengeAddress = null
+        challengeCredential = null
+        val name = challengeName
+        val kind = challengeKind ?: AddressKind.other
+        val backup = challengeBackup
+        challengeName = null
+        challengeKind = null
+        challengeBackup = null
+        _state.update {
+            it.copy(phase = LivePhase.connecting, secondFactor = null, factorSubmitting = false)
+        }
+        return try {
+            if (name != null) {
+                // A first-run sign-in has no saved profile yet. Persist the exact
+                // identity just completed; do not log in again and risk a second
+                // challenge or consuming a recovery code twice.
+                val profile = profileFor(
+                    name = name,
+                    primary = address,
+                    kind = kind,
+                    localBackup = backup,
+                    credential = credential,
+                    approvedFingerprint = verified.verification.certificate.fingerprint,
+                )
+                persistVerified(profile, credential, verified)
+            } else {
+                val saved = _state.value.saved ?: store.load()
+                if (saved != null) finishConnect(saved, verified.verification)
+            }
+            true
+        } catch (failure: ConnectionFailure) {
+            forgetSession()
+            _state.value = LiveConnectionState(
+                saved = _state.value.saved,
+                phase = LivePhase.failed,
+                failure = failure,
+            )
+            false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            forgetSession()
+            _state.value = LiveConnectionState(
+                saved = _state.value.saved,
+                phase = LivePhase.failed,
+                failure = unexpectedFailure(),
+            )
             false
         }
     }
 
     private fun finishConnect(saved: SavedConnection, verification: ConnectionVerification) {
+        sessionOwner = ownerFor(saved)
         _state.value = LiveConnectionState(
             saved = saved,
             phase = LivePhase.connected,
@@ -519,8 +618,22 @@ class LiveConnectionController(
         }
     }
 
+    private fun ownerFor(saved: SavedConnection): SessionOwner = SessionOwner(
+        id = saved.id,
+        method = saved.authenticationMethod,
+        credentialId = saved.credentialId,
+        primaryUrl = saved.primary.url,
+        primaryFingerprint = saved.primaryFingerprint,
+        backupUrl = saved.localBackup?.url,
+        backupFingerprint = saved.backupFingerprint,
+    )
+
+    private fun reusableSession(saved: SavedConnection): RequestAuthentication? =
+        session.takeIf { sessionOwner == ownerFor(saved) }
+
     private fun forgetSession() {
         session = null
+        sessionOwner = null
         certificate = null
         challenge = null
         challengeAddress = null
@@ -558,11 +671,24 @@ class LiveConnectionController(
     }
 }
 
+private data class SessionOwner(
+    val id: String,
+    val method: AuthenticationMethod,
+    val credentialId: String,
+    val primaryUrl: String,
+    val primaryFingerprint: String,
+    val backupUrl: String?,
+    val backupFingerprint: String?,
+)
+
 private const val BACKUP_FALLBACK_NOTE =
     "The primary address isn’t responding. Trying your verified local backup…"
 private const val BACKUP_UNVERIFIED_NOTE =
     "Local backup is unverified. Automatic fallback is off."
 private const val BACKUP_VERIFIED_NOTE = "Local backup certificate verified."
+private const val BACKUP_SAVED_UNVERIFIED_NOTE =
+    "Local backup is saved but unverified. Automatic fallback is off until its certificate " +
+        "matches the primary."
 private const val BACKUP_MISMATCH =
     "The backup certificate does not match the primary. No credentials were sent."
 private const val BOTH_UNREACHABLE =

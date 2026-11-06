@@ -13,6 +13,7 @@ import com.prady.proxmie.domain.connections.PasswordCredential
 import com.prady.proxmie.domain.connections.RequestAuthentication
 import com.prady.proxmie.domain.connections.SecondFactor
 import com.prady.proxmie.domain.connections.SecondFactorChallenge
+import com.prady.proxmie.domain.connections.SecondFactorRequired
 import com.prady.proxmie.domain.connections.TicketAuthentication
 import com.prady.proxmie.domain.operations.GuestAction
 import com.prady.proxmie.domain.operations.GuestOperation
@@ -149,11 +150,21 @@ class FakeProxmoxTransport(
         return inspectCertificate
     }
 
+    var loginCalls = 0
+    var loginChallenge: SecondFactorChallenge? = null
+    var loginSession: TicketAuthentication? = null
+    var completeSecondFactorCalls = 0
+    var completedSession: TicketAuthentication? = null
+
     override suspend fun login(
         address: ServerAddress,
         credential: PasswordCredential,
         certificate: CertificateDetails,
-    ): TicketAuthentication = throw UnsupportedOperationException()
+    ): TicketAuthentication {
+        loginCalls++
+        loginChallenge?.let { throw SecondFactorRequired(it) }
+        return loginSession ?: throw UnsupportedOperationException()
+    }
 
     override suspend fun completeSecondFactor(
         address: ServerAddress,
@@ -161,7 +172,10 @@ class FakeProxmoxTransport(
         factor: SecondFactor,
         code: String,
         certificate: CertificateDetails,
-    ): TicketAuthentication = throw UnsupportedOperationException()
+    ): TicketAuthentication {
+        completeSecondFactorCalls++
+        return completedSession ?: throw UnsupportedOperationException()
+    }
 
     override suspend fun renew(
         address: ServerAddress,
@@ -171,12 +185,14 @@ class FakeProxmoxTransport(
 
     /** Overrides the fixed version/permission payload when a test needs a grant. */
     var readPayload: Any? = null
+    var readCalls = 0
 
     override suspend fun read(
         address: ServerAddress,
         token: RequestAuthentication,
         certificate: CertificateDetails,
     ): Map<String, Any?> {
+        readCalls++
         guard()
         return readPayload as? Map<String, Any?> ?: fixtureReadData()
     }
