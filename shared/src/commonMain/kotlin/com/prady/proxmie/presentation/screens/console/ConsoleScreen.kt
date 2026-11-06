@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +89,12 @@ fun ConsoleScreen(
 
     LaunchedEffect(guest, inventory.fresh) {
         viewModel.sync(guest, inventory.fresh)
+    }
+    // The console reads the same live inventory as Guest Detail; without this
+    // lease a fresh entry would have no guest to gate or name.
+    DisposableEffect(inventoryViewModel) {
+        inventoryViewModel.startMonitoring()
+        onDispose { inventoryViewModel.stopMonitoring() }
     }
 
     PushedPage(
