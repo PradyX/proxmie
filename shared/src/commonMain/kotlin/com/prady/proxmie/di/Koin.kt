@@ -83,6 +83,16 @@ fun appModules() = module {
         com.prady.proxmie.data.companion.BackupEvidenceRepository(get(), get(), get())
     }
     single { com.prady.proxmie.data.notifications.AlertStore(store = get()) }
+    single<com.prady.proxmie.data.connections.ConnectionRemover> {
+        com.prady.proxmie.data.connections.ConnectionRemoval(
+            live = get(),
+            alerts = get(),
+            preferences = get(),
+            history = get(),
+            restoreJournal = get(),
+            presets = get(),
+        )
+    }
     single<AlertNotificationDelivery> { platformAlertNotificationDelivery() }
     single {
         AlertMonitor(
@@ -160,7 +170,7 @@ fun appModules() = module {
     viewModel { com.prady.proxmie.presentation.screens.history.NotificationsViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.notifications.NotificationPreferencesViewModel(get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.monitoring.ObserverSetupViewModel(get(), get()) }
-    viewModel { com.prady.proxmie.presentation.screens.settings.SettingsViewModel(get()) }
+    viewModel { com.prady.proxmie.presentation.screens.settings.SettingsViewModel(get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.services.ServiceLinksViewModel(get(), get(), get(), get()) }
 }
 

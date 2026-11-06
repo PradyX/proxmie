@@ -35,6 +35,20 @@ class RestoreJournal(
         return decode(raw)
     }
 
+    /** Deletes only the records owned by [connectionId], keeping older profiles'. */
+    suspend fun forgetConnection(connectionId: String) {
+        if (connectionId.isEmpty()) return
+        try {
+            val current = load()
+            val kept = current.filterNot { it.connectionId == connectionId }
+            if (kept.size != current.size) save(kept)
+        } catch (failure: ConnectionFailure) {
+            throw failure
+        } catch (_: Exception) {
+            throw failure()
+        }
+    }
+
     suspend fun save(records: List<RestoreRecord>) {
         val raw = encode(records)
         decode(raw)

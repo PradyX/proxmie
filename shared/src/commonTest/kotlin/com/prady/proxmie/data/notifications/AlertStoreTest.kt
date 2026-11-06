@@ -66,6 +66,19 @@ class AlertStoreTest {
     }
 
     @Test
+    fun removingOneConnectionKeepsTheOthersLedger() = runTest {
+        val memory = AlertMemoryPreferences()
+        val store = AlertStore(memory)
+        store.save(CONNECTION, AlertState())
+        store.save(OTHER, AlertState())
+
+        store.remove(CONNECTION)
+
+        assertTrue(AlertStore.key(CONNECTION) !in memory.values)
+        assertTrue(AlertStore.key(OTHER) in memory.values)
+    }
+
+    @Test
     fun aCorruptLedgerStartsEmpty() = runTest {
         val memory = AlertMemoryPreferences()
         memory.values[AlertStore.key(CONNECTION)] = "{not json"

@@ -344,14 +344,62 @@ class LiveConnectionController(
         )
     }
 
-    /** Clears the in-memory session without touching the saved profile. */
-    fun disconnect() {
+    /** Clears the session and disables auto-connect, keeping the saved profile. */
+    suspend fun disconnect(): Boolean {
+        val saved = _state.value.saved ?: return false
+        forgetSession()
+        _state.update {
+            it.copy(
+                phase = LivePhase.disconnected,
+                verification = null,
+                secondFactor = null,
+                failure = null,
+            )
+        }
+        return try {
+            val updated = saved.copy(autoConnect = false)
+            store.saveMetadata(updated)
+            _state.update { state ->
+                if (state.saved?.id == saved.id) state.copy(saved = updated) else state
+            }
+            true
+        } catch (failure: ConnectionFailure) {
+            _state.update { it.copy(phase = LivePhase.failed, failure = failure) }
+            false
+        }
+    }
+
+    /** Deletes the saved profile and credentials after clearing the session. */
+    suspend fun remove(): Boolean {
+        val saved = _state.value.saved ?: return false
+        forgetSession()
+        _state.update {
+            it.copy(
+                phase = LivePhase.disconnected,
+                verification = null,
+                secondFactor = null,
+                failure = null,
+            )
+        }
+        return try {
+            store.remove(saved.id)
+            _state.value = LiveConnectionState()
+            true
+        } catch (failure: ConnectionFailure) {
+            _state.update { it.copy(saved = saved, phase = LivePhase.failed, failure = failure) }
+            false
+        }
+    }
+
+    private fun forgetSession() {
         session = null
         certificate = null
         challenge = null
-        _state.update {
-            it.copy(phase = LivePhase.disconnected, verification = null, secondFactor = null)
-        }
+        challengeAddress = null
+        challengeCredential = null
+        challengeName = null
+        challengeKind = null
+        challengeBackup = null
     }
 
     /** True when the failure is a fresh, currently valid certificate to review. */

@@ -4,7 +4,10 @@ import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.ApiToken
 import com.prady.proxmie.domain.connections.ConnectionCredential
+import com.prady.proxmie.domain.connections.ConnectionFailure
+import com.prady.proxmie.domain.connections.ConnectionProblem
 import com.prady.proxmie.domain.connections.ConnectionRoute
+import com.prady.proxmie.domain.connections.LiveConnectionState
 import com.prady.proxmie.domain.connections.LivePhase
 import com.prady.proxmie.domain.connections.SavedConnection
 import com.prady.proxmie.testing.FakeProxmoxTransport
@@ -13,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val SAVED_PIN =
@@ -22,17 +26,29 @@ private const val SAVED_PIN =
  * The saved inventory and credential are all restore needs; the transport is
  * the boundary where the reviewed leaf has to appear.
  */
-private class SavedStore(private val saved: SavedConnection) : ConnectionStore {
-    override suspend fun load(): SavedConnection = saved
+private class SavedStore(initial: SavedConnection) : ConnectionStore {
+    var saved: SavedConnection? = initial
+    var removed: String? = null
+    var failRemove: ConnectionFailure? = null
+
+    override suspend fun load(): SavedConnection? = saved
 
     override suspend fun credentialFor(profile: SavedConnection): ConnectionCredential =
         ApiToken(profile.tokenId, "synthetic-not-a-real-token")
 
-    override suspend fun save(profile: SavedConnection, credential: ConnectionCredential) = Unit
+    override suspend fun save(profile: SavedConnection, credential: ConnectionCredential) {
+        saved = profile
+    }
 
-    override suspend fun saveMetadata(profile: SavedConnection) = Unit
+    override suspend fun saveMetadata(profile: SavedConnection) {
+        saved = profile
+    }
 
-    override suspend fun remove(id: String) = Unit
+    override suspend fun remove(id: String) {
+        failRemove?.let { throw it }
+        removed = id
+        saved = null
+    }
 }
 
 class LiveConnectionControllerTest {
@@ -125,6 +141,50 @@ class LiveConnectionControllerTest {
         assertTrue(result.backupAttempted)
         assertEquals("https://backup.lab:8006", controller.state.value.verification?.activeUrl)
         assertEquals(backup, transport.inspectAddresses.last())
+    }
+
+    @Test
+    fun disconnectDisablesAutoConnectButKeepsTheProfile() = runTest {
+        val store = SavedStore(saved(SAVED_PIN))
+        val controller = LiveConnectionController(ProxmoxClient(FakeProxmoxTransport()), store)
+        assertTrue(controller.restore())
+
+        assertTrue(controller.disconnect())
+
+        assertEquals(false, store.saved?.autoConnect)
+        assertEquals(false, controller.state.value.saved?.autoConnect)
+        assertEquals(LivePhase.disconnected, controller.state.value.phase)
+        assertNotNull(controller.state.value.saved)
+    }
+
+    @Test
+    fun removeDeletesTheProfileAndClearsTheLiveState() = runTest {
+        val store = SavedStore(saved(SAVED_PIN))
+        val controller = LiveConnectionController(ProxmoxClient(FakeProxmoxTransport()), store)
+        assertTrue(controller.restore())
+        val id = assertNotNull(store.saved).id
+
+        assertTrue(controller.remove())
+
+        assertEquals(id, store.removed)
+        assertNull(store.saved)
+        assertEquals(LiveConnectionState(), controller.state.value)
+    }
+
+    @Test
+    fun aFailedRemoveKeepsTheProfileAndReportsTheStorageFailure() = runTest {
+        val store = SavedStore(saved(SAVED_PIN))
+        val controller = LiveConnectionController(ProxmoxClient(FakeProxmoxTransport()), store)
+        assertTrue(controller.restore())
+        store.failRemove = ConnectionFailure(
+            ConnectionProblem.storage,
+            "Synthetic removal failure",
+        )
+
+        assertFalse(controller.remove())
+
+        assertNotNull(store.saved)
+        assertEquals(ConnectionProblem.storage, controller.state.value.failure?.problem)
     }
 
     @Test

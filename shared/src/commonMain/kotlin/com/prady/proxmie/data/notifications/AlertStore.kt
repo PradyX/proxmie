@@ -43,6 +43,12 @@ class AlertStore(
         }
     }
 
+    /** Deletes one connection's ledger and watch state. */
+    suspend fun remove(connectionId: String) {
+        if (connectionId.isEmpty()) return
+        store?.remove(key(connectionId))
+    }
+
     suspend fun save(connectionId: String, state: AlertState) {
         val preferenceStore = store ?: return
         if (connectionId.isEmpty()) return

@@ -88,9 +88,10 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 }
 
                 NavigationEvent.ResetToConnections -> {
-                    live.disconnect()
-                    navController.navigate(ServerSetup) {
-                        popUpTo<Rack> { inclusive = true }
+                    if (live.state.value.saved == null || live.disconnect()) {
+                        navController.navigate(ServerSetup) {
+                            popUpTo<Rack> { inclusive = true }
+                        }
                     }
                 }
 

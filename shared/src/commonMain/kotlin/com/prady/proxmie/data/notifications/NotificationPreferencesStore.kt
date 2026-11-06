@@ -74,6 +74,12 @@ class NotificationPreferencesStore(
         }
     }
 
+    /** Deletes one connection's notification preferences. */
+    suspend fun remove(connectionId: String) {
+        if (connectionId.isEmpty()) return
+        store?.remove(key(connectionId))
+    }
+
     suspend fun save(connectionId: String, preferences: NotificationPreferences) {
         val preferenceStore = store ?: return
         if (connectionId.isEmpty()) return

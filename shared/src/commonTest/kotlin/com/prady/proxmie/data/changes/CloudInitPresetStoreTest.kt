@@ -105,6 +105,18 @@ class CloudInitPresetStoreTest {
     }
 
     @Test
+    fun removingAConnectionForgetsOnlyItsPresets() = runTest {
+        val store = CloudInitPresetStore()
+        store.save(preset("preset-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", PEER))
+        store.save(preset("preset-ffffffffffffffffffffffffffffffff", "server-cccccccccccccccccccccccccccccccc"))
+
+        store.removeConnection(PEER)
+
+        assertTrue(store.forConnection(PEER).isEmpty())
+        assertEquals(1, store.forConnection("server-cccccccccccccccccccccccccccccccc").size)
+    }
+
+    @Test
     fun removingForgetsOnePresetAndKeepsTheRest() = runTest {
         val store = CloudInitPresetStore()
         store.save(preset("preset-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", PEER))

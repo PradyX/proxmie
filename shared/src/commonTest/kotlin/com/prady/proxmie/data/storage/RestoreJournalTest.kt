@@ -32,9 +32,10 @@ private fun record(
     id: String = "restore-" + "a".repeat(32),
     phase: OperationPhase = OperationPhase.accepted,
     taskId: String? = TASK,
+    connectionId: String = "server-" + "b".repeat(32),
 ) = RestoreRecord(
     id = id,
-    connectionId = "server-" + "b".repeat(32),
+    connectionId = connectionId,
     serverName = "Home lab",
     node = "pve",
     kind = RestoreKind.vm,
@@ -65,6 +66,21 @@ class RestoreJournalTest {
         assertEquals(original.taskId, loaded.taskId)
         assertEquals(original.routes, loaded.routes)
         assertTrue(store.value!!.contains("schemaVersion"))
+    }
+
+    @Test
+    fun forgettingOneConnectionKeepsAnotherConnectionsRestore() = runTest {
+        val journal = RestoreJournal(MemoryStore())
+        val target = record(id = "restore-" + "a".repeat(32))
+        val other = record(
+            id = "restore-" + "c".repeat(32),
+            connectionId = "server-" + "d".repeat(32),
+        )
+        journal.save(listOf(target, other))
+
+        journal.forgetConnection(target.connectionId)
+
+        assertEquals(listOf(other.id), journal.load().map { it.id })
     }
 
     @Test

@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +26,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,11 +67,21 @@ fun SettingsScreen(
     live: LiveConnectionController = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val removal by viewModel.removal.collectAsStateWithLifecycle()
     val connection by live.state.collectAsStateWithLifecycle()
+    LaunchedEffect(removal.removed) {
+        if (removal.removed) {
+            viewModel.consumeRemovalResult()
+            onDisconnect()
+        }
+    }
 
     SettingsContent(
         state = state,
         saved = connection.saved,
+        removal = removal,
+        failure = connection.failure?.message,
+        onRemove = viewModel::removeConnection,
         onMode = viewModel::setMode,
         onAccent = viewModel::setAccent,
         onSurface = viewModel::setSurface,
@@ -87,6 +103,9 @@ fun SettingsScreen(
 fun SettingsContent(
     state: AppearancePreferences,
     saved: SavedConnection?,
+    removal: ConnectionRemovalState,
+    failure: String?,
+    onRemove: () -> Unit,
     onMode: (ThemeMode) -> Unit,
     onAccent: (Accent) -> Unit,
     onSurface: (SurfaceStyle) -> Unit,
@@ -103,6 +122,7 @@ fun SettingsContent(
     onLicences: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var confirmRemove by remember { mutableStateOf(false) }
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -146,6 +166,22 @@ fun SettingsContent(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = onEditServer) { Text("Edit server") }
                         TextButton(onClick = onDisconnect) { Text("Disconnect") }
+                    }
+                    TextButton(
+                        onClick = { confirmRemove = true },
+                        enabled = !removal.removing,
+                    ) {
+                        Text(
+                            if (removal.removing) "Removing…" else "Remove connection",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    (failure ?: removal.error)?.let { message ->
+                        Text(
+                            message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                 }
             }
@@ -297,6 +333,36 @@ fun SettingsContent(
             }
         }
 
+        if (confirmRemove && saved != null) {
+            AlertDialog(
+                onDismissRequest = { if (!removal.removing) confirmRemove = false },
+                title = { Text("Remove ${saved.name}?") },
+                text = {
+                    Text(
+                        "Remove ${saved.primary.url}, its saved credentials, notification " +
+                            "preferences and local notification/operation history from this " +
+                            "device? Server tasks can continue after removal. This does not " +
+                            "revoke access in Proxmox.",
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            confirmRemove = false
+                            onRemove()
+                        },
+                        enabled = !removal.removing,
+                    ) { Text("Remove saved data") }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { confirmRemove = false },
+                        enabled = !removal.removing,
+                    ) { Text("Keep connection") }
+                },
+            )
+        }
+
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("About Proxmie", style = MaterialTheme.typography.titleMedium)
@@ -329,6 +395,9 @@ private fun SettingsContentPreview() {
         SettingsContent(
             state = AppearancePreferences.Default,
             saved = null,
+            removal = ConnectionRemovalState(),
+            failure = null,
+            onRemove = {},
             onMode = {},
             onAccent = {},
             onSurface = {},

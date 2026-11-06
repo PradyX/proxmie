@@ -75,6 +75,21 @@ class CloudInitPresetStore(
         persist()
     }
 
+    /** Forgets every preset owned by one connection. */
+    suspend fun removeConnection(connectionId: String) {
+        if (connectionId.isEmpty()) return
+        _presets.update { current ->
+            current.filterNot { it.connectionId == connectionId }
+        }
+        try {
+            persist()
+        } catch (failure: ConnectionFailure) {
+            throw failure
+        } catch (_: Exception) {
+            throw storageFailure
+        }
+    }
+
     private suspend fun persist() {
         val store = store ?: return
         val rows = _presets.value.map { preset ->

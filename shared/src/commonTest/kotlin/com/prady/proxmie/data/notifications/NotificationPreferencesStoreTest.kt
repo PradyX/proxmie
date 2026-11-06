@@ -66,6 +66,19 @@ class NotificationPreferencesStoreTest {
     }
 
     @Test
+    fun removingOneConnectionKeepsTheOthersPreferences() = runTest {
+        val memory = MemoryPreferences()
+        val store = NotificationPreferencesStore(memory)
+        store.save(CONNECTION, NotificationPreferences.Default)
+        store.save(OTHER, NotificationPreferences.Default)
+
+        store.remove(CONNECTION)
+
+        assertTrue(NotificationPreferencesStore.key(CONNECTION) !in memory.values)
+        assertTrue(NotificationPreferencesStore.key(OTHER) in memory.values)
+    }
+
+    @Test
     fun aCorruptDocumentStartsFromDefaults() = runTest {
         val memory = MemoryPreferences()
         memory.values[NotificationPreferencesStore.key(CONNECTION)] = "{not json"
