@@ -219,6 +219,60 @@ class ScriptsViewModelTest {
     }
 
     @Test
+    fun attachLoadsTheServerSuggestedCloneId() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply { nextIdPayload = "151" }
+        val vm = viewModel(transport, connected(transport))
+        attached(vm)
+        assertEquals(151L, vm.state.value.suggestedCloneId)
+        assertEquals(1, transport.nextIdCalls)
+    }
+
+    @Test
+    fun cloneOptionsReachTheCloneRequest() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = configurationPayload()
+            clonePayload = "UPID:pve1:0000ABCD:00000001:00000002:qmclone:100:root@pam:"
+            taskStatusPayload = mapOf(
+                "upid" to clonePayload,
+                "node" to "pve1",
+                "id" to 100,
+                "type" to "qmclone",
+                "status" to "stopped",
+                "exitstatus" to "OK",
+            )
+        }
+        val vm = viewModel(transport, connected(transport))
+        attached(vm)
+        val body = mapOf(
+            "newid" to 117L, "name" to "web-copy", "full" to 1,
+            "storage" to "local-lvm", "snapname" to "before-upgrade",
+            "format" to "qcow2", "target" to "pve2",
+        )
+        vm.requestClone(body)
+        advanceUntilIdle()
+        assertEquals("pve2", vm.state.value.pendingClone?.destination?.node)
+        vm.confirmClone()
+        advanceUntilIdle()
+
+        assertEquals(body, transport.cloneBodies.single())
+        assertEquals(TrackedTaskState.succeeded, vm.state.value.trackedTask?.state)
+    }
+
+    @Test
+    fun invalidCloneOptionsNeverReachTheServer() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport()
+        val vm = viewModel(transport, connected(transport))
+        attached(vm)
+        vm.requestClone(
+            mapOf("newid" to 150L, "name" to "web-copy", "full" to 1),
+        )
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.failure)
+        assertNull(vm.state.value.pendingClone)
+        assertEquals(0, transport.cloneCalls)
+    }
+
+    @Test
     fun searchNarrowsTheCatalog() = runTest(dispatcher) {
         val transport = FakeProxmoxTransport()
         val vm = viewModel(transport, connected(transport))
@@ -421,7 +475,12 @@ class ScriptsViewModelTest {
         val history = OperationHistoryStore()
         val vm = viewModel(transport, connected(transport), history)
         attached(vm)
-        vm.requestClone(mapOf("newid" to 117L, "node" to "pve1"))
+        vm.requestClone(
+            mapOf(
+                "newid" to 117L, "name" to "web-copy", "full" to 1,
+                "storage" to "local-lvm",
+            ),
+        )
         advanceUntilIdle()
         assertNotNull(vm.state.value.pendingClone)
         vm.confirmClone()
@@ -459,7 +518,10 @@ class ScriptsViewModelTest {
         val preset = vm.state.value.presets.single()
 
         vm.requestClone(
-            mapOf("newid" to 150L, "node" to "pve1", "name" to "web-copy"),
+            mapOf(
+                "newid" to 150L, "name" to "web-copy", "full" to 1,
+                "storage" to "local-lvm",
+            ),
             preset.id,
         )
         advanceUntilIdle()
@@ -488,7 +550,10 @@ class ScriptsViewModelTest {
         val vm = viewModel(transport, connected(transport))
         attached(vm)
         vm.requestClone(
-            mapOf("newid" to 150L, "node" to "pve1"),
+            mapOf(
+                "newid" to 150L, "name" to "web-copy", "full" to 1,
+                "storage" to "local-lvm",
+            ),
             "preset-00000000000000000000000000000000",
         )
         advanceUntilIdle()
@@ -525,7 +590,10 @@ class ScriptsViewModelTest {
         advanceUntilIdle()
         val preset = vm.state.value.presets.single()
         vm.requestClone(
-            mapOf("newid" to 150L, "node" to "pve1", "name" to "web-copy"),
+            mapOf(
+                "newid" to 150L, "name" to "web-copy", "full" to 1,
+                "storage" to "local-lvm",
+            ),
             preset.id,
         )
         advanceUntilIdle()

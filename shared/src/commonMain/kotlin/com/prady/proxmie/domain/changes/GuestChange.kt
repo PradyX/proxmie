@@ -1,8 +1,10 @@
 package com.prady.proxmie.domain.changes
 
+import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.connections.ConnectionVerification
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
+import com.prady.proxmie.domain.storage.StorageTarget
 import kotlin.time.Instant
 
 /**
@@ -84,6 +86,13 @@ data class PreparedGuestChange(
     val createdAt: Instant,
 )
 
+/** Flutter's clone name rule: 1–63 alphanumerics/hyphens, alphanumeric ends. */
+fun validCloneName(name: String): Boolean =
+    Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$").matches(name)
+
+/** Flutter truncates the source name to 48 characters, then appends "-copy". */
+fun defaultCloneName(sourceName: String): String = sourceName.take(48) + "-copy"
+
 /** A clone request, validated before any POST is attempted. */
 data class PreparedClone(
     val source: GuestTarget,
@@ -95,13 +104,21 @@ data class PreparedClone(
     val cloudInit: Map<String, String> = emptyMap(),
     val presetName: String? = null,
 ) {
-    /** The new guest the clone task should create. */
+    /**
+     * The new guest the clone task should create. Flutter sends `target` only
+     * for a cross-node clone, so the source node is the default.
+     */
     val destination: GuestTarget?
         get() {
-            val node = body["node"] as? String ?: return null
+            val node = (body["target"] ?: body["node"]) as? String ?: source.node
+            if (!StorageTarget.validSegment(node)) return null
             val id = (body["newid"] as? Number)?.toLong()
                 ?: (body["newid"] as? String)?.toLongOrNull()
                 ?: return null
             return GuestTarget(source.connectionId, node, source.kind, id)
         }
+
+    /** The requested guest name, using Proxmox's per-kind name key. */
+    val destinationName: String?
+        get() = body[if (source.kind == GuestKind.vm) "name" else "hostname"] as? String
 }

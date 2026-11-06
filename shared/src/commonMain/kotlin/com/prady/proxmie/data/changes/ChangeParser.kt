@@ -4,6 +4,7 @@ import com.prady.proxmie.domain.changes.CloudInitPreset
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestConfiguration
 import com.prady.proxmie.domain.changes.taskType
+import com.prady.proxmie.domain.changes.validCloneName
 import com.prady.proxmie.domain.changes.validSnapshotName
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.connections.ConnectionFailure
@@ -34,6 +35,7 @@ object ChangeParser {
     private val SIZE = Regex("""^\+?\d+(\.\d+)?[KMGT]?$""")
     private val NAME = Regex("""^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$""")
     private val TAG = Regex("""^[A-Za-z0-9_][A-Za-z0-9_.+-]{0,63}$""")
+    private val CLONE_FORMAT = setOf("raw", "qcow2", "vmdk")
     private val STARTUP = Regex("""^order=\d{1,6}(?:,up=\d{1,6})?(?:,down=\d{1,6})?$""")
     private val HEX_PART = Regex("""^[A-Fa-f0-9]{8,16}$""")
     private val TEMPLATE = Regex("""^(/[^\s]+|[A-Za-z0-9._-]+:\S+)$""")
@@ -45,8 +47,8 @@ object ChangeParser {
     )
 
     private val CLONE_KEYS = setOf(
-        "newid", "node", "name", "description", "storage", "full", "target", "pool",
-        "snapname", "format",
+        "newid", "node", "name", "hostname", "description", "storage", "full", "target",
+        "pool", "snapname", "format",
     )
 
     private val CLONE_CONFIG_KEYS = setOf("digest", "onboot", "delete") + CloudInitPreset.fields
@@ -145,19 +147,51 @@ object ChangeParser {
         }
     }
 
-    /** A clone names a new id, a target node and nothing a server would refuse. */
+    /**
+     * Mirrors Flutter's `CloneRequest.validate`: a new id, the per-kind name
+     * key, an online-node segment, a full copy with storage or a linked copy
+     * without storage/format, a ready snapshot name and a VM-only disk format.
+     */
     fun validateClone(source: GuestTarget, body: Map<String, Any?>) {
         if (!source.valid || body.isEmpty()) throw invalid
         if (body.keys.any { it !in CLONE_KEYS }) throw invalid
         val id = (body["newid"] as? Number)?.toLong()
             ?: (body["newid"] as? String)?.toLongOrNull()
             ?: throw invalid
-        if (id <= 0 || id > 999_999_999L || id == source.id) throw invalid
-        val node = body["node"] as? String ?: throw invalid
+        if (id < 100 || id > 999_999_999L || id == source.id) throw invalid
+
+        val node = when (val raw = body["target"] ?: body["node"]) {
+            null -> source.node
+            is String -> raw
+            else -> throw invalid
+        }
         if (!StorageTarget.validSegment(node)) throw invalid
-        body["name"]?.let { if (it !is String || !NAME.matches(it)) throw invalid }
-        body["storage"]?.let { if (it !is String || !StorageTarget.validSegment(it)) throw invalid }
-        body["full"]?.let { if (!isFlag(it)) throw invalid }
+        if (body.containsKey("node") && body["node"] != node) throw invalid
+
+        val nameKey = if (source.kind == GuestKind.vm) "name" else "hostname"
+        val otherNameKey = if (nameKey == "name") "hostname" else "name"
+        if (body.containsKey(otherNameKey)) throw invalid
+        val name = body[nameKey] as? String ?: throw invalid
+        if (!validCloneName(name)) throw invalid
+
+        val full = when (val raw = body["full"] ?: 1) {
+            is Boolean -> raw
+            1, "1" -> true
+            0, "0" -> false
+            else -> throw invalid
+        }
+        val storage = body["storage"]
+        val format = body["format"]
+        if (full) {
+            if (storage !is String || !StorageTarget.validSegment(storage)) throw invalid
+        } else if (storage != null || format != null) {
+            throw invalid
+        }
+        if (format != null) {
+            if (source.kind != GuestKind.vm || format !is String || format !in CLONE_FORMAT) {
+                throw invalid
+            }
+        }
         body["snapname"]?.let { if (it !is String || !validSnapshotName(it)) throw invalid }
         body["description"]?.let {
             if (it !is String || it.length > 256 || CONTROL.containsMatchIn(it)) throw invalid
@@ -341,6 +375,18 @@ object ChangeParser {
             )
         }
         return digest
+    }
+
+    /** `GET /cluster/nextid` returns a small string or number. */
+    fun nextGuestId(value: Any?): Long {
+        val id = when (value) {
+            is Number -> value.toDouble().takeIf { it.isFinite() && it % 1.0 == 0.0 }
+                ?.toLong()
+            is String -> value.toLongOrNull()
+            else -> null
+        } ?: throw invalid
+        if (id < 100 || id > 999_999_999L) throw invalid
+        return id
     }
 
     /** Validates the task id a change returns, against the change that was sent. */

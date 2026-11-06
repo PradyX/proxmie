@@ -220,6 +220,15 @@ class KtorProxmoxTransport(
         )
     }
 
+    override suspend fun nextId(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+    ): Any? = request(
+        address, token, certificate,
+        listOf("cluster/nextid"),
+    )["cluster/nextid"]
+
     override suspend fun resources(
         address: ServerAddress,
         token: RequestAuthentication,

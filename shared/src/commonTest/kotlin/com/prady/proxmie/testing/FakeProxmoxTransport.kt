@@ -95,12 +95,15 @@ class FakeProxmoxTransport(
     val backupRunBodies = mutableListOf<Pair<String, Map<String, Any?>>>()
     var changePayload: Any? = null
     var clonePayload: Any? = null
+    val cloneBodies = mutableListOf<Map<String, Any?>>()
     var createPayload: Any? = null
     var restorePayload: Any? = null
     var failRestore: ConnectionFailure? = null
     var restoreCalls = 0
     val restoreBodies = mutableListOf<Map<String, Any?>>()
 
+    var nextIdPayload: Any? = "150"
+    var nextIdCalls = 0
     var resourcesCalls = 0
     var actionCalls = 0
     var trackCalls = 0
@@ -166,6 +169,16 @@ class FakeProxmoxTransport(
     ): Map<String, Any?> {
         guard()
         return readPayload as? Map<String, Any?> ?: fixtureReadData()
+    }
+
+    override suspend fun nextId(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+    ): Any? {
+        nextIdCalls++
+        guard()
+        return nextIdPayload
     }
 
     override suspend fun resources(
@@ -436,6 +449,7 @@ class FakeProxmoxTransport(
         body: Map<String, Any?>,
     ): Any? {
         cloneCalls++
+        cloneBodies.add(body)
         guard()
         return clonePayload
     }

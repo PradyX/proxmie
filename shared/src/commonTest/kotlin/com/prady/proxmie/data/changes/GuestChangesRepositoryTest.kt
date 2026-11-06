@@ -275,7 +275,10 @@ class GuestChangesRepositoryTest {
             clonePayload = "UPID:pve1:0000ABCD:00000001:00000002:qmclone:100:root@pam:"
         }
         val repository = repo(transport)
-        val body = mapOf("newid" to 150, "node" to "pve1", "name" to "web-copy", "full" to 0)
+        val body = mapOf(
+            "newid" to 150, "name" to "web-copy", "full" to 1,
+            "storage" to "local-lvm",
+        )
         val plan = repository.prepareClone(
             address = ADDRESS,
             token = TOKEN,
@@ -285,9 +288,70 @@ class GuestChangesRepositoryTest {
             serverName = "Home lab",
             body = body,
         )
+        assertEquals("pve1", plan.destination?.node)
+        assertEquals("web-copy", plan.destinationName)
         val task = repository.clone(ADDRESS, TOKEN, FAKE_CERT, plan)
         assertEquals(1, transport.cloneCalls)
         assertEquals("UPID:pve1:0000ABCD:00000001:00000002:qmclone:100:root@pam:", task)
+    }
+
+    @Test
+    fun cloneOptionsArePassedThroughAndTheTargetNodeBecomesTheDestination() = runTest {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = cloneSourcePayload()
+            clonePayload = "UPID:pve1:0000ABCD:00000001:00000002:qmclone:100:root@pam:"
+        }
+        val body = mapOf(
+            "newid" to 150, "name" to "web-copy", "full" to 1,
+            "storage" to "local-lvm", "snapname" to "before-upgrade",
+            "format" to "qcow2", "target" to "pve2",
+        )
+        val plan = repo(transport).prepareClone(
+            address = ADDRESS,
+            token = TOKEN,
+            certificate = FAKE_CERT,
+            verification = verification(),
+            source = CLONE_SOURCE,
+            serverName = "Home lab",
+            body = body,
+        )
+        assertEquals("pve2", plan.destination?.node)
+        assertEquals("web-copy", plan.destinationName)
+        repo(transport).clone(ADDRESS, TOKEN, FAKE_CERT, plan)
+        assertEquals(body, transport.cloneBodies.single())
+    }
+
+    @Test
+    fun aLinkedCloneNeedsATemplateSource() = runTest {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = configurationPayload()
+            clonePayload = "UPID:pve1:0000ABCD:00000001:00000002:qmclone:100:root@pam:"
+        }
+        val failure = assertFailsWith<ConnectionFailure> {
+            repo(transport).prepareClone(
+                address = ADDRESS,
+                token = TOKEN,
+                certificate = FAKE_CERT,
+                verification = verification(),
+                source = TARGET,
+                serverName = "Home lab",
+                body = mapOf("newid" to 150, "name" to "web-copy", "full" to 0),
+            )
+        }
+        assertEquals(ConnectionProblem.unsupported, failure.problem)
+        assertEquals(0, transport.cloneCalls)
+    }
+
+    @Test
+    fun theSuggestedCloneIdIsValidatedBeforeUse() = runTest {
+        val transport = FakeProxmoxTransport().apply { nextIdPayload = "151" }
+        assertEquals(151L, repo(transport).suggestCloneId(ADDRESS, TOKEN, FAKE_CERT))
+        assertEquals(1, transport.nextIdCalls)
+
+        val invalid = FakeProxmoxTransport().apply { nextIdPayload = "99" }
+        assertFailsWith<ConnectionFailure> {
+            repo(invalid).suggestCloneId(ADDRESS, TOKEN, FAKE_CERT)
+        }
     }
 
     @Test
@@ -313,7 +377,10 @@ class GuestChangesRepositoryTest {
             verification = verification(),
             source = CLONE_SOURCE,
             serverName = "Home lab",
-            body = mapOf("newid" to 150, "node" to "pve1", "name" to "web-copy"),
+            body = mapOf(
+                "newid" to 150, "name" to "web-copy", "full" to 1,
+                "storage" to "local-lvm",
+            ),
             preset = preset,
         )
         assertEquals("operator", plan.cloudInit["ciuser"])
@@ -352,7 +419,10 @@ class GuestChangesRepositoryTest {
                 verification = verification(),
                 source = CLONE_SOURCE,
                 serverName = "Home lab",
-                body = mapOf("newid" to 150, "node" to "pve1"),
+                body = mapOf(
+                    "newid" to 150, "name" to "web-copy", "full" to 1,
+                    "storage" to "local-lvm",
+                ),
                 preset = preset,
             )
         }

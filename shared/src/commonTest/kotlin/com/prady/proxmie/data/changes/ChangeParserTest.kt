@@ -1,6 +1,7 @@
 package com.prady.proxmie.data.changes
 
 import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.changes.defaultCloneName
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.operations.GuestTarget
@@ -205,18 +206,106 @@ class ChangeParserTest {
     }
 
     @Test
-    fun cloneMustPickAFreeIdAndAValidNode() {
-        ChangeParser.validateClone(target, mapOf("newid" to 150, "node" to "pve1", "name" to "web-copy"))
+    fun cloneMustPickAFreeIdANameAndAValidTarget() {
+        val valid = mapOf(
+            "newid" to 150, "name" to "web-copy", "full" to 1, "storage" to "local-lvm",
+        )
+        ChangeParser.validateClone(target, valid)
+        // Flutter adds target only for a cross-node clone; node remains accepted
+        // for older persisted bodies and must agree with target when both exist.
+        ChangeParser.validateClone(
+            target,
+            mapOf(
+                "newid" to 150, "name" to "web-copy", "full" to 1,
+                "storage" to "local-lvm", "target" to "pve2",
+            ),
+        )
         assertFailsWith<ConnectionFailure> {
             // Cloning onto itself would overwrite the source.
-            ChangeParser.validateClone(target, mapOf("newid" to 100, "node" to "pve1"))
+            ChangeParser.validateClone(target, valid + ("newid" to 100))
         }
         assertFailsWith<ConnectionFailure> {
-            ChangeParser.validateClone(target, mapOf("newid" to 150, "node" to "../etc"))
+            ChangeParser.validateClone(target, valid + ("newid" to 99))
         }
         assertFailsWith<ConnectionFailure> {
-            ChangeParser.validateClone(target, mapOf("newid" to 150, "node" to "pve1", "bogus" to 1))
+            ChangeParser.validateClone(target, valid + ("target" to "../etc"))
         }
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.validateClone(
+                target,
+                valid + ("target" to "pve2") + ("node" to "pve1"),
+            )
+        }
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.validateClone(target, valid + ("bogus" to 1))
+        }
+    }
+
+    @Test
+    fun cloneOptionsFollowFluttersRules() {
+        val base = mapOf("newid" to 150, "name" to "web-copy")
+        ChangeParser.validateClone(
+            target,
+            base + mapOf(
+                "full" to 1, "storage" to "local-lvm", "snapname" to "before-upgrade",
+                "format" to "qcow2", "target" to "pve2",
+            ),
+        )
+        ChangeParser.validateClone(target, base + ("full" to 0))
+        // Flutter's form starts in full-copy mode; an omitted flag means full.
+        ChangeParser.validateClone(target, base + ("storage" to "local-lvm"))
+
+        val invalid = listOf(
+            base + ("full" to 1), // full needs storage
+            base + mapOf("full" to 0, "storage" to "local-lvm"), // linked forbids storage
+            base + mapOf("full" to 0, "format" to "raw"), // linked forbids format
+            base + mapOf("full" to 1, "storage" to "local-lvm", "format" to "vhd"),
+            base + mapOf("full" to 1, "storage" to "local-lvm", "snapname" to "current"),
+            base + mapOf("full" to 1, "storage" to "local-lvm", "format" to "raw", "hostname" to "web-copy"),
+            base + mapOf("full" to 2, "storage" to "local-lvm"),
+            base + ("name" to "web_copy"), // Flutter's clone name is stricter than edit names
+        )
+        invalid.forEach { body ->
+            assertFailsWith<ConnectionFailure> { ChangeParser.validateClone(target, body) }
+        }
+    }
+
+    @Test
+    fun containersCloneWithHostnameAndNoVmFormat() {
+        val container = GuestTarget("conn-1", "pve1", GuestKind.container, 101)
+        ChangeParser.validateClone(
+            container,
+            mapOf(
+                "newid" to 151, "hostname" to "ct-copy", "full" to 1,
+                "storage" to "local-lvm",
+            ),
+        )
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.validateClone(
+                container,
+                mapOf("newid" to 151, "name" to "ct-copy", "full" to 1, "storage" to "local-lvm"),
+            )
+        }
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.validateClone(
+                container,
+                mapOf(
+                    "newid" to 151, "hostname" to "ct-copy", "full" to 1,
+                    "storage" to "local-lvm", "format" to "raw",
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun cloneDefaultsMatchFlutter() {
+        assertEquals("web-copy", defaultCloneName("web"))
+        assertEquals("a".repeat(48) + "-copy", defaultCloneName("a".repeat(60)))
+        assertEquals(150L, ChangeParser.nextGuestId("150"))
+        assertEquals(151L, ChangeParser.nextGuestId(151))
+        assertFailsWith<ConnectionFailure> { ChangeParser.nextGuestId("99") }
+        assertFailsWith<ConnectionFailure> { ChangeParser.nextGuestId("1.5") }
+        assertFailsWith<ConnectionFailure> { ChangeParser.nextGuestId(null) }
     }
 
     @Test

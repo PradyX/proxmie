@@ -41,6 +41,13 @@ class GuestChangesRepository(
             "network device and one cloud-init drive.",
     )
 
+    /** The server's suggested free guest id, validated before the form uses it. */
+    suspend fun suggestCloneId(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+    ): Long = ChangeParser.nextGuestId(transport.nextId(address, token, certificate))
+
     /** The snapshot list and whether this guest can take new ones. */
     suspend fun snapshots(
         address: ServerAddress,
@@ -227,6 +234,26 @@ class GuestChangesRepository(
             source,
             transport.guestConfiguration(address, token, certificate, source),
         )
+        val full = when (val value = body["full"] ?: 1) {
+            is Boolean -> value
+            1, "1" -> true
+            0, "0" -> false
+            else -> throw ChangeParser.invalid
+        }
+        val snapshot = body["snapname"]
+        if (sourceConfiguration.locked ||
+            (!full && !sourceConfiguration.template) ||
+            (source.kind == GuestKind.container &&
+                sourceConfiguration.current["status"] == "running" &&
+                snapshot == null)
+        ) {
+            throw ConnectionFailure(
+                ConnectionProblem.unsupported,
+                "This guest cannot be cloned with these options. A linked clone needs a " +
+                    "template source, a running container needs a snapshot, and a locked " +
+                    "guest cannot be cloned.",
+            )
+        }
         val cloudInit = preset?.let { selected ->
             if (selected.connectionId != source.connectionId) throw CloudInitPreset.invalid
             val values = selected.configuration
@@ -321,7 +348,7 @@ class GuestChangesRepository(
         ) {
             throw ChangeParser.invalid
         }
-        val expectedName = prepared.body["name"] as? String
+        val expectedName = prepared.destinationName
         if (expectedName != null && configuration.name != expectedName) {
             throw ChangeParser.invalid
         }

@@ -48,6 +48,7 @@ data class ScriptsUiState(
     val query: String = "",
     val plan: InstallPlan? = null,
     val presets: List<CloudInitPreset> = emptyList(),
+    val suggestedCloneId: Long? = null,
     val clonePresetSupported: Boolean = false,
     val cloneConfiguration: PreparedClone? = null,
     val cloneConfigAttempted: Boolean = false,
@@ -134,10 +135,12 @@ class ScriptsViewModel(
                 snapshots = null, pendingChange = null, pendingClone = null,
                 pendingDelete = null, receipt = null, deletePhase = null,
                 trackedTask = null, failure = null, clonePresetSupported = false,
-                cloneConfiguration = null, cloneConfigAttempted = false,
+                suggestedCloneId = null, cloneConfiguration = null,
+                cloneConfigAttempted = false,
             )
         }
         loadCloneSupport()
+        loadCloneSuggestion()
         loadSnapshots()
         refreshCatalog()
     }
@@ -155,6 +158,30 @@ class ScriptsViewModel(
                 false
             }
             _state.update { if (it.target == target) it.copy(clonePresetSupported = supported) else it }
+        }
+    }
+
+    /** Flutter fills the clone form with the server's suggested free id. */
+    private fun loadCloneSuggestion() {
+        val target = _state.value.target ?: return
+        val found = context() ?: return
+        viewModelScope.launch {
+            try {
+                val id = changes.suggestCloneId(
+                    found.address, found.token, found.certificate,
+                )
+                _state.update {
+                    if (it.target == target) it.copy(suggestedCloneId = id) else it
+                }
+            } catch (failure: ConnectionFailure) {
+                _state.update {
+                    if (it.target == target) {
+                        it.copy(failure = it.failure ?: failure.message)
+                    } else {
+                        it
+                    }
+                }
+            }
         }
     }
 

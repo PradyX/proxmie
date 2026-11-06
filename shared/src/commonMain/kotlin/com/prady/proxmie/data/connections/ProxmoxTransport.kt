@@ -50,6 +50,13 @@ interface ProxmoxTransport {
         certificate: CertificateDetails,
     ): Map<String, Any?>
 
+    /** `GET /cluster/nextid` — the server's suggested free guest id. */
+    suspend fun nextId(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+    ): Any?
+
     /** Authenticated, read-only inventory. The origin and leaf are already verified. */
     suspend fun resources(
         address: ServerAddress,

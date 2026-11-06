@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,6 +16,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -31,19 +34,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.domain.changes.CloudInitPreset
+import com.prady.proxmie.domain.changes.defaultCloneName
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestSnapshots
 import com.prady.proxmie.domain.changes.TrackedTask
 import com.prady.proxmie.domain.changes.TrackedTaskState
+import com.prady.proxmie.domain.changes.validCloneName
 import com.prady.proxmie.domain.changes.validSnapshotName
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.inventory.LiveGuest
+import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.domain.scripts.InstallPlan
+import com.prady.proxmie.domain.storage.StorageMount
+import com.prady.proxmie.domain.storage.StorageStatus
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
@@ -67,6 +76,10 @@ fun ScriptsScreen(
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val guest = inventory.snapshot?.guests?.firstOrNull { it.key == guestKey }
+    val nodes = inventory.snapshot?.nodes
+        ?.filter { it.status == NodeStatus.online }
+        ?.map { it.name }
+        .orEmpty()
 
     LaunchedEffect(guest) {
         if (guest != null) {
@@ -98,6 +111,8 @@ fun ScriptsScreen(
         ScriptsContent(
             guest = guest,
             state = state,
+            nodes = nodes,
+            storages = inventory.snapshot?.storages.orEmpty(),
             onReloadSnapshots = viewModel::loadSnapshots,
             onRefreshCatalog = viewModel::refreshCatalog,
             onSearch = viewModel::search,
@@ -126,6 +141,8 @@ fun ScriptsScreen(
 fun ScriptsContent(
     guest: LiveGuest,
     state: ScriptsUiState,
+    nodes: List<String> = emptyList(),
+    storages: List<StorageMount> = emptyList(),
     onReloadSnapshots: () -> Unit,
     onRefreshCatalog: () -> Unit,
     onSearch: (String) -> Unit,
@@ -338,7 +355,11 @@ fun ScriptsContent(
     }
     if (cloneDialog) {
         CloneDialog(
-            node = guest.node,
+            guest = guest,
+            nodes = nodes,
+            storages = storages,
+            snapshots = state.snapshots,
+            suggestedId = state.suggestedCloneId,
             presets = presets,
             presetSupported = state.clonePresetSupported,
             onDismiss = { cloneDialog = false },
@@ -389,7 +410,24 @@ fun ScriptsContent(
             title = { Text("Clone this guest?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val full = when (val value = pending.body["full"]) {
+                        0, "0", false -> false
+                        else -> true
+                    }
                     Text("The clone request was validated. Confirm to send it once.")
+                    Text("Source: ${pending.source.kind.name} ${pending.source.id} · ${pending.source.node}")
+                    pending.destination?.let { destination ->
+                        Text(
+                            "New guest: ${pending.destinationName ?: "—"} · " +
+                                "${destination.id} · ${destination.node}",
+                        )
+                    }
+                    Text(if (full) "Full copy" else "Linked clone")
+                    pending.body["storage"]?.let { Text("Storage: $it") }
+                    Text("Snapshot: ${pending.body["snapname"] ?: "Current state"}")
+                    pending.body["format"]?.let {
+                        Text("Format: $it. Proxmox may convert the copied disks.")
+                    }
                     if (pending.cloudInit.isNotEmpty()) {
                         Text("Cloud-init preset: ${pending.presetName ?: "Selected"}")
                         Text(
@@ -616,29 +654,142 @@ private fun SnapshotDialog(onDismiss: () -> Unit, onConfirm: (String, String) ->
 
 @Composable
 private fun CloneDialog(
-    node: String,
+    guest: LiveGuest,
+    nodes: List<String>,
+    storages: List<StorageMount>,
+    snapshots: GuestSnapshots?,
+    suggestedId: Long?,
     presets: List<CloudInitPreset>,
     presetSupported: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (Map<String, Any?>, String?) -> Unit,
 ) {
-    var newId by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
+    val nodeChoices = if (nodes.isEmpty()) listOf(guest.node) else nodes.distinct()
+    var targetNode by remember {
+        mutableStateOf(if (guest.node in nodeChoices) guest.node else nodeChoices.first())
+    }
+    var full by remember { mutableStateOf(true) }
+    var storage by remember { mutableStateOf<String?>(null) }
+    var snapshot by remember { mutableStateOf<String?>(null) }
+    var format by remember { mutableStateOf<String?>(null) }
+    var newId by remember(suggestedId) {
+        mutableStateOf(suggestedId?.toString().orEmpty())
+    }
+    var name by remember { mutableStateOf(defaultCloneName(guest.name)) }
     var presetId by remember { mutableStateOf<String?>(null) }
+    val requiredContent = if (guest.kind == GuestKind.vm) "images" else "rootdir"
+    val storageChoices = storages
+        .filter {
+            it.target.node == targetNode &&
+                it.status == StorageStatus.available &&
+                it.content.contains(requiredContent)
+        }
+        .sortedBy { it.target.storage }
+    val snapshotChoices = snapshots?.entries?.filter { it.ready }.orEmpty()
+    val idValue = newId.trim().toLongOrNull()
+    val nameValue = name.trim()
+    val canReview = idValue != null &&
+        idValue in 100..999_999_999L &&
+        idValue != guest.id &&
+        validCloneName(nameValue) &&
+        targetNode in nodeChoices &&
+        (!full || (storage != null && storageChoices.any { it.target.storage == storage })) &&
+        (snapshot == null || snapshotChoices.any { it.name == snapshot }) &&
+        (format == null ||
+            (full && guest.kind == GuestKind.vm && format in setOf("raw", "qcow2", "vmdk")))
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Clone guest") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedTextField(
                     value = newId, onValueChange = { newId = it },
                     label = { Text("New id") }, singleLine = true,
                 )
                 OutlinedTextField(
                     value = name, onValueChange = { name = it },
-                    label = { Text("Name (optional)") }, singleLine = true,
+                    label = { Text("Name") }, singleLine = true,
                 )
-                Text("Target node: $node", style = MaterialTheme.typography.bodySmall)
+                CloneChoice(
+                    label = "Target node",
+                    value = targetNode,
+                    options = nodeChoices.map { it to it },
+                    onSelect = { selected ->
+                        targetNode = selected
+                        storage = null
+                    },
+                )
+                CloneChoice(
+                    label = "Mode",
+                    value = if (full) "Full copy" else "Linked clone",
+                    options = buildList {
+                        add("full" to "Full copy")
+                        if (guest.template) add("linked" to "Linked clone")
+                    },
+                    onSelect = { selected ->
+                        full = selected == "full"
+                        if (!full) {
+                            storage = null
+                            format = null
+                        }
+                    },
+                )
+                if (full) {
+                    if (storageChoices.isEmpty()) {
+                        Text(
+                            "No available $requiredContent storage on $targetNode.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    } else {
+                        CloneChoice(
+                            label = "Storage",
+                            value = storage ?: "Select storage",
+                            options = storageChoices.map { mount ->
+                                mount.target.storage to
+                                    "${mount.target.storage} · ${gibLabel(mount.free)}"
+                            },
+                            onSelect = { storage = it },
+                        )
+                    }
+                } else {
+                    Text(
+                        "A linked clone shares its disks with the template. Storage and " +
+                            "format do not apply.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                CloneChoice(
+                    label = "Snapshot",
+                    value = snapshot ?: "Current state",
+                    options = buildList {
+                        add("" to "Current state")
+                        snapshotChoices.forEach { add(it.name to it.name) }
+                    },
+                    onSelect = { selected ->
+                        snapshot = selected.ifEmpty { null }
+                        presetId = null
+                    },
+                )
+                if (full && guest.kind == GuestKind.vm) {
+                    CloneChoice(
+                        label = "Disk format",
+                        value = format ?: "Automatic",
+                        options = buildList {
+                            add("" to "Automatic")
+                            listOf("raw", "qcow2", "vmdk").forEach { add(it to it) }
+                        },
+                        onSelect = { selected -> format = selected.ifEmpty { null } },
+                    )
+                    if (format != null) {
+                        Text(
+                            "Proxmox may convert the copied disks to this format.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
                 if (presetSupported) {
                     Text("Cloud-init preset", style = MaterialTheme.typography.labelLarge)
                     if (presets.isEmpty()) {
@@ -664,20 +815,73 @@ private fun CloneDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    val id = idValue ?: return@Button
                     onConfirm(
                         buildMap {
-                            newId.trim().toLongOrNull()?.let { put("newid", it) }
-                            put("node", node)
-                            if (name.isNotBlank()) put("name", name.trim())
+                            put("newid", id)
+                            put(if (guest.kind == GuestKind.vm) "name" else "hostname", nameValue)
+                            put("full", if (full) 1 else 0)
+                            if (targetNode != guest.node) put("target", targetNode)
+                            if (full) put("storage", storage)
+                            if (snapshot != null) put("snapname", snapshot)
+                            if (full && guest.kind == GuestKind.vm && format != null) {
+                                put("format", format)
+                            }
                         },
                         presetId,
                     )
                 },
-                enabled = newId.trim().toLongOrNull() != null,
+                enabled = canReview,
             ) { Text("Review") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun CloneChoice(
+    label: String,
+    value: String,
+    options: List<Pair<String, String>>,
+    onSelect: (String) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium)
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { expanded = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    value,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text("▾")
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                options.forEach { (key, text) ->
+                    DropdownMenuItem(
+                        text = { Text(text) },
+                        onClick = {
+                            expanded = false
+                            onSelect(key)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun gibLabel(bytes: Long?): String {
+    val tenths = ((bytes ?: 0L) * 10) / 1_073_741_824L
+    return "${tenths / 10}.${tenths % 10} GiB"
 }
 
 @Composable
