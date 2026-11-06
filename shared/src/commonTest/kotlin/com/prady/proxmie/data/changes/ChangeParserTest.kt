@@ -220,6 +220,32 @@ class ChangeParserTest {
     }
 
     @Test
+    fun cloneConfigurationOnlyCarriesOnbootAndPresetFields() {
+        ChangeParser.validateCloneConfiguration(
+            target,
+            mapOf("digest" to digest, "onboot" to 0),
+        )
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.validateCloneConfiguration(
+                target,
+                mapOf("digest" to digest, "onboot" to 1),
+            )
+        }
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.validateCloneConfiguration(
+                target,
+                mapOf("digest" to digest, "onboot" to 0, "delete" to "snapname"),
+            )
+        }
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.validateCloneConfiguration(
+                target,
+                mapOf("digest" to digest, "onboot" to 0, "ciuser" to "operator"),
+            )
+        }
+    }
+
+    @Test
     fun provisioningNeedsAnIdANameMemoryAndABootSource() {
         ChangeParser.validateProvision(
             "pve1",

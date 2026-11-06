@@ -23,6 +23,9 @@ private val ADDRESS = ServerAddress.parse("https://pve.lab:8006")
 private val TOKEN = ApiToken("root@pve!companion", "synthetic-not-a-real-token")
 private val NOW = Instant.parse("2026-11-03T12:00:00Z")
 private val TARGET = GuestTarget("conn-1", "pve1", GuestKind.vm, 100)
+private val CLONE_SOURCE = GuestTarget(
+    "server-${'a'.toString().repeat(32)}", "pve1", GuestKind.vm, 100,
+)
 private val DIGEST = "b".repeat(40)
 private val TASK = "UPID:pve1:0000ABCD:00000001:00000002:qmsnapshot:100:root@pam:"
 
@@ -66,6 +69,63 @@ private fun configurationPayload(
     "current" to mapOf("vmid" to 100, "status" to "stopped", "name" to "web"),
     "permissions" to mapOf("/vms/100" to permissions),
 )
+
+private fun cloneSourcePayload(): Map<String, Any?> = mapOf(
+    "configuration" to mapOf(
+        "digest" to DIGEST,
+        "name" to "web",
+        "template" to 1,
+        "ostype" to "l26",
+        "net0" to "virtio=02:00:00:00:00:01,bridge=vmbr0",
+        "scsi0" to "local-lvm:vm-100-disk-0,size=8G",
+        "ide2" to "local-lvm:vm-100-cloudinit,media=cdrom",
+        "cipassword" to "inherited-hash",
+        "nameserver" to "1.1.1.1",
+        "searchdomain" to "lab",
+    ),
+    "pending" to emptyList<Any?>(),
+    "current" to mapOf("vmid" to 100, "status" to "stopped", "name" to "web"),
+    "permissions" to mapOf(
+        "/vms/100" to mapOf(
+            "VM.Config.Options" to 1,
+            "VM.Config.Cloudinit" to 1,
+        ),
+    ),
+)
+
+private fun cloneDestinationPayload(configured: Boolean = false): Map<String, Any?> {
+    val configuration = linkedMapOf<String, Any?>(
+        "digest" to "c".repeat(40),
+        "name" to "web-copy",
+        "template" to 0,
+        "ostype" to "l26",
+        "net0" to "virtio=02:00:00:00:00:02,bridge=vmbr0",
+        "scsi0" to "local-lvm:vm-150-disk-0,size=8G",
+        "ide2" to "local-lvm:vm-150-cloudinit,media=cdrom",
+    )
+    if (configured) {
+        configuration["onboot"] = 0
+        configuration["ciuser"] = "operator"
+        configuration["sshkeys"] = fixtureKey()
+        configuration["ipconfig0"] = "ip=dhcp"
+        configuration["citype"] = "nocloud"
+    } else {
+        configuration["cipassword"] = "inherited-hash"
+        configuration["nameserver"] = "1.1.1.1"
+        configuration["searchdomain"] = "lab"
+    }
+    return mapOf(
+        "configuration" to configuration,
+        "pending" to emptyList<Any?>(),
+        "current" to mapOf("vmid" to 150, "status" to "stopped", "name" to "web-copy"),
+        "permissions" to mapOf(
+            "/vms/150" to mapOf(
+                "VM.Config.Options" to 1,
+                "VM.Config.Cloudinit" to 1,
+            ),
+        ),
+    )
+}
 
 private fun snapshotBody(digest: String = DIGEST): Map<String, Any?> =
     mapOf("digest" to digest, "snapname" to "before-upgrade", "description" to "pre 9.1")
@@ -228,6 +288,74 @@ class GuestChangesRepositoryTest {
         val task = repository.clone(ADDRESS, TOKEN, FAKE_CERT, plan)
         assertEquals(1, transport.cloneCalls)
         assertEquals("UPID:pve1:0000ABCD:00000001:00000002:qmclone:100:root@pam:", task)
+    }
+
+    @Test
+    fun aClonePresetIsAppliedAndReadBackAfterTheTask() = runTest {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = cloneSourcePayload()
+            configurationPayloadAfterClone = cloneDestinationPayload()
+            configurationPayloadAfterConfigure = cloneDestinationPayload(configured = true)
+            clonePayload = "UPID:pve1:0000ABCD:00000001:00000002:qmclone:100:root@pam:"
+        }
+        val repository = repo(transport)
+        val preset = com.prady.proxmie.domain.changes.CloudInitPreset(
+            id = "preset-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            connectionId = CLONE_SOURCE.connectionId,
+            name = "Linux DHCP",
+            user = "operator",
+            sshKeys = fixtureKey(),
+        )
+        val plan = repository.prepareClone(
+            address = ADDRESS,
+            token = TOKEN,
+            certificate = FAKE_CERT,
+            verification = verification(),
+            source = CLONE_SOURCE,
+            serverName = "Home lab",
+            body = mapOf("newid" to 150, "node" to "pve1", "name" to "web-copy"),
+            preset = preset,
+        )
+        assertEquals("operator", plan.cloudInit["ciuser"])
+        assertEquals("Linux DHCP", plan.presetName)
+
+        repository.clone(ADDRESS, TOKEN, FAKE_CERT, plan)
+        assertEquals(
+            true,
+            repository.applyCloneConfiguration(ADDRESS, TOKEN, FAKE_CERT, plan),
+        )
+        val body = transport.configuredCloneBodies.single()
+        assertEquals(0, body["onboot"])
+        assertEquals("operator", body["ciuser"])
+        assertEquals("ip=dhcp", body["ipconfig0"])
+        assertEquals("cipassword,nameserver,searchdomain", body["delete"])
+        assertEquals(1, transport.configureCloneCalls)
+    }
+
+    @Test
+    fun aForeignClonePresetIsRefusedBeforeInspection() = runTest {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = cloneSourcePayload()
+        }
+        val preset = com.prady.proxmie.domain.changes.CloudInitPreset(
+            id = "preset-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            connectionId = "server-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            name = "Peer",
+            user = "operator",
+            sshKeys = fixtureKey(),
+        )
+        assertFailsWith<ConnectionFailure> {
+            repo(transport).prepareClone(
+                address = ADDRESS,
+                token = TOKEN,
+                certificate = FAKE_CERT,
+                verification = verification(),
+                source = CLONE_SOURCE,
+                serverName = "Home lab",
+                body = mapOf("newid" to 150, "node" to "pve1"),
+                preset = preset,
+            )
+        }
     }
 
     @Test

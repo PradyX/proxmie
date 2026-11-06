@@ -35,6 +35,12 @@ class GuestChangesRepository(
     private val transport: ProxmoxTransport,
     private val now: () -> Instant = ::nowInstant,
 ) {
+    private val unsupportedPreset = ConnectionFailure(
+        ConnectionProblem.unsupported,
+        "This guest cannot take a cloud-init preset. Choose a Linux VM template with one " +
+            "network device and one cloud-init drive.",
+    )
+
     /** The snapshot list and whether this guest can take new ones. */
     suspend fun snapshots(
         address: ServerAddress,
@@ -214,9 +220,19 @@ class GuestChangesRepository(
         source: GuestTarget,
         serverName: String,
         body: Map<String, Any?>,
+        preset: CloudInitPreset? = null,
     ): PreparedClone {
         ChangeParser.validateClone(source, body)
-        transport.guestConfiguration(address, token, certificate, source)
+        val sourceConfiguration = GuestConfiguration.parse(
+            source,
+            transport.guestConfiguration(address, token, certificate, source),
+        )
+        val cloudInit = preset?.let { selected ->
+            if (selected.connectionId != source.connectionId) throw CloudInitPreset.invalid
+            val values = selected.configuration
+            if (!sourceConfiguration.supportsCloudInit()) throw unsupportedPreset
+            values
+        } ?: emptyMap()
         return PreparedClone(
             source = source,
             serverName = serverName,
@@ -224,8 +240,21 @@ class GuestChangesRepository(
             body = body.toMap(),
             verification = verification,
             createdAt = now(),
+            cloudInit = cloudInit,
+            presetName = preset?.name,
         )
     }
+
+    /** Whether the source can receive a preset, read without changing anything. */
+    suspend fun cloneCloudInitSupported(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        source: GuestTarget,
+    ): Boolean = GuestConfiguration.parse(
+        source,
+        transport.guestConfiguration(address, token, certificate, source),
+    ).supportsCloudInit()
 
     /** Clones once, keeping the task receipt for the caller to follow. */
     suspend fun clone(
@@ -237,6 +266,87 @@ class GuestChangesRepository(
         val raw = transport.cloneGuest(address, token, certificate, prepared.source, prepared.body)
         if (raw !is String || raw.isEmpty()) throw ChangeParser.invalid
         return raw
+    }
+
+    /**
+     * Applies a preset once, after the clone task reports OK, then reads the
+     * destination back. The caller marks an exception or a false result as
+     * uncertain and must not call this again; verification-only reads are safe
+     * to retry.
+     */
+    suspend fun applyCloneConfiguration(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        prepared: PreparedClone,
+    ): Boolean {
+        val target = prepared.destination ?: throw ChangeParser.invalid
+        val before = readCloneDestination(address, token, certificate, target)
+        requireCloneDestination(before, prepared)
+        val body = ChangeParser.cloneConfigurationBody(before, prepared.cloudInit)
+        val raw = transport.configureClone(address, token, certificate, target, body)
+        if (raw != null) throw ChangeParser.invalid
+        val after = readCloneDestination(address, token, certificate, target)
+        return ChangeParser.cloneConfigurationMatches(after, prepared.cloudInit)
+    }
+
+    /** Re-reads a clone without writing, for a safe status check. */
+    suspend fun verifyCloneConfiguration(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        prepared: PreparedClone,
+    ): Boolean {
+        val target = prepared.destination ?: throw ChangeParser.invalid
+        val configuration = readCloneDestination(address, token, certificate, target)
+        return ChangeParser.cloneConfigurationMatches(configuration, prepared.cloudInit)
+    }
+
+    private suspend fun readCloneDestination(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+    ): GuestConfiguration = GuestConfiguration.parse(
+        target,
+        transport.guestConfiguration(address, token, certificate, target),
+    )
+
+    private fun requireCloneDestination(
+        configuration: GuestConfiguration,
+        prepared: PreparedClone,
+    ) {
+        if (configuration.template || configuration.locked ||
+            configuration.current["status"] != "stopped"
+        ) {
+            throw ChangeParser.invalid
+        }
+        val expectedName = prepared.body["name"] as? String
+        if (expectedName != null && configuration.name != expectedName) {
+            throw ChangeParser.invalid
+        }
+        if (prepared.description.isNotBlank() &&
+            configuration.config["description"]?.toString()?.trim() != prepared.description
+        ) {
+            throw ChangeParser.invalid
+        }
+        if ("VM.Config.Options" !in configuration.permissions) {
+            throw ConnectionFailure(
+                ConnectionProblem.permission,
+                "The clone's configuration needs VM.Config.Options permission.",
+            )
+        }
+        if (prepared.cloudInit.isNotEmpty()) {
+            if ("VM.Config.Cloudinit" !in configuration.permissions) {
+                throw ConnectionFailure(
+                    ConnectionProblem.permission,
+                    "The clone's cloud-init settings need VM.Config.Cloudinit permission.",
+                )
+            }
+            if (!configuration.supportsCloudInit(templateRequired = true)) {
+                throw unsupportedPreset
+            }
+        }
     }
 
     /**

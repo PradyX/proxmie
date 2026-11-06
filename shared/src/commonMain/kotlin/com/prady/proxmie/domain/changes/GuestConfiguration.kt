@@ -39,6 +39,23 @@ class GuestConfiguration private constructor(
     val startup: String get() = config["startup"]?.toString().orEmpty()
     val onboot: Boolean get() = flag(config["onboot"]) == true
 
+    /**
+     * Flutter only offers a preset for a Linux VM template with one NIC and a
+     * single cloud-init drive. The destination check passes [templateRequired]
+     * because a clone is no longer a template once Proxmox creates it.
+     */
+    fun supportsCloudInit(templateRequired: Boolean = template): Boolean {
+        if (target.kind != GuestKind.vm || !templateRequired) return false
+        if (config["ostype"] != "l26") return false
+        val custom = config["cicustom"]
+        if (custom != null && custom != "") return false
+        if (config["net0"] !is String) return false
+        if (config.keys.any { EXTRA_NET.matches(it) }) return false
+        return config.entries.any { (key, value) ->
+            CLOUD_DISK.matches(key) && value.toString().contains("cloudinit")
+        }
+    }
+
     /** Bytes per disk, parsed from the server's size=... component. */
     val disks: Map<String, Long>
         get() {
@@ -176,6 +193,8 @@ class GuestConfiguration private constructor(
 
         private val DIGEST = Regex("^[a-fA-F0-9]{40}$")
         private val VM_DISK = Regex("""^(scsi|virtio|sata|ide)\d+$""")
+        private val CLOUD_DISK = Regex("""^(ide|scsi|sata)\d+$""")
+        private val EXTRA_NET = Regex("""^(net|ipconfig)[1-9]\d*$""")
         private val CONTAINER_DISK = Regex("""^(rootfs|mp\d+)$""")
         private val SIZE_IN_CONFIG = Regex("""(?:^|,)size=(\d+(?:\.\d+)?)([KMGT])(?:,|$)""")
         private val UNIT_BYTES = mapOf(

@@ -127,6 +127,61 @@ data class CloudInitPreset(
             }
         }
 
+        /**
+         * Validates the cloud-init fields that may be written after a clone.
+         * The preset owns the same validation, but a clone body travels through
+         * the transport separately and must not be trusted because of its origin.
+         */
+        fun validateConfiguration(values: Map<String, String>) {
+            if (values.keys.any { it !in fields }) throw invalid
+            if (!USER.matches(values["ciuser"].orEmpty())) throw invalid
+            val ipconfig = values["ipconfig0"] ?: throw invalid
+            if (!ipconfig.startsWith("ip=")) throw invalid
+            val pieces = ipconfig.removePrefix("ip=").split(",")
+            val address = pieces.firstOrNull().orEmpty()
+            if (address != "dhcp") {
+                val parts = address.split("/")
+                val prefix = parts.getOrNull(1)?.toIntOrNull()
+                if (parts.size != 2 || prefix == null || prefix !in 0..32 ||
+                    !ipv4Address(parts[0])
+                ) {
+                    throw invalid
+                }
+            }
+            pieces.drop(1).forEach { piece ->
+                if (!piece.startsWith("gw=") || !ipv4Address(piece.removePrefix("gw="))) {
+                    throw invalid
+                }
+            }
+            if (address == "dhcp" && pieces.size > 1) throw invalid
+            values["nameserver"]?.let { names ->
+                if (names.isBlank() || names.split(" ").any { !ipv4Address(it) }) throw invalid
+            }
+            values["searchdomain"]?.let { if (!hostname(it)) throw invalid }
+            if (values["citype"] != "nocloud") throw invalid
+            publicKeys(values["sshkeys"].orEmpty())
+        }
+
+        /** Decodes the URL form Proxmox may return for a cloud-init value. */
+        fun decodeComponent(text: String): String {
+            if ('%' !in text) return text
+            val bytes = mutableListOf<Byte>()
+            var index = 0
+            while (index < text.length) {
+                if (text[index] == '%' && index + 2 < text.length) {
+                    val value = text.substring(index + 1, index + 3).toIntOrNull(16)
+                    if (value != null) {
+                        bytes += value.toByte()
+                        index += 3
+                        continue
+                    }
+                }
+                bytes += text[index].toString().encodeToByteArray().toList()
+                index++
+            }
+            return bytes.toByteArray().decodeToString()
+        }
+
         fun hostname(text: String): Boolean =
             text.length <= 253 && text.split(".").all { LABEL.matches(it) }
 

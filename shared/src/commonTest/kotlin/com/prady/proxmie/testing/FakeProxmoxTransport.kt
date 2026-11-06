@@ -61,6 +61,8 @@ class FakeProxmoxTransport(
     val guestInterfaceTargets = mutableListOf<GuestTarget>()
     var snapshotsPayload: Any? = null
     var configurationPayload: Any? = null
+    var configurationPayloadAfterClone: Any? = null
+    var configurationPayloadAfterConfigure: Any? = null
     var nodePermissionsPayload: Any? = null
     var nodeJournalPayload: Any? = null
     var failNodePermissions: ConnectionFailure? = null
@@ -105,6 +107,10 @@ class FakeProxmoxTransport(
     var changeCalls = 0
     var changeTrackCalls = 0
     var cloneCalls = 0
+    var configureCloneCalls = 0
+    var failConfigureClone: ConnectionFailure? = null
+    var configureClonePayload: Any? = null
+    val configuredCloneBodies = mutableListOf<Map<String, Any?>>()
     var createCalls = 0
     var snapshotCalls = 0
     val actionBodies = mutableListOf<GuestAction>()
@@ -413,7 +419,13 @@ class FakeProxmoxTransport(
         target: GuestTarget,
     ): Any? {
         guard()
-        return configurationPayload
+        return when {
+            configureCloneCalls > 0 && configurationPayloadAfterConfigure != null ->
+                configurationPayloadAfterConfigure
+            cloneCalls > 0 && configurationPayloadAfterClone != null ->
+                configurationPayloadAfterClone
+            else -> configurationPayload
+        }
     }
 
     override suspend fun cloneGuest(
@@ -426,6 +438,20 @@ class FakeProxmoxTransport(
         cloneCalls++
         guard()
         return clonePayload
+    }
+
+    override suspend fun configureClone(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        body: Map<String, Any?>,
+    ): Any? {
+        configureCloneCalls++
+        configuredCloneBodies.add(body)
+        failConfigureClone?.let { throw it }
+        guard()
+        return configureClonePayload
     }
 
     override suspend fun submitGuestChange(

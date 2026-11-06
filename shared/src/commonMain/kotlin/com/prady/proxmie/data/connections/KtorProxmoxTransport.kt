@@ -561,6 +561,18 @@ class KtorProxmoxTransport(
         return request(address, token, certificate, listOf(path), method = "POST", body = body)[path]
     }
 
+    override suspend fun configureClone(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        body: Map<String, Any?>,
+    ): Any? {
+        ChangeParser.validateCloneConfiguration(target, body)
+        val path = "${target.apiPath}/config"
+        return request(address, token, certificate, listOf(path), method = "PUT", body = body)[path]
+    }
+
     override suspend fun submitGuestChange(
         address: ServerAddress,
         token: RequestAuthentication,

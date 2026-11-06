@@ -136,7 +136,7 @@ fun ScriptsContent(
     onConfirmChange: () -> Unit,
     onRequestDelete: (String) -> Unit,
     onConfirmDelete: () -> Unit,
-    onRequestClone: (Map<String, Any?>) -> Unit,
+    onRequestClone: (Map<String, Any?>, String?) -> Unit,
     onConfirmClone: () -> Unit,
     onRequestProvision: (String, GuestKind, Map<String, Any?>, String?) -> Unit,
     onCheckTask: () -> Unit,
@@ -339,10 +339,12 @@ fun ScriptsContent(
     if (cloneDialog) {
         CloneDialog(
             node = guest.node,
+            presets = presets,
+            presetSupported = state.clonePresetSupported,
             onDismiss = { cloneDialog = false },
-            onConfirm = { body ->
+            onConfirm = { body, presetId ->
                 cloneDialog = false
-                onRequestClone(body)
+                onRequestClone(body, presetId)
             },
         )
     }
@@ -385,7 +387,23 @@ fun ScriptsContent(
         AlertDialog(
             onDismissRequest = onDismissPending,
             title = { Text("Clone this guest?") },
-            text = { Text("The clone request was validated. Confirm to send it once.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("The clone request was validated. Confirm to send it once.")
+                    if (pending.cloudInit.isNotEmpty()) {
+                        Text("Cloud-init preset: ${pending.presetName ?: "Selected"}")
+                        Text(
+                            "User: ${pending.cloudInit["ciuser"]} · " +
+                                "Network: ${pending.cloudInit["ipconfig0"]}",
+                        )
+                        Text(
+                            "Inherited cloud-init password and DNS values that the preset does " +
+                                "not set will be removed.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
             confirmButton = { Button(onClick = onConfirmClone) { Text("Clone now") } },
             dismissButton = { TextButton(onClick = onDismissPending) { Text("Cancel") } },
         )
@@ -597,9 +615,16 @@ private fun SnapshotDialog(onDismiss: () -> Unit, onConfirm: (String, String) ->
 }
 
 @Composable
-private fun CloneDialog(node: String, onDismiss: () -> Unit, onConfirm: (Map<String, Any?>) -> Unit) {
+private fun CloneDialog(
+    node: String,
+    presets: List<CloudInitPreset>,
+    presetSupported: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (Map<String, Any?>, String?) -> Unit,
+) {
     var newId by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
+    var presetId by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Clone guest") },
@@ -614,6 +639,26 @@ private fun CloneDialog(node: String, onDismiss: () -> Unit, onConfirm: (Map<Str
                     label = { Text("Name (optional)") }, singleLine = true,
                 )
                 Text("Target node: $node", style = MaterialTheme.typography.bodySmall)
+                if (presetSupported) {
+                    Text("Cloud-init preset", style = MaterialTheme.typography.labelLarge)
+                    if (presets.isEmpty()) {
+                        Text(
+                            "No presets saved for this server.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    } else {
+                        if (presetId == null) Button(onClick = {}) { Text("None") }
+                        else OutlinedButton(onClick = { presetId = null }) { Text("None") }
+                        presets.forEach { preset ->
+                            val label = "${preset.name} (${preset.user})"
+                            if (presetId == preset.id) {
+                                Button(onClick = {}) { Text(label) }
+                            } else {
+                                OutlinedButton(onClick = { presetId = preset.id }) { Text(label) }
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
@@ -625,6 +670,7 @@ private fun CloneDialog(node: String, onDismiss: () -> Unit, onConfirm: (Map<Str
                             put("node", node)
                             if (name.isNotBlank()) put("name", name.trim())
                         },
+                        presetId,
                     )
                 },
                 enabled = newId.trim().toLongOrNull() != null,
@@ -820,7 +866,8 @@ private fun ScriptsContentPreview() {
             onSelectScript = {}, onDismissPlan = {}, onNodeShell = {},
             onRequestChange = { _, _ -> }, onConfirmChange = {},
             onRequestDelete = {}, onConfirmDelete = {},
-            onRequestClone = {}, onConfirmClone = {}, onRequestProvision = { _, _, _, _ -> },
+            onRequestClone = { _, _ -> }, onConfirmClone = {},
+            onRequestProvision = { _, _, _, _ -> },
             onCheckTask = {},
             presets = emptyList(), onSavePreset = { _, _, _, _, _, _, _ -> }, onDeletePreset = {},
             onDismissPending = {}, onDismissReceipt = {},

@@ -48,6 +48,9 @@ data class ScriptsUiState(
     val query: String = "",
     val plan: InstallPlan? = null,
     val presets: List<CloudInitPreset> = emptyList(),
+    val clonePresetSupported: Boolean = false,
+    val cloneConfiguration: PreparedClone? = null,
+    val cloneConfigAttempted: Boolean = false,
     val nodeShell: ConsoleSession? = null,
     val shellBusy: Boolean = false,
     val pendingChange: PreparedGuestChange? = null,
@@ -130,11 +133,29 @@ class ScriptsViewModel(
                 target = target, guestName = guestName, serverName = serverName,
                 snapshots = null, pendingChange = null, pendingClone = null,
                 pendingDelete = null, receipt = null, deletePhase = null,
-                trackedTask = null, failure = null,
+                trackedTask = null, failure = null, clonePresetSupported = false,
+                cloneConfiguration = null, cloneConfigAttempted = false,
             )
         }
+        loadCloneSupport()
         loadSnapshots()
         refreshCatalog()
+    }
+
+    /** Mirrors Flutter's `canPreset`: only a VM template with one cloud-init drive. */
+    private fun loadCloneSupport() {
+        val target = _state.value.target ?: return
+        val found = context() ?: return
+        viewModelScope.launch {
+            val supported = try {
+                changes.cloneCloudInitSupported(
+                    found.address, found.token, found.certificate, target,
+                )
+            } catch (_: ConnectionFailure) {
+                false
+            }
+            _state.update { if (it.target == target) it.copy(clonePresetSupported = supported) else it }
+        }
     }
 
     fun loadSnapshots() {
@@ -475,17 +496,29 @@ class ScriptsViewModel(
         _state.update { it.copy(deletePhase = phase) }
     }
 
-    fun requestClone(body: Map<String, Any?>) {
+    fun requestClone(body: Map<String, Any?>, presetId: String? = null) {
         val target = _state.value.target ?: return
         val found = requireContext() ?: return
         if (_state.value.submitting) return
         viewModelScope.launch {
-            _state.update { it.copy(submitting = true, failure = null) }
+            _state.update {
+                it.copy(
+                    submitting = true, failure = null,
+                    cloneConfiguration = null, cloneConfigAttempted = false,
+                )
+            }
             _state.update {
                 try {
+                    val preset = presetId?.let { id ->
+                        _state.value.presets.firstOrNull { it.id == id }
+                            ?: throw ConnectionFailure(
+                                com.prady.proxmie.domain.connections.ConnectionProblem.response,
+                                "Pick a saved preset again before cloning this guest.",
+                            )
+                    }
                     val prepared = changes.prepareClone(
                         found.address, found.token, found.certificate, found.verification,
-                        target, _state.value.serverName, body,
+                        target, _state.value.serverName, body, preset,
                     )
                     it.copy(submitting = false, pendingClone = prepared)
                 } catch (failure: ConnectionFailure) {
@@ -530,7 +563,13 @@ class ScriptsViewModel(
                 ),
             )
             history.persist()
-            _state.update { it.copy(submitting = false, trackedTask = task) }
+            _state.update {
+                it.copy(
+                    submitting = false, trackedTask = task,
+                    cloneConfiguration = prepared.takeIf { clone -> clone.cloudInit.isNotEmpty() },
+                    cloneConfigAttempted = false,
+                )
+            }
             startTaskFollow(task, found)
         }
     }
@@ -659,6 +698,52 @@ class ScriptsViewModel(
             }
             _state.update { it.copy(trackedTask = current) }
             if (current.state.terminal) {
+                if (current.state == TrackedTaskState.succeeded && task.kind == TrackedTaskKind.clone) {
+                    val plan = _state.value.cloneConfiguration
+                    if (plan != null) {
+                        val attempted = _state.value.cloneConfigAttempted
+                        _state.update { it.copy(cloneConfigAttempted = true) }
+                        var problem: ConnectionFailure? = null
+                        val configured = try {
+                            if (attempted) {
+                                changes.verifyCloneConfiguration(
+                                    found.address, found.token, found.certificate, plan,
+                                )
+                            } else {
+                                changes.applyCloneConfiguration(
+                                    found.address, found.token, found.certificate, plan,
+                                )
+                            }
+                        } catch (failure: ConnectionFailure) {
+                            problem = failure
+                            false
+                        }
+                        if (!configured) {
+                            val ended = current.copy(
+                                state = TrackedTaskState.uncertain,
+                                failure = problem?.let(::mapTaskFailure)
+                                    ?: TaskPollFailure.unreadable,
+                                message = problem?.let {
+                                    "The clone task finished, but its cloud-init settings could not " +
+                                        "be applied: ${it.message} Check Proxmox before relying on it; " +
+                                        "Proxmie will not resend the configuration."
+                                } ?: "The clone task finished, but its cloud-init settings did not " +
+                                    "read back. Check Proxmox before relying on it; Proxmie will not " +
+                                    "resend the configuration.",
+                            )
+                            _state.update { it.copy(trackedTask = ended) }
+                            recordTracked(ended)
+                            return
+                        }
+                        current = current.copy(
+                            message = "Clone completed; the cloud-init preset was applied and verified.",
+                        )
+                        _state.update {
+                            it.copy(cloneConfiguration = null, cloneConfigAttempted = false)
+                        }
+                    }
+                }
+                _state.update { it.copy(trackedTask = current) }
                 recordTracked(current)
                 return
             }

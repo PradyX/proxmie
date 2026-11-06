@@ -61,6 +61,63 @@ private fun configurationPayload() = mapOf(
     "permissions" to mapOf("/vms/100" to mapOf("VM.Snapshot" to 1)),
 )
 
+private fun cloneSupportPayload(): Map<String, Any?> = mapOf(
+    "configuration" to mapOf(
+        "digest" to DIGEST,
+        "name" to "web",
+        "template" to 1,
+        "ostype" to "l26",
+        "net0" to "virtio=02:00:00:00:00:01,bridge=vmbr0",
+        "scsi0" to "local-lvm:vm-100-disk-0,size=8G",
+        "ide2" to "local-lvm:vm-100-cloudinit,media=cdrom",
+        "cipassword" to "inherited-hash",
+        "nameserver" to "1.1.1.1",
+        "searchdomain" to "lab",
+    ),
+    "pending" to emptyList<Any?>(),
+    "current" to mapOf("vmid" to 100, "status" to "stopped", "name" to "web"),
+    "permissions" to mapOf(
+        "/vms/100" to mapOf(
+            "VM.Config.Options" to 1,
+            "VM.Config.Cloudinit" to 1,
+        ),
+    ),
+)
+
+private fun cloneDestinationPayload(configured: Boolean = false): Map<String, Any?> {
+    val configuration = linkedMapOf<String, Any?>(
+        "digest" to "c".repeat(40),
+        "name" to "web-copy",
+        "template" to 0,
+        "ostype" to "l26",
+        "net0" to "virtio=02:00:00:00:00:02,bridge=vmbr0",
+        "scsi0" to "local-lvm:vm-150-disk-0,size=8G",
+        "ide2" to "local-lvm:vm-150-cloudinit,media=cdrom",
+    )
+    if (configured) {
+        configuration["onboot"] = 0
+        configuration["ciuser"] = "operator"
+        configuration["sshkeys"] = fixtureKey()
+        configuration["ipconfig0"] = "ip=dhcp"
+        configuration["citype"] = "nocloud"
+    } else {
+        configuration["cipassword"] = "inherited-hash"
+        configuration["nameserver"] = "1.1.1.1"
+        configuration["searchdomain"] = "lab"
+    }
+    return mapOf(
+        "configuration" to configuration,
+        "pending" to emptyList<Any?>(),
+        "current" to mapOf("vmid" to 150, "status" to "stopped", "name" to "web-copy"),
+        "permissions" to mapOf(
+            "/vms/150" to mapOf(
+                "VM.Config.Options" to 1,
+                "VM.Config.Cloudinit" to 1,
+            ),
+        ),
+    )
+}
+
 private fun page(initData: String): String {
     val literal = JsonPrimitive("{\"initData\":$initData}").toString()
     return "<html><body><script>self.__next_f.push([1,$literal])</script></body></html>"
@@ -138,8 +195,11 @@ class ScriptsViewModelTest {
         presetsStore = presets,
     )
 
-    private suspend fun kotlinx.coroutines.test.TestScope.attached(vm: ScriptsViewModel) {
-        vm.attach(TARGET, "web", "Home lab")
+    private suspend fun kotlinx.coroutines.test.TestScope.attached(
+        vm: ScriptsViewModel,
+        target: GuestTarget = TARGET,
+    ) {
+        vm.attach(target, "web", "Home lab")
         advanceUntilIdle()
     }
 
@@ -369,5 +429,113 @@ class ScriptsViewModelTest {
         assertEquals(TrackedTaskState.succeeded, vm.state.value.trackedTask?.state)
         assertEquals(1, transport.cloneCalls)
         assertEquals("Clone guest", history.entries.value.single().summary)
+    }
+
+    @Test
+    fun cloningWithAPresetAppliesAndVerifiesItOnce() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = cloneSupportPayload()
+            configurationPayloadAfterClone = cloneDestinationPayload()
+            configurationPayloadAfterConfigure = cloneDestinationPayload(configured = true)
+            clonePayload = "UPID:pve1:0000ABCD:00000001:00000002:qmclone:100:root@pam:"
+            taskStatusPayload = mapOf(
+                "upid" to clonePayload,
+                "node" to "pve1",
+                "id" to 100,
+                "type" to "qmclone",
+                "status" to "stopped",
+                "exitstatus" to "OK",
+            )
+        }
+        val presets = CloudInitPresetStore()
+        val history = OperationHistoryStore()
+        val live = connected(transport)
+        val vm = viewModel(transport, live, history, presets)
+        val target = TARGET.copy(connectionId = live.state.value.saved!!.id)
+        attached(vm, target)
+        assertTrue(vm.state.value.clonePresetSupported)
+        vm.savePreset("Linux DHCP", "operator", fixtureKey(), "dhcp", "", "", "")
+        advanceUntilIdle()
+        val preset = vm.state.value.presets.single()
+
+        vm.requestClone(
+            mapOf("newid" to 150L, "node" to "pve1", "name" to "web-copy"),
+            preset.id,
+        )
+        advanceUntilIdle()
+        assertEquals("Linux DHCP", vm.state.value.pendingClone?.presetName)
+        assertEquals("operator", vm.state.value.pendingClone?.cloudInit?.get("ciuser"))
+        vm.confirmClone()
+        advanceUntilIdle()
+
+        assertEquals(TrackedTaskState.succeeded, vm.state.value.trackedTask?.state)
+        assertTrue(vm.state.value.trackedTask?.message?.contains("cloud-init") == true)
+        assertEquals(1, transport.configureCloneCalls)
+        val body = transport.configuredCloneBodies.single()
+        assertEquals(0, body["onboot"])
+        assertEquals("operator", body["ciuser"])
+        assertEquals("cipassword,nameserver,searchdomain", body["delete"])
+        assertEquals(1, history.entries.value.count { it.phase == OperationPhase.succeeded })
+        assertNull(vm.state.value.cloneConfiguration)
+    }
+
+    @Test
+    fun anUnknownClonePresetNeverReachesTheServer() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = cloneSupportPayload()
+            clonePayload = "UPID:pve1:0000ABCD:00000001:00000002:qmclone:100:root@pam:"
+        }
+        val vm = viewModel(transport, connected(transport))
+        attached(vm)
+        vm.requestClone(
+            mapOf("newid" to 150L, "node" to "pve1"),
+            "preset-00000000000000000000000000000000",
+        )
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.failure)
+        assertEquals(0, transport.cloneCalls)
+        assertEquals(0, transport.configureCloneCalls)
+    }
+
+    @Test
+    fun aFailedClonePresetWriteLeavesTheTaskUncertainAndIsNotResent() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = cloneSupportPayload()
+            configurationPayloadAfterClone = cloneDestinationPayload()
+            clonePayload = "UPID:pve1:0000ABCD:00000001:00000002:qmclone:100:root@pam:"
+            taskStatusPayload = mapOf(
+                "upid" to clonePayload,
+                "node" to "pve1",
+                "id" to 100,
+                "type" to "qmclone",
+                "status" to "stopped",
+                "exitstatus" to "OK",
+            )
+            failConfigureClone = com.prady.proxmie.domain.connections.ConnectionFailure(
+                com.prady.proxmie.domain.connections.ConnectionProblem.permission,
+                "Synthetic cloud-init write refusal.",
+            )
+        }
+        val presets = CloudInitPresetStore()
+        val live = connected(transport)
+        val vm = viewModel(transport, live, presets = presets)
+        val target = TARGET.copy(connectionId = live.state.value.saved!!.id)
+        attached(vm, target)
+        vm.savePreset("Linux DHCP", "operator", fixtureKey(), "dhcp", "", "", "")
+        advanceUntilIdle()
+        val preset = vm.state.value.presets.single()
+        vm.requestClone(
+            mapOf("newid" to 150L, "node" to "pve1", "name" to "web-copy"),
+            preset.id,
+        )
+        advanceUntilIdle()
+        vm.confirmClone()
+        advanceUntilIdle()
+
+        assertEquals(TrackedTaskState.uncertain, vm.state.value.trackedTask?.state)
+        assertTrue(vm.state.value.trackedTask?.message?.contains("cloud-init") == true)
+        assertEquals(1, transport.configureCloneCalls)
+        assertNotNull(vm.state.value.cloneConfiguration)
+        assertTrue(vm.state.value.cloneConfigAttempted)
     }
 }

@@ -259,6 +259,15 @@ interface ProxmoxTransport {
         body: Map<String, Any?>,
     ): Any?
 
+    /** One PUT to the created guest's config, after its clone task reports OK. */
+    suspend fun configureClone(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        body: Map<String, Any?>,
+    ): Any?
+
     /** Snapshot, rollback, backup, edit or grow. One request, no retries. */
     suspend fun submitGuestChange(
         address: ServerAddress,

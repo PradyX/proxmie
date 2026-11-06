@@ -92,4 +92,16 @@ data class PreparedClone(
     val body: Map<String, Any?>,
     val verification: ConnectionVerification,
     val createdAt: Instant,
-)
+    val cloudInit: Map<String, String> = emptyMap(),
+    val presetName: String? = null,
+) {
+    /** The new guest the clone task should create. */
+    val destination: GuestTarget?
+        get() {
+            val node = body["node"] as? String ?: return null
+            val id = (body["newid"] as? Number)?.toLong()
+                ?: (body["newid"] as? String)?.toLongOrNull()
+                ?: return null
+            return GuestTarget(source.connectionId, node, source.kind, id)
+        }
+}

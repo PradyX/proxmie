@@ -2,6 +2,7 @@ package com.prady.proxmie.data.changes
 
 import com.prady.proxmie.domain.changes.CloudInitPreset
 import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.changes.GuestConfiguration
 import com.prady.proxmie.domain.changes.taskType
 import com.prady.proxmie.domain.changes.validSnapshotName
 import com.prady.proxmie.domain.companion.GuestKind
@@ -47,6 +48,9 @@ object ChangeParser {
         "newid", "node", "name", "description", "storage", "full", "target", "pool",
         "snapname", "format",
     )
+
+    private val CLONE_CONFIG_KEYS = setOf("digest", "onboot", "delete") + CloudInitPreset.fields
+    private val CLONE_DELETE_KEYS = setOf("cipassword", "nameserver", "searchdomain")
 
     private val PROVISION_KEYS = setOf(
         "vmid", "name", "hostname", "memory", "cores", "sockets", "ostemplate", "rootfs",
@@ -158,6 +162,83 @@ object ChangeParser {
         body["description"]?.let {
             if (it !is String || it.length > 256 || CONTROL.containsMatchIn(it)) throw invalid
         }
+    }
+
+    /**
+     * The post-clone configuration write is deliberately tiny: `onboot = 0`,
+     * the selected preset fields, and deletion of inherited credentials or DNS
+     * the preset does not replace. A non-VM or any other key fails closed.
+     */
+    fun validateCloneConfiguration(target: GuestTarget, body: Map<String, Any?>) {
+        if (!target.valid || target.kind != GuestKind.vm || body.isEmpty()) throw invalid
+        if (body.keys.any { it !in CLONE_CONFIG_KEYS }) throw invalid
+        val digest = body["digest"] as? String ?: throw invalid
+        if (!DIGEST.matches(digest)) throw invalid
+        if (body["onboot"] != 0 && body["onboot"] != "0") throw invalid
+        body["delete"]?.let { raw ->
+            if (raw !is String) throw invalid
+            val keys = raw.split(',').filter { it.isNotEmpty() }
+            if (keys.isEmpty() || keys.size != keys.distinct().size ||
+                keys.any { it !in CLONE_DELETE_KEYS }
+            ) {
+                throw invalid
+            }
+        }
+        val cloud = body.filterKeys { it in CloudInitPreset.fields }.mapValues { (_, value) ->
+            value as? String ?: throw invalid
+        }
+        if (cloud.isNotEmpty()) CloudInitPreset.validateConfiguration(cloud)
+    }
+
+    /** Builds the only configuration body a clone may receive. */
+    fun cloneConfigurationBody(
+        configuration: GuestConfiguration,
+        cloudInit: Map<String, String>,
+    ): Map<String, Any?> {
+        val body = linkedMapOf<String, Any?>(
+            "digest" to configuration.digest,
+            "onboot" to 0,
+        )
+        body.putAll(cloudInit)
+        val delete = CLONE_DELETE_KEYS.filter {
+            it !in cloudInit && configuration.config[it] != null
+        }
+        if (delete.isNotEmpty()) body["delete"] = delete.joinToString(",")
+        return body
+    }
+
+    /** Reads back the fields the clone write claims to have applied. */
+    fun cloneConfigurationMatches(
+        configuration: GuestConfiguration,
+        cloudInit: Map<String, String>,
+    ): Boolean {
+        val onboot = configuration.config["onboot"]
+        if (onboot != null && onboot != 0 && onboot != false && onboot != "0") return false
+        if (configuration.pending.isNotEmpty()) return false
+        cloudInit.forEach { (key, expected) ->
+            val actual = when (key) {
+                "sshkeys" -> CloudInitPreset.decodeComponent(
+                    configuration.config[key]?.toString().orEmpty(),
+                ).trim()
+                "ipconfig0" -> configuration.config[key]?.toString().orEmpty()
+                    .split(',').sorted().joinToString(",")
+                else -> configuration.config[key]?.toString().orEmpty()
+            }
+            val wanted = when (key) {
+                "sshkeys" -> CloudInitPreset.decodeComponent(expected).trim()
+                "ipconfig0" -> expected.split(',').sorted().joinToString(",")
+                else -> expected
+            }
+            if (actual != wanted) return false
+        }
+        if (cloudInit.isNotEmpty() && (configuration.config["cipassword"] != null ||
+                (cloudInit["nameserver"] == null && configuration.config["nameserver"] != null) ||
+                (cloudInit["searchdomain"] == null && configuration.config["searchdomain"] != null)
+            )
+        ) {
+            return false
+        }
+        return true
     }
 
     /** Provisioning needs an id, a name, memory and a boot source or root disk. */
