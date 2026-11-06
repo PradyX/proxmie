@@ -631,14 +631,9 @@ class KtorProxmoxTransport(
             val sourceStatusPath = "nodes/${source.node}/storage/$storage/status"
             val targetStatusPath = "nodes/${request.node}/storage/$storage/status"
             val configPath = "storage/$storage"
-            val rows = request(
-                address, token, certificate,
-                listOf(
-                    configPath,
-                    sourceStatusPath,
-                    if (targetStatusPath != sourceStatusPath) targetStatusPath else sourceStatusPath,
-                ),
-            )
+            val reads = mutableListOf(configPath, sourceStatusPath)
+            if (targetStatusPath != sourceStatusPath) reads += targetStatusPath
+            val rows = request(address, token, certificate, reads)
             stores[storage] = mapOf(
                 "config" to rows[configPath],
                 "sourceStatus" to rows[sourceStatusPath],

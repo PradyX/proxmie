@@ -20,6 +20,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -30,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +48,7 @@ import com.prady.proxmie.domain.appearance.ThemeMode
 import com.prady.proxmie.domain.connections.SavedConnection
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.theme.ProxmieTheme
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -69,6 +72,7 @@ fun SettingsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val removal by viewModel.removal.collectAsStateWithLifecycle()
     val connection by live.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     LaunchedEffect(removal.removed) {
         if (removal.removed) {
             viewModel.consumeRemovalResult()
@@ -81,6 +85,11 @@ fun SettingsScreen(
         saved = connection.saved,
         removal = removal,
         failure = connection.failure?.message,
+        busy = connection.busy,
+        connected = connection.connected,
+        backupNote = connection.backupNote,
+        onReconnect = { scope.launch { live.reconnect() } },
+        onVerifyBackup = { scope.launch { live.verifyBackup() } },
         onRemove = viewModel::removeConnection,
         onMode = viewModel::setMode,
         onAccent = viewModel::setAccent,
@@ -105,6 +114,11 @@ fun SettingsContent(
     saved: SavedConnection?,
     removal: ConnectionRemovalState,
     failure: String?,
+    busy: Boolean,
+    connected: Boolean,
+    backupNote: String?,
+    onReconnect: () -> Unit,
+    onVerifyBackup: () -> Unit,
     onRemove: () -> Unit,
     onMode: (ThemeMode) -> Unit,
     onAccent: (Accent) -> Unit,
@@ -143,6 +157,7 @@ fun SettingsContent(
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Server", style = MaterialTheme.typography.titleMedium)
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (saved == null) {
                     Text(
                         "One Proxmox server can be saved on this device, with an optional local backup address.",
@@ -162,19 +177,43 @@ fun SettingsContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Text(
+                            if (saved.backupVerified) {
+                                "Backup certificate matches the primary. It can be tried once on a network failure."
+                            } else {
+                                "Backup unverified. Automatic fallback is off."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    backupNote?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Button(onClick = onReconnect, enabled = !busy) {
+                            Text(if (connected) "Check connection" else "Reconnect")
+                        }
+                        OutlinedButton(onClick = onEditServer, enabled = !busy) {
+                            Text("Edit server")
+                        }
+                        if (saved.localBackup != null && !saved.backupVerified) {
+                            OutlinedButton(onClick = onVerifyBackup, enabled = !busy) {
+                                Text("Verify local backup")
+                            }
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onEditServer) { Text("Edit server") }
-                        TextButton(onClick = onDisconnect) { Text("Disconnect") }
-                    }
-                    TextButton(
-                        onClick = { confirmRemove = true },
-                        enabled = !removal.removing,
-                    ) {
-                        Text(
-                            if (removal.removing) "Removing…" else "Remove connection",
-                            color = MaterialTheme.colorScheme.error,
-                        )
+                        TextButton(onClick = onDisconnect, enabled = !busy) { Text("Disconnect") }
+                        TextButton(
+                            onClick = { confirmRemove = true },
+                            enabled = !removal.removing && !busy,
+                        ) {
+                            Text(
+                                if (removal.removing) "Removing…" else "Remove connection",
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
                     (failure ?: removal.error)?.let { message ->
                         Text(
@@ -397,6 +436,11 @@ private fun SettingsContentPreview() {
             saved = null,
             removal = ConnectionRemovalState(),
             failure = null,
+            busy = false,
+            connected = false,
+            backupNote = null,
+            onReconnect = {},
+            onVerifyBackup = {},
             onRemove = {},
             onMode = {},
             onAccent = {},

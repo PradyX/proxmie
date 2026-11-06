@@ -10,6 +10,7 @@ import com.prady.proxmie.domain.connections.ConnectionRoute
 import com.prady.proxmie.domain.connections.LiveConnectionState
 import com.prady.proxmie.domain.connections.LivePhase
 import com.prady.proxmie.domain.connections.SavedConnection
+import com.prady.proxmie.testing.FAKE_CERT
 import com.prady.proxmie.testing.FakeProxmoxTransport
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -30,6 +31,7 @@ private class SavedStore(initial: SavedConnection) : ConnectionStore {
     var saved: SavedConnection? = initial
     var removed: String? = null
     var failRemove: ConnectionFailure? = null
+    var metadataWrites = 0
 
     override suspend fun load(): SavedConnection? = saved
 
@@ -41,6 +43,7 @@ private class SavedStore(initial: SavedConnection) : ConnectionStore {
     }
 
     override suspend fun saveMetadata(profile: SavedConnection) {
+        metadataWrites++
         saved = profile
     }
 
@@ -56,6 +59,7 @@ class LiveConnectionControllerTest {
         fingerprint: String,
         localBackup: ServerAddress? = null,
         backupFingerprint: String? = null,
+        autoConnect: Boolean = true,
     ) = SavedConnection(
         id = "server-" + "a".repeat(32),
         name = "Home lab",
@@ -65,7 +69,7 @@ class LiveConnectionControllerTest {
         primaryFingerprint = fingerprint,
         localBackup = localBackup,
         backupFingerprint = backupFingerprint,
-        autoConnect = true,
+        autoConnect = autoConnect,
     )
 
     private fun controller(
@@ -207,5 +211,172 @@ class LiveConnectionControllerTest {
         assertEquals(ConnectionRoute.primary, result.route)
         assertFalse(result.backupAttempted)
         assertEquals("https://pve.lab:8006", transport.inspectAddresses.last().url)
+    }
+
+    @Test
+    fun savedCardReconnectUsesTheReviewedPrimaryAndEnablesAutoConnect() = runTest {
+        val store = SavedStore(saved(SAVED_PIN, autoConnect = false))
+        val transport = FakeProxmoxTransport()
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+        assertFalse(controller.restore())
+
+        assertTrue(controller.reconnect())
+
+        assertEquals(listOf<String?>(SAVED_PIN), transport.inspectFingerprints)
+        assertEquals(LivePhase.connected, controller.state.value.phase)
+        assertTrue(assertNotNull(store.saved).autoConnect)
+    }
+
+    @Test
+    fun savedCardReconnectUsesOnlyAVerifiedBackupAfterAnUnreachablePrimary() = runTest {
+        val backup = ServerAddress.parse("https://backup.lab:8006")
+        val store = SavedStore(
+            saved(
+                SAVED_PIN,
+                localBackup = backup,
+                backupFingerprint = SAVED_PIN,
+                autoConnect = false,
+            ),
+        )
+        val transport = FakeProxmoxTransport()
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+        assertFalse(controller.restore())
+        transport.failInspectAddresses += "https://pve.lab:8006"
+
+        assertTrue(controller.reconnect())
+
+        assertEquals(
+            listOf("https://pve.lab:8006", "https://backup.lab:8006"),
+            transport.inspectAddresses.map { it.url },
+        )
+        assertEquals("https://backup.lab:8006", controller.state.value.verification?.activeUrl)
+        assertTrue(assertNotNull(store.saved).autoConnect)
+        assertNull(controller.state.value.backupNote)
+    }
+
+    @Test
+    fun savedCardReconnectReportsBothRoutesUnreachableWithoutEnablingAutoConnect() = runTest {
+        val backup = ServerAddress.parse("https://backup.lab:8006")
+        val store = SavedStore(
+            saved(
+                SAVED_PIN,
+                localBackup = backup,
+                backupFingerprint = SAVED_PIN,
+                autoConnect = false,
+            ),
+        )
+        val transport = FakeProxmoxTransport()
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+        assertFalse(controller.restore())
+        transport.failInspectAddresses += setOf("https://pve.lab:8006", "https://backup.lab:8006")
+
+        assertFalse(controller.reconnect())
+
+        assertEquals(ConnectionProblem.unreachable, controller.state.value.failure?.problem)
+        assertEquals(
+            "Neither your primary address nor your verified local backup is reachable. " +
+                "Check your network and server, then retry.",
+            controller.state.value.failure?.message,
+        )
+        assertFalse(assertNotNull(store.saved).autoConnect)
+    }
+
+    @Test
+    fun savedCardReconnectNeverTriesAnUnverifiedBackup() = runTest {
+        val backup = ServerAddress.parse("https://backup.lab:8006")
+        val store = SavedStore(
+            saved(SAVED_PIN, localBackup = backup, autoConnect = false),
+        )
+        val transport = FakeProxmoxTransport()
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+        assertFalse(controller.restore())
+        transport.failInspectAddresses += "https://pve.lab:8006"
+
+        assertFalse(controller.reconnect())
+
+        assertEquals(listOf("https://pve.lab:8006"), transport.inspectAddresses.map { it.url })
+        assertEquals(ConnectionProblem.unreachable, controller.state.value.failure?.problem)
+        assertFalse(assertNotNull(store.saved).autoConnect)
+    }
+
+    @Test
+    fun verifyBackupStoresTheMatchingLeafWithoutSendingCredentials() = runTest {
+        val backup = ServerAddress.parse("https://backup.lab:8006")
+        val store = SavedStore(
+            saved(
+                FAKE_CERT.fingerprint,
+                localBackup = backup,
+                autoConnect = false,
+            ),
+        )
+        val transport = FakeProxmoxTransport()
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+        assertFalse(controller.restore())
+
+        assertTrue(controller.verifyBackup())
+
+        assertEquals(listOf(backup), transport.inspectAddresses)
+        assertEquals(listOf<String?>(FAKE_CERT.fingerprint), transport.inspectFingerprints)
+        assertEquals(FAKE_CERT.fingerprint, assertNotNull(store.saved).backupFingerprint)
+        assertEquals(1, store.metadataWrites)
+        assertEquals(LivePhase.disconnected, controller.state.value.phase)
+        assertEquals("Local backup certificate verified.", controller.state.value.backupNote)
+    }
+
+    @Test
+    fun verifyBackupRejectsADifferentLeafWithFluttersExactCopy() = runTest {
+        val backup = ServerAddress.parse("https://backup.lab:8006")
+        val store = SavedStore(
+            saved(
+                FAKE_CERT.fingerprint,
+                localBackup = backup,
+                autoConnect = false,
+            ),
+        )
+        val transport = FakeProxmoxTransport().apply {
+            inspectCertificate = FAKE_CERT.copy(fingerprint = "e".repeat(64))
+        }
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+        assertFalse(controller.restore())
+
+        assertFalse(controller.verifyBackup())
+
+        assertEquals(ConnectionProblem.certificateChanged, controller.state.value.failure?.problem)
+        assertEquals(
+            "The backup certificate does not match the primary. No credentials were sent.",
+            controller.state.value.failure?.message,
+        )
+        assertNull(assertNotNull(store.saved).backupFingerprint)
+        assertEquals(0, store.metadataWrites)
+    }
+
+    @Test
+    fun verifyBackupMapsATransportLeafChangeToTheSameExactCopy() = runTest {
+        val backup = ServerAddress.parse("https://backup.lab:8006")
+        val store = SavedStore(
+            saved(
+                SAVED_PIN,
+                localBackup = backup,
+                autoConnect = false,
+            ),
+        )
+        val transport = FakeProxmoxTransport().apply {
+            inspectFailure = ConnectionFailure(
+                ConnectionProblem.certificateChanged,
+                "Synthetic changed leaf.",
+            )
+        }
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+        assertFalse(controller.restore())
+
+        assertFalse(controller.verifyBackup())
+
+        assertEquals(ConnectionProblem.certificateChanged, controller.state.value.failure?.problem)
+        assertEquals(
+            "The backup certificate does not match the primary. No credentials were sent.",
+            controller.state.value.failure?.message,
+        )
+        assertNull(assertNotNull(store.saved).backupFingerprint)
+        assertEquals(0, store.metadataWrites)
     }
 }

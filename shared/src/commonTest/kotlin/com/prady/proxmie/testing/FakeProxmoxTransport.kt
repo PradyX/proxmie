@@ -132,17 +132,21 @@ class FakeProxmoxTransport(
     val inspectAddresses = mutableListOf<ServerAddress>()
     val inspectFingerprints = mutableListOf<String?>()
     var failInspectAddress: String? = null
+    val failInspectAddresses = mutableSetOf<String>()
+    var inspectCertificate: CertificateDetails = FAKE_CERT
+    var inspectFailure: ConnectionFailure? = null
 
     override suspend fun inspect(address: ServerAddress, expectedFingerprint: String?): CertificateDetails {
         inspectAddresses += address
         inspectFingerprints += expectedFingerprint
-        if (address.url == failInspectAddress) {
+        if (address.url == failInspectAddress || address.url in failInspectAddresses) {
             throw ConnectionFailure(
                 ConnectionProblem.unreachable,
                 "Synthetic endpoint unreachable.",
             )
         }
-        return FAKE_CERT
+        inspectFailure?.let { throw it }
+        return inspectCertificate
     }
 
     override suspend fun login(

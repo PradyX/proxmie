@@ -161,10 +161,138 @@ class LiveConnectionController(
         "I couldn't finish setting up this connection. Check the server and retry.",
     )
 
-    /** Reconnects the saved profile, preserving its reviewed fingerprint. */
+    /**
+     * Flutter's saved-card reconnect: probe the reviewed primary, use the
+     * verified backup only after an unreachable failure, and enable
+     * auto-connect only after a route actually answers.
+     */
     suspend fun reconnect(): Boolean {
-        val saved = _state.value.saved ?: store.load() ?: return false
-        return reconnectSaved(saved).success
+        val saved = _state.value.saved ?: return false
+        _state.value = LiveConnectionState(saved = saved, phase = LivePhase.connecting)
+        return try {
+            if (!connect(saved, saved.primary, saved.primaryFingerprint)) {
+                val primaryFailure = _state.value.failure
+                val backup = saved.localBackup
+                if (primaryFailure?.problem != ConnectionProblem.unreachable ||
+                    backup == null ||
+                    !saved.backupVerified
+                ) {
+                    return false
+                }
+                _state.value = LiveConnectionState(
+                    saved = saved,
+                    phase = LivePhase.connecting,
+                    backupNote = BACKUP_FALLBACK_NOTE,
+                )
+                if (!connect(
+                        saved,
+                        backup,
+                        saved.backupFingerprint ?: saved.primaryFingerprint,
+                    )
+                ) {
+                    if (_state.value.failure?.problem == ConnectionProblem.unreachable) {
+                        _state.value = LiveConnectionState(
+                            saved = saved,
+                            phase = LivePhase.failed,
+                            failure = ConnectionFailure(
+                                ConnectionProblem.unreachable,
+                                BOTH_UNREACHABLE,
+                            ),
+                        )
+                    }
+                    return false
+                }
+            }
+            val verification = _state.value.verification ?: return false
+            val updated = saved.copy(autoConnect = true)
+            store.saveMetadata(updated)
+            _state.value = LiveConnectionState(
+                saved = updated,
+                phase = LivePhase.connected,
+                verification = verification,
+                backupNote = if (saved.localBackup != null && !saved.backupVerified) {
+                    BACKUP_UNVERIFIED_NOTE
+                } else {
+                    null
+                },
+            )
+            true
+        } catch (failure: ConnectionFailure) {
+            _state.value = LiveConnectionState(
+                saved = saved,
+                phase = LivePhase.failed,
+                failure = failure,
+            )
+            false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            _state.value = LiveConnectionState(
+                saved = saved,
+                phase = LivePhase.failed,
+                failure = unexpectedFailure(),
+            )
+            false
+        }
+    }
+
+    /**
+     * Verifies the saved local backup's leaf without sending credentials, as
+     * Flutter's `verifyBackup` does. A match is persisted; a mismatch is
+     * blocking and the saved certificate is left untouched.
+     */
+    suspend fun verifyBackup(): Boolean {
+        val saved = _state.value.saved ?: return false
+        val backup = saved.localBackup ?: return false
+        val previous = _state.value.verification
+        _state.value = LiveConnectionState(saved = saved, phase = LivePhase.connecting)
+        return try {
+            val certificate = try {
+                client.inspect(backup, expectedFingerprint = saved.primaryFingerprint)
+            } catch (failure: ConnectionFailure) {
+                if (failure.problem == ConnectionProblem.certificateChanged) {
+                    throw ConnectionFailure(
+                        ConnectionProblem.certificateChanged,
+                        BACKUP_MISMATCH,
+                        failure.certificate,
+                        failure.httpStatus,
+                    )
+                }
+                throw failure
+            }
+            if (certificate.fingerprint != saved.primaryFingerprint) {
+                throw ConnectionFailure(
+                    ConnectionProblem.certificateChanged,
+                    BACKUP_MISMATCH,
+                    certificate,
+                )
+            }
+            val updated = saved.copy(backupFingerprint = certificate.fingerprint)
+            store.saveMetadata(updated)
+            _state.value = LiveConnectionState(
+                saved = updated,
+                phase = if (previous == null) LivePhase.disconnected else LivePhase.connected,
+                verification = previous,
+                backupNote = BACKUP_VERIFIED_NOTE,
+            )
+            true
+        } catch (failure: ConnectionFailure) {
+            _state.value = LiveConnectionState(
+                saved = saved,
+                phase = LivePhase.failed,
+                failure = failure,
+            )
+            false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            _state.value = LiveConnectionState(
+                saved = saved,
+                phase = LivePhase.failed,
+                failure = unexpectedFailure(),
+            )
+            false
+        }
     }
 
     /**
@@ -429,3 +557,14 @@ class LiveConnectionController(
         }
     }
 }
+
+private const val BACKUP_FALLBACK_NOTE =
+    "The primary address isn’t responding. Trying your verified local backup…"
+private const val BACKUP_UNVERIFIED_NOTE =
+    "Local backup is unverified. Automatic fallback is off."
+private const val BACKUP_VERIFIED_NOTE = "Local backup certificate verified."
+private const val BACKUP_MISMATCH =
+    "The backup certificate does not match the primary. No credentials were sent."
+private const val BOTH_UNREACHABLE =
+    "Neither your primary address nor your verified local backup is reachable. " +
+        "Check your network and server, then retry."
