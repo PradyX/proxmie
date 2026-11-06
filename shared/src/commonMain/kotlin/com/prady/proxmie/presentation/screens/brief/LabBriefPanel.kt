@@ -75,7 +75,7 @@ fun HomeLabBriefPanel(
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
-            for (guest in pins.guests) {
+            for (guest in pins.guests.take(4)) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -106,8 +106,8 @@ fun HomeLabBriefPanel(
             if (pins.stale.isNotEmpty()) {
                 Text(
                     "${pins.stale.size} pinned guest" +
-                        (if (pins.stale.size == 1) " is" else "s are") +
-                        " not visible in the current inventory.",
+                        (if (pins.stale.size == 1) "" else "s") +
+                        " are not visible in the current inventory.",
                     style = design.body.copy(fontSize = 12.5.sp),
                     color = design.inkMuted,
                     modifier = Modifier.padding(top = 10.dp),
@@ -128,12 +128,6 @@ fun HomeLabBriefPanel(
                     }
                 }
             }
-            Text(
-                "Pins live on this device, for this connection only.",
-                style = design.body.copy(fontSize = 11.sp),
-                color = design.inkMuted,
-                modifier = Modifier.padding(top = 8.dp),
-            )
         }
 
         Spacer(Modifier.height(design.gap))
