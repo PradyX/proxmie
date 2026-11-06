@@ -53,6 +53,8 @@ data class BriefBackupTask(
     val node: String,
     val result: String,
     val durationSeconds: Long? = null,
+    val taskId: String? = null,
+    val guestId: Long? = null,
 )
 
 data class BriefBackupCoverage(val complete: Boolean)

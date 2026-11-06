@@ -6,6 +6,7 @@ import com.prady.proxmie.core.common.DispatcherProvider
 import com.prady.proxmie.core.database.ApiCache
 import com.prady.proxmie.core.database.CacheStore
 import com.prady.proxmie.core.secure.SecureStorage
+import com.prady.proxmie.data.companion.BackupEvidenceSource
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.connections.ProxmoxClient
 import com.prady.proxmie.data.connections.SecureConnectionStore
@@ -15,6 +16,9 @@ import com.prady.proxmie.data.inventory.InventoryRepository
 import com.prady.proxmie.data.inventory.ResourceParser
 import com.prady.proxmie.data.preferences.PreferenceStore
 import com.prady.proxmie.domain.companion.AddressKind
+import com.prady.proxmie.domain.companion.BackupEvidence
+import com.prady.proxmie.domain.companion.BriefBackupCoverage
+import com.prady.proxmie.domain.companion.BriefBackupTask
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.ApiToken
 import com.prady.proxmie.domain.notifications.AlertCode
@@ -86,6 +90,27 @@ private class RecordingDelivery : AlertNotificationDelivery {
     override fun post(notification: AlertNotification) {
         posted += notification
     }
+
+    fun backupPosts() = posted.filter {
+        it.title in setOf(
+            AlertCode.BackupFailed.title,
+            AlertCode.BackupCoverageUnknown.title,
+            AlertCode.BackupSucceeded.title,
+            AlertCode.BackupWarning.title,
+        )
+    }
+}
+
+private class FakeBackupSource : BackupEvidenceSource {
+    var evidence: BackupEvidence? = null
+    var error: Exception? = null
+    var calls = 0
+
+    override suspend fun read(connectionId: String): BackupEvidence? {
+        calls++
+        error?.let { throw it }
+        return evidence
+    }
 }
 
 private fun inventoryPayload() = buildJsonArray {
@@ -114,11 +139,13 @@ private fun inventoryPayload() = buildJsonArray {
 private fun preferences(
     muted: Set<NotificationCategory> = emptySet(),
     quietHours: Boolean = false,
+    backupResults: Boolean = false,
 ) = NotificationPreferences(
     mutedCategories = muted,
     quietHours = quietHours,
     quietStartMinutes = 12 * 60,
     quietEndMinutes = 13 * 60,
+    backupResults = backupResults,
     health = HealthPolicy(
         storagePressure = true,
         storagePercent = 90,
@@ -161,6 +188,7 @@ class AlertMonitorTest {
         delivery: AlertNotificationDelivery,
         scope: kotlinx.coroutines.CoroutineScope,
         inventoryClock: () -> Instant = { NOW },
+        backupSource: BackupEvidenceSource? = null,
     ) = AlertMonitor(
         live = live,
         inventory = InventoryReadCoordinator(
@@ -175,6 +203,7 @@ class AlertMonitorTest {
         preferencesStore = NotificationPreferencesStore(memory),
         alertStore = AlertStore(memory),
         historyStore = history,
+        backupSource = backupSource,
         delivery = delivery,
         dispatchers = TestDispatchers,
         now = { NOW },
@@ -344,5 +373,169 @@ class AlertMonitorTest {
         runCurrent()
         assertEquals(reads, transport.resourcesCalls)
         assertFalse(connectedMonitor.isRunning)
+    }
+
+    private fun backupAlerts(monitor: AlertMonitor) =
+        monitor.state.value.alerts.filter { it.code.category == NotificationCategory.Backups }
+
+    @Test
+    fun backupTasksBecomeAlertsOnceAndForeignEvidenceIsIgnored() = runTest {
+        val transport = FakeProxmoxTransport(inventoryPayload())
+        val live = connected(transport)
+        val saved = assertNotNull(live.state.value.saved)
+        val memory = TestPreferences()
+        NotificationPreferencesStore(memory).save(saved.id, preferences())
+        val delivery = RecordingDelivery()
+        val backup = FakeBackupSource().apply {
+            evidence = BackupEvidence(
+                connectionId = saved.id,
+                checkedAt = NOW,
+                tasks = listOf(
+                    BriefBackupTask(
+                        startedAt = NOW - 2.hours,
+                        node = "pve1",
+                        result = "failed",
+                        taskId = "101",
+                        guestId = 205,
+                    ),
+                ),
+                coverage = listOf(BriefBackupCoverage(complete = false)),
+            )
+        }
+        val monitor = monitor(
+            live,
+            transport,
+            memory,
+            OperationHistoryStore(),
+            delivery,
+            this,
+            inventoryClock = tickingClock(),
+            backupSource = backup,
+        )
+
+        monitor.start()
+        runCurrent()
+        monitor.observeOnce()
+        runCurrent()
+
+        assertEquals(
+            setOf(AlertCode.BackupFailed, AlertCode.BackupCoverageUnknown),
+            backupAlerts(monitor).map { it.code }.toSet(),
+        )
+        assertEquals(2, delivery.backupPosts().size)
+
+        // Re-evaluating the same evidence must not duplicate the ledger entry.
+        monitor.observeOnce()
+        runCurrent()
+        assertEquals(2, backupAlerts(monitor).size)
+        assertEquals(2, delivery.backupPosts().size)
+
+        // Another connection's answer can never be reported as this one's.
+        backup.evidence = backup.evidence!!.copy(connectionId = "another-connection")
+        monitor.observeOnce()
+        runCurrent()
+        assertEquals(2, backupAlerts(monitor).size)
+        assertTrue(backup.calls >= 3)
+        monitor.stop()
+    }
+
+    @Test
+    fun aSuccessfulBackupIsAnnouncedOnlyWhenBackupResultsAreEnabled() = runTest {
+        val transport = FakeProxmoxTransport(inventoryPayload())
+        val live = connected(transport)
+        val saved = assertNotNull(live.state.value.saved)
+        val memory = TestPreferences()
+        NotificationPreferencesStore(memory).save(saved.id, preferences())
+        val backup = FakeBackupSource().apply {
+            evidence = BackupEvidence(
+                connectionId = saved.id,
+                checkedAt = NOW,
+                tasks = listOf(
+                    BriefBackupTask(
+                        startedAt = NOW - 1.hours,
+                        node = "pve1",
+                        result = "succeeded",
+                        taskId = "7",
+                    ),
+                ),
+                coverage = listOf(BriefBackupCoverage(complete = true)),
+            )
+        }
+        val monitor = monitor(
+            live,
+            transport,
+            memory,
+            OperationHistoryStore(),
+            RecordingDelivery(),
+            this,
+            inventoryClock = tickingClock(),
+            backupSource = backup,
+        )
+
+        monitor.start()
+        runCurrent()
+        monitor.observeOnce()
+        runCurrent()
+        assertTrue(
+            backupAlerts(monitor).isEmpty(),
+            "a routine success stays quiet until the user opts in",
+        )
+
+        NotificationPreferencesStore(memory).save(saved.id, preferences(backupResults = true))
+        monitor.reloadPreferences()
+        runCurrent()
+        assertEquals(listOf(AlertCode.BackupSucceeded), backupAlerts(monitor).map { it.code })
+        monitor.stop()
+    }
+
+    @Test
+    fun aFailedBackupReadKeepsCoverageVisibleAndDoesNotRepeatAnOldFailure() = runTest {
+        val transport = FakeProxmoxTransport(inventoryPayload())
+        val live = connected(transport)
+        val saved = assertNotNull(live.state.value.saved)
+        val memory = TestPreferences()
+        NotificationPreferencesStore(memory).save(saved.id, preferences())
+        val backup = FakeBackupSource().apply {
+            evidence = BackupEvidence(
+                connectionId = saved.id,
+                checkedAt = NOW,
+                tasks = listOf(
+                    BriefBackupTask(
+                        startedAt = NOW - 2.hours,
+                        node = "pve1",
+                        result = "failed",
+                        taskId = "101",
+                    ),
+                ),
+                coverage = listOf(BriefBackupCoverage(complete = true)),
+            )
+        }
+        val monitor = monitor(
+            live,
+            transport,
+            memory,
+            OperationHistoryStore(),
+            RecordingDelivery(),
+            this,
+            inventoryClock = tickingClock(),
+            backupSource = backup,
+        )
+
+        monitor.start()
+        runCurrent()
+        monitor.observeOnce()
+        runCurrent()
+        assertEquals(listOf(AlertCode.BackupFailed), backupAlerts(monitor).map { it.code })
+
+        backup.error = IllegalStateException("backup tasks unavailable")
+        monitor.observeOnce()
+        runCurrent()
+        assertEquals(
+            setOf(AlertCode.BackupFailed, AlertCode.BackupCoverageUnknown),
+            backupAlerts(monitor).map { it.code }.toSet(),
+            "the older failure is kept once and coverage becomes unknown",
+        )
+        assertEquals(2, backupAlerts(monitor).size)
+        monitor.stop()
     }
 }

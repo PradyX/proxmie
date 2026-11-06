@@ -33,6 +33,8 @@ fun BackupActivityReport.toBackupEvidence(
             node = activity.node,
             result = activity.outcome.briefResult,
             durationSeconds = activity.duration?.inWholeSeconds,
+            taskId = activity.taskId,
+            guestId = activity.guestId,
         )
     },
     coverage = listOf(BriefBackupCoverage(complete = !partial)),

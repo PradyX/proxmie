@@ -22,6 +22,10 @@ enum class AlertCode(
     BackupSucceeded(NotificationCategory.Backups, NotificationSeverity.Information, "Backup succeeded"),
     BackupFailed(NotificationCategory.Backups, NotificationSeverity.Warning, "Backup needs attention"),
     BackupUncertain(NotificationCategory.Backups, NotificationSeverity.Critical, "Backup result is uncertain"),
+    BackupStarted(NotificationCategory.Backups, NotificationSeverity.Information, "Backup first observed running"),
+    BackupWarning(NotificationCategory.Backups, NotificationSeverity.Warning, "Backup finished with warnings"),
+    BackupUnknown(NotificationCategory.Backups, NotificationSeverity.Warning, "Backup outcome is unknown"),
+    BackupCoverageUnknown(NotificationCategory.Backups, NotificationSeverity.Warning, "Backup history coverage is unknown"),
     PowerActionFailed(NotificationCategory.PowerActions, NotificationSeverity.Warning, "Power action failed"),
     PowerActionUncertain(NotificationCategory.PowerActions, NotificationSeverity.Critical, "Power action needs review"),
 }

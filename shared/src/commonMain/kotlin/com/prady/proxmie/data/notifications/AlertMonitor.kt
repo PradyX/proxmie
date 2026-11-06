@@ -4,6 +4,7 @@ import com.prady.proxmie.core.common.DispatcherProvider
 import com.prady.proxmie.core.common.Result
 import com.prady.proxmie.core.common.localMinuteOfDay
 import com.prady.proxmie.core.common.nowInstant
+import com.prady.proxmie.data.companion.BackupEvidenceSource
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.history.OperationHistoryStore
 import com.prady.proxmie.data.inventory.InventoryRepository
@@ -11,6 +12,7 @@ import com.prady.proxmie.data.inventory.InventorySource
 import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.connections.ConnectionProblem
 import com.prady.proxmie.domain.connections.LiveConnectionState
+import com.prady.proxmie.domain.companion.BackupEvidence
 import com.prady.proxmie.domain.connections.SavedConnection
 import com.prady.proxmie.domain.history.HistoryEntry
 import com.prady.proxmie.domain.inventory.GuestStatus
@@ -23,6 +25,7 @@ import com.prady.proxmie.domain.notifications.AlertNotificationDelivery
 import com.prady.proxmie.domain.notifications.AlertObservation
 import com.prady.proxmie.domain.notifications.AlertState
 import com.prady.proxmie.domain.notifications.NotificationPreferences
+import com.prady.proxmie.domain.notifications.backupObservations
 import com.prady.proxmie.domain.notifications.toNotification
 import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.domain.storage.StorageStatus
@@ -83,6 +86,7 @@ class AlertMonitor(
     private val preferencesStore: NotificationPreferencesStore,
     private val alertStore: AlertStore,
     private val historyStore: OperationHistoryStore,
+    private val backupSource: BackupEvidenceSource? = null,
     private val delivery: AlertNotificationDelivery,
     private val evaluator: AlertEvaluator = AlertEvaluator(),
     private val dispatchers: DispatcherProvider,
@@ -107,6 +111,9 @@ class AlertMonitor(
     private var lastSnapshot: LiveInventory? = null
     private var lastResolveMissing = false
     private var lastInventoryFailure: ConnectionFailure? = null
+    private var backupEvidence: BackupEvidence? = null
+    private var backupInventory: Instant? = null
+    private var backupLoading = false
     private val evaluateMutex = Mutex()
 
     val isRunning: Boolean get() = job?.isActive == true
@@ -124,6 +131,9 @@ class AlertMonitor(
         lastSnapshot = null
         lastResolveMissing = false
         lastInventoryFailure = null
+        backupEvidence = null
+        backupInventory = null
+        backupLoading = false
         job = scope.launch {
             launch {
                 historyStore.entries.collect { entries ->
@@ -165,6 +175,9 @@ class AlertMonitor(
         lastSnapshot = null
         lastResolveMissing = false
         lastInventoryFailure = null
+        backupEvidence = null
+        backupInventory = null
+        backupLoading = false
     }
 
     override fun setVisible(visible: Boolean) {
@@ -199,6 +212,9 @@ class AlertMonitor(
         lastSnapshot = null
         lastResolveMissing = false
         lastInventoryFailure = null
+        backupEvidence = null
+        backupInventory = null
+        backupLoading = false
         _state.value = AlertMonitorState(saved = saved, loading = true)
         val loadedPreferences = try {
             preferencesStore.load(saved.id)
@@ -251,6 +267,7 @@ class AlertMonitor(
         if (token == null || certificate == null) {
             lastSnapshot = null
             lastResolveMissing = false
+            backupLoading = false
             evaluate(connection, snapshot = null, resolveMissing = false)
             return
         }
@@ -279,6 +296,7 @@ class AlertMonitor(
                     lastSnapshot = snapshot
                     lastResolveMissing = true
                     lastInventoryFailure = null
+                    readBackup(saved, snapshot)
                 }
                 evaluate(connection, lastSnapshot, lastResolveMissing)
             }
@@ -286,6 +304,7 @@ class AlertMonitor(
             is Result.Error -> {
                 lastSnapshot = null
                 lastResolveMissing = false
+                backupLoading = false
                 lastInventoryFailure = ConnectionFailure(
                     ConnectionProblem.response,
                     result.message.asRawString(),
@@ -297,12 +316,42 @@ class AlertMonitor(
             null -> {
                 lastSnapshot = null
                 lastResolveMissing = false
+                backupLoading = false
                 lastInventoryFailure = ConnectionFailure(
                     ConnectionProblem.response,
                     "The cluster read could not be completed.",
                 )
                 evaluate(connection, snapshot = null, resolveMissing = false)
             }
+        }
+    }
+
+    /**
+     * Reads the existing cluster task cache on a fresh inventory tick. A
+     * failed read keeps the last evidence as stale so coverage stays visible
+     * as unknown; a different connection's answer is ignored.
+     */
+    private suspend fun readBackup(saved: SavedConnection, snapshot: LiveInventory) {
+        val source = backupSource ?: return
+        if (backupLoading || backupInventory == snapshot.checkedAt) return
+        backupInventory = snapshot.checkedAt
+        backupLoading = true
+        val evidence = try {
+            source.read(saved.id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        if (activeId != saved.id) {
+            backupLoading = false
+            return
+        }
+        backupLoading = false
+        backupEvidence = when {
+            evidence == null -> backupEvidence?.copy(fresh = false)
+            evidence.connectionId == saved.id -> evidence
+            else -> backupEvidence
         }
     }
 
@@ -375,6 +424,9 @@ class AlertMonitor(
         lastSnapshot = null
         lastResolveMissing = false
         lastInventoryFailure = null
+        backupEvidence = null
+        backupInventory = null
+        backupLoading = false
         _state.value = AlertMonitorState()
     }
 
@@ -501,6 +553,12 @@ class AlertMonitor(
                             )
                         }
                     }
+            }
+        }
+
+        if (snapshot != null) {
+            backupEvidence?.let { evidence ->
+                result += backupObservations(connection.id, evidence)
             }
         }
 

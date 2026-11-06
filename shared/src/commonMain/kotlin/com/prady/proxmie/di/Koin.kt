@@ -91,6 +91,7 @@ fun appModules() = module {
             preferencesStore = get(),
             alertStore = get(),
             historyStore = get(),
+            backupSource = get(),
             delivery = get(),
             dispatchers = get(),
         )
