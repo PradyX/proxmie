@@ -36,8 +36,11 @@ import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.domain.services.ServiceLink
 import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.domain.storage.StorageStatus
+import com.prady.proxmie.presentation.screens.maintenance.HomeMaintenancePanel
+import com.prady.proxmie.presentation.screens.maintenance.MaintenanceUiState
 import com.prady.proxmie.presentation.theme.HomeDesign
 import com.prady.proxmie.presentation.theme.homeDesign
+import kotlin.time.Instant
 
 /**
  * Home in the Bento style — Flutter's default: a soft editorial grid of tiles
@@ -52,6 +55,10 @@ fun BentoHomeDashboard(
     onStorage: () -> Unit,
     onServices: () -> Unit,
     onOpenService: (ServiceLink) -> Unit,
+    maintenance: MaintenanceUiState = MaintenanceUiState(),
+    onPlanMaintenance: (String, String?, Instant, List<String>) -> Boolean = { _, _, _, _ -> false },
+    onRemoveMaintenance: (String) -> Unit = {},
+    onToggleMaintenanceStep: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
@@ -78,12 +85,24 @@ fun BentoHomeDashboard(
                     NodesPanel(model, Modifier.weight(1f))
                 }
                 StoragePanel(model.storages, onStorage)
+                HomeMaintenancePanel(
+                    state = maintenance,
+                    onPlan = onPlanMaintenance,
+                    onRemove = onRemoveMaintenance,
+                    onToggleStep = onToggleMaintenanceStep,
+                )
             } else {
                 RightNowPanel(model)
                 GuestsPanel(model, onGuestClick)
                 ServicesPanel(model.services, onServices, onOpenService)
                 NodesPanel(model)
                 StoragePanel(model.storages, onStorage)
+                HomeMaintenancePanel(
+                    state = maintenance,
+                    onPlan = onPlanMaintenance,
+                    onRemove = onRemoveMaintenance,
+                    onToggleStep = onToggleMaintenanceStep,
+                )
             }
         }
     }

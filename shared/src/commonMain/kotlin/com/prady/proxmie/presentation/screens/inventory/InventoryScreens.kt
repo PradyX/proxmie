@@ -36,11 +36,14 @@ import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.appearance.HomeStyle
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.services.ServiceLink
+import com.prady.proxmie.presentation.screens.maintenance.MaintenanceUiState
+import com.prady.proxmie.presentation.screens.maintenance.MaintenanceViewModel
 import com.prady.proxmie.presentation.screens.services.ServiceLinksViewModel
 import com.prady.proxmie.presentation.theme.homeDesign
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /** Rack: the cluster as nodes holding their guests. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -51,10 +54,12 @@ fun RackScreen(
     onGuestClick: (LiveGuest) -> Unit,
     viewModel: InventoryViewModel = koinViewModel(),
     serviceLinks: ServiceLinksViewModel = koinViewModel(),
+    maintenanceViewModel: MaintenanceViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val links by serviceLinks.state.collectAsStateWithLifecycle()
+    val maintenance by maintenanceViewModel.state.collectAsStateWithLifecycle()
     val connection by live.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     MonitorWhileVisible(viewModel)
@@ -64,6 +69,9 @@ fun RackScreen(
             connection.saved?.name.orEmpty(),
             connection.saved?.primary?.url,
         )
+    }
+    LaunchedEffect(connection.saved?.id) {
+        maintenanceViewModel.bind(connection.saved)
     }
 
     RackHomePage(
@@ -77,6 +85,10 @@ fun RackScreen(
         onOpenService = { link ->
             runCatching { uriHandler.openUri(link.url) }
         },
+        maintenance = maintenance,
+        onPlanMaintenance = maintenanceViewModel::plan,
+        onRemoveMaintenance = maintenanceViewModel::remove,
+        onToggleMaintenanceStep = maintenanceViewModel::toggleStep,
     )
 }
 
@@ -95,6 +107,10 @@ fun RackHomePage(
     onStorage: () -> Unit,
     onServices: () -> Unit,
     onOpenService: (ServiceLink) -> Unit,
+    maintenance: MaintenanceUiState = MaintenanceUiState(),
+    onPlanMaintenance: (String, String?, Instant, List<String>) -> Boolean = { _, _, _, _ -> false },
+    onRemoveMaintenance: (String) -> Unit = {},
+    onToggleMaintenanceStep: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
@@ -110,6 +126,10 @@ fun RackHomePage(
             onManageServices = onServices,
             onOpenService = onOpenService,
             onGuestClick = onGuestClick,
+            maintenance = maintenance,
+            onPlanMaintenance = onPlanMaintenance,
+            onRemoveMaintenance = onRemoveMaintenance,
+            onToggleMaintenanceStep = onToggleMaintenanceStep,
             title = serverName,
             modifier = Modifier.padding(padding),
         )
@@ -125,6 +145,10 @@ fun RackContent(
     serviceLinks: List<ServiceLink> = emptyList(),
     onManageServices: () -> Unit = {},
     onOpenService: (ServiceLink) -> Unit = {},
+    maintenance: MaintenanceUiState = MaintenanceUiState(),
+    onPlanMaintenance: (String, String?, Instant, List<String>) -> Boolean = { _, _, _, _ -> false },
+    onRemoveMaintenance: (String) -> Unit = {},
+    onToggleMaintenanceStep: (String, String) -> Unit = { _, _ -> },
     title: String = "Home lab",
     modifier: Modifier = Modifier,
 ) {
@@ -148,6 +172,10 @@ fun RackContent(
             onStorage = onStorage,
             onServices = onManageServices,
             onOpenService = onOpenService,
+            maintenance = maintenance,
+            onPlanMaintenance = onPlanMaintenance,
+            onRemoveMaintenance = onRemoveMaintenance,
+            onToggleMaintenanceStep = onToggleMaintenanceStep,
             title = title,
             modifier = modifier,
         )
@@ -158,6 +186,10 @@ fun RackContent(
             onStorage = onStorage,
             onServices = onManageServices,
             onOpenService = onOpenService,
+            maintenance = maintenance,
+            onPlanMaintenance = onPlanMaintenance,
+            onRemoveMaintenance = onRemoveMaintenance,
+            onToggleMaintenanceStep = onToggleMaintenanceStep,
             modifier = modifier,
         )
     }
