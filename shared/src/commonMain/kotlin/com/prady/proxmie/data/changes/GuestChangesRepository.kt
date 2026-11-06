@@ -7,6 +7,10 @@ import com.prady.proxmie.domain.changes.GuestChange
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestConfiguration
 import com.prady.proxmie.domain.changes.GuestSnapshots
+import com.prady.proxmie.domain.changes.MediaVolume
+import com.prady.proxmie.domain.changes.NextIdSuggestion
+import com.prady.proxmie.domain.changes.NodeDiscovery
+import com.prady.proxmie.domain.changes.NodeDiscoveryResult
 import com.prady.proxmie.domain.changes.PreparedClone
 import com.prady.proxmie.domain.changes.PreparedGuestChange
 import com.prady.proxmie.domain.changes.taskType
@@ -19,6 +23,8 @@ import com.prady.proxmie.domain.connections.ConnectionVerification
 import com.prady.proxmie.domain.connections.RequestAuthentication
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
+import com.prady.proxmie.domain.storage.StorageMount
+import com.prady.proxmie.domain.storage.StorageStatus
 import kotlin.random.Random
 import kotlin.time.Instant
 
@@ -43,6 +49,79 @@ class GuestChangesRepository(
         token: RequestAuthentication,
         certificate: CertificateDetails,
     ): Long = ChangeParser.nextGuestId(transport.nextId(address, token, certificate))
+
+    /**
+     * Reads everything the create wizard may offer for one node: the
+     * cluster's suggested id, its active bridges/vnets, and the template/ISO
+     * volumes actually visible on its available mounts. Media reads are capped
+     * and a permission refusal on one mount is counted instead of hiding the
+     * rest of the node.
+     */
+    suspend fun discoverNode(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        mounts: List<StorageMount>,
+        checkedAt: Instant = now(),
+    ): NodeDiscoveryResult {
+        val suggestion = NextIdSuggestion(
+            suggested = ProvisionDiscoveryParser.nextId(
+                transport.nextId(address, token, certificate),
+            ),
+            confirmedFree = false,
+            sourceUrl = address.url,
+            checkedAt = checkedAt,
+        )
+        val links = ProvisionDiscoveryParser.networks(
+            transport.nodeNetworks(address, token, certificate, node),
+            node,
+        )
+        val templates = mutableListOf<MediaVolume>()
+        val isos = mutableListOf<MediaVolume>()
+        var reads = 0
+        var failed = 0
+        val selected = mounts.filter {
+            it.target.node == node && it.status == StorageStatus.available
+        }
+        for (mount in selected) {
+            for (content in MEDIA_CONTENT) {
+                if (reads >= MAX_MEDIA_READS) break
+                if (content !in mount.content) continue
+                reads++
+                try {
+                    val volumes = ProvisionDiscoveryParser.media(
+                        transport.storageContent(
+                            address, token, certificate,
+                            node = node,
+                            storage = mount.target.storage,
+                        ),
+                        node = node,
+                        storage = mount.target.storage,
+                        content = content,
+                    )
+                    if (content == "vztmpl") templates += volumes else isos += volumes
+                } catch (failure: ConnectionFailure) {
+                    if (failure.problem == ConnectionProblem.permission) {
+                        failed++
+                        continue
+                    }
+                    throw failure
+                }
+            }
+        }
+        return NodeDiscoveryResult(
+            discovery = NodeDiscovery(
+                node = node,
+                templates = templates.toList(),
+                isos = isos.toList(),
+                links = links,
+                checkedAt = checkedAt,
+                failedReads = failed,
+            ),
+            nextId = suggestion,
+        )
+    }
 
     /** The snapshot list and whether this guest can take new ones. */
     suspend fun snapshots(
@@ -396,6 +475,11 @@ class GuestChangesRepository(
         val raw = transport.createGuest(address, token, certificate, node, kind, body)
         if (raw !is String || raw.isEmpty()) throw ChangeParser.invalid
         return raw
+    }
+
+    private companion object {
+        val MEDIA_CONTENT = listOf("vztmpl", "iso")
+        const val MAX_MEDIA_READS = 8
     }
 
     private fun newId(): String = buildString {

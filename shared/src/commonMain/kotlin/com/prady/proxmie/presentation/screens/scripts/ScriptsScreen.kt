@@ -46,7 +46,10 @@ import com.prady.proxmie.domain.changes.CloudInitPreset
 import com.prady.proxmie.domain.changes.defaultCloneName
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestSnapshots
+import com.prady.proxmie.domain.changes.ProvisionPickerChoices
 import com.prady.proxmie.domain.changes.TrackedTask
+import com.prady.proxmie.domain.changes.deduceProvisionChoices
+import com.prady.proxmie.domain.changes.provisionStorageMounts
 import com.prady.proxmie.domain.changes.TrackedTaskState
 import com.prady.proxmie.domain.changes.validCloneName
 import com.prady.proxmie.domain.changes.validSnapshotName
@@ -145,6 +148,8 @@ fun ScriptsScreen(
             onReconnectRun = viewModel::reattachRun,
             onCheckSavedResult = viewModel::checkSavedResult,
             onAcknowledgeRun = viewModel::acknowledgeRun,
+            onDiscoverNode = viewModel::discoverNode,
+            onDismissProvisionDiscovery = viewModel::dismissProvisionDiscovery,
             modifier = Modifier.padding(padding),
         )
     }
@@ -180,6 +185,8 @@ fun ScriptsContent(
     onReconnectRun: () -> Unit = {},
     onCheckSavedResult: () -> Unit = {},
     onAcknowledgeRun: () -> Unit = {},
+    onDiscoverNode: (String, List<StorageMount>) -> Unit = { _, _ -> },
+    onDismissProvisionDiscovery: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var snapshotDialog by remember { mutableStateOf(false) }
@@ -269,8 +276,8 @@ fun ScriptsContent(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Provision", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Creates a new VM or LXC on ${guest.node}. The id, name, memory " +
-                        "and boot disk are required.",
+                    "Creates a new VM or LXC on an online node. The node, id, name, " +
+                        "media, storage, bridge and boot disk are required.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 OutlinedButton(onClick = { provisionDialog = true }) { Text("New guest") }
@@ -420,12 +427,19 @@ fun ScriptsContent(
     if (provisionDialog) {
         ProvisionDialog(
             node = guest.node,
+            nodes = nodes,
             kind = guest.kind,
+            storages = storages,
+            discoveryState = state.provisionDiscovery,
             presets = presets,
-            onDismiss = { provisionDialog = false },
-            onConfirm = { kind, body, presetId ->
+            onDiscover = onDiscoverNode,
+            onDismiss = {
                 provisionDialog = false
-                onRequestProvision(guest.node, kind, body, presetId)
+                onDismissProvisionDiscovery()
+            },
+            onConfirm = { selectedNode, kind, body, presetId ->
+                provisionDialog = false
+                onRequestProvision(selectedNode, kind, body, presetId)
             },
         )
     }
@@ -1088,29 +1102,23 @@ private fun PresetDialog(
 @Composable
 private fun ProvisionDialog(
     node: String,
+    nodes: List<String>,
     kind: GuestKind,
+    storages: List<StorageMount>,
+    discoveryState: ProvisionDiscoveryUiState,
     presets: List<CloudInitPreset>,
+    onDiscover: (String, List<StorageMount>) -> Unit,
     onDismiss: () -> Unit,
-    onConfirm: (GuestKind, Map<String, Any?>, String?) -> Unit,
+    onConfirm: (String, GuestKind, Map<String, Any?>, String?) -> Unit,
 ) {
     var selectedKind by remember { mutableStateOf(kind) }
-    var vmid by remember { mutableStateOf("") }
+    var selectedNode by remember(node) { mutableStateOf(node) }
+    var choices by remember { mutableStateOf(ProvisionPickerChoices()) }
     var name by remember { mutableStateOf("new-guest") }
-    var media by remember {
-        mutableStateOf(
-            if (kind == GuestKind.container) {
-                "local:vztmpl/debian-12-standard_12.0-1_amd64.tar.zst"
-            } else {
-                ""
-            },
-        )
-    }
-    var storage by remember { mutableStateOf("local-lvm") }
     var disk by remember { mutableStateOf("8") }
     var cores by remember { mutableStateOf("1") }
     var memory by remember { mutableStateOf("1024") }
     var swap by remember { mutableStateOf("512") }
-    var bridge by remember { mutableStateOf("vmbr0") }
     var dhcp by remember { mutableStateOf(true) }
     var cidr by remember { mutableStateOf("") }
     var gateway by remember { mutableStateOf("") }
@@ -1120,23 +1128,64 @@ private fun ProvisionDialog(
     var presetId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    val found = discoveryState.result?.takeIf { discoveryState.node == selectedNode }
+    val mediaOptions = when (selectedKind) {
+        GuestKind.container -> found?.discovery?.templates.orEmpty().map { it.volid }
+        GuestKind.vm -> found?.discovery?.isos.orEmpty().map { it.volid }
+    }
+    val rootStorageOptions = provisionStorageMounts(
+        selectedKind,
+        storages.filter { it.target.node == selectedNode },
+    ).map { it.target.storage }
+    val bridgeOptions = found?.discovery?.bridges.orEmpty()
+
+    LaunchedEffect(selectedNode, storages) { onDiscover(selectedNode, storages) }
+    LaunchedEffect(found, mediaOptions, rootStorageOptions, bridgeOptions) {
+        choices = deduceProvisionChoices(
+            current = choices,
+            suggestedId = found?.nextId?.suggested,
+            mediaOptions = mediaOptions,
+            storageOptions = rootStorageOptions,
+            bridgeOptions = bridgeOptions,
+        )
+    }
+
     fun draft(): CreateGuestDraft? {
-        val id = vmid.trim().toLongOrNull()
+        val id = choices.vmid.trim().toLongOrNull()
         if (id == null) {
             error = "Enter a numeric VM/LXC ID between 100 and 999999999."
+            return null
+        }
+        val media = choices.media?.trim().orEmpty()
+        if (media.isEmpty()) {
+            error = if (selectedKind == GuestKind.container) {
+                "Choose a Linux template visible on this node."
+            } else {
+                "Choose an installer ISO visible on this node."
+            }
+            return null
+        }
+        val storage = choices.storage?.trim().orEmpty()
+        if (storage.isEmpty()) {
+            error = "Choose a storage mount for the new guest's disk."
+            return null
+        }
+        val bridge = choices.bridge?.trim().orEmpty()
+        if (bridge.isEmpty()) {
+            error = "Choose an active bridge or vnet visible on this node."
             return null
         }
         val reviewed = CreateGuestDraft(
             kind = selectedKind,
             vmid = id,
             name = name,
-            media = media.trim(),
-            storage = storage.trim(),
+            media = media,
+            storage = storage,
             diskGiB = disk.trim().toIntOrNull() ?: 0,
             cores = cores.trim().toIntOrNull() ?: 0,
             memoryMiB = memory.trim().toIntOrNull() ?: 0,
             swapMiB = swap.trim().toIntOrNull() ?: 0,
-            bridge = bridge.trim(),
+            bridge = bridge,
             dhcp = dhcp,
             cidr = cidr.trim(),
             gateway = gateway.trim(),
@@ -1156,7 +1205,7 @@ private fun ProvisionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New guest on $node") },
+        title = { Text("New guest on $selectedNode") },
         text = {
             Column(
                 Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
@@ -1168,7 +1217,7 @@ private fun ProvisionDialog(
                     } else {
                         OutlinedButton(onClick = {
                             selectedKind = GuestKind.container
-                            media = "local:vztmpl/debian-12-standard_12.0-1_amd64.tar.zst"
+                            choices = choices.copy(media = null, storage = null)
                         }) { Text("LXC container") }
                     }
                     if (selectedKind == GuestKind.vm) {
@@ -1176,35 +1225,67 @@ private fun ProvisionDialog(
                     } else {
                         OutlinedButton(onClick = {
                             selectedKind = GuestKind.vm
-                            media = ""
+                            choices = choices.copy(media = null, storage = null)
                             memory = "2048"
                         }) { Text("Virtual machine") }
                     }
                 }
+                ProvisionPicker(
+                    label = "Node",
+                    value = selectedNode,
+                    options = nodes.distinct(),
+                    emptyHint = "No online node is visible. An offline node cannot accept a new guest.",
+                    onSelect = { value ->
+                        if (value != selectedNode) {
+                            selectedNode = value
+                            choices = choices.copy(media = null, storage = null, bridge = null)
+                        }
+                    },
+                )
                 OutlinedTextField(
-                    value = vmid, onValueChange = { vmid = it },
-                    label = { Text("ID (100+)") }, singleLine = true,
+                    value = choices.vmid,
+                    onValueChange = { choices = choices.copy(vmid = it) },
+                    label = { Text("ID (100+)") },
+                    singleLine = true,
+                    supportingText = {
+                        val suggested = found?.nextId?.suggested
+                        Text(
+                            when {
+                                discoveryState.loading -> "Reading a suggested ID from the server…"
+                                suggested != null ->
+                                    "The server suggested $suggested. This is not a reservation."
+                                else -> "No suggestion was read. Enter the ID Proxmox should use."
+                            },
+                        )
+                    },
                 )
                 OutlinedTextField(
                     value = name, onValueChange = { name = it },
                     label = { Text(if (selectedKind == GuestKind.vm) "Name" else "Hostname") },
                     singleLine = true,
                 )
-                OutlinedTextField(
-                    value = media, onValueChange = { media = it },
-                    label = {
-                        Text(
-                            if (selectedKind == GuestKind.vm) {
-                                "Installer ISO (storage:iso/…)"
-                            } else {
-                                "Template (storage:vztmpl/…)"
-                            },
-                        )
+                ProvisionPicker(
+                    label = if (selectedKind == GuestKind.vm) "Installer ISO" else "Template",
+                    value = choices.media,
+                    options = mediaOptions,
+                    emptyHint = when {
+                        discoveryState.loading -> "Reading this node’s media…"
+                        selectedKind == GuestKind.vm ->
+                            "No ISO is visible on this node. Proxmie does not upload media yet."
+                        else ->
+                            "No Linux template (vztmpl) is visible on this node. Proxmie does not download templates yet."
                     },
+                    allowCustom = true,
+                    onSelect = { choices = choices.copy(media = it) },
                 )
-                OutlinedTextField(
-                    value = storage, onValueChange = { storage = it },
-                    label = { Text("Storage") }, singleLine = true,
+                ProvisionPicker(
+                    label = if (selectedKind == GuestKind.vm) "Disk storage" else "Root disk storage",
+                    value = choices.storage,
+                    options = rootStorageOptions,
+                    emptyHint = "No storage with the ${if (selectedKind == GuestKind.vm) "images" else "rootdir"} " +
+                        "content type is available on this node.",
+                    allowCustom = true,
+                    onSelect = { choices = choices.copy(storage = it) },
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -1232,9 +1313,13 @@ private fun ProvisionDialog(
                         )
                     }
                 }
-                OutlinedTextField(
-                    value = bridge, onValueChange = { bridge = it },
-                    label = { Text("Network bridge") }, singleLine = true,
+                ProvisionPicker(
+                    label = "Network bridge",
+                    value = choices.bridge,
+                    options = bridgeOptions,
+                    emptyHint = "No active bridge or vnet is visible on this node. Proxmie never assumes vmbr0.",
+                    allowCustom = true,
+                    onSelect = { choices = choices.copy(bridge = it) },
                 )
                 if (selectedKind == GuestKind.container) {
                     OutlinedButton(onClick = { dhcp = !dhcp }) {
@@ -1276,6 +1361,33 @@ private fun ProvisionDialog(
                         else OutlinedButton(onClick = { presetId = preset.id }) { Text(label) }
                     }
                 }
+                when {
+                    discoveryState.node == selectedNode && discoveryState.loading -> {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(Modifier.padding(4.dp))
+                            Text("Reading this node’s creation options…", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    discoveryState.node == selectedNode && discoveryState.failure != null -> {
+                        Text(
+                            discoveryState.failure,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(onClick = { onDiscover(selectedNode, storages) }) {
+                            Text("Try discovery again")
+                        }
+                    }
+                    found?.discovery?.partial == true -> {
+                        Text(
+                            "Some storage reads were denied. Templates or ISOs from those mounts are missing.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
                 error?.let {
                     Text(
                         it,
@@ -1293,11 +1405,76 @@ private fun ProvisionDialog(
         },
         confirmButton = {
             Button(
-                onClick = { draft()?.let { onConfirm(selectedKind, it.payload(), presetId) } },
+                onClick = {
+                    draft()?.let { onConfirm(selectedNode, selectedKind, it.payload(), presetId) }
+                },
             ) { Text("Create") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun ProvisionPicker(
+    label: String,
+    value: String?,
+    options: List<String>,
+    emptyHint: String,
+    allowCustom: Boolean = false,
+    onSelect: (String) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        Box {
+            if (allowCustom) {
+                OutlinedTextField(
+                    value = value.orEmpty(),
+                    onValueChange = onSelect,
+                    singleLine = true,
+                    placeholder = { Text("Nothing detected — enter it here") },
+                    trailingIcon = if (options.isEmpty()) null else {
+                        {
+                            TextButton(onClick = { expanded = true }) { Text("Choose") }
+                        }
+                    },
+                    supportingText = if (options.isEmpty()) {
+                        { Text(emptyHint) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                OutlinedButton(
+                    onClick = { expanded = true },
+                    enabled = options.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        value ?: if (options.isEmpty()) "Nothing to choose" else "Choose…",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        onClick = {
+                            expanded = false
+                            onSelect(option)
+                        },
+                    )
+                }
+            }
+        }
+        if (!allowCustom && options.isEmpty()) {
+            Text(emptyHint, style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
 
 @Composable

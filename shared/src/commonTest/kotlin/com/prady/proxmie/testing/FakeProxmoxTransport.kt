@@ -48,7 +48,15 @@ class FakeProxmoxTransport(
     var failTrack: ConnectionFailure? = null
     var failChange: ConnectionFailure? = null
     var nodeStatusPayload: Any? = null
+    var nodeNetworksPayload: Any? = emptyList<Any?>()
+    var failNodeNetworks: ConnectionFailure? = null
+    var nodeNetworksCalls = 0
+    val nodeNetworksNodes = mutableListOf<String>()
     var storageContentPayload: Any? = null
+    var failStorageContent: ConnectionFailure? = null
+    val storageContentFailures = mutableMapOf<String, ConnectionFailure>()
+    var storageContentCalls = 0
+    val storageContentRequests = mutableListOf<Pair<String, String>>()
     var preflightPayload: Any? = null
     var actionPayload: Any? = null
     var taskStatusPayload: Any? = null
@@ -234,6 +242,19 @@ class FakeProxmoxTransport(
         return nodeStatusPayload
     }
 
+    override suspend fun nodeNetworks(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+    ): Any? {
+        nodeNetworksCalls++
+        nodeNetworksNodes += node
+        failNodeNetworks?.let { throw it }
+        guard()
+        return nodeNetworksPayload
+    }
+
     override suspend fun nodePermissions(
         address: ServerAddress,
         token: RequestAuthentication,
@@ -268,6 +289,10 @@ class FakeProxmoxTransport(
         node: String,
         storage: String,
     ): Any? {
+        storageContentCalls++
+        storageContentRequests += node to storage
+        storageContentFailures[storage]?.let { throw it }
+        failStorageContent?.let { throw it }
         guard()
         return storageContentPayload
     }

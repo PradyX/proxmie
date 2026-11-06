@@ -78,6 +78,14 @@ interface ProxmoxTransport {
         certificate: CertificateDetails,
     ): kotlinx.serialization.json.JsonElement
 
+    /** `/nodes/{node}/network` — bridges and vnets for the creation wizard. */
+    suspend fun nodeNetworks(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+    ): Any?
+
     /** `/nodes/{node}/status` — one node's live counters. */
     suspend fun nodeStatus(
         address: ServerAddress,

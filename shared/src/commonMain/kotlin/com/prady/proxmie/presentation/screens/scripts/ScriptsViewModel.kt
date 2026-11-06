@@ -22,6 +22,7 @@ import com.prady.proxmie.domain.changes.CloudInitPreset
 import com.prady.proxmie.domain.changes.GuestChange
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestSnapshots
+import com.prady.proxmie.domain.changes.NodeDiscoveryResult
 import com.prady.proxmie.domain.changes.PreparedClone
 import com.prady.proxmie.domain.changes.PreparedGuestChange
 import com.prady.proxmie.domain.changes.TaskPollFailure
@@ -35,6 +36,7 @@ import com.prady.proxmie.domain.history.HistoryEntry
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.domain.scripts.CommunityScriptCatalog
+import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.domain.scripts.InstallPlan
 import com.prady.proxmie.domain.scripts.UpstreamTerminalPhase
 import com.prady.proxmie.domain.scripts.active
@@ -84,6 +86,7 @@ data class ScriptsUiState(
     val receipt: GuestChange? = null,
     val deletePhase: OperationPhase? = null,
     val trackedTask: TrackedTask? = null,
+    val provisionDiscovery: ProvisionDiscoveryUiState = ProvisionDiscoveryUiState(),
     val failure: String? = null,
 ) {
     val installRunning: Boolean get() = installPhase.active
@@ -98,6 +101,23 @@ data class ScriptsUiState(
             script.slug.contains(query, ignoreCase = true) ||
             script.description.contains(query, ignoreCase = true)
     }
+}
+
+/**
+ * The create wizard's bounded, read-only discovery: the server's next id, the
+ * selected node's media and active links. Empty or failed reads are explicit;
+ * the form is never filled with invented defaults.
+ */
+data class ProvisionDiscoveryUiState(
+    val node: String? = null,
+    val loading: Boolean = false,
+    val result: NodeDiscoveryResult? = null,
+    val failure: String? = null,
+    val blockedReason: String? = null,
+) {
+    val discovery get() = result?.discovery
+    val nextId get() = result?.nextId
+    val ready get() = blockedReason == null && result != null
 }
 
 /**
@@ -129,6 +149,8 @@ class ScriptsViewModel(
     private var pollJob: Job? = null
     private var pollGeneration = 0
     private var installJob: Job? = null
+    private var discoveryJob: Job? = null
+    private var discoveryGeneration = 0
 
     private data class Context(
         val address: com.prady.proxmie.domain.companion.ServerAddress,
@@ -154,11 +176,99 @@ class ScriptsViewModel(
         return found
     }
 
+    /**
+     * Reads the create wizard's real option set for one node. A new read
+     * supersedes an older one; the form keeps a prior result for the same node
+     * while it refreshes. Failure leaves the fields unset and the rest of the
+     * form usable.
+     */
+    fun discoverNode(node: String, mounts: List<StorageMount>) {
+        if (node.isBlank()) return
+        discoveryJob?.cancel()
+        discoveryJob = null
+        val generation = ++discoveryGeneration
+        val found = context()
+        if (found == null) {
+            _state.update {
+                it.copy(
+                    provisionDiscovery = ProvisionDiscoveryUiState(
+                        node = node,
+                        blockedReason = "Reconnect to this server before reading its creation options.",
+                    ),
+                )
+            }
+            return
+        }
+        _state.update {
+            val previous = it.provisionDiscovery
+            it.copy(
+                provisionDiscovery = ProvisionDiscoveryUiState(
+                    node = node,
+                    loading = true,
+                    result = previous.result.takeIf { previous.node == node },
+                ),
+            )
+        }
+        discoveryJob = viewModelScope.launch {
+            try {
+                val result = changes.discoverNode(
+                    found.address,
+                    found.token,
+                    found.certificate,
+                    node,
+                    mounts,
+                )
+                if (generation != discoveryGeneration) return@launch
+                _state.update {
+                    it.copy(
+                        provisionDiscovery = ProvisionDiscoveryUiState(
+                            node = node,
+                            result = result,
+                        ),
+                    )
+                }
+            } catch (failure: ConnectionFailure) {
+                if (generation != discoveryGeneration) return@launch
+                _state.update {
+                    it.copy(
+                        provisionDiscovery = ProvisionDiscoveryUiState(
+                            node = node,
+                            failure = failure.message,
+                        ),
+                    )
+                }
+            } catch (failure: kotlinx.coroutines.CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                if (generation != discoveryGeneration) return@launch
+                _state.update {
+                    it.copy(
+                        provisionDiscovery = ProvisionDiscoveryUiState(
+                            node = node,
+                            failure = "I couldn’t read this node’s creation options. Refresh to try again.",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Closing the create dialog cancels its discovery and forgets the result. */
+    fun dismissProvisionDiscovery() {
+        discoveryGeneration++
+        discoveryJob?.cancel()
+        discoveryJob = null
+        _state.update { it.copy(provisionDiscovery = ProvisionDiscoveryUiState()) }
+    }
+
     fun attach(target: GuestTarget, guestName: String, serverName: String) {
         if (_state.value.target == target) return
         pollJob?.cancel()
         pollJob = null
         pollGeneration++
+        discoveryJob?.cancel()
+        discoveryJob = null
+        discoveryGeneration++
         loadPresets()
         _state.update {
             it.copy(
@@ -172,6 +282,7 @@ class ScriptsViewModel(
                 installOutput = "", installMessage = null, installExitCode = null,
                 installRunId = null, pendingRun = null, runFailure = null,
                 savedResultMessage = null, checkingResult = false, reconnecting = false,
+                provisionDiscovery = ProvisionDiscoveryUiState(),
             )
         }
         loadPendingRun()

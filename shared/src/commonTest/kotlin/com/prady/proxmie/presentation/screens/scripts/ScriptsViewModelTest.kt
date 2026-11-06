@@ -28,10 +28,14 @@ import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.ApiToken
+import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.console.ConsoleMode
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.domain.scripts.UpstreamTerminalPhase
+import com.prady.proxmie.domain.storage.StorageMount
+import com.prady.proxmie.domain.storage.StorageStatus
+import com.prady.proxmie.domain.storage.StorageTarget
 import com.prady.proxmie.testing.FakeProxmoxTransport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -969,6 +973,91 @@ class ScriptsViewModelTest {
         assertEquals(0, runner.opens)
         assertEquals("{\"schemaVersion\":5,\"records\":[]}", prefs.values[UpstreamRunStore.Key])
         assertNotNull(vm.state.value.failure)
+    }
+
+    @Test
+    fun discoveryFillsTheCreateWizardFromRealServerReads() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            nextIdPayload = "151"
+            nodeNetworksPayload = listOf(
+                mapOf("iface" to "vmbr0", "type" to "bridge", "active" to 1),
+                mapOf("iface" to "vmbr1", "type" to "bridge", "active" to 0),
+            )
+            storageContentPayload = listOf(
+                mapOf("volid" to "local:vztmpl/debian-12.tar.zst", "content" to "vztmpl"),
+            )
+        }
+        val vm = viewModel(transport, connected(transport))
+        attached(vm)
+        val mounts = listOf(
+            StorageMount(
+                StorageTarget("conn-1", "pve1", "local"),
+                StorageStatus.available,
+                content = setOf("vztmpl", "rootdir"),
+            ),
+        )
+
+        vm.discoverNode("pve1", mounts)
+        advanceUntilIdle()
+
+        val discovery = vm.state.value.provisionDiscovery
+        assertTrue(discovery.ready)
+        assertEquals("pve1", discovery.node)
+        assertEquals(151L, discovery.nextId?.suggested)
+        assertEquals(listOf("vmbr0"), discovery.discovery?.bridges)
+        assertEquals(
+            listOf("local:vztmpl/debian-12.tar.zst"),
+            discovery.discovery?.templates?.map { it.volid },
+        )
+        assertNull(discovery.failure)
+        assertFalse(discovery.loading)
+    }
+
+    @Test
+    fun emptyDiscoveryIsExplicitAndLeavesNoInventedOptions() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            nextIdPayload = "151"
+            nodeNetworksPayload = emptyList<Any?>()
+            storageContentPayload = emptyList<Any?>()
+        }
+        val vm = viewModel(transport, connected(transport))
+        attached(vm)
+
+        vm.discoverNode("pve1", emptyList())
+        advanceUntilIdle()
+
+        val discovery = vm.state.value.provisionDiscovery
+        assertTrue(discovery.ready)
+        assertTrue(discovery.discovery?.templates?.isEmpty() == true)
+        assertTrue(discovery.discovery?.isos?.isEmpty() == true)
+        assertTrue(discovery.discovery?.bridges?.isEmpty() == true)
+        assertEquals(151L, discovery.nextId?.suggested)
+        assertNull(discovery.failure)
+    }
+
+    @Test
+    fun aFailedDiscoveryIsReadableAndDoesNotPoisonTheRestOfTheWizard() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            failNodeNetworks = ConnectionFailure(
+                com.prady.proxmie.domain.connections.ConnectionProblem.response,
+                "Synthetic network read refusal.",
+            )
+        }
+        val vm = viewModel(transport, connected(transport))
+        attached(vm)
+
+        vm.discoverNode("pve1", emptyList())
+        advanceUntilIdle()
+
+        val discovery = vm.state.value.provisionDiscovery
+        assertFalse(discovery.ready)
+        assertFalse(discovery.loading)
+        assertNull(discovery.result)
+        assertEquals("Synthetic network read refusal.", discovery.failure)
+        assertNull(vm.state.value.failure)
+
+        vm.dismissProvisionDiscovery()
+        assertEquals(ProvisionDiscoveryUiState(), vm.state.value.provisionDiscovery)
     }
 
     @Test

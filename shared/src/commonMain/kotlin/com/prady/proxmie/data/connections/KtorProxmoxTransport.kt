@@ -263,6 +263,16 @@ class KtorProxmoxTransport(
         return request(address, token, certificate, listOf(path))[path]
     }
 
+    override suspend fun nodeNetworks(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+    ): Any? {
+        val path = "nodes/${requireNode(node)}/network"
+        return request(address, token, certificate, listOf(path))[path]
+    }
+
     override suspend fun nodePermissions(
         address: ServerAddress,
         token: RequestAuthentication,
