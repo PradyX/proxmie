@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="background">#0E1513</color>
+    <!-- Home-screen widget palette (ported from Flutter's night widget colors). -->
+    <color name="lab_text">#FFF5F7</color>
+    <color name="widget_card_start">#2C1B23</color>
+    <color name="widget_card_end">#201319</color>
+    <color name="widget_muted">#C7B0BA</color>
+    <color name="widget_divider">#3A2530</color>
+    <color name="widget_pill">#CC768F</color>
+    <color name="widget_pill_text">#22111A</color>
 </resources>

@@ -97,6 +97,10 @@ fun appModules() = module {
         )
     }
     single<AlertStream> { get<AlertMonitor>() }
+    single<com.prady.proxmie.domain.widgets.LabWidgetPublisher> {
+        com.prady.proxmie.domain.widgets.platformLabWidgetPublisher()
+    }
+    single { com.prady.proxmie.presentation.navigation.WidgetLaunch() }
     single { NotificationLaunch() }
     single<com.prady.proxmie.data.services.ServiceProbe> {
         com.prady.proxmie.data.services.KtorServiceProbe()

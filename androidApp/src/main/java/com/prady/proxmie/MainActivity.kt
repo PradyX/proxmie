@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AndroidNotificationRoute.handle(intent)
+        AndroidWidgetRoute.handle(intent)
         enableEdgeToEdge()
         setContent { ProxmieApp() }
         requestNotificationPermission()
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         AndroidNotificationRoute.handle(intent)
+        AndroidWidgetRoute.handle(intent)
     }
 
     private fun requestNotificationPermission() {

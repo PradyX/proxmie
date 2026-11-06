@@ -2,4 +2,12 @@
 <resources>
     <!-- Window background only (matches surfaceLight). All UI colors live in presentation/theme. -->
     <color name="background">#F4FBF8</color>
+    <!-- Home-screen widget palette (ported from Flutter's widget colors). -->
+    <color name="lab_text">#291B21</color>
+    <color name="widget_card_start">#FFFFFFFF</color>
+    <color name="widget_card_end">#FFF4F7</color>
+    <color name="widget_muted">#7C626C</color>
+    <color name="widget_divider">#F0DCE3</color>
+    <color name="widget_pill">#BB3A29</color>
+    <color name="widget_pill_text">#FFFFFF</color>
 </resources>

@@ -10,10 +10,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.data.appearance.AppearanceRepository
+import com.prady.proxmie.data.connections.LiveConnectionController
+import com.prady.proxmie.data.inventory.InventoryReadCoordinator
 import com.prady.proxmie.data.notifications.AlertMonitor
+import com.prady.proxmie.domain.widgets.LabWidgetPublisher
+import com.prady.proxmie.domain.widgets.encode
+import com.prady.proxmie.domain.widgets.labWidgetSnapshot
 import com.prady.proxmie.presentation.adaptive.WindowSizeProvider
 import com.prady.proxmie.presentation.navigation.AppNavHost
 import com.prady.proxmie.presentation.theme.ProxmieTheme
+import kotlinx.coroutines.flow.combine
 import org.koin.compose.koinInject
 
 /**
@@ -26,8 +32,39 @@ import org.koin.compose.koinInject
 fun App(modifier: Modifier = Modifier) {
     val appearance = koinInject<AppearanceRepository>()
     val alerts = koinInject<AlertMonitor>()
+    val live = koinInject<LiveConnectionController>()
+    val inventoryReads = koinInject<InventoryReadCoordinator>()
+    val widgetPublisher = koinInject<LabWidgetPublisher>()
     val preferences by appearance.state.collectAsStateWithLifecycle()
     LaunchedEffect(appearance) { appearance.load() }
+    // The widget bridge, 1:1 with Flutter's root LabWidgetBridge: publish only
+    // after secure-store restoration has decided, and never replace a persisted
+    // last-known record with a data-less placeholder.
+    LaunchedEffect(live, inventoryReads, alerts, widgetPublisher) {
+        var restorationStarted = false
+        var published: String? = null
+        combine(
+            live.state,
+            inventoryReads.latest,
+            alerts.state,
+        ) { connection, snapshot, alertState ->
+            Triple(connection, snapshot, alertState)
+        }.collect { (connection, snapshot, alertState) ->
+            if (connection.busy || connection.saved != null) restorationStarted = true
+            if (connection.busy || !restorationStarted) return@collect
+            val projection = labWidgetSnapshot(
+                live = connection,
+                inventory = snapshot?.inventory,
+                inventoryFresh = snapshot?.stale == false,
+                attention = alertState.alerts.count { it.active },
+            )
+            if (projection != null && projection.isPlaceholder) return@collect
+            val encoded = projection?.encode()
+            if (encoded == published) return@collect
+            published = encoded
+            widgetPublisher.publish(projection)
+        }
+    }
     DisposableEffect(alerts) {
         alerts.start()
         onDispose { alerts.stop() }

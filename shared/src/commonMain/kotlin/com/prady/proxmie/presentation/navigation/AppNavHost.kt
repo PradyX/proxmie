@@ -64,6 +64,8 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     val alerts by alertStream.state.collectAsStateWithLifecycle()
     val notificationLaunch = koinInject<NotificationLaunch>()
     val pendingNotification by notificationLaunch.pending.collectAsStateWithLifecycle()
+    val widgetLaunch = koinInject<WidgetLaunch>()
+    val pendingWidget by widgetLaunch.pending.collectAsStateWithLifecycle()
     val navigation = remember { NavigationEvents() }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val current = ProxmoxDestination.forRouteName(backStackEntry?.destination?.route)
@@ -147,6 +149,22 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             notificationLaunch.consume()
             navigation.send(NavigationEvent.OpenNotifications)
         }
+    }
+
+    // A lab widget tap opens Home (or connections when nothing is saved); a
+    // refresh tap also runs the one foreground inventory read Home would run.
+    LaunchedEffect(pendingWidget, entryResolved, connection.busy) {
+        val request = pendingWidget ?: return@LaunchedEffect
+        if (!entryResolved || connection.busy) return@LaunchedEffect
+        widgetLaunch.consume()
+        navigation.send(
+            if (connection.saved == null) {
+                NavigationEvent.OpenConnections
+            } else {
+                NavigationEvent.OpenHome
+            },
+        )
+        if (request.refresh && connection.saved != null) resourceRefresh.refresh()
     }
 
     ProxmieScaffold(

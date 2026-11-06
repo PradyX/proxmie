@@ -37,6 +37,10 @@ class InventoryReadCoordinator(
     private val _state = MutableStateFlow(ResourceRefreshState())
     val state: StateFlow<ResourceRefreshState> = _state.asStateFlow()
 
+    /** The last successful read, cleared on failure; the widget bridge reads it. */
+    private val _latest = MutableStateFlow<InventorySnapshot?>(null)
+    val latest: StateFlow<InventorySnapshot?> = _latest.asStateFlow()
+
     private val gate = Mutex()
     private val inFlight = mutableMapOf<String, CompletableDeferred<Result<InventorySnapshot>>>()
     private var latestKey: String? = null
@@ -130,6 +134,7 @@ class InventoryReadCoordinator(
                 val snapshot = result.data
                 latestKey = key
                 latestSnapshot = snapshot
+                _latest.value = snapshot
                 _state.update {
                     it.copy(
                         lastReadAt = Instant.fromEpochMilliseconds(snapshot.cachedAtMillis),
@@ -144,6 +149,7 @@ class InventoryReadCoordinator(
                 // the next poll should retry and the menu shows the failure.
                 latestKey = null
                 latestSnapshot = null
+                _latest.value = null
                 _state.update {
                     it.copy(
                         stale = it.lastReadAt != null,
