@@ -64,7 +64,11 @@ private fun configurationPayload(
     permissions: Map<String, Any?> = mapOf("VM.Snapshot" to 1),
     pending: List<Any?> = emptyList(),
 ) = mapOf(
-    "configuration" to mapOf("digest" to digest, "name" to "web"),
+    "configuration" to mapOf(
+        "digest" to digest, "name" to "web",
+        "scsi0" to "local-lvm:vm-100-disk-0,size=8G",
+        "net0" to "virtio=02:00:00:00:00:01,bridge=vmbr0",
+    ),
     "pending" to pending,
     "current" to mapOf("vmid" to 100, "status" to "stopped", "name" to "web"),
     "permissions" to mapOf("/vms/100" to permissions),
@@ -87,6 +91,7 @@ private fun cloneSourcePayload(): Map<String, Any?> = mapOf(
     "current" to mapOf("vmid" to 100, "status" to "stopped", "name" to "web"),
     "permissions" to mapOf(
         "/vms/100" to mapOf(
+            "VM.Clone" to 1,
             "VM.Config.Options" to 1,
             "VM.Config.Cloudinit" to 1,
         ),

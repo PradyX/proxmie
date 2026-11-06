@@ -29,6 +29,9 @@ object ChangeParser {
             "Refresh the guest and review it again.",
     )
 
+    /** Flutter's `reuseInvalid` copy, used for every clone-shape failure. */
+    val cloneInvalid = CloneInspectionParser.invalid
+
     private val DIGEST = Regex("^[a-fA-F0-9]{40}$")
     private val CONTROL = Regex("""[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]""")
     private val DISK = Regex("""^((scsi|virtio|sata|ide)\d+|rootfs|mp\d+)$""")
@@ -153,49 +156,75 @@ object ChangeParser {
      * without storage/format, a ready snapshot name and a VM-only disk format.
      */
     fun validateClone(source: GuestTarget, body: Map<String, Any?>) {
-        if (!source.valid || body.isEmpty()) throw invalid
-        if (body.keys.any { it !in CLONE_KEYS }) throw invalid
+        if (!source.valid || body.isEmpty()) throw cloneInvalid
+        if (body.keys.any { it !in CLONE_KEYS }) throw cloneInvalid
         val id = (body["newid"] as? Number)?.toLong()
             ?: (body["newid"] as? String)?.toLongOrNull()
-            ?: throw invalid
-        if (id < 100 || id > 999_999_999L || id == source.id) throw invalid
+            ?: throw cloneInvalid
+        if (id < 100 || id > 999_999_999L || id == source.id) throw cloneInvalid
 
         val node = when (val raw = body["target"] ?: body["node"]) {
             null -> source.node
             is String -> raw
-            else -> throw invalid
+            else -> throw cloneInvalid
         }
-        if (!StorageTarget.validSegment(node)) throw invalid
-        if (body.containsKey("node") && body["node"] != node) throw invalid
+        if (!StorageTarget.validSegment(node)) throw cloneInvalid
+        if (body.containsKey("node") && body["node"] != node) throw cloneInvalid
 
         val nameKey = if (source.kind == GuestKind.vm) "name" else "hostname"
         val otherNameKey = if (nameKey == "name") "hostname" else "name"
-        if (body.containsKey(otherNameKey)) throw invalid
-        val name = body[nameKey] as? String ?: throw invalid
-        if (!validCloneName(name)) throw invalid
+        if (body.containsKey(otherNameKey)) throw cloneInvalid
+        val name = body[nameKey] as? String ?: throw cloneInvalid
+        if (!validCloneName(name)) throw cloneInvalid
 
         val full = when (val raw = body["full"] ?: 1) {
             is Boolean -> raw
             1, "1" -> true
             0, "0" -> false
-            else -> throw invalid
+            else -> throw cloneInvalid
         }
         val storage = body["storage"]
         val format = body["format"]
         if (full) {
-            if (storage !is String || !StorageTarget.validSegment(storage)) throw invalid
+            if (storage !is String || !StorageTarget.validSegment(storage)) throw cloneInvalid
         } else if (storage != null || format != null) {
-            throw invalid
+            throw cloneInvalid
         }
         if (format != null) {
             if (source.kind != GuestKind.vm || format !is String || format !in CLONE_FORMAT) {
-                throw invalid
+                throw cloneInvalid
             }
         }
-        body["snapname"]?.let { if (it !is String || !validSnapshotName(it)) throw invalid }
-        body["description"]?.let {
-            if (it !is String || it.length > 256 || CONTROL.containsMatchIn(it)) throw invalid
+        body["snapname"]?.let {
+            if (it !is String || !validSnapshotName(it)) throw cloneInvalid
         }
+        body["description"]?.let {
+            if (it !is String || it.length > 256 || CONTROL.containsMatchIn(it)) throw cloneInvalid
+        }
+    }
+
+    /** Converts an already validated clone body into the typed inspection input. */
+    fun cloneRequest(source: GuestTarget, body: Map<String, Any?>): com.prady.proxmie.domain.changes.CloneRequest {
+        validateClone(source, body)
+        val id = (body["newid"] as? Number)?.toLong()
+            ?: (body["newid"] as String).toLong()
+        val node = (body["target"] ?: body["node"]) as? String ?: source.node
+        val full = when (val raw = body["full"] ?: 1) {
+            is Boolean -> raw
+            1, "1" -> true
+            else -> false
+        }
+        val nameKey = if (source.kind == GuestKind.vm) "name" else "hostname"
+        return com.prady.proxmie.domain.changes.CloneRequest(
+            source = source,
+            newId = id,
+            name = body[nameKey] as String,
+            node = node,
+            full = full,
+            storage = body["storage"] as? String,
+            snapshot = body["snapname"] as? String,
+            format = body["format"] as? String,
+        )
     }
 
     /**

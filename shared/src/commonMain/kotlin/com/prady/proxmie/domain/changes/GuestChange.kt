@@ -86,12 +86,50 @@ data class PreparedGuestChange(
     val createdAt: Instant,
 )
 
+/** Structural equality for Proxmox maps and nested LXC arrays. */
+fun cloneValuesEqual(left: Any?, right: Any?): Boolean {
+    if (left is Map<*, *> && right is Map<*, *>) {
+        return left.size == right.size && left.entries.all { (key, value) ->
+            right.containsKey(key) && cloneValuesEqual(value, right[key])
+        }
+    }
+    if (left is List<*> && right is List<*>) {
+        return left.size == right.size && left.indices.all { i ->
+            cloneValuesEqual(left[i], right[i])
+        }
+    }
+    return left == right
+}
+
 /** Flutter's clone name rule: 1–63 alphanumerics/hyphens, alphanumeric ends. */
 fun validCloneName(name: String): Boolean =
     Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$").matches(name)
 
 /** Flutter truncates the source name to 48 characters, then appends "-copy". */
 fun defaultCloneName(sourceName: String): String = sourceName.take(48) + "-copy"
+
+/** The validated clone options used by the request and its inspections. */
+data class CloneRequest(
+    val source: GuestTarget,
+    val newId: Long,
+    val name: String,
+    val node: String,
+    val full: Boolean,
+    val storage: String?,
+    val snapshot: String?,
+    val format: String?,
+) {
+    val destination: GuestTarget
+        get() = GuestTarget(source.connectionId, node, source.kind, newId)
+}
+
+/** The live source, selected snapshot and copied disk sizes reviewed before a clone. */
+data class CloneInspection(
+    val source: GuestConfiguration,
+    val selected: Map<String, Any?>,
+    val disks: Map<String, String>,
+    val sizes: Map<String, Long>,
+)
 
 /** A clone request, validated before any POST is attempted. */
 data class PreparedClone(
@@ -103,6 +141,8 @@ data class PreparedClone(
     val createdAt: Instant,
     val cloudInit: Map<String, String> = emptyMap(),
     val presetName: String? = null,
+    val request: CloneRequest? = null,
+    val inspection: CloneInspection? = null,
 ) {
     /**
      * The new guest the clone task should create. Flutter sends `target` only

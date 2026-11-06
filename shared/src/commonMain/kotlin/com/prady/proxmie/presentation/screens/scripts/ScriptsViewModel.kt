@@ -56,6 +56,8 @@ data class ScriptsUiState(
     val shellBusy: Boolean = false,
     val pendingChange: PreparedGuestChange? = null,
     val pendingClone: PreparedClone? = null,
+    val cloneFailure: String? = null,
+    val cloneInspecting: Boolean = false,
     val pendingDelete: String? = null,
     val submitting: Boolean = false,
     val receipt: GuestChange? = null,
@@ -63,7 +65,9 @@ data class ScriptsUiState(
     val trackedTask: TrackedTask? = null,
     val failure: String? = null,
 ) {
-    val busy: Boolean get() = snapshotsLoading || catalogLoading || submitting || shellBusy
+    val busy: Boolean
+        get() = snapshotsLoading || catalogLoading || submitting ||
+            cloneInspecting || shellBusy
 
     val filteredScripts = (catalog?.scripts ?: emptyList()).filter { script ->
         query.isBlank() ||
@@ -133,6 +137,7 @@ class ScriptsViewModel(
             it.copy(
                 target = target, guestName = guestName, serverName = serverName,
                 snapshots = null, pendingChange = null, pendingClone = null,
+                cloneFailure = null, cloneInspecting = false,
                 pendingDelete = null, receipt = null, deletePhase = null,
                 trackedTask = null, failure = null, clonePresetSupported = false,
                 suggestedCloneId = null, cloneConfiguration = null,
@@ -341,7 +346,17 @@ class ScriptsViewModel(
     }
 
     fun dismissPending() {
-        _state.update { it.copy(pendingChange = null, pendingClone = null, pendingDelete = null) }
+        _state.update {
+            it.copy(
+                pendingChange = null, pendingClone = null,
+                cloneFailure = null, cloneInspecting = false, pendingDelete = null,
+            )
+        }
+    }
+
+    /** Clears the dialog-local clone inspection error before a fresh review. */
+    fun clearCloneFailure() {
+        _state.update { it.copy(cloneFailure = null) }
     }
 
     /** The user confirmed: submit exactly once, then follow the receipt. */
@@ -526,11 +541,11 @@ class ScriptsViewModel(
     fun requestClone(body: Map<String, Any?>, presetId: String? = null) {
         val target = _state.value.target ?: return
         val found = requireContext() ?: return
-        if (_state.value.submitting) return
+        if (_state.value.submitting || _state.value.cloneInspecting) return
         viewModelScope.launch {
             _state.update {
                 it.copy(
-                    submitting = true, failure = null,
+                    cloneInspecting = true, cloneFailure = null, failure = null,
                     cloneConfiguration = null, cloneConfigAttempted = false,
                 )
             }
@@ -547,9 +562,9 @@ class ScriptsViewModel(
                         found.address, found.token, found.certificate, found.verification,
                         target, _state.value.serverName, body, preset,
                     )
-                    it.copy(submitting = false, pendingClone = prepared)
+                    it.copy(cloneInspecting = false, pendingClone = prepared)
                 } catch (failure: ConnectionFailure) {
-                    it.copy(submitting = false, failure = failure.message)
+                    it.copy(cloneInspecting = false, cloneFailure = failure.message)
                 }
             }
         }
@@ -579,7 +594,12 @@ class ScriptsViewModel(
                     },
                 )
             } catch (failure: ConnectionFailure) {
-                _state.update { it.copy(submitting = false, failure = failure.message) }
+                _state.update {
+                    it.copy(
+                        pendingClone = null, submitting = false,
+                        failure = failure.message,
+                    )
+                }
                 return@launch
             }
             history.record(

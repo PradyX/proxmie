@@ -124,6 +124,7 @@ fun ScriptsScreen(
             onRequestDelete = viewModel::requestDeleteSnapshot,
             onConfirmDelete = viewModel::confirmDeleteSnapshot,
             onRequestClone = viewModel::requestClone,
+            onClearCloneFailure = viewModel::clearCloneFailure,
             onConfirmClone = viewModel::confirmClone,
             onRequestProvision = viewModel::requestProvision,
             onCheckTask = viewModel::checkTrackedTask,
@@ -154,6 +155,7 @@ fun ScriptsContent(
     onRequestDelete: (String) -> Unit,
     onConfirmDelete: () -> Unit,
     onRequestClone: (Map<String, Any?>, String?) -> Unit,
+    onClearCloneFailure: () -> Unit = {},
     onConfirmClone: () -> Unit,
     onRequestProvision: (String, GuestKind, Map<String, Any?>, String?) -> Unit,
     onCheckTask: () -> Unit,
@@ -206,7 +208,12 @@ fun ScriptsContent(
                     "Copies this guest to a new id. Nothing is sent until you confirm.",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                OutlinedButton(onClick = { cloneDialog = true }) { Text("Clone guest") }
+                OutlinedButton(
+                    onClick = {
+                        onClearCloneFailure()
+                        cloneDialog = true
+                    },
+                ) { Text("Clone guest") }
             }
         }
 
@@ -353,6 +360,9 @@ fun ScriptsContent(
             },
         )
     }
+    if (state.pendingClone != null && cloneDialog) {
+        LaunchedEffect(state.pendingClone) { cloneDialog = false }
+    }
     if (cloneDialog) {
         CloneDialog(
             guest = guest,
@@ -362,11 +372,10 @@ fun ScriptsContent(
             suggestedId = state.suggestedCloneId,
             presets = presets,
             presetSupported = state.clonePresetSupported,
+            preparing = state.cloneInspecting,
+            failure = state.cloneFailure,
             onDismiss = { cloneDialog = false },
-            onConfirm = { body, presetId ->
-                cloneDialog = false
-                onRequestClone(body, presetId)
-            },
+            onConfirm = { body, presetId -> onRequestClone(body, presetId) },
         )
     }
     if (presetDialog) {
@@ -661,6 +670,8 @@ private fun CloneDialog(
     suggestedId: Long?,
     presets: List<CloudInitPreset>,
     presetSupported: Boolean,
+    preparing: Boolean,
+    failure: String?,
     onDismiss: () -> Unit,
     onConfirm: (Map<String, Any?>, String?) -> Unit,
 ) {
@@ -698,7 +709,7 @@ private fun CloneDialog(
         (format == null ||
             (full && guest.kind == GuestKind.vm && format in setOf("raw", "qcow2", "vmdk")))
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!preparing) onDismiss() },
         title = { Text("Clone guest") },
         text = {
             Column(
@@ -708,15 +719,18 @@ private fun CloneDialog(
                 OutlinedTextField(
                     value = newId, onValueChange = { newId = it },
                     label = { Text("New id") }, singleLine = true,
+                    enabled = !preparing,
                 )
                 OutlinedTextField(
                     value = name, onValueChange = { name = it },
                     label = { Text("Name") }, singleLine = true,
+                    enabled = !preparing,
                 )
                 CloneChoice(
                     label = "Target node",
                     value = targetNode,
                     options = nodeChoices.map { it to it },
+                    enabled = !preparing,
                     onSelect = { selected ->
                         targetNode = selected
                         storage = null
@@ -729,6 +743,7 @@ private fun CloneDialog(
                         add("full" to "Full copy")
                         if (guest.template) add("linked" to "Linked clone")
                     },
+                    enabled = !preparing,
                     onSelect = { selected ->
                         full = selected == "full"
                         if (!full) {
@@ -751,6 +766,7 @@ private fun CloneDialog(
                                 mount.target.storage to
                                     "${mount.target.storage} · ${gibLabel(mount.free)}"
                             },
+                            enabled = !preparing,
                             onSelect = { storage = it },
                         )
                     }
@@ -768,6 +784,7 @@ private fun CloneDialog(
                         add("" to "Current state")
                         snapshotChoices.forEach { add(it.name to it.name) }
                     },
+                    enabled = !preparing,
                     onSelect = { selected ->
                         snapshot = selected.ifEmpty { null }
                         presetId = null
@@ -781,6 +798,7 @@ private fun CloneDialog(
                             add("" to "Automatic")
                             listOf("raw", "qcow2", "vmdk").forEach { add(it to it) }
                         },
+                        enabled = !preparing,
                         onSelect = { selected -> format = selected.ifEmpty { null } },
                     )
                     if (format != null) {
@@ -798,17 +816,27 @@ private fun CloneDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     } else {
-                        if (presetId == null) Button(onClick = {}) { Text("None") }
-                        else OutlinedButton(onClick = { presetId = null }) { Text("None") }
+                        if (presetId == null) Button(onClick = {}, enabled = !preparing) { Text("None") }
+                        else OutlinedButton(onClick = { presetId = null }, enabled = !preparing) { Text("None") }
                         presets.forEach { preset ->
                             val label = "${preset.name} (${preset.user})"
                             if (presetId == preset.id) {
-                                Button(onClick = {}) { Text(label) }
+                                Button(onClick = {}, enabled = !preparing) { Text(label) }
                             } else {
-                                OutlinedButton(onClick = { presetId = preset.id }) { Text(label) }
+                                OutlinedButton(
+                                    onClick = { presetId = preset.id },
+                                    enabled = !preparing,
+                                ) { Text(label) }
                             }
                         }
                     }
+                }
+                failure?.let { message ->
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
         },
@@ -831,10 +859,12 @@ private fun CloneDialog(
                         presetId,
                     )
                 },
-                enabled = canReview,
-            ) { Text("Review") }
+                enabled = canReview && !preparing,
+            ) { Text(if (preparing) "Reviewing…" else "Review") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !preparing) { Text("Cancel") }
+        },
     )
 }
 
@@ -843,6 +873,7 @@ private fun CloneChoice(
     label: String,
     value: String,
     options: List<Pair<String, String>>,
+    enabled: Boolean = true,
     onSelect: (String) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -851,6 +882,7 @@ private fun CloneChoice(
         Box(Modifier.fillMaxWidth()) {
             OutlinedButton(
                 onClick = { expanded = true },
+                enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -1070,7 +1102,7 @@ private fun ScriptsContentPreview() {
             onSelectScript = {}, onDismissPlan = {}, onNodeShell = {},
             onRequestChange = { _, _ -> }, onConfirmChange = {},
             onRequestDelete = {}, onConfirmDelete = {},
-            onRequestClone = { _, _ -> }, onConfirmClone = {},
+            onRequestClone = { _, _ -> }, onClearCloneFailure = {}, onConfirmClone = {},
             onRequestProvision = { _, _, _, _ -> },
             onCheckTask = {},
             presets = emptyList(), onSavePreset = { _, _, _, _, _, _, _ -> }, onDeletePreset = {},

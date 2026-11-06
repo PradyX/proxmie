@@ -1,5 +1,6 @@
 package com.prady.proxmie.testing
 
+import com.prady.proxmie.data.changes.CloneInspectionParser
 import com.prady.proxmie.data.connections.ProxmoxTransport
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.console.ConsoleMode
@@ -95,6 +96,11 @@ class FakeProxmoxTransport(
     val backupRunBodies = mutableListOf<Pair<String, Map<String, Any?>>>()
     var changePayload: Any? = null
     var clonePayload: Any? = null
+    var cloneInspectionPayload: Any? = null
+    val cloneInspectionPayloads = mutableListOf<Any?>()
+    var failCloneInspection: ConnectionFailure? = null
+    var cloneInspectionCalls = 0
+    val cloneInspectionBodies = mutableListOf<Map<String, Any?>>()
     val cloneBodies = mutableListOf<Map<String, Any?>>()
     var createPayload: Any? = null
     var restorePayload: Any? = null
@@ -175,10 +181,11 @@ class FakeProxmoxTransport(
         address: ServerAddress,
         token: RequestAuthentication,
         certificate: CertificateDetails,
+        requestedId: Long?,
     ): Any? {
         nextIdCalls++
         guard()
-        return nextIdPayload
+        return requestedId ?: nextIdPayload
     }
 
     override suspend fun resources(
@@ -439,6 +446,96 @@ class FakeProxmoxTransport(
                 configurationPayloadAfterClone
             else -> configurationPayload
         }
+    }
+
+    override suspend fun inspectClone(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        source: GuestTarget,
+        body: Map<String, Any?>,
+    ): Any? {
+        cloneInspectionCalls++
+        cloneInspectionBodies += body
+        failCloneInspection?.let { throw it }
+        guard()
+        if (cloneInspectionPayloads.isNotEmpty()) return cloneInspectionPayloads.removeAt(0)
+        cloneInspectionPayload?.let { return it }
+
+        val raw = guestConfiguration(address, token, certificate, source) as? Map<*, *>
+            ?: throw CloneInspectionParser.invalid
+        val configuration = raw.entries.associate { (key, value) ->
+            (key as? String ?: throw CloneInspectionParser.invalid) to value
+        }.toMutableMap()
+        val selected = (configuration["currentConfig"] ?: configuration["configuration"])
+            as? Map<*, *> ?: throw CloneInspectionParser.invalid
+        val selectedMap = selected.entries.associate { (key, value) ->
+            (key as? String ?: throw CloneInspectionParser.invalid) to value
+        }
+        configuration["currentConfig"] = selectedMap
+        val sourcePermissions = (configuration["permissions"] as? Map<*, *>)
+            ?.get("/vms/${source.id}") as? Map<*, *>
+        configuration["permissions"] = mapOf(
+            "/vms/${source.id}" to (
+                sourcePermissions?.entries?.associate { (key, value) -> key to value }
+                    ?: emptyMap<Any?, Any?>()
+                ) + mapOf("VM.Clone" to 1),
+        )
+        val disks = try {
+            CloneInspectionParser.volumeDisks(source.kind, selectedMap)
+        } catch (_: ConnectionFailure) {
+            emptyMap()
+        }
+        val id = (body["newid"] as? Number)?.toLong()
+            ?: (body["newid"] as? String)?.toLongOrNull()
+            ?: throw CloneInspectionParser.invalid
+        val targetNode = (body["target"] ?: body["node"]) as? String ?: source.node
+        val storageIds = linkedSetOf<String>()
+        storageIds += disks.values.map { it.substringBefore(':') }
+        (body["storage"] as? String)?.let(storageIds::add)
+        val permissions = linkedMapOf<String, Any?>(
+            "/vms/$id" to mapOf(
+                "VM.Allocate" to 1,
+                "VM.Audit" to 1,
+                "VM.Config.Options" to 1,
+                "VM.Config.Cloudinit" to 1,
+            ),
+        )
+        storageIds.forEach {
+            permissions["/storage/$it"] = mapOf("Datastore.AllocateSpace" to 1)
+        }
+        val bridges = selectedMap.entries
+            .filter { (key, _) -> Regex("""^net\d+$""").matches(key) }
+            .mapNotNull { (_, value) ->
+                Regex("""(?:^|,)bridge=([^,]+)""")
+                    .find(value.toString())?.groupValues?.get(1)
+            }
+        bridges.forEach {
+            permissions["/sdn/zones/localnetwork/$it"] = mapOf("SDN.Use" to 1)
+        }
+        val store = mapOf(
+            "config" to mapOf("shared" to 1, "content" to "images,rootdir"),
+            "sourceStatus" to mapOf(
+                "active" to 1, "enabled" to 1, "avail" to 100L * 1024 * 1024 * 1024,
+                "content" to "images,rootdir",
+            ),
+            "targetStatus" to mapOf(
+                "active" to 1, "enabled" to 1, "avail" to 100L * 1024 * 1024 * 1024,
+                "content" to "images,rootdir",
+            ),
+        )
+        return mapOf(
+            "configuration" to configuration,
+            "selected" to selectedMap,
+            "feature" to mapOf("hasFeature" to 1),
+            "freeId" to id,
+            "nodes" to listOf(
+                mapOf("node" to source.node, "status" to "online"),
+                mapOf("node" to targetNode, "status" to "online"),
+            ),
+            "permissions" to permissions,
+            "stores" to storageIds.associateWith { store },
+        )
     }
 
     override suspend fun cloneGuest(

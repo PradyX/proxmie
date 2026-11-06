@@ -50,11 +50,15 @@ interface ProxmoxTransport {
         certificate: CertificateDetails,
     ): Map<String, Any?>
 
-    /** `GET /cluster/nextid` — the server's suggested free guest id. */
+    /**
+     * `GET /cluster/nextid`, optionally with `vmid` to assert one id is still
+     * free. Flutter's clone inspection uses the same assertion.
+     */
     suspend fun nextId(
         address: ServerAddress,
         token: RequestAuthentication,
         certificate: CertificateDetails,
+        requestedId: Long? = null,
     ): Any?
 
     /** Authenticated, read-only inventory. The origin and leaf are already verified. */
@@ -255,6 +259,19 @@ interface ProxmoxTransport {
         token: RequestAuthentication,
         certificate: CertificateDetails,
         target: GuestTarget,
+    ): Any?
+
+    /**
+     * Reads every live value Flutter's `CloneInspection.parse` checks: the
+     * selected source config, clone feature, free id, nodes, ACLs, storage and
+     * sharing. Read-only; one failed read blocks the clone.
+     */
+    suspend fun inspectClone(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        source: GuestTarget,
+        body: Map<String, Any?>,
     ): Any?
 
     /** Clones [source] with an already validated body. One POST, no retries. */

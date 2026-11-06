@@ -2,6 +2,7 @@ package com.prady.proxmie.presentation.screens.scripts
 
 import com.prady.proxmie.core.secure.SecureStorage
 import com.prady.proxmie.data.changes.CloudInitPresetStore
+import com.prady.proxmie.data.changes.CloneInspectionParser
 import com.prady.proxmie.data.changes.GuestChangesRepository
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.connections.ProxmoxClient
@@ -55,10 +56,16 @@ private const val RAW =
     "https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/install/nginx-install.sh"
 
 private fun configurationPayload() = mapOf(
-    "configuration" to mapOf("digest" to DIGEST, "name" to "web"),
+    "configuration" to mapOf(
+        "digest" to DIGEST, "name" to "web",
+        "scsi0" to "local-lvm:vm-100-disk-0,size=8G",
+        "net0" to "virtio=02:00:00:00:00:01,bridge=vmbr0",
+    ),
     "pending" to emptyList<Any?>(),
     "current" to mapOf("vmid" to 100, "status" to "stopped", "name" to "web"),
-    "permissions" to mapOf("/vms/100" to mapOf("VM.Snapshot" to 1)),
+    "permissions" to mapOf(
+        "/vms/100" to mapOf("VM.Snapshot" to 1),
+    ),
 )
 
 private fun cloneSupportPayload(): Map<String, Any?> = mapOf(
@@ -78,6 +85,7 @@ private fun cloneSupportPayload(): Map<String, Any?> = mapOf(
     "current" to mapOf("vmid" to 100, "status" to "stopped", "name" to "web"),
     "permissions" to mapOf(
         "/vms/100" to mapOf(
+            "VM.Clone" to 1,
             "VM.Config.Options" to 1,
             "VM.Config.Cloudinit" to 1,
         ),
@@ -267,7 +275,7 @@ class ScriptsViewModelTest {
             mapOf("newid" to 150L, "name" to "web-copy", "full" to 1),
         )
         advanceUntilIdle()
-        assertNotNull(vm.state.value.failure)
+        assertNotNull(vm.state.value.cloneFailure)
         assertNull(vm.state.value.pendingClone)
         assertEquals(0, transport.cloneCalls)
     }
@@ -557,9 +565,66 @@ class ScriptsViewModelTest {
             "preset-00000000000000000000000000000000",
         )
         advanceUntilIdle()
-        assertNotNull(vm.state.value.failure)
+        assertNotNull(vm.state.value.cloneFailure)
         assertEquals(0, transport.cloneCalls)
         assertEquals(0, transport.configureCloneCalls)
+    }
+
+    @Test
+    fun aCloneInspectionFailureStaysInTheFormAndTheChangedFormIsInspectedAgain() =
+        runTest(dispatcher) {
+            val transport = FakeProxmoxTransport().apply {
+                configurationPayload = configurationPayload()
+            }
+            val vm = viewModel(transport, connected(transport))
+            attached(vm)
+            val body = mapOf(
+                "newid" to 150L, "name" to "web-copy", "full" to 1,
+                "storage" to "local-lvm",
+            )
+
+            transport.failCloneInspection = CloneInspectionParser.capacityRequired
+            vm.requestClone(body)
+            advanceUntilIdle()
+            assertNull(vm.state.value.pendingClone)
+            assertEquals(CloneInspectionParser.capacityRequired.message, vm.state.value.cloneFailure)
+            assertEquals(1, transport.cloneInspectionCalls)
+
+            transport.failCloneInspection = null
+            vm.requestClone(body + ("target" to "pve2"))
+            advanceUntilIdle()
+            assertNull(vm.state.value.cloneFailure)
+            assertNotNull(vm.state.value.pendingClone)
+            assertEquals(2, transport.cloneInspectionCalls)
+            assertEquals("pve2", transport.cloneInspectionBodies.last()["target"])
+            assertEquals(0, transport.cloneCalls)
+        }
+
+    @Test
+    fun submitReinspectsAndNeverPostsWhenTheDestinationChanged() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = configurationPayload()
+            clonePayload = "UPID:pve1:0000ABCD:00000001:00000002:qmclone:100:root@pam:"
+        }
+        val vm = viewModel(transport, connected(transport))
+        attached(vm)
+        vm.requestClone(
+            mapOf(
+                "newid" to 150L, "name" to "web-copy", "full" to 1,
+                "storage" to "local-lvm",
+            ),
+        )
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.pendingClone)
+        assertEquals(1, transport.cloneInspectionCalls)
+
+        transport.failCloneInspection = CloneInspectionParser.sharedStorageRequired
+        vm.confirmClone()
+        advanceUntilIdle()
+        assertNull(vm.state.value.pendingClone)
+        assertEquals(CloneInspectionParser.sharedStorageRequired.message, vm.state.value.failure)
+        assertEquals(2, transport.cloneInspectionCalls)
+        assertEquals(0, transport.cloneCalls)
     }
 
     @Test

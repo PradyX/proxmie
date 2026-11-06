@@ -34,6 +34,7 @@ import com.prady.proxmie.domain.storage.StorageTarget
 import com.prady.proxmie.domain.activity.GuestActivityQuery
 import com.prady.proxmie.domain.storage.TaskLogRequests
 import com.prady.proxmie.data.changes.ChangeParser
+import com.prady.proxmie.data.changes.CloneInspectionParser
 import com.prady.proxmie.data.operations.OperationParser
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.console.ConsoleMode
@@ -224,10 +225,15 @@ class KtorProxmoxTransport(
         address: ServerAddress,
         token: RequestAuthentication,
         certificate: CertificateDetails,
-    ): Any? = request(
-        address, token, certificate,
-        listOf("cluster/nextid"),
-    )["cluster/nextid"]
+        requestedId: Long?,
+    ): Any? {
+        val path = if (requestedId == null) {
+            "cluster/nextid"
+        } else {
+            "cluster/nextid?vmid=$requestedId"
+        }
+        return request(address, token, certificate, listOf(path))[path]
+    }
 
     override suspend fun resources(
         address: ServerAddress,
@@ -543,18 +549,118 @@ class KtorProxmoxTransport(
             throw ConnectionFailure(ConnectionProblem.address, "Select a valid VM or LXC and node.")
         }
         val configPath = "${target.apiPath}/config"
+        val currentConfigPath = "$configPath?current=1"
         val pendingPath = "${target.apiPath}/pending"
         val currentPath = "${target.apiPath}/status/current"
         val permissionPath = "access/permissions?path=${encodeComponent("/vms/${target.id}")}"
         val data = request(
             address, token, certificate,
-            listOf(configPath, pendingPath, currentPath, permissionPath),
+            listOf(configPath, currentConfigPath, pendingPath, currentPath, permissionPath),
         )
         return mapOf(
             "configuration" to data[configPath],
+            "currentConfig" to data[currentConfigPath],
             "pending" to data[pendingPath],
             "current" to data[currentPath],
             "permissions" to data[permissionPath],
+        )
+    }
+
+    override suspend fun inspectClone(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        source: GuestTarget,
+        body: Map<String, Any?>,
+    ): Any? {
+        val request = ChangeParser.cloneRequest(source, body)
+        val configuration = guestConfiguration(
+            address, token, certificate, source,
+        ) as? Map<*, *> ?: throw CloneInspectionParser.invalid
+        val selectedRaw = if (request.snapshot == null) {
+            configuration["currentConfig"]
+        } else {
+            val path = "${source.apiPath}/config?snapshot=${
+                encodeComponent(request.snapshot)
+            }"
+            request(address, token, certificate, listOf(path))[path]
+        }
+        val selectedMap = selectedRaw as? Map<*, *> ?: throw CloneInspectionParser.invalid
+        val selected = selectedMap.entries.associate { (key, value) ->
+            (key as? String ?: throw CloneInspectionParser.invalid) to value
+        }
+        val disks = CloneInspectionParser.volumeDisks(source.kind, selected)
+        val storageIds = disks.values.mapTo(linkedSetOf()) { it.substringBefore(':') }
+        val permissionPaths = linkedSetOf("/vms/${request.newId}")
+        selected.forEach { (key, value) ->
+            if (value is String && VM_DEVICE.matches(key)) {
+                val volume = value.substringBefore(',')
+                if (volume.contains(':') && volume != "none" && volume != "cdrom") {
+                    storageIds.add(volume.substringBefore(':'))
+                }
+            }
+            if (NET.matches(key)) {
+                val bridge = BRIDGE.find(value.toString())?.groupValues?.get(1)
+                if (bridge != null && StorageTarget.validSegment(bridge)) {
+                    permissionPaths.add("/sdn/zones/localnetwork/$bridge")
+                }
+            }
+        }
+        request.storage?.let(storageIds::add)
+        if (storageIds.size > 16 || permissionPaths.size > 16) {
+            throw CloneInspectionParser.invalid
+        }
+
+        val featurePath = "${source.apiPath}/feature?feature=${
+            if (request.full) "copy" else "clone"
+        }${
+            if (request.snapshot == null) "" else "&snapname=${
+                encodeComponent(request.snapshot)
+            }"
+        }"
+        val freeIdPath = "cluster/nextid?vmid=${request.newId}"
+        val data = request(
+            address, token, certificate,
+            listOf(featurePath, freeIdPath, "nodes"),
+        )
+        val permissions = linkedMapOf<String, Any?>()
+        val stores = linkedMapOf<String, Any?>()
+        for (storage in storageIds) {
+            if (!StorageTarget.validSegment(storage)) throw CloneInspectionParser.invalid
+            permissionPaths.add("/storage/$storage")
+            val sourceStatusPath = "nodes/${source.node}/storage/$storage/status"
+            val targetStatusPath = "nodes/${request.node}/storage/$storage/status"
+            val configPath = "storage/$storage"
+            val rows = request(
+                address, token, certificate,
+                listOf(
+                    configPath,
+                    sourceStatusPath,
+                    if (targetStatusPath != sourceStatusPath) targetStatusPath else sourceStatusPath,
+                ),
+            )
+            stores[storage] = mapOf(
+                "config" to rows[configPath],
+                "sourceStatus" to rows[sourceStatusPath],
+                "targetStatus" to rows[targetStatusPath],
+            )
+        }
+        for (path in permissionPaths) {
+            val query = "access/permissions?path=${encodeComponent(path)}"
+            val row = request(address, token, certificate, listOf(query))[query]
+                as? Map<*, *> ?: throw CloneInspectionParser.invalid
+            row.forEach { (key, value) ->
+                permissions[key as? String ?: throw CloneInspectionParser.invalid] = value
+            }
+        }
+        return mapOf(
+            "configuration" to configuration,
+            "selected" to selectedRaw,
+            "feature" to data[featurePath],
+            "freeId" to data[freeIdPath],
+            "nodes" to data["nodes"],
+            "permissions" to permissions,
+            "stores" to stores,
         )
     }
 
@@ -890,6 +996,9 @@ class KtorProxmoxTransport(
 
     private companion object {
         private val NODE_SEGMENT = Regex("""^[A-Za-z0-9][A-Za-z0-9-]{0,63}$""")
+        private val VM_DEVICE = Regex("""^(scsi|ide|sata|virtio)\d+$""")
+        private val NET = Regex("""^net\d+$""")
+        private val BRIDGE = Regex("""(?:^|,)bridge=([^,]+)""")
         private val DEVICE_PATH = Regex("""^/dev/[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$""")
         private val BACKUP_JOB_ID = Regex("""^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$""")
     }
