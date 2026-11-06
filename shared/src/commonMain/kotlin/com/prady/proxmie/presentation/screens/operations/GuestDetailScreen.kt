@@ -54,6 +54,7 @@ fun GuestDetailScreen(
     guestKey: String,
     onBack: () -> Unit,
     onConsoleClick: (String) -> Unit = {},
+    onConfigurationClick: (String) -> Unit = {},
     onScriptsClick: (String) -> Unit = {},
     onActivityClick: (String) -> Unit = {},
     inventoryViewModel: InventoryViewModel = koinViewModel(),
@@ -90,6 +91,7 @@ fun GuestDetailScreen(
             guest = guest,
             actions = actions,
             onConsoleClick = { onConsoleClick(guestKey) },
+            onConfigurationClick = { onConfigurationClick(guestKey) },
             onScriptsClick = { onScriptsClick(guestKey) },
             onActivityClick = { onActivityClick(guestKey) },
             onAction = { actionsViewModel.requestAction(guest, it) },
@@ -106,6 +108,7 @@ fun GuestDetailContent(
     guest: LiveGuest,
     actions: GuestActionsUiState,
     onConsoleClick: () -> Unit = {},
+    onConfigurationClick: () -> Unit = {},
     onScriptsClick: () -> Unit = {},
     onActivityClick: () -> Unit = {},
     onAction: (GuestAction) -> Unit,
@@ -187,6 +190,7 @@ fun GuestDetailContent(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            OutlinedButton(onClick = onConfigurationClick) { Text("Configuration") }
             OutlinedButton(onClick = onConsoleClick) { Text("Console") }
             OutlinedButton(onClick = onScriptsClick) { Text("Snapshots & scripts") }
             OutlinedButton(onClick = onActivityClick) { Text("Activity") }

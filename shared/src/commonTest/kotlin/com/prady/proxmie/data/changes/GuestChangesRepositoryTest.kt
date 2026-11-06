@@ -15,6 +15,8 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.time.Instant
 
 private val ADDRESS = ServerAddress.parse("https://pve.lab:8006")
@@ -326,5 +328,81 @@ class GuestChangesRepositoryTest {
             )
         }
         assertEquals(0, transport.createCalls)
+    }
+
+    @Test
+    fun anEditCanSucceedWithoutATaskReceipt() = runTest {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = mapOf(
+                "configuration" to mapOf("digest" to DIGEST, "name" to "web", "tags" to "old"),
+                "pending" to emptyList<Any?>(),
+                "current" to mapOf("vmid" to 100, "status" to "stopped", "name" to "web"),
+                "permissions" to mapOf("/vms/100" to mapOf("VM.Config.Options" to 1)),
+            )
+            changePayload = null
+        }
+        val repository = repo(transport)
+        val ready = prepared(
+            repository,
+            body = mapOf("tags" to "prod"),
+            kind = GuestChangeKind.edit,
+        )
+        val change = repository.submit(ADDRESS, TOKEN, FAKE_CERT, ready)
+        assertEquals(1, transport.changeCalls)
+        assertEquals(OperationPhase.succeeded, change.phase)
+        assertNull(change.taskId)
+        assertFalse(change.tracking)
+    }
+
+    @Test
+    fun anEditRequiresThePermissionForEveryChangedField() = runTest {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = configurationPayload(
+                permissions = mapOf("VM.Config.Options" to 1),
+            )
+        }
+        val repository = repo(transport)
+        val failure = assertFailsWith<ConnectionFailure> {
+            prepared(
+                repository,
+                body = mapOf("cores" to 2, "tags" to "prod"),
+                kind = GuestChangeKind.edit,
+            )
+        }
+        assertEquals(ConnectionProblem.permission, failure.problem)
+        assertEquals(0, transport.changeCalls)
+    }
+
+    @Test
+    fun growthIsCheckedAgainstTheDiskInTheSameRead() = runTest {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = mapOf(
+                "configuration" to mapOf(
+                    "digest" to DIGEST,
+                    "name" to "web",
+                    "scsi0" to "local-lvm:vm-100-disk-0,size=32G",
+                ),
+                "pending" to emptyList<Any?>(),
+                "current" to mapOf("vmid" to 100, "status" to "stopped", "name" to "web"),
+                "permissions" to mapOf("/vms/100" to mapOf("VM.Config.Disk" to 1)),
+            )
+        }
+        val repository = repo(transport)
+        assertFailsWith<ConnectionFailure> {
+            prepared(
+                repository,
+                body = mapOf("disk" to "scsi0", "size" to "16G"),
+                kind = GuestChangeKind.grow,
+            )
+        }
+        assertEquals(0, transport.changeCalls)
+
+        val ready = prepared(
+            repository,
+            body = mapOf("disk" to "scsi0", "size" to "64G"),
+            kind = GuestChangeKind.grow,
+        )
+        assertEquals("64G", ready.body["size"])
+        assertEquals(0, transport.changeCalls)
     }
 }

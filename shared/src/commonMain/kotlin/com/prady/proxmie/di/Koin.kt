@@ -120,6 +120,11 @@ fun appModules() = module {
         com.prady.proxmie.presentation.screens.inventory.InventoryViewModel(get(), get(), get())
     }
     viewModel { com.prady.proxmie.presentation.screens.operations.GuestActionsViewModel(get(), get(), get()) }
+    viewModel {
+        com.prady.proxmie.presentation.screens.operations.GuestConfigurationViewModel(
+            get(), get(), get(),
+        )
+    }
     viewModel { com.prady.proxmie.presentation.screens.console.ConsoleViewModel(get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.scripts.ScriptsViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogViewModel(get()) }

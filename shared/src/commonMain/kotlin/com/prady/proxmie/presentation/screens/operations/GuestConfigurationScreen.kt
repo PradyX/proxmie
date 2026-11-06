@@ -1,0 +1,585 @@
+package com.prady.proxmie.presentation.screens.operations
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.domain.changes.GuestChange
+import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.changes.GuestConfiguration
+import com.prady.proxmie.domain.changes.label
+import com.prady.proxmie.domain.inventory.LiveGuest
+import com.prady.proxmie.domain.operations.GuestTarget
+import com.prady.proxmie.domain.operations.OperationPhase
+import com.prady.proxmie.presentation.components.PushedPage
+import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
+import org.koin.compose.viewmodel.koinViewModel
+
+/**
+ * The guest configuration editor. It reads the live configuration, keeps the
+ * server's digest, and sends one reviewed edit or disk growth. It is deliberately
+ * separate from the scripts page: editing a guest is not an installer workflow.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GuestConfigurationScreen(
+    guestKey: String,
+    onBack: () -> Unit,
+    inventoryViewModel: InventoryViewModel = koinViewModel(),
+    viewModel: GuestConfigurationViewModel = koinViewModel(),
+) {
+    val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val guest = inventory.snapshot?.guests?.firstOrNull { it.key == guestKey }
+
+    LaunchedEffect(guest, inventory.fresh) {
+        if (guest != null && inventory.fresh) {
+            viewModel.attach(GuestTarget.fromGuest(guest), guest.name)
+        }
+    }
+    DisposableEffect(inventoryViewModel) {
+        inventoryViewModel.startMonitoring()
+        onDispose { inventoryViewModel.stopMonitoring() }
+    }
+
+    PushedPage(
+        title = guest?.name?.let { "$it configuration" } ?: "Configuration",
+        onBack = onBack,
+        actions = {
+            TextButton(onClick = viewModel::load, enabled = !state.busy) { Text("Refresh") }
+        },
+    ) { padding ->
+        if (guest == null) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                Text(
+                    if (inventory.loading) "Reading this guest…"
+                    else "This guest is no longer in the cluster. Go back and refresh.",
+                )
+            }
+            return@PushedPage
+        }
+        if (state.configuration == null && state.loading) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            return@PushedPage
+        }
+        GuestConfigurationContent(
+            guest = guest,
+            fresh = inventory.fresh,
+            state = state,
+            onSave = viewModel::requestEdit,
+            onGrow = viewModel::requestGrow,
+            onConfirm = viewModel::confirm,
+            onDismissPending = viewModel::dismissPending,
+            onDismissReceipt = viewModel::dismissReceipt,
+            onRefresh = viewModel::load,
+            modifier = Modifier.padding(padding),
+        )
+    }
+}
+
+@Composable
+private fun GuestConfigurationContent(
+    guest: LiveGuest,
+    fresh: Boolean,
+    state: GuestConfigurationUiState,
+    onSave: (Map<String, Any?>) -> Unit,
+    onGrow: (String, String) -> Unit,
+    onConfirm: () -> Unit,
+    onDismissPending: () -> Unit,
+    onDismissReceipt: () -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val configuration = state.configuration
+    var name by rememberSaveable { mutableStateOf("") }
+    var cores by rememberSaveable { mutableStateOf("") }
+    var memory by rememberSaveable { mutableStateOf("") }
+    var tags by rememberSaveable { mutableStateOf("") }
+    var startup by rememberSaveable { mutableStateOf("") }
+    var onboot by rememberSaveable { mutableStateOf(false) }
+    var disk by rememberSaveable { mutableStateOf("") }
+    var size by rememberSaveable { mutableStateOf("") }
+    var loadedDigest by remember { mutableStateOf<String?>(null) }
+    var formError by rememberSaveable { mutableStateOf<String?>(null) }
+    var diskMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(configuration?.digest) {
+        val current = configuration ?: return@LaunchedEffect
+        if (loadedDigest == current.digest) return@LaunchedEffect
+        name = current.name
+        cores = current.cores?.toString().orEmpty()
+        memory = current.memory?.toString().orEmpty()
+        tags = current.tags
+        startup = current.startup
+        onboot = current.onboot
+        disk = current.disks.keys.firstOrNull().orEmpty()
+        size = ""
+        formError = null
+        loadedDigest = current.digest
+    }
+
+    val editable = configuration != null &&
+        fresh &&
+        !configuration.locked &&
+        !configuration.template &&
+        !state.busy
+    val displayName = if (configuration?.nameKey == "hostname") "Hostname" else "Name"
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(guest.name, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "${guest.kind.name} ${guest.id} · ${guest.node} · ${guest.status.name}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "Edits are checked against the configuration just read. " +
+                        "Nothing is sent until you review the exact change.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!fresh) {
+                    Text(
+                        "The guest list is last known, so editing is disabled until it refreshes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                configuration?.let {
+                    if (it.locked) {
+                        Text(
+                            "This guest is locked. Proxmox must clear the lock before its configuration can change.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (it.template) {
+                        Text(
+                            "Templates are read-only here. Clone the template before editing a guest.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (it.pending.isNotEmpty()) {
+                        Text(
+                            "The server has pending configuration changes: " +
+                                it.pending.keys.joinToString(", ") + ". Resolve them in Proxmox first.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        }
+
+        state.failure?.let { message ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("This change did not complete", style = MaterialTheme.typography.titleSmall)
+                    Text(message, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = onRefresh) { Text("Refresh configuration") }
+                }
+            }
+        }
+
+        if (configuration == null) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Configuration not read", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "The guest's configuration could not be loaded. Retry before editing.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedButton(onClick = onRefresh) { Text("Read configuration") }
+                }
+            }
+            return@Column
+        }
+
+        formError?.let {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(it, Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("General", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(displayName) },
+                    singleLine = true,
+                    enabled = editable,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = cores,
+                        onValueChange = { cores = it },
+                        label = { Text("Cores") },
+                        singleLine = true,
+                        enabled = editable,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = memory,
+                        onValueChange = { memory = it },
+                        label = { Text("Memory (MiB)") },
+                        singleLine = true,
+                        enabled = editable,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                OutlinedTextField(
+                    value = tags,
+                    onValueChange = { tags = it },
+                    label = { Text("Tags") },
+                    supportingText = { Text("Separate tags with semicolons.") },
+                    singleLine = true,
+                    enabled = editable,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = startup,
+                    onValueChange = { startup = it },
+                    label = { Text("Startup order") },
+                    supportingText = { Text("Optional, for example order=1,up=5") },
+                    singleLine = true,
+                    enabled = editable,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Start on boot", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "The server starts this guest when the node boots.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = onboot,
+                        onCheckedChange = { onboot = it },
+                        enabled = editable,
+                    )
+                }
+                Button(
+                    onClick = {
+                        val desired = linkedMapOf<String, Any?>()
+                        desired[configuration.nameKey] = name.trim()
+                        if (cores.trim().isNotEmpty()) {
+                            val value = cores.trim().toIntOrNull()
+                            if (value == null) {
+                                formError = "Cores must be a whole number."
+                                return@Button
+                            }
+                            desired["cores"] = value
+                        }
+                        if (memory.trim().isNotEmpty()) {
+                            val value = memory.trim().toIntOrNull()
+                            if (value == null) {
+                                formError = "Memory must be a whole number of MiB."
+                                return@Button
+                            }
+                            desired["memory"] = value
+                        }
+                        desired["tags"] = tags.trim()
+                        if (startup.trim().isNotEmpty()) desired["startup"] = startup.trim()
+                        desired["onboot"] = if (onboot) 1 else 0
+                        formError = null
+                        onSave(desired)
+                    },
+                    enabled = editable,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Review configuration change")
+                }
+            }
+        }
+
+        if (configuration.disks.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Grow a disk", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Proxmox can grow a disk; it cannot shrink one here. " +
+                            "The new size is the total size, not an increment.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Box(Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { diskMenu = true },
+                            enabled = editable,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                disk.ifBlank { "Choose a disk" } +
+                                    (configuration.disks[disk]?.let { " · ${gibText(it)} GiB" } ?: ""),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text("▾")
+                        }
+                        DropdownMenu(
+                            expanded = diskMenu,
+                            onDismissRequest = { diskMenu = false },
+                        ) {
+                            configuration.disks.forEach { (name, bytes) ->
+                                DropdownMenuItem(
+                                    text = { Text("$name · ${gibText(bytes)} GiB") },
+                                    onClick = {
+                                        disk = name
+                                        diskMenu = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (disk.isNotBlank()) {
+                        Text(
+                            "Current size: ${configuration.disks[disk]?.let(::gibText) ?: "unknown"} GiB",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    OutlinedTextField(
+                        value = size,
+                        onValueChange = { size = it },
+                        label = { Text("New total size (GiB)") },
+                        singleLine = true,
+                        enabled = editable,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val value = size.trim().toLongOrNull()
+                            if (value == null || value <= 0) {
+                                formError = "Enter the new total disk size in whole GiB."
+                                return@OutlinedButton
+                            }
+                            formError = null
+                            onGrow(disk, "${value}G")
+                        },
+                        enabled = editable && disk.isNotBlank() && size.trim().isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Review disk growth")
+                    }
+                }
+            }
+        } else {
+            Card(Modifier.fillMaxWidth()) {
+                Text(
+                    "This guest reports no disk this build can grow.",
+                    Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+
+        state.receipt?.let { receipt ->
+            ChangeReceipt(receipt, onDismiss = onDismissReceipt)
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Proxmie does not change guest permissions, hookscripts or hardware this build cannot validate.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    state.pending?.let { pending ->
+        val reviewed = configuration ?: return@let
+        ReviewDialog(
+            pending = pending,
+            configuration = reviewed,
+            onDismiss = onDismissPending,
+            onConfirm = onConfirm,
+        )
+    }
+}
+
+@Composable
+private fun ChangeReceipt(change: GuestChange, onDismiss: () -> Unit) {
+    val running = change.tracking
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = when (change.phase) {
+                OperationPhase.succeeded -> MaterialTheme.colorScheme.secondaryContainer
+                OperationPhase.failed, OperationPhase.rejected -> MaterialTheme.colorScheme.errorContainer
+                else -> MaterialTheme.colorScheme.surfaceVariant
+            },
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (running) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(Modifier.size(8.dp))
+                }
+                Text(
+                    "${change.kind.label} · ${change.phase.name}",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+            Text(
+                when (change.phase) {
+                    OperationPhase.submitting -> "Sending this to the server once."
+                    OperationPhase.accepted -> "The server accepted this change."
+                    OperationPhase.running -> "The server is applying this change."
+                    OperationPhase.succeeded -> "The server accepted the change."
+                    OperationPhase.failed -> "The server reported that this did not finish cleanly."
+                    OperationPhase.rejected -> "The server did not accept this change. Nothing was changed."
+                    OperationPhase.uncertain ->
+                        "Contact with the server was lost after sending. Check the guest in Proxmox " +
+                            "before trying again."
+                    OperationPhase.resolved -> "This change was resolved."
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+            change.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (!running) TextButton(onClick = onDismiss) { Text("Dismiss") }
+        }
+    }
+}
+
+@Composable
+private fun ReviewDialog(
+    pending: com.prady.proxmie.domain.changes.PreparedGuestChange,
+    configuration: GuestConfiguration,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val grow = pending.kind == GuestChangeKind.grow
+    val fields = pending.body.filterKeys { it != "digest" }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (grow) "Grow this disk?" else "Apply this configuration?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "${pending.serverName} · ${pending.target.node} · " +
+                        "${pending.target.kind.name} ${pending.target.id}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (grow) {
+                    val disk = fields["disk"]?.toString().orEmpty()
+                    val before = configuration.disks[disk]?.let(::gibText) ?: "unknown"
+                    Text("$disk: $before GiB → ${fields["size"]}")
+                    Text(
+                        "Proxmox performs the resize. This cannot be undone here.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else {
+                    fields.forEach { (key, value) ->
+                        Text(
+                            "${fieldLabel(key)}: " +
+                                "${configuration.config[key]?.toString()?.takeIf { it.isNotEmpty() } ?: "—"}" +
+                                " → ${formatValue(key, value)}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+                Text(
+                    "Proxmie will send this request once and keep its receipt.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onConfirm) { Text(if (grow) "Grow disk" else "Apply change") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+private fun fieldLabel(key: String): String = when (key) {
+    "name" -> "Name"
+    "hostname" -> "Hostname"
+    "cores" -> "Cores"
+    "memory" -> "Memory (MiB)"
+    "tags" -> "Tags"
+    "startup" -> "Startup order"
+    "onboot" -> "Start on boot"
+    "disk" -> "Disk"
+    "size" -> "Size"
+    else -> key
+}
+
+private fun formatValue(key: String, value: Any?): String = when {
+    key == "onboot" -> if (value == 1 || value == true) "On" else "Off"
+    key == "tags" && value?.toString().isNullOrBlank() -> "—"
+    else -> value?.toString() ?: "—"
+}
+
+private fun gibText(bytes: Long): String =
+    if (bytes % 1_073_741_824L == 0L) {
+        (bytes / 1_073_741_824L).toString()
+    } else {
+        val tenths = ((bytes / 1_073_741_824.0) * 10).toLong()
+        "${tenths / 10}.${tenths % 10}"
+    }

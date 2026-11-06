@@ -72,7 +72,7 @@ class ProxmoxGraphTest {
     fun theGraphCarriesEverySectionTheRoadmapNames() {
         val ids = ProxmoxDestination.entries.map { it.id }.toSet()
         listOf(
-            "connections", "home", "guests", "nodes", "detail", "console",
+            "connections", "home", "guests", "nodes", "detail", "console", "guest-config",
             "scripts", "guest-scripts", "notifications", "notification-preferences",
             "observer-setup", "licences", "licence-detail", "node-detail", "storage", "storage-detail",
             "storage-smart", "backups", "backup-detail", "backup-create", "settings",

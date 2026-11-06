@@ -34,6 +34,9 @@ enum class ProxmoxDestination(
     /** Internal LXC terminal / VM graphical console. */
     Console("console", "Console", RailGlyph.Terminal, Level.Pushed, 5, "Console"),
 
+    /** One guest's editable configuration and disk growth. */
+    GuestConfig("guest-config", "Configuration", RailGlyph.Settings, Level.Pushed, 5, "GuestConfiguration"),
+
     /** The public Community Scripts catalog. */
     ScriptsCatalog("scripts", "Scripts", RailGlyph.Script, Level.Rail, 6, "ScriptsCatalog"),
 

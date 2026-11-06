@@ -5,6 +5,7 @@ import com.prady.proxmie.data.connections.ProxmoxTransport
 import com.prady.proxmie.domain.changes.CloudInitPreset
 import com.prady.proxmie.domain.changes.GuestChange
 import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.changes.GuestConfiguration
 import com.prady.proxmie.domain.changes.GuestSnapshots
 import com.prady.proxmie.domain.changes.PreparedClone
 import com.prady.proxmie.domain.changes.PreparedGuestChange
@@ -44,6 +45,17 @@ class GuestChangesRepository(
         transport.guestSnapshots(address, token, certificate, target),
     )
 
+    /** Reads the guest configuration for an editor without preparing a write. */
+    suspend fun configuration(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+    ): GuestConfiguration = GuestConfiguration.parse(
+        target,
+        transport.guestConfiguration(address, token, certificate, target),
+    )
+
     /** Reads the guest and pins the digest the change will be written against. */
     suspend fun prepare(
         address: ServerAddress,
@@ -57,6 +69,7 @@ class GuestChangesRepository(
         body: Map<String, Any?>,
     ): PreparedGuestChange {
         val data = transport.guestConfiguration(address, token, certificate, target)
+        val configuration = GuestConfiguration.parse(target, data)
         val digest = ChangeParser.preflight(data, target, guestName)
         // The submitted digest and the reviewed digest must be the same read,
         // otherwise the write would land on a configuration nobody reviewed.
@@ -67,6 +80,14 @@ class GuestChangesRepository(
         if (claimed != null && claimed != digest) throw ChangeParser.invalid
         val pinned = if (claimed == null) body + ("digest" to digest) else body
         ChangeParser.validateBody(target, kind, pinned)
+        if (kind == GuestChangeKind.edit || kind == GuestChangeKind.grow) {
+            configuration.authorize(kind, pinned)
+        }
+        if (kind == GuestChangeKind.grow) {
+            val disk = pinned["disk"] as? String ?: throw ChangeParser.invalid
+            val size = pinned["size"] as? String ?: throw ChangeParser.invalid
+            configuration.requireGrowth(disk, size)
+        }
         return PreparedGuestChange(
             target = target,
             guestName = guestName,
@@ -114,8 +135,19 @@ class GuestChangesRepository(
                 failure = failure,
             )
         }
-        val taskId = ChangeParser.taskId(raw, prepared.target, prepared.kind)
-        return base.copy(phase = OperationPhase.accepted, taskId = taskId)
+        // A synchronous configuration write returns no task receipt. It is
+        // complete when the server accepts the PUT; every other change must
+        // return a matching UPID before it can be tracked.
+        val taskId = if (prepared.kind == GuestChangeKind.edit && raw == null) {
+            null
+        } else {
+            ChangeParser.taskId(raw, prepared.target, prepared.kind)
+        }
+        return base.copy(
+            phase = if (taskId == null) OperationPhase.succeeded else OperationPhase.accepted,
+            taskId = taskId,
+            message = if (taskId == null) "The server accepted the configuration change." else null,
+        )
     }
 
     /** Reads a create/clone task's receipt with the same strict status rules. */

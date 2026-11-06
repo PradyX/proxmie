@@ -31,7 +31,9 @@ object ChangeParser {
     private val CONTROL = Regex("""[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]""")
     private val DISK = Regex("""^((scsi|virtio|sata|ide)\d+|rootfs|mp\d+)$""")
     private val SIZE = Regex("""^\+?\d+(\.\d+)?[KMGT]?$""")
-    private val NAME = Regex("""^[A-Za-z0-9][A-Za-z0-9-]{0,62}$""")
+    private val NAME = Regex("""^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$""")
+    private val TAG = Regex("""^[A-Za-z0-9_][A-Za-z0-9_.+-]{0,63}$""")
+    private val STARTUP = Regex("""^order=\d{1,6}(?:,up=\d{1,6})?(?:,down=\d{1,6})?$""")
     private val HEX_PART = Regex("""^[A-Fa-f0-9]{8,16}$""")
     private val TEMPLATE = Regex("""^(/[^\s]+|[A-Za-z0-9._-]+:\S+)$""")
 
@@ -63,7 +65,32 @@ object ChangeParser {
             GuestChangeKind.edit -> {
                 if (body.keys.any { it !in EDIT_KEYS }) throw invalid
                 if (body.keys.none { it != "digest" }) throw invalid
+                val nameKey = if (target.apiKind == "qemu") "name" else "hostname"
+                if (body.containsKey("name") && nameKey != "name") throw invalid
+                if (body.containsKey("hostname") && nameKey != "hostname") throw invalid
                 body["delete"]?.let { if (it !is String) throw invalid }
+                body["cores"]?.let {
+                    val cores = (it as? Number)?.toInt() ?: throw invalid
+                    if (cores < 1 || cores > 128) throw invalid
+                }
+                body["memory"]?.let {
+                    val memory = (it as? Number)?.toInt() ?: throw invalid
+                    if (memory < if (target.apiKind == "qemu") 128 else 16) throw invalid
+                    if (memory > 1_048_576) throw invalid
+                }
+                body[nameKey]?.let {
+                    if (it !is String || !NAME.matches(it)) throw invalid
+                }
+                body["tags"]?.let {
+                    if (it !is String || it.length > 1024) throw invalid
+                    if (it.isNotEmpty() && !it.split(';').all { tag -> TAG.matches(tag) }) {
+                        throw invalid
+                    }
+                }
+                body["startup"]?.let {
+                    if (it !is String || !STARTUP.matches(it)) throw invalid
+                }
+                body["onboot"]?.let { if (!isFlag(it)) throw invalid }
             }
 
             GuestChangeKind.grow -> {
