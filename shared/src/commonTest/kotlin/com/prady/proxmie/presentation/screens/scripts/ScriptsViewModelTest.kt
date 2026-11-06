@@ -10,12 +10,17 @@ import com.prady.proxmie.data.connections.SecureConnectionStore
 import com.prady.proxmie.data.console.ConsoleRepository
 import com.prady.proxmie.data.console.ConsoleSocketFactory
 import com.prady.proxmie.data.history.OperationHistoryStore
+import com.prady.proxmie.data.preferences.PreferenceStore
 import com.prady.proxmie.data.scripts.CatalogPage
 import com.prady.proxmie.data.scripts.CommunityScriptInstallRunner
 import com.prady.proxmie.data.scripts.CommunityScriptsRepository
 import com.prady.proxmie.data.scripts.InstallOutcome
 import com.prady.proxmie.data.scripts.InstallRunner
 import com.prady.proxmie.data.scripts.InstallShell
+import com.prady.proxmie.data.scripts.PersistentRun
+import com.prady.proxmie.data.scripts.SavedResultOutcome
+import com.prady.proxmie.data.scripts.UpstreamRunEvidence
+import com.prady.proxmie.data.scripts.UpstreamRunStore
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestSnapshots
 import com.prady.proxmie.domain.changes.TrackedTaskState
@@ -166,6 +171,13 @@ private fun catalogBody(): String = page(
         "\"install_command\":\"curl -fsSL $RAW\"}]}",
 )
 
+private class MemoryPreferences : PreferenceStore {
+    val values = mutableMapOf<String, String>()
+    override suspend fun read(key: String): String? = values[key]
+    override suspend fun write(key: String, value: String) { values[key] = value }
+    override suspend fun remove(key: String) { values.remove(key) }
+}
+
 private class FakeInstallRunner(
     var outcome: InstallOutcome = InstallOutcome(
         phase = UpstreamTerminalPhase.exited,
@@ -175,6 +187,14 @@ private class FakeInstallRunner(
 ) : InstallRunner {
     var command: String? = null
     var opens = 0
+    var run: PersistentRun? = null
+    var reattached: String? = null
+    var checked: String? = null
+    var savedOutcome: SavedResultOutcome = SavedResultOutcome(
+        found = true,
+        exitCode = 0,
+        message = "The saved receipt reports exit code 0.",
+    )
 
     override suspend fun run(
         open: suspend () -> InstallShell,
@@ -189,6 +209,51 @@ private class FakeInstallRunner(
         onOutput("installing nginx\n")
         onPhase(outcome.phase)
         return outcome
+    }
+
+    override suspend fun runPersistent(
+        open: suspend () -> InstallShell,
+        command: String,
+        reserve: suspend () -> PersistentRun,
+        onPhase: (UpstreamTerminalPhase) -> Unit,
+        onOutput: (String) -> Unit,
+    ): InstallOutcome {
+        this.command = command
+        opens++
+        onPhase(UpstreamTerminalPhase.checking)
+        val reserved = reserve()
+        run = reserved
+        onPhase(UpstreamTerminalPhase.submitted)
+        onPhase(UpstreamTerminalPhase.running)
+        onOutput("installing nginx\n")
+        onPhase(outcome.phase)
+        return outcome
+    }
+
+    override suspend fun reattach(
+        open: suspend () -> InstallShell,
+        runId: String,
+        digest: String,
+        onPhase: (UpstreamTerminalPhase) -> Unit,
+        onOutput: (String) -> Unit,
+    ): InstallOutcome {
+        opens++
+        reattached = runId
+        onPhase(UpstreamTerminalPhase.submitted)
+        onPhase(UpstreamTerminalPhase.running)
+        onOutput("reattached installer output\n")
+        onPhase(outcome.phase)
+        return outcome
+    }
+
+    override suspend fun checkSavedResult(
+        open: suspend () -> InstallShell,
+        runId: String,
+        digest: String,
+        guestId: Int?,
+    ): SavedResultOutcome {
+        checked = runId
+        return savedOutcome
     }
 }
 
@@ -227,6 +292,7 @@ class ScriptsViewModelTest {
         live: LiveConnectionController,
         history: OperationHistoryStore = OperationHistoryStore(),
         presets: CloudInitPresetStore = CloudInitPresetStore(),
+        runs: UpstreamRunStore = UpstreamRunStore(MemoryPreferences()),
         installer: InstallRunner = CommunityScriptInstallRunner(),
     ) = ScriptsViewModel(
         live = live,
@@ -236,6 +302,7 @@ class ScriptsViewModelTest {
         history = history,
         presetsStore = presets,
         sockets = ConsoleSocketFactory { _, _ -> error("not used in this test") },
+        runs = runs,
         installer = installer,
     )
 
@@ -768,5 +835,163 @@ class ScriptsViewModelTest {
         assertEquals(1, transport.configureCloneCalls)
         assertNotNull(vm.state.value.cloneConfiguration)
         assertTrue(vm.state.value.cloneConfigAttempted)
+    }
+
+    @Test
+    fun aSuccessfulInstallReservesOnceAndWritesExitedEvidence() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport()
+        val live = connected(transport)
+        val runs = UpstreamRunStore(MemoryPreferences())
+        val runner = FakeInstallRunner()
+        val vm = viewModel(transport, live, runs = runs, installer = runner)
+        attached(vm)
+        vm.selectScript("nginx")
+        vm.startInstall("pve1")
+        advanceUntilIdle()
+
+        val saved = runs.load().single()
+        assertFalse(saved.reviewed)
+        assertEquals(UpstreamRunEvidence.exited, saved.evidence)
+        assertEquals(0, saved.exitCode)
+        assertEquals(saved.id, runner.run?.id)
+        assertEquals(saved.id, vm.state.value.pendingRun?.id)
+        assertEquals(UpstreamTerminalPhase.exited, vm.state.value.installPhase)
+
+        vm.startInstall("pve1")
+        advanceUntilIdle()
+        assertEquals(1, runner.opens)
+        assertEquals(1, runs.load().size)
+        assertNotNull(vm.state.value.failure)
+    }
+
+    @Test
+    fun reattachingUsesTheSavedSessionWithoutReservingOrReplaying() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport()
+        val live = connected(transport)
+        val runs = UpstreamRunStore(MemoryPreferences())
+        val savedId = live.state.value.saved!!.id
+        val run = runs.reserve(
+            savedId, "pve1", "nginx", RAW, "f".repeat(64), NOW.toString(),
+        )
+        runs.observe(run.id, UpstreamRunEvidence.started)
+        val runner = FakeInstallRunner()
+        val vm = viewModel(transport, live, runs = runs, installer = runner)
+        attached(vm)
+        assertEquals(run.id, vm.state.value.pendingRun?.id)
+
+        vm.reattachRun()
+        advanceUntilIdle()
+
+        assertEquals(run.id, runner.reattached)
+        assertEquals(1, runs.load().size)
+        assertEquals(UpstreamRunEvidence.exited, runs.load().single().evidence)
+        assertTrue(vm.state.value.installOutput.contains("reattached installer output"))
+        assertEquals(UpstreamTerminalPhase.exited, vm.state.value.installPhase)
+    }
+
+    @Test
+    fun aSavedResultRecoversTheExitAndStaysUnreviewed() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport()
+        val live = connected(transport)
+        val runs = UpstreamRunStore(MemoryPreferences())
+        val savedId = live.state.value.saved!!.id
+        val run = runs.reserve(
+            savedId, "pve1", "nginx", RAW, "f".repeat(64), NOW.toString(),
+        )
+        val runner = FakeInstallRunner().apply {
+            savedOutcome = SavedResultOutcome(
+                found = true,
+                exitCode = 7,
+                message = "The saved receipt reports exit code 7.",
+            )
+        }
+        val vm = viewModel(transport, live, runs = runs, installer = runner)
+        attached(vm)
+
+        vm.checkSavedResult()
+        advanceUntilIdle()
+
+        assertEquals(run.id, runner.checked)
+        val saved = runs.load().single()
+        assertEquals(UpstreamRunEvidence.exited, saved.evidence)
+        assertEquals(7, saved.exitCode)
+        assertFalse(saved.reviewed)
+        assertEquals("The saved receipt reports exit code 7.", vm.state.value.savedResultMessage)
+        assertEquals(7, vm.state.value.installExitCode)
+        assertEquals(UpstreamTerminalPhase.exited, vm.state.value.installPhase)
+        assertEquals(run.id, vm.state.value.pendingRun?.id)
+    }
+
+    @Test
+    fun aMismatchedSavedResultKeepsTheAttemptUnknownAndUnreviewed() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport()
+        val live = connected(transport)
+        val runs = UpstreamRunStore(MemoryPreferences())
+        val savedId = live.state.value.saved!!.id
+        val run = runs.reserve(
+            savedId, "pve1", "nginx", RAW, "f".repeat(64), NOW.toString(),
+        )
+        val runner = FakeInstallRunner().apply {
+            savedOutcome = SavedResultOutcome(
+                found = false,
+                exitCode = null,
+                message = "The saved command result is unavailable or does not match this attempt.",
+            )
+        }
+        val vm = viewModel(transport, live, runs = runs, installer = runner)
+        attached(vm)
+
+        vm.checkSavedResult()
+        advanceUntilIdle()
+
+        assertEquals(UpstreamRunEvidence.reserved, runs.load().single().evidence)
+        assertFalse(runs.load().single().reviewed)
+        assertEquals(run.id, vm.state.value.pendingRun?.id)
+        assertTrue(vm.state.value.savedResultMessage!!.contains("does not match"))
+    }
+
+    @Test
+    fun aCorruptJournalBlocksInstallsBeforeAnyShellOpens() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport()
+        val prefs = MemoryPreferences()
+        prefs.values[UpstreamRunStore.Key] = "{\"schemaVersion\":5,\"records\":[]}"
+        val runs = UpstreamRunStore(prefs)
+        val runner = FakeInstallRunner()
+        val vm = viewModel(transport, connected(transport), runs = runs, installer = runner)
+        attached(vm)
+        assertFalse(vm.state.value.runReady)
+        assertNotNull(vm.state.value.runFailure)
+
+        vm.selectScript("nginx")
+        vm.startInstall("pve1")
+        advanceUntilIdle()
+
+        assertEquals(0, runner.opens)
+        assertEquals("{\"schemaVersion\":5,\"records\":[]}", prefs.values[UpstreamRunStore.Key])
+        assertNotNull(vm.state.value.failure)
+    }
+
+    @Test
+    fun aPendingAttemptCanBeReviewedToUnlockTheNextInstall() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport()
+        val live = connected(transport)
+        val runs = UpstreamRunStore(MemoryPreferences())
+        val savedId = live.state.value.saved!!.id
+        val run = runs.reserve(
+            savedId, "pve1", "nginx", RAW, "f".repeat(64), NOW.toString(),
+        )
+        val vm = viewModel(transport, live, runs = runs, installer = FakeInstallRunner())
+        attached(vm)
+        assertEquals(run.id, vm.state.value.pendingRun?.id)
+
+        vm.acknowledgeRun()
+        advanceUntilIdle()
+
+        assertTrue(runs.load().single().reviewed)
+        assertNull(vm.state.value.pendingRun)
+        vm.selectScript("nginx")
+        vm.startInstall("pve1")
+        advanceUntilIdle()
+        assertEquals(2, runs.load().size)
     }
 }

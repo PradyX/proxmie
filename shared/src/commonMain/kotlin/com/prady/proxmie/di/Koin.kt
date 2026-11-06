@@ -62,6 +62,7 @@ fun appModules() = module {
         com.prady.proxmie.data.scripts.KtorCatalogPageSource()
     }
     single { com.prady.proxmie.data.scripts.CommunityScriptsRepository(get()) }
+    single { com.prady.proxmie.data.scripts.UpstreamRunStore(get()) }
     single<com.prady.proxmie.data.preferences.PreferenceStore> {
         com.prady.proxmie.data.preferences.SqlPreferenceStore(get())
     }
@@ -156,7 +157,7 @@ fun appModules() = module {
     viewModel { com.prady.proxmie.presentation.screens.brief.GuestPinsViewModel(get()) }
     viewModel {
         com.prady.proxmie.presentation.screens.scripts.ScriptsViewModel(
-            get(), get(), get(), get(), get(), get(), get(), get(),
+            get(), get(), get(), get(), get(), get(), get(), get(), get(),
         )
     }
     viewModel { com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogViewModel(get()) }

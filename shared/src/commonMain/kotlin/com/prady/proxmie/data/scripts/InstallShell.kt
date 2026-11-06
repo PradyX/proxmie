@@ -12,9 +12,12 @@ import com.prady.proxmie.domain.connections.ConnectionVerification
 import com.prady.proxmie.domain.connections.RequestAuthentication
 import com.prady.proxmie.domain.console.ConsoleFraming
 import com.prady.proxmie.domain.console.ConsoleProtocol
-import com.prady.proxmie.domain.scripts.InstallPlan
+import com.prady.proxmie.domain.scripts.ShellTimings
+import com.prady.proxmie.domain.scripts.UpstreamResult
 import com.prady.proxmie.domain.scripts.UpstreamTerminalExecution
 import com.prady.proxmie.domain.scripts.UpstreamTerminalPhase
+import com.prady.proxmie.domain.scripts.UpstreamTmux
+import com.prady.proxmie.domain.scripts.shellQuote
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -83,14 +86,14 @@ class ConsoleInstallShellOpener(
                 try {
                     socket.incoming.collect { frames.send(it) }
                 } catch (_: Throwable) {
-                    // A closed or failed socket is reported to the runner by the
-                    // closed channel; the attempt is never replayed.
+                    // A closed or failed socket reaches the runner as a closed
+                    // channel; the attempt is never replayed.
                 } finally {
                     frames.close()
                 }
             }
             val first = try {
-                withTimeout(HANDSHAKE_TIMEOUT) { frames.receive() }
+                withTimeout(ShellTimings.Handshake) { frames.receive() }
             } catch (_: Throwable) {
                 scope.cancel()
                 runCatching { socket.close() }
@@ -120,10 +123,6 @@ class ConsoleInstallShellOpener(
         "This sign-in cannot open the node shell an installer needs. " +
             "Sign in with root@pam and Sys.Console, then try again.",
     )
-
-    companion object {
-        private val HANDSHAKE_TIMEOUT = 15.seconds
-    }
 }
 
 private class ConsoleInstallShell(
@@ -165,10 +164,20 @@ data class InstallOutcome(
     val succeeded: Boolean get() = exitCode == 0
 }
 
+/** One read-only receipt lookup. It never opens the installer's PTY. */
+data class SavedResultOutcome(
+    val found: Boolean,
+    val exitCode: Int?,
+    val message: String,
+)
+
+/** The durable identity a launch is allowed to use, created after readiness. */
+data class PersistentRun(val id: String, val digest: String)
+
 /**
- * Drives one Community Scripts attempt through the node shell. The command is
- * sent once, only after the shell acknowledged readiness, and no input is
- * replayed on a timeout, drop or failure.
+ * Drives Community Scripts attempts through the node shell. A durable attempt
+ * is launched inside its own tmux PTY and wrapped with the private receipt
+ * writer; reattachment only attaches to that existing PTY.
  */
 interface InstallRunner {
     suspend fun run(
@@ -177,6 +186,29 @@ interface InstallRunner {
         onPhase: (UpstreamTerminalPhase) -> Unit,
         onOutput: (String) -> Unit,
     ): InstallOutcome
+
+    suspend fun runPersistent(
+        open: suspend () -> InstallShell,
+        command: String,
+        reserve: suspend () -> PersistentRun,
+        onPhase: (UpstreamTerminalPhase) -> Unit,
+        onOutput: (String) -> Unit,
+    ): InstallOutcome
+
+    suspend fun reattach(
+        open: suspend () -> InstallShell,
+        runId: String,
+        digest: String,
+        onPhase: (UpstreamTerminalPhase) -> Unit,
+        onOutput: (String) -> Unit,
+    ): InstallOutcome
+
+    suspend fun checkSavedResult(
+        open: suspend () -> InstallShell,
+        runId: String,
+        digest: String,
+        guestId: Int? = null,
+    ): SavedResultOutcome
 }
 
 class CommunityScriptInstallRunner : InstallRunner {
@@ -186,23 +218,77 @@ class CommunityScriptInstallRunner : InstallRunner {
         command: String,
         onPhase: (UpstreamTerminalPhase) -> Unit,
         onOutput: (String) -> Unit,
+    ): InstallOutcome = execute(
+        open = open,
+        command = command,
+        runId = null,
+        digest = null,
+        persistent = false,
+        reattach = false,
+        reserve = null,
+        onPhase = onPhase,
+        onOutput = onOutput,
+    )
+
+    override suspend fun runPersistent(
+        open: suspend () -> InstallShell,
+        command: String,
+        reserve: suspend () -> PersistentRun,
+        onPhase: (UpstreamTerminalPhase) -> Unit,
+        onOutput: (String) -> Unit,
+    ): InstallOutcome = execute(
+        open = open,
+        command = command,
+        runId = null,
+        digest = null,
+        persistent = true,
+        reattach = false,
+        reserve = reserve,
+        onPhase = onPhase,
+        onOutput = onOutput,
+    )
+
+    override suspend fun reattach(
+        open: suspend () -> InstallShell,
+        runId: String,
+        digest: String,
+        onPhase: (UpstreamTerminalPhase) -> Unit,
+        onOutput: (String) -> Unit,
+    ): InstallOutcome = execute(
+        open = open,
+        command = null,
+        runId = runId,
+        digest = digest,
+        persistent = true,
+        reattach = true,
+        reserve = null,
+        onPhase = onPhase,
+        onOutput = onOutput,
+    )
+
+    private suspend fun execute(
+        open: suspend () -> InstallShell,
+        command: String?,
+        runId: String?,
+        digest: String?,
+        persistent: Boolean,
+        reattach: Boolean,
+        reserve: (suspend () -> PersistentRun)?,
+        onPhase: (UpstreamTerminalPhase) -> Unit,
+        onOutput: (String) -> Unit,
     ): InstallOutcome {
         val shell = try {
             open()
         } catch (failure: ConnectionFailure) {
             onPhase(UpstreamTerminalPhase.interrupted)
             return InstallOutcome(
-                phase = UpstreamTerminalPhase.interrupted,
-                exitCode = null,
-                message = failure.message ?: openFailure,
+                UpstreamTerminalPhase.interrupted,
+                null,
+                failure.message ?: openFailure,
             )
-        } catch (error: Throwable) {
+        } catch (_: Throwable) {
             onPhase(UpstreamTerminalPhase.interrupted)
-            return InstallOutcome(
-                phase = UpstreamTerminalPhase.interrupted,
-                exitCode = null,
-                message = openFailure,
-            )
+            return InstallOutcome(UpstreamTerminalPhase.interrupted, null, openFailure)
         }
 
         var execution: UpstreamTerminalExecution? = null
@@ -212,74 +298,208 @@ class CommunityScriptInstallRunner : InstallRunner {
                 onChange = onPhase,
             )
             execution = attempt
-            if (!attempt.prepare()) return interrupted()
+            val prepared = if (persistent && !reattach) {
+                val tmux = UpstreamTmux.prepare(attempt.readyProbe(), attempt.unavailableProbe())
+                awaitReady(
+                    shell,
+                    attempt,
+                    probe = "bash -c ${shellQuote(tmux)}",
+                    timeoutSeconds = ShellTimings.TmuxPrepare.inWholeSeconds,
+                    onOutput = onOutput,
+                )
+            } else {
+                awaitReady(shell, attempt, null, ShellTimings.Acknowledgment.inWholeSeconds, onOutput)
+            }
+            if (!prepared) return preparedFailure(attempt)
 
-            val ready = try {
-                withTimeoutOrNull(ACKNOWLEDGMENT_TIMEOUT) {
-                    while (attempt.phase == UpstreamTerminalPhase.checking) {
+            if (reattach) {
+                if (!attempt.resume(requireNotNull(runId), requireNotNull(digest))) {
+                    return InstallOutcome(
+                        UpstreamTerminalPhase.interrupted,
+                        null,
+                        "The installer session could not be reattached. Nothing was rerun.",
+                    )
+                }
+            } else {
+                val identity = when {
+                    reserve != null -> try {
+                        reserve()
+                    } catch (failure: ConnectionFailure) {
+                        return InstallOutcome(
+                            UpstreamTerminalPhase.interrupted,
+                            null,
+                            failure.message ?: reservationFailure,
+                        )
+                    } catch (_: Throwable) {
+                        return InstallOutcome(
+                            UpstreamTerminalPhase.interrupted,
+                            null,
+                            reservationFailure,
+                        )
+                    }
+                    runId != null && digest != null -> PersistentRun(runId, digest)
+                    else -> null
+                }
+                if (!attempt.start(
+                        requireNotNull(command),
+                        resultId = identity?.id,
+                        resultDigest = identity?.digest,
+                        persistentTerminal = persistent,
+                    )
+                ) {
+                    return preparedFailure(attempt)
+                }
+            }
+            return follow(shell, attempt, onOutput)
+        } finally {
+            execution?.interrupt()
+            runCatching { shell.close() }
+        }
+    }
+
+    private suspend fun awaitReady(
+        shell: InstallShell,
+        attempt: UpstreamTerminalExecution,
+        probe: String?,
+        timeoutSeconds: Long,
+        onOutput: (String) -> Unit,
+    ): Boolean {
+        if (!attempt.prepare(probe)) return false
+        return try {
+            withTimeoutOrNull(timeoutSeconds.seconds) {
+                while (attempt.phase == UpstreamTerminalPhase.checking) {
+                    val frame = shell.receive()
+                    val text = frame.decodeToString()
+                    onOutput(text)
+                    attempt.acceptOutput(text)
+                }
+                true
+            } ?: false
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private suspend fun follow(
+        shell: InstallShell,
+        attempt: UpstreamTerminalExecution,
+        onOutput: (String) -> Unit,
+    ): InstallOutcome {
+        while (attempt.phase != UpstreamTerminalPhase.exited &&
+            attempt.phase != UpstreamTerminalPhase.interrupted
+        ) {
+            val waitingForStart = attempt.phase == UpstreamTerminalPhase.submitted
+            val frame = try {
+                withTimeoutOrNull(
+                    if (waitingForStart) {
+                        ShellTimings.Acknowledgment
+                    } else {
+                        ShellTimings.KeepAlive
+                    },
+                ) { shell.receive() }
+            } catch (_: Throwable) {
+                break
+            }
+            if (frame == null) {
+                if (attempt.phase == UpstreamTerminalPhase.submitted) {
+                    attempt.markUnconfirmed()
+                }
+                runCatching { shell.keepAlive() }
+                continue
+            }
+            val text = frame.decodeToString()
+            onOutput(text)
+            attempt.acceptOutput(text)
+        }
+        if (attempt.phase == UpstreamTerminalPhase.exited) {
+            val code = attempt.exitCode
+            return InstallOutcome(
+                UpstreamTerminalPhase.exited,
+                code,
+                if (code == 0) {
+                    "Script finished — check the result."
+                } else {
+                    "Installer reported an error (exit code $code)."
+                },
+            )
+        }
+        val message = attempt.preparationFailure
+            ?: "Installer connection lost. Any submitted installation may still be " +
+            "running; nothing was resent."
+        return InstallOutcome(UpstreamTerminalPhase.interrupted, null, message)
+    }
+
+    private fun preparedFailure(attempt: UpstreamTerminalExecution): InstallOutcome {
+        val message = attempt.preparationFailure
+            ?: "The shell did not respond. No installer command was sent. " +
+            "Check the terminal and sign in if prompted, then try Install again."
+        return InstallOutcome(UpstreamTerminalPhase.interrupted, null, message)
+    }
+
+    override suspend fun checkSavedResult(
+        open: suspend () -> InstallShell,
+        runId: String,
+        digest: String,
+        guestId: Int?,
+    ): SavedResultOutcome {
+        val shell = try {
+            open()
+        } catch (failure: ConnectionFailure) {
+            return SavedResultOutcome(false, null, failure.message ?: readFailure)
+        } catch (_: Throwable) {
+            return SavedResultOutcome(false, null, readFailure)
+        }
+        val transcript = StringBuilder()
+        var execution: UpstreamTerminalExecution? = null
+        try {
+            val attempt = UpstreamTerminalExecution(
+                submit = { text -> runCatching { shell.sendText(text) }.isSuccess },
+            )
+            execution = attempt
+            if (!awaitReady(shell, attempt, null, ShellTimings.Acknowledgment.inWholeSeconds) { }) {
+                return SavedResultOutcome(false, null, readFailure)
+            }
+            if (!attempt.start(UpstreamResult.read(runId, digest, guestId))) {
+                return SavedResultOutcome(false, null, readFailure)
+            }
+            val completed = try {
+                withTimeoutOrNull(ShellTimings.SavedResult) {
+                    while (attempt.phase != UpstreamTerminalPhase.exited &&
+                        attempt.phase != UpstreamTerminalPhase.interrupted
+                    ) {
                         val frame = shell.receive()
                         val text = frame.decodeToString()
-                        onOutput(text)
+                        transcript.append(text)
                         attempt.acceptOutput(text)
                     }
-                    true
+                    attempt.phase == UpstreamTerminalPhase.exited
                 } ?: false
             } catch (_: Throwable) {
                 false
             }
-            if (!ready || attempt.phase != UpstreamTerminalPhase.ready) {
-                attempt.interrupt()
-                return InstallOutcome(
-                    phase = UpstreamTerminalPhase.interrupted,
-                    exitCode = null,
-                    message = "The shell did not respond. No installer command was sent. " +
-                        "Check the terminal and sign in if prompted, then try Install again.",
-                )
+            if (!completed || attempt.exitCode != 0) {
+                return SavedResultOutcome(false, null, readFailure)
             }
-
-            if (!attempt.start(command)) return interrupted()
-
-            while (attempt.phase != UpstreamTerminalPhase.exited &&
-                attempt.phase != UpstreamTerminalPhase.interrupted
-            ) {
-                val waitingForStart = attempt.phase == UpstreamTerminalPhase.submitted
-                val frame = try {
-                    withTimeoutOrNull(
-                        if (waitingForStart) ACKNOWLEDGMENT_TIMEOUT else KEEP_ALIVE_INTERVAL,
-                    ) { shell.receive() }
-                } catch (_: Throwable) {
-                    break
-                }
-                if (frame == null) {
-                    // The timeout itself is the missing-acknowledgment signal.
-                    // The installer may still be running; no input is replayed.
-                    if (attempt.phase == UpstreamTerminalPhase.submitted) {
-                        attempt.markUnconfirmed()
-                    }
-                    runCatching { shell.keepAlive() }
-                    continue
-                }
-                val text = frame.decodeToString()
-                onOutput(text)
-                attempt.acceptOutput(text)
+            val row = transcript.lineSequence()
+                .map { it.trim().trim('\r') }
+                .filter { it.startsWith("{") && it.endsWith("}") }
+                .lastOrNull()
+                ?: return SavedResultOutcome(false, null, readFailure)
+            val code = try {
+                UpstreamResult.parse(row, runId, digest)
+            } catch (_: Throwable) {
+                return SavedResultOutcome(false, null, readFailure)
             }
-            if (attempt.phase == UpstreamTerminalPhase.exited) {
-                val code = attempt.exitCode
-                return InstallOutcome(
-                    phase = UpstreamTerminalPhase.exited,
-                    exitCode = code,
-                    message = if (code == 0) {
-                        "Script finished — check the result."
-                    } else {
-                        "Installer reported an error (exit code $code)."
-                    },
-                )
-            }
-            return InstallOutcome(
-                phase = UpstreamTerminalPhase.interrupted,
-                exitCode = null,
-                message = "Installer connection lost. Any submitted installation may still " +
-                    "be running; nothing was resent.",
+            return SavedResultOutcome(
+                found = true,
+                exitCode = code,
+                message = when (code) {
+                    null -> "The saved receipt says the script is still running. " +
+                        "Reconnect to the installer session or check again later; nothing was resent."
+                    0 -> "The saved receipt reports exit code 0. Check the target before " +
+                        "marking this attempt reviewed."
+                    else -> "The saved receipt reports exit code $code."
+                },
             )
         } finally {
             execution?.interrupt()
@@ -287,17 +507,14 @@ class CommunityScriptInstallRunner : InstallRunner {
         }
     }
 
-    private fun interrupted() = InstallOutcome(
-        phase = UpstreamTerminalPhase.interrupted,
-        exitCode = null,
-        message = "Installer was interrupted before it could start. No installer command " +
-            "was sent.",
-    )
-
     companion object {
-        private val ACKNOWLEDGMENT_TIMEOUT = 15.seconds
-        private val KEEP_ALIVE_INTERVAL = 30.seconds
         private const val openFailure =
             "The node shell could not be opened. No installer command was sent."
+        private const val reservationFailure =
+            "The script attempt could not be recorded in secure storage. " +
+                "No installer command was sent."
+        private const val readFailure =
+            "The saved command result is unavailable or does not match this attempt. " +
+                "Inspect the target; nothing was resent."
     }
 }

@@ -50,10 +50,14 @@ class UpstreamTerminalExecution(
     private val onChange: (UpstreamTerminalPhase) -> Unit = {},
     nonce: String = newInstallNonce(),
 ) {
-    private val nonce = nonce
+    private var nonce = nonce
     var phase: UpstreamTerminalPhase = UpstreamTerminalPhase.idle
         private set
     var exitCode: Int? = null
+        private set
+
+    /** Set when the shell refused the prepared environment, never a replay. */
+    var preparationFailure: String? = null
         private set
 
     private var line = ""
@@ -62,8 +66,22 @@ class UpstreamTerminalExecution(
     private var sent = false
 
     private val readyMarker get() = "PROXMIE_READY_$nonce"
+    private val unavailableMarker get() = "PROXMIE_UNAVAILABLE_$nonce"
+    private val missingMarker get() = "PROXMIE_MISSING_$nonce"
     private val startMarker get() = "PROXMIE_STARTED_$nonce"
     private val exitMarker get() = "PROXMIE_EXIT_$nonce"
+
+    fun readyProbe(): String = "printf '\\nPROXMIE_READY_%s\\n' '$nonce'"
+
+    fun unavailableProbe(): String = "printf '\\nPROXMIE_UNAVAILABLE_%s\\n' '$nonce'"
+
+    /** Start/exit markers switch to the durable run's suffix before launch. */
+    fun useRunNonce(id: String) {
+        if (!Regex("^upstream-[a-f0-9]{32}$").matches(id)) {
+            throw IllegalArgumentException("Invalid installer identity")
+        }
+        nonce = id.substring(9)
+    }
 
     private fun set(value: UpstreamTerminalPhase) {
         phase = value
@@ -71,18 +89,14 @@ class UpstreamTerminalExecution(
     }
 
     /**
-     * Sends the readiness probe. The runner still has to observe [readyMarker]
-     * in the shell output before any installer command is sent.
+     * Sends the readiness probe. A durable install passes the tmux preparation
+     * command, which may install tmux but never downloads upstream code.
      */
-    suspend fun prepare(): Boolean {
+    suspend fun prepare(probe: String? = null): Boolean {
         if (closed || phase != UpstreamTerminalPhase.idle) return false
         set(UpstreamTerminalPhase.checking)
-        // Enter is CR, exactly like Flutter's hardware keyboard input. The
-        // printf proves that a shell is accepting commands, beyond termproxy's
-        // OK login. Prefix and nonce are separate arguments so a wrapped echo
-        // cannot produce the complete acknowledgment line.
         val accepted = try {
-            submit("printf '\\nPROXMIE_READY_%s\\n' '$nonce'\r")
+            submit((probe ?: readyProbe()) + "\r")
         } catch (_: Throwable) {
             false
         }
@@ -92,23 +106,74 @@ class UpstreamTerminalExecution(
 
     /**
      * Wraps the staged command in the reference's explicit start/exit markers.
-     * Every single quote is escaped for the outer `bash -c '...'`, because the
-     * operator's login shell may be fish or zsh.
+     * With a durable run it is launched inside its own tmux PTY, whose shell
+     * receives the same command and writes the private result receipt.
      */
-    fun command(scriptCommand: String): String {
+    fun command(
+        scriptCommand: String,
+        resultId: String? = null,
+        resultDigest: String? = null,
+        persistentTerminal: Boolean = false,
+    ): String {
         val body = "printf '\\nPROXMIE_STARTED_%s\\n' '$nonce'; $scriptCommand; " +
             "__proxmie_status=\$?; " +
             "printf '\\nPROXMIE_EXIT_%s:%s\\n' '$nonce' \"\$__proxmie_status\""
-        return "bash -c '${body.replace("'", "'\\''")}'\r"
+        val wrapped = if (persistentTerminal) {
+            if (resultId == null || resultDigest == null) throw IllegalArgumentException()
+            val launch = UpstreamTmux.launch(
+                "$body; exit \"\$__proxmie_status\"",
+                resultId,
+                resultDigest,
+            )
+            "$launch && ${attachCommand(resultId, resultDigest)}"
+        } else {
+            body
+        }
+        return "bash -c '${wrapped.replace("'", "'\\''")}'\r"
     }
 
     /** Sends the installer once, only after the readiness marker arrived. */
-    suspend fun start(scriptCommand: String): Boolean {
+    suspend fun start(
+        scriptCommand: String,
+        resultId: String? = null,
+        resultDigest: String? = null,
+        persistentTerminal: Boolean = false,
+    ): Boolean {
         if (closed || sent || phase != UpstreamTerminalPhase.ready) return false
+        if (persistentTerminal && resultId != null) useRunNonce(resultId)
         sent = true
         set(UpstreamTerminalPhase.submitted)
         val accepted = try {
-            submit(command(scriptCommand))
+            submit(
+                command(
+                    scriptCommand,
+                    resultId = resultId,
+                    resultDigest = resultDigest,
+                    persistentTerminal = persistentTerminal,
+                ),
+            )
+        } catch (_: Throwable) {
+            false
+        }
+        if (!accepted) interrupt()
+        return true && accepted
+    }
+
+    private fun attachCommand(id: String, digest: String): String = UpstreamTmux.attach(
+        id,
+        digest,
+        "printf '\\nPROXMIE_STARTED_%s\\n' '$nonce'",
+        "printf '\\nPROXMIE_MISSING_%s\\n' '$nonce'",
+    )
+
+    /** Reattaches to an existing saved PTY; it never creates or runs one. */
+    suspend fun resume(id: String, digest: String): Boolean {
+        if (closed || sent || phase != UpstreamTerminalPhase.ready) return false
+        useRunNonce(id)
+        sent = true
+        set(UpstreamTerminalPhase.submitted)
+        val accepted = try {
+            submit("bash -c ${shellQuote(attachCommand(id, digest))}\r")
         } catch (_: Throwable) {
             false
         }
@@ -158,6 +223,18 @@ class UpstreamTerminalExecution(
             phase == UpstreamTerminalPhase.checking && value == readyMarker ->
                 set(UpstreamTerminalPhase.ready)
 
+            phase == UpstreamTerminalPhase.checking && value == unavailableMarker -> {
+                preparationFailure = "Use a root shell with Python 3 and tmux. " +
+                    "Tmux could not be prepared. No installer command was sent."
+                interrupt()
+            }
+
+            sent && value == missingMarker -> {
+                preparationFailure = "The saved installer session is unavailable. " +
+                    "Check the target; nothing was rerun."
+                interrupt()
+            }
+
             sent && value == startMarker -> {
                 if (phase == UpstreamTerminalPhase.submitted ||
                     phase == UpstreamTerminalPhase.unconfirmed
@@ -192,5 +269,5 @@ fun newInstallNonce(): String = buildString {
     repeat(16) { append(Random.nextInt(256).toString(16).padStart(2, '0')) }
 }
 
-/** The reference's shell single-quote escaping, used for the launch wrapper. */
+/** The reference's shell single-quote escaping. */
 fun shellQuote(value: String): String = "'${value.replace("'", "'\\''")}'"

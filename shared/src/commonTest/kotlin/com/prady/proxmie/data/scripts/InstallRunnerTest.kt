@@ -197,4 +197,141 @@ class InstallRunnerTest {
         assertEquals("The server refused this node shell.", outcome.message)
         assertEquals(UpstreamTerminalPhase.interrupted, outcome.phase)
     }
+
+    @Test
+    fun aDurableLaunchReservesOnlyAfterReadinessAndRunsInsideTmux() = runTest {
+        val shell = FakeShell()
+        val runId = "upstream-${"a".repeat(32)}"
+        val digest = "b".repeat(64)
+        var reserves = 0
+        val job = backgroundScope.async {
+            runner.runPersistent(
+                open = { shell },
+                command = command,
+                reserve = {
+                    reserves++
+                    PersistentRun(runId, digest)
+                },
+                onPhase = {},
+                onOutput = {},
+            )
+        }
+        runCurrent()
+        assertEquals(1, shell.sent.size)
+        assertTrue(shell.sent.single().contains("apt-get"))
+        assertEquals(0, reserves)
+        val nonce = nonceOf(shell.sent.single())
+
+        shell.frames.send("PROXMIE_READY_$nonce\n".encodeToByteArray())
+        runCurrent()
+        assertEquals(1, reserves)
+        val start = shell.sent.last()
+        assertTrue(start.contains("new-session -d -s proxmie-${"a".repeat(32)}"))
+        assertTrue(start.contains("attach-session"))
+        assertFalse(start.contains("curl -fsSL"))
+
+        shell.frames.send("PROXMIE_STARTED_${runId.substring(9)}\n".encodeToByteArray())
+        shell.frames.send("PROXMIE_EXIT_${runId.substring(9)}:0\n".encodeToByteArray())
+        runCurrent()
+        val outcome = job.await()
+        assertTrue(outcome.succeeded)
+        assertEquals(1, reserves)
+    }
+
+    @Test
+    fun reattachmentUsesOnlyTheSavedSessionWithoutReserving() = runTest {
+        val shell = FakeShell()
+        val runId = "upstream-${"a".repeat(32)}"
+        val digest = "b".repeat(64)
+        val job = backgroundScope.async {
+            runner.reattach({ shell }, runId, digest, {}, {})
+        }
+        runCurrent()
+        val nonce = nonceOf(shell.sent.single())
+        shell.frames.send("PROXMIE_READY_$nonce\n".encodeToByteArray())
+        runCurrent()
+        val attach = shell.sent.last()
+        assertTrue(attach.contains("attach-session -d -t =proxmie-${"a".repeat(32)}"))
+        assertFalse(attach.contains("new-session"))
+        assertFalse(attach.contains("curl"))
+
+        shell.frames.send("PROXMIE_STARTED_${runId.substring(9)}\n".encodeToByteArray())
+        shell.frames.send("PROXMIE_EXIT_${runId.substring(9)}:7\n".encodeToByteArray())
+        runCurrent()
+        val outcome = job.await()
+        assertEquals(7, outcome.exitCode)
+        assertFalse(outcome.succeeded)
+    }
+
+    @Test
+    fun aMissingSavedSessionFailsWithoutCreatingOne() = runTest {
+        val shell = FakeShell()
+        val runId = "upstream-${"a".repeat(32)}"
+        val digest = "b".repeat(64)
+        val job = backgroundScope.async {
+            runner.reattach({ shell }, runId, digest, {}, {})
+        }
+        runCurrent()
+        val nonce = nonceOf(shell.sent.single())
+        shell.frames.send("PROXMIE_READY_$nonce\n".encodeToByteArray())
+        runCurrent()
+        shell.frames.send("PROXMIE_MISSING_${runId.substring(9)}\n".encodeToByteArray())
+        runCurrent()
+        val outcome = job.await()
+        assertEquals(UpstreamTerminalPhase.interrupted, outcome.phase)
+        assertTrue(outcome.message.contains("nothing was rerun"))
+        assertFalse(shell.sent.any { it.contains("new-session") })
+    }
+
+    @Test
+    fun aSavedResultLookupReadsTheReceiptWithoutOpeningTheInstaller() = runTest {
+        val shell = FakeShell()
+        val runId = "upstream-${"a".repeat(32)}"
+        val digest = "b".repeat(64)
+        val job = backgroundScope.async {
+            runner.checkSavedResult({ shell }, runId, digest)
+        }
+        runCurrent()
+        val nonce = nonceOf(shell.sent.single())
+        shell.frames.send("PROXMIE_READY_$nonce\n".encodeToByteArray())
+        runCurrent()
+        val lookup = shell.sent.last()
+        assertTrue(lookup.contains("result.json"))
+        assertTrue(lookup.contains("O_NOFOLLOW"))
+        assertFalse(lookup.contains("new-session"))
+        assertFalse(lookup.contains("curl"))
+
+        shell.frames.send(
+            "{\"id\":\"$runId\",\"digest\":\"$digest\",\"phase\":\"exited\",\"exitCode\":7}\n"
+                .encodeToByteArray(),
+        )
+        shell.frames.send("PROXMIE_EXIT_$nonce:0\n".encodeToByteArray())
+        runCurrent()
+        val saved = job.await()
+        assertTrue(saved.found)
+        assertEquals(7, saved.exitCode)
+    }
+
+    @Test
+    fun aMismatchedSavedReceiptDoesNotBecomeAnOutcome() = runTest {
+        val shell = FakeShell()
+        val runId = "upstream-${"a".repeat(32)}"
+        val digest = "b".repeat(64)
+        val job = backgroundScope.async {
+            runner.checkSavedResult({ shell }, runId, digest)
+        }
+        runCurrent()
+        val nonce = nonceOf(shell.sent.single())
+        shell.frames.send("PROXMIE_READY_$nonce\n".encodeToByteArray())
+        runCurrent()
+        shell.frames.send(
+            "{\"id\":\"$runId\",\"digest\":\"${"c".repeat(64)}\",\"phase\":\"exited\",\"exitCode\":0}\n"
+                .encodeToByteArray(),
+        )
+        shell.frames.send("PROXMIE_EXIT_$nonce:0\n".encodeToByteArray())
+        runCurrent()
+        val saved = job.await()
+        assertFalse(saved.found)
+        assertEquals(null, saved.exitCode)
+    }
 }

@@ -40,6 +40,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.data.scripts.UpstreamRun
+import com.prady.proxmie.data.scripts.UpstreamRunEvidence
 import com.prady.proxmie.domain.changes.CloudInitPreset
 import com.prady.proxmie.domain.changes.defaultCloneName
 import com.prady.proxmie.domain.changes.GuestChangeKind
@@ -140,6 +142,9 @@ fun ScriptsScreen(
             onDeletePreset = viewModel::deletePreset,
             onDismissPending = viewModel::dismissPending,
             onDismissReceipt = viewModel::dismissReceipt,
+            onReconnectRun = viewModel::reattachRun,
+            onCheckSavedResult = viewModel::checkSavedResult,
+            onAcknowledgeRun = viewModel::acknowledgeRun,
             modifier = Modifier.padding(padding),
         )
     }
@@ -172,6 +177,9 @@ fun ScriptsContent(
     onDeletePreset: (String) -> Unit,
     onDismissPending: () -> Unit,
     onDismissReceipt: () -> Unit,
+    onReconnectRun: () -> Unit = {},
+    onCheckSavedResult: () -> Unit = {},
+    onAcknowledgeRun: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var snapshotDialog by remember { mutableStateOf(false) }
@@ -321,13 +329,27 @@ fun ScriptsContent(
             }
         }
 
-        state.failure?.let { message ->
+        (state.failure ?: state.runFailure)?.let { message ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Text("This did not complete", style = MaterialTheme.typography.titleSmall)
                     Text(message, style = MaterialTheme.typography.bodyMedium)
                 }
             }
+        }
+
+        state.pendingRun?.let { run ->
+            DurableRunCard(
+                run = run,
+                phase = if (state.installRunId == run.id) state.installPhase else null,
+                output = if (state.installRunId == run.id) state.installOutput else "",
+                message = state.savedResultMessage
+                    ?: if (state.installRunId == run.id) state.installMessage else null,
+                busy = state.reconnecting || state.checkingResult || state.installRunning,
+                onReconnect = onReconnectRun,
+                onCheckResult = onCheckSavedResult,
+                onAcknowledge = onAcknowledgeRun,
+            )
         }
 
         state.receipt?.let { receipt ->
@@ -502,7 +524,80 @@ fun ScriptsContent(
             onInstall = onInstall,
             onCancelInstall = onCancelInstall,
             onDismiss = onDismissPlan,
+            canAcknowledge = state.pendingRun != null,
+            onAcknowledgeRun = onAcknowledgeRun,
+            canInstall = state.pendingRun == null && state.runReady,
         )
+    }
+}
+
+@Composable
+private fun DurableRunCard(
+    run: UpstreamRun,
+    phase: UpstreamTerminalPhase?,
+    output: String,
+    message: String?,
+    busy: Boolean,
+    onReconnect: () -> Unit,
+    onCheckResult: () -> Unit,
+    onAcknowledge: () -> Unit,
+) {
+    val title = when {
+        run.evidence == UpstreamRunEvidence.exited ->
+            if (run.exitCode == 0) "Script finished — check the result" else "Installer reported an error"
+        phase == UpstreamTerminalPhase.running -> "Installer is running"
+        phase == UpstreamTerminalPhase.submitted ||
+            phase == UpstreamTerminalPhase.unconfirmed -> "Starting installer"
+        phase == UpstreamTerminalPhase.checking && busy -> "Reconnecting installer"
+        phase == UpstreamTerminalPhase.exited ->
+            if (run.exitCode == 0) "Script finished — check the result" else "Installer reported an error"
+        phase == UpstreamTerminalPhase.interrupted -> "Installer connection lost"
+        run.evidence == UpstreamRunEvidence.started -> "Installer connection lost"
+        else -> "Previous install outcome unknown"
+    }
+    val description = when {
+        run.evidence == UpstreamRunEvidence.exited ->
+            "${run.slug} · node ${run.node}. The script exited with code ${run.exitCode}. " +
+                "Reconnect to see its final output, then inspect the target before " +
+                "marking the attempt reviewed."
+        run.evidence == UpstreamRunEvidence.started ->
+            "${run.slug} · node ${run.node}. The original shell confirmed the script " +
+                "started, but its final result was not observed. Reconnect to its saved " +
+                "session or check the saved result. Nothing will be resent."
+        else ->
+            "${run.slug} · node ${run.node}. Proxmie cannot confirm whether this attempt " +
+                "finished. Check the saved result and the target before running it again."
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(message ?: description, style = MaterialTheme.typography.bodySmall)
+            run.exitCode?.let { code ->
+                Text("Saved exit code $code. Nothing was retried.", style = MaterialTheme.typography.bodySmall)
+            }
+            if (output.isNotEmpty()) {
+                SelectionContainer {
+                    Text(
+                        output.takeLast(8_000),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+            }
+            if (run.sessionName != null && !busy &&
+                (phase == null ||
+                    phase == UpstreamTerminalPhase.interrupted ||
+                    phase == UpstreamTerminalPhase.exited)
+            ) {
+                OutlinedButton(onClick = onReconnect) { Text("Reconnect installer") }
+            }
+            if (run.resultVersion == 1 && run.evidence != UpstreamRunEvidence.exited && !busy) {
+                TextButton(onClick = onCheckResult) { Text("Check saved result") }
+            }
+            if (!busy) {
+                TextButton(onClick = onAcknowledge) { Text("I checked the result") }
+            }
+        }
     }
 }
 
@@ -1215,6 +1310,9 @@ private fun InstallDialog(
     onInstall: () -> Unit,
     onCancelInstall: () -> Unit,
     onDismiss: () -> Unit,
+    canAcknowledge: Boolean = false,
+    onAcknowledgeRun: () -> Unit = {},
+    canInstall: Boolean = true,
 ) {
     AlertDialog(
         onDismissRequest = { if (!phase.active) onDismiss() },
@@ -1274,8 +1372,15 @@ private fun InstallDialog(
         confirmButton = {
             when {
                 phase.active -> TextButton(onClick = onCancelInstall) { Text("Cancel") }
-                message == null -> Button(onClick = onInstall) { Text("Install") }
-                else -> Button(onClick = onDismiss) { Text("Close") }
+                message == null -> Button(onClick = onInstall, enabled = canInstall) {
+                    Text("Install")
+                }
+                else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (canAcknowledge) {
+                        TextButton(onClick = onAcknowledgeRun) { Text("I checked the result") }
+                    }
+                    Button(onClick = onDismiss) { Text("Close") }
+                }
             }
         },
         dismissButton = {

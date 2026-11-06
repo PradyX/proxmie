@@ -14,6 +14,10 @@ import com.prady.proxmie.data.scripts.CommunityScriptInstallRunner
 import com.prady.proxmie.data.scripts.CommunityScriptsRepository
 import com.prady.proxmie.data.scripts.ConsoleInstallShellOpener
 import com.prady.proxmie.data.scripts.InstallRunner
+import com.prady.proxmie.data.scripts.PersistentRun
+import com.prady.proxmie.data.scripts.UpstreamRun
+import com.prady.proxmie.data.scripts.UpstreamRunEvidence
+import com.prady.proxmie.data.scripts.UpstreamRunStore
 import com.prady.proxmie.domain.changes.CloudInitPreset
 import com.prady.proxmie.domain.changes.GuestChange
 import com.prady.proxmie.domain.changes.GuestChangeKind
@@ -64,6 +68,13 @@ data class ScriptsUiState(
     val installOutput: String = "",
     val installMessage: String? = null,
     val installExitCode: Int? = null,
+    val installRunId: String? = null,
+    val pendingRun: UpstreamRun? = null,
+    val runReady: Boolean = false,
+    val runFailure: String? = null,
+    val savedResultMessage: String? = null,
+    val checkingResult: Boolean = false,
+    val reconnecting: Boolean = false,
     val pendingChange: PreparedGuestChange? = null,
     val pendingClone: PreparedClone? = null,
     val cloneFailure: String? = null,
@@ -79,7 +90,7 @@ data class ScriptsUiState(
 
     val busy: Boolean
         get() = snapshotsLoading || catalogLoading || submitting ||
-            cloneInspecting || shellBusy || installRunning
+            cloneInspecting || shellBusy || installRunning || checkingResult
 
     val filteredScripts = (catalog?.scripts ?: emptyList()).filter { script ->
         query.isBlank() ||
@@ -107,6 +118,7 @@ class ScriptsViewModel(
     private val history: OperationHistoryStore,
     private val presetsStore: CloudInitPresetStore,
     private val sockets: ConsoleSocketFactory,
+    private val runs: UpstreamRunStore,
     private val installer: InstallRunner = CommunityScriptInstallRunner(),
     private val now: () -> Instant = ::nowInstant,
 ) : ViewModel() {
@@ -158,8 +170,11 @@ class ScriptsViewModel(
                 suggestedCloneId = null, cloneConfiguration = null,
                 cloneConfigAttempted = false, installPhase = UpstreamTerminalPhase.idle,
                 installOutput = "", installMessage = null, installExitCode = null,
+                installRunId = null, pendingRun = null, runFailure = null,
+                savedResultMessage = null, checkingResult = false, reconnecting = false,
             )
         }
+        loadPendingRun()
         loadCloneSupport()
         loadCloneSuggestion()
         loadSnapshots()
@@ -312,7 +327,8 @@ class ScriptsViewModel(
                 it.copy(
                     plan = scripts.installPlan(catalog, slug), nodeShell = null,
                     installPhase = UpstreamTerminalPhase.idle, installOutput = "",
-                    installMessage = null, installExitCode = null, failure = null,
+                    installMessage = null, installExitCode = null, installRunId = null,
+                    savedResultMessage = null, reconnecting = false, failure = null,
                 )
             } catch (failure: ConnectionFailure) {
                 it.copy(plan = null, failure = failure.message)
@@ -327,25 +343,86 @@ class ScriptsViewModel(
             it.copy(
                 plan = null, nodeShell = null,
                 installPhase = UpstreamTerminalPhase.idle, installOutput = "",
-                installMessage = null, installExitCode = null,
+                installMessage = null, installExitCode = null, installRunId = null,
+                savedResultMessage = null, reconnecting = false, checkingResult = false,
             )
         }
     }
 
+    /** Reads this connection's saved attempts; nothing is opened or sent. */
+    private fun loadPendingRun() {
+        viewModelScope.launch { refreshRunState() }
+    }
+
+    private suspend fun refreshRunState() {
+        val saved = live.state.value.saved ?: return
+        val target = _state.value.target ?: return
+        val records = try {
+            runs.load()
+        } catch (failure: ConnectionFailure) {
+            _state.update {
+                it.copy(
+                    runReady = false,
+                    runFailure = failure.message ?: runStorageFailure,
+                )
+            }
+            return
+        }
+        val pending = records
+            .filter { !it.reviewed && it.connectionId == saved.id && it.node == target.node }
+            .maxByOrNull { it.at }
+        _state.update { it.copy(runReady = true, runFailure = null, pendingRun = pending) }
+    }
+
+    private fun observeRun(id: String, evidence: UpstreamRunEvidence, exitCode: Int? = null) {
+        viewModelScope.launch {
+            try {
+                runs.observe(id, evidence, exitCode)
+            } catch (_: ConnectionFailure) {
+                _state.update {
+                    it.copy(
+                        runReady = false,
+                        runFailure = "The latest script status could not be saved. " +
+                            "Check the result; the earlier attempt remains recorded.",
+                    )
+                }
+            }
+        }
+    }
+
     /**
-     * Runs the staged command inside a fresh node shell. The runner sends it
-     * once, only after the shell acknowledges readiness; a drop or non-zero
-     * exit is a failed outcome that is never replayed.
+     * Reserves the durable attempt after the shell is ready, then sends the
+     * installer once inside its own tmux PTY. A reservation failure sends no
+     * installer command; a drop leaves the record unreviewed and never replays.
      */
     fun startInstall(node: String) {
         val plan = _state.value.plan ?: return
         val found = requireContext() ?: return
-        if (_state.value.installRunning) return
+        if (_state.value.installRunning || _state.value.checkingResult) return
+        if (!_state.value.runReady) {
+            _state.update {
+                it.copy(
+                    failure = _state.value.runFailure
+                        ?: "Checking saved script attempts. Try again in a moment.",
+                )
+            }
+            return
+        }
+        if (_state.value.pendingRun != null) {
+            _state.update {
+                it.copy(
+                    failure = "Review the earlier script attempt on this node before " +
+                        "starting another.",
+                )
+            }
+            return
+        }
         installJob?.cancel()
         _state.update {
             it.copy(
                 installPhase = UpstreamTerminalPhase.checking, installOutput = "",
-                installMessage = null, installExitCode = null, failure = null,
+                installMessage = null, installExitCode = null, installRunId = null,
+                savedResultMessage = null, failure = null,
             )
         }
         val opener = ConsoleInstallShellOpener(
@@ -358,11 +435,41 @@ class ScriptsViewModel(
             connectionId = found.saved.id,
         )
         installJob = viewModelScope.launch {
-            val outcome = installer.run(
+            var reserved: UpstreamRun? = null
+            val outcome = installer.runPersistent(
                 open = { opener.open(node) },
                 command = plan.command,
+                reserve = {
+                    val run = runs.reserve(
+                        connectionId = found.saved.id,
+                        node = node,
+                        slug = plan.script.slug,
+                        source = plan.sourceUrl,
+                        fingerprint = found.certificate.fingerprint,
+                        at = now().toString(),
+                    )
+                    reserved = run
+                    _state.update {
+                        if (it.plan == plan) {
+                            it.copy(installRunId = run.id, pendingRun = run)
+                        } else {
+                            it
+                        }
+                    }
+                    PersistentRun(run.id, run.resultDigest)
+                },
                 onPhase = { phase ->
                     _state.update { if (it.plan == plan) it.copy(installPhase = phase) else it }
+                    val run = reserved
+                    if (run != null) {
+                        when (phase) {
+                            UpstreamTerminalPhase.submitted ->
+                                observeRun(run.id, UpstreamRunEvidence.submissionAttempted)
+                            UpstreamTerminalPhase.running ->
+                                observeRun(run.id, UpstreamRunEvidence.started)
+                            else -> Unit
+                        }
+                    }
                 },
                 onOutput = { text ->
                     _state.update {
@@ -374,6 +481,21 @@ class ScriptsViewModel(
                     }
                 },
             )
+            reserved?.let { run ->
+                if (outcome.phase == UpstreamTerminalPhase.exited && outcome.exitCode != null) {
+                    try {
+                        runs.observe(run.id, UpstreamRunEvidence.exited, outcome.exitCode)
+                    } catch (_: ConnectionFailure) {
+                        _state.update {
+                            it.copy(
+                                runReady = false,
+                                runFailure = "The final script status could not be saved. " +
+                                    "Check the result; the attempt remains recorded.",
+                            )
+                        }
+                    }
+                }
+            }
             _state.update {
                 if (it.plan == plan) {
                     it.copy(
@@ -384,6 +506,189 @@ class ScriptsViewModel(
                 } else {
                     it
                 }
+            }
+            if (reserved != null) refreshRunState()
+        }
+    }
+
+    /**
+     * Reattaches to the saved tmux session. This path never creates a session
+     * and never sends an installer command.
+     */
+    fun reattachRun() {
+        val run = _state.value.pendingRun ?: return
+        val found = requireContext() ?: return
+        if (_state.value.reconnecting || _state.value.installRunning) return
+        if (run.sessionName == null) return
+        installJob?.cancel()
+        val opener = ConsoleInstallShellOpener(
+            console = console,
+            sockets = sockets,
+            address = found.address,
+            token = found.token,
+            certificate = found.certificate,
+            verification = found.verification,
+            connectionId = found.saved.id,
+        )
+        _state.update {
+            it.copy(
+                reconnecting = true, installRunId = run.id,
+                installPhase = UpstreamTerminalPhase.checking, installOutput = "",
+                installMessage = null, installExitCode = run.exitCode,
+                savedResultMessage = null, failure = null,
+            )
+        }
+        installJob = viewModelScope.launch {
+            // The pane may have finished while the app was away; an attached
+            // terminal does not replay its old EXIT marker. Read the private
+            // receipt while this session is visible, like the reference's
+            // visible-session observer.
+            val receiptWatch = launch {
+                while (true) {
+                    delay(10_000)
+                    val saved = installer.checkSavedResult(
+                        open = { opener.open(run.node) },
+                        runId = run.id,
+                        digest = run.resultDigest,
+                    )
+                    if (saved.found && saved.exitCode != null) {
+                        try {
+                            runs.observe(run.id, UpstreamRunEvidence.exited, saved.exitCode)
+                        } catch (_: ConnectionFailure) {
+                            // Keep the observed outcome in the UI even when the
+                            // journal could not be updated.
+                        }
+                        refreshRunState()
+                        _state.update {
+                            it.copy(
+                                installPhase = UpstreamTerminalPhase.exited,
+                                installExitCode = saved.exitCode,
+                                installMessage = saved.message,
+                                savedResultMessage = saved.message,
+                                reconnecting = false,
+                                checkingResult = false,
+                            )
+                        }
+                        installJob?.cancel()
+                        return@launch
+                    }
+                }
+            }
+            val outcome = installer.reattach(
+                open = { opener.open(run.node) },
+                runId = run.id,
+                digest = run.resultDigest,
+                onPhase = { phase ->
+                    _state.update { it.copy(installPhase = phase) }
+                    if (phase == UpstreamTerminalPhase.running) {
+                        observeRun(run.id, UpstreamRunEvidence.started)
+                    }
+                },
+                onOutput = { text ->
+                    _state.update {
+                        it.copy(installOutput = appendInstallOutput(it.installOutput, text))
+                    }
+                },
+            )
+            receiptWatch.cancel()
+            if (outcome.phase == UpstreamTerminalPhase.exited && outcome.exitCode != null) {
+                try {
+                    runs.observe(run.id, UpstreamRunEvidence.exited, outcome.exitCode)
+                } catch (_: ConnectionFailure) {
+                    // The observed outcome still reaches the UI; the journal
+                    // keeps its previous evidence rather than guessing.
+                }
+            }
+            _state.update {
+                it.copy(
+                    reconnecting = false,
+                    installPhase = outcome.phase,
+                    installExitCode = outcome.exitCode,
+                    installMessage = outcome.message,
+                )
+            }
+            refreshRunState()
+        }
+    }
+
+    /** Read-only receipt lookup; it never opens the installer's PTY. */
+    fun checkSavedResult() {
+        val run = _state.value.pendingRun ?: return
+        val found = requireContext() ?: return
+        if (_state.value.checkingResult || _state.value.installRunning) return
+        if (run.resultVersion != 1) return
+        _state.update {
+            it.copy(checkingResult = true, savedResultMessage = null, failure = null)
+        }
+        val opener = ConsoleInstallShellOpener(
+            console = console,
+            sockets = sockets,
+            address = found.address,
+            token = found.token,
+            certificate = found.certificate,
+            verification = found.verification,
+            connectionId = found.saved.id,
+        )
+        viewModelScope.launch {
+            val outcome = installer.checkSavedResult(
+                open = { opener.open(run.node) },
+                runId = run.id,
+                digest = run.resultDigest,
+            )
+            if (outcome.found) {
+                try {
+                    if (outcome.exitCode != null) {
+                        runs.observe(run.id, UpstreamRunEvidence.exited, outcome.exitCode)
+                    } else if (run.evidence != UpstreamRunEvidence.exited) {
+                        runs.observe(run.id, UpstreamRunEvidence.started)
+                    }
+                } catch (_: ConnectionFailure) {
+                    // The message below still reports what the receipt said.
+                }
+            }
+            _state.update {
+                it.copy(
+                    checkingResult = false,
+                    savedResultMessage = outcome.message,
+                    installMessage = if (outcome.found && outcome.exitCode != null) {
+                        outcome.message
+                    } else {
+                        it.installMessage
+                    },
+                    installExitCode = outcome.exitCode ?: it.installExitCode,
+                    installPhase = if (outcome.found && outcome.exitCode != null) {
+                        UpstreamTerminalPhase.exited
+                    } else {
+                        it.installPhase
+                    },
+                )
+            }
+            refreshRunState()
+        }
+    }
+
+    /** Marks the attempt reviewed; it never claims the install succeeded. */
+    fun acknowledgeRun() {
+        val run = _state.value.pendingRun ?: return
+        if (_state.value.installRunning) return
+        viewModelScope.launch {
+            try {
+                runs.acknowledge(run.id)
+            } catch (_: ConnectionFailure) {
+                _state.update {
+                    it.copy(
+                        failure = "The review could not be saved. The attempt remains recorded.",
+                    )
+                }
+                return@launch
+            }
+            _state.update {
+                it.copy(
+                    pendingRun = null, savedResultMessage = null,
+                    plan = null, installPhase = UpstreamTerminalPhase.idle,
+                    installOutput = "", installMessage = null, installExitCode = null,
+                    installRunId = null, reconnecting = false,
+                )
             }
         }
     }
@@ -396,6 +701,7 @@ class ScriptsViewModel(
         _state.update {
             it.copy(
                 installPhase = UpstreamTerminalPhase.interrupted,
+                reconnecting = false,
                 installMessage = "Install canceled in the app. Any submitted installation " +
                     "may still be running; nothing was resent.",
             )
@@ -961,6 +1267,9 @@ class ScriptsViewModel(
         }
 
     companion object {
+        private const val runStorageFailure =
+            "Script attempts could not be verified in secure storage. " +
+                "Existing data was preserved."
         private const val MAX_POLLS = 30
         private const val POLL_INTERVAL_MILLIS = 3_000L
         private const val INSTALL_OUTPUT_LIMIT = 65_536

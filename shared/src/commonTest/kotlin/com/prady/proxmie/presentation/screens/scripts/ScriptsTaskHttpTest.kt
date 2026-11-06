@@ -10,8 +10,10 @@ import com.prady.proxmie.data.connections.SecureConnectionStore
 import com.prady.proxmie.data.console.ConsoleRepository
 import com.prady.proxmie.data.console.ConsoleSocketFactory
 import com.prady.proxmie.data.history.OperationHistoryStore
+import com.prady.proxmie.data.preferences.PreferenceStore
 import com.prady.proxmie.data.scripts.CatalogPage
 import com.prady.proxmie.data.scripts.CommunityScriptsRepository
+import com.prady.proxmie.data.scripts.UpstreamRunStore
 import com.prady.proxmie.domain.changes.TaskPollFailure
 import com.prady.proxmie.domain.changes.TrackedTask
 import com.prady.proxmie.domain.changes.TrackedTaskState
@@ -171,6 +173,14 @@ class ScriptsTaskHttpTest {
         history = history,
         presetsStore = CloudInitPresetStore(),
         sockets = ConsoleSocketFactory { _, _ -> error("not used in this test") },
+        runs = UpstreamRunStore(
+            object : PreferenceStore {
+                private val values = mutableMapOf<String, String>()
+                override suspend fun read(key: String): String? = values[key]
+                override suspend fun write(key: String, value: String) { values[key] = value }
+                override suspend fun remove(key: String) { values.remove(key) }
+            },
+        ),
     )
 
     private fun TestScope.attached(vm: ScriptsViewModel) {
