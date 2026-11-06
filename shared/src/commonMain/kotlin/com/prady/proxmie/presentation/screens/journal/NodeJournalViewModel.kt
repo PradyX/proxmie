@@ -3,6 +3,7 @@ package com.prady.proxmie.presentation.screens.journal
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prady.proxmie.core.common.nowInstant
+import com.prady.proxmie.data.companion.JournalEvidenceStore
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.connections.ProxmoxTransport
 import com.prady.proxmie.data.journal.JournalParser
@@ -15,6 +16,7 @@ import com.prady.proxmie.domain.journal.JournalFinding
 import com.prady.proxmie.domain.journal.JournalQuery
 import com.prady.proxmie.domain.journal.JournalViewFilter
 import com.prady.proxmie.domain.journal.JournalWindow
+import com.prady.proxmie.domain.companion.journalEvidenceOf
 import com.prady.proxmie.domain.journal.classifyJournal
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -144,6 +146,7 @@ data class NodeJournalUiState(
 class NodeJournalViewModel(
     private val live: LiveConnectionController,
     private val transport: ProxmoxTransport,
+    private val journalEvidence: JournalEvidenceStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow(NodeJournalUiState())
     val state: StateFlow<NodeJournalUiState> = _state.asStateFlow()
@@ -161,31 +164,51 @@ class NodeJournalViewModel(
         val certificate = live.activeCertificate
         if (saved == null || token == null || certificate == null) {
             ++generation
-            _state.value = NodeJournalUiState(
-                node = node,
-                failure = JournalFailure.reconnect,
-                checkedAt = nowInstant(),
-                filter = currentState.filter,
+            commit(
+                NodeJournalUiState(
+                    node = node,
+                    failure = JournalFailure.reconnect,
+                    checkedAt = nowInstant(),
+                    filter = currentState.filter,
+                ),
             )
             return
         }
 
         if (identity != saved.id) {
             identity = saved.id
+            journalEvidence.record(null)
             window = JournalWindow()
         }
         val current = ++generation
         val previous = currentState.takeIf { it.node == node && it.connectionId == saved.id }
-        _state.value = NodeJournalUiState(
-            node = node,
-            connectionId = saved.id,
-            loading = true,
-            monitored = previous?.monitored == true,
-            permissionChecked = false,
-            filter = currentState.filter,
-            authenticationMethod = saved.authenticationMethod,
+        commit(
+            NodeJournalUiState(
+                node = node,
+                connectionId = saved.id,
+                loading = true,
+                monitored = previous?.monitored == true,
+                permissionChecked = false,
+                filter = currentState.filter,
+                authenticationMethod = saved.authenticationMethod,
+            ),
         )
         viewModelScope.launch { read(current, node, saved.authenticationMethod) }
+    }
+
+    /** Publish each settled state so Home's brief sees the same journal read. */
+    private fun commit(next: NodeJournalUiState) {
+        _state.value = next
+        journalEvidence.record(
+            journalEvidenceOf(
+                connectionId = next.connectionId,
+                node = next.node,
+                monitored = next.monitored,
+                permissionChecked = next.permissionChecked,
+                findings = next.findings.size,
+                checkedAt = next.checkedAt,
+            ),
+        )
     }
 
     fun refresh() {
@@ -195,7 +218,7 @@ class NodeJournalViewModel(
 
     fun updateFilter(filter: JournalViewFilter) {
         if (filter == _state.value.filter) return
-        _state.value = _state.value.copy(filter = filter)
+        commit(_state.value.copy(filter = filter))
     }
 
     private suspend fun read(current: Int, node: String, method: AuthenticationMethod?) {
@@ -225,15 +248,17 @@ class NodeJournalViewModel(
             }
             if (current != generation) return
             if (!granted) {
-                _state.value = NodeJournalUiState(
-                    node = node,
-                    connectionId = saved.id,
-                    monitored = false,
-                    permissionChecked = true,
-                    checkedAt = nowInstant(),
-                    failure = JournalFailure.permission,
-                    authenticationMethod = method,
-                    filter = _state.value.filter,
+                commit(
+                    NodeJournalUiState(
+                        node = node,
+                        connectionId = saved.id,
+                        monitored = false,
+                        permissionChecked = true,
+                        checkedAt = nowInstant(),
+                        failure = JournalFailure.permission,
+                        authenticationMethod = method,
+                        filter = _state.value.filter,
+                    ),
                 )
                 return
             }
@@ -249,20 +274,22 @@ class NodeJournalViewModel(
             if (current != generation) return
             val page = JournalParser.parse(raw, monitored = true)
             window = window.merge(page)
-            _state.value = NodeJournalUiState(
-                node = node,
-                connectionId = saved.id,
-                entries = window.entries,
-                findings = classifyJournal(window.entries),
-                monitored = true,
-                permissionChecked = true,
-                partial = window.partial,
-                capped = window.capped,
-                bootId = window.bootId,
-                checkedAt = nowInstant(),
-                skipped = page.skipped,
-                authenticationMethod = method,
-                filter = _state.value.filter,
+            commit(
+                NodeJournalUiState(
+                    node = node,
+                    connectionId = saved.id,
+                    entries = window.entries,
+                    findings = classifyJournal(window.entries),
+                    monitored = true,
+                    permissionChecked = true,
+                    partial = window.partial,
+                    capped = window.capped,
+                    bootId = window.bootId,
+                    checkedAt = nowInstant(),
+                    skipped = page.skipped,
+                    authenticationMethod = method,
+                    filter = _state.value.filter,
+                ),
             )
         } catch (failure: ConnectionFailure) {
             if (current != generation) return
@@ -283,14 +310,16 @@ class NodeJournalViewModel(
         monitored: Boolean,
     ) {
         if (current != generation) return
-        _state.value = NodeJournalUiState(
-            node = node,
-            connectionId = _state.value.connectionId,
-            failure = failure,
-            checkedAt = nowInstant(),
-            authenticationMethod = method,
-            filter = _state.value.filter,
-            monitored = monitored,
+        commit(
+            NodeJournalUiState(
+                node = node,
+                connectionId = _state.value.connectionId,
+                failure = failure,
+                checkedAt = nowInstant(),
+                authenticationMethod = method,
+                filter = _state.value.filter,
+                monitored = monitored,
+            ),
         )
     }
 

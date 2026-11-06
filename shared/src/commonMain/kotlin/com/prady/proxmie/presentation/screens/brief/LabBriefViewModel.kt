@@ -3,8 +3,12 @@ package com.prady.proxmie.presentation.screens.brief
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prady.proxmie.core.common.nowInstant
+import com.prady.proxmie.data.companion.BackupEvidenceSource
 import com.prady.proxmie.data.companion.GuestPinStore
+import com.prady.proxmie.data.companion.JournalEvidenceStore
 import com.prady.proxmie.data.companion.VisitMarkerStore
+import com.prady.proxmie.domain.companion.BackupEvidence
+import com.prady.proxmie.domain.companion.BriefJournalSource
 import com.prady.proxmie.domain.companion.GuestPinKey
 import com.prady.proxmie.domain.companion.LabBrief
 import com.prady.proxmie.domain.companion.VisitSnapshot
@@ -32,15 +36,23 @@ data class LabBriefUiState(
 )
 
 /**
- * Pins and the visit marker for the active saved connection. The read happens
- * once per connection, a change made while that read is in flight wins, and
- * every write is serialised. A failed write keeps the change visible and says
- * it is only in memory; a failed clear puts the previous marker back rather
- * than showing a marker that was not actually removed.
+ * Pins, the visit marker and the two evidence-backed brief rows for the
+ * active saved connection. The read happens once per connection, a change
+ * made while that read is in flight wins, and every write is serialised. A
+ * failed write keeps the change visible and says it is only in memory; a
+ * failed clear puts the previous marker back rather than showing a marker
+ * that was not actually removed.
+ *
+ * Backup evidence is read from the same cluster task cache as the Backups
+ * screen on each fresh inventory tick, scoped to one connection. Journal
+ * evidence is whatever the journal screen last observed for this connection;
+ * Home never runs a journal read of its own.
  */
 class LabBriefViewModel(
     private val pinStore: GuestPinStore,
     private val visitStore: VisitMarkerStore,
+    private val backupSource: BackupEvidenceSource,
+    private val journalFeed: JournalEvidenceStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow(LabBriefUiState())
     val state: StateFlow<LabBriefUiState> = _state.asStateFlow()
@@ -51,6 +63,9 @@ class LabBriefViewModel(
     private var recordedVisit = false
     private var inventory: LiveInventory? = null
     private var fresh = false
+    private var backup: BackupEvidence? = null
+    private var backupInventory: kotlin.time.Instant? = null
+    private var backupLoading = false
 
     init {
         viewModelScope.launch {
@@ -58,6 +73,11 @@ class LabBriefViewModel(
                 if (change.connectionId == connectionId) {
                     _state.update { it.copy(pins = change.pins) }
                 }
+            }
+        }
+        viewModelScope.launch {
+            journalFeed.state.collect {
+                if (connectionId != null) recompute()
             }
         }
     }
@@ -72,6 +92,9 @@ class LabBriefViewModel(
         connectionId = nextId
         recordedVisit = false
         inventory = null
+        backup = null
+        backupInventory = null
+        backupLoading = false
         val load = ++generation
         if (nextId == null) {
             _state.value = LabBriefUiState()
@@ -118,6 +141,7 @@ class LabBriefViewModel(
         this.fresh = fresh
         recompute()
         if (snapshot != null && snapshot.connectionId == connectionId) {
+            refreshBackup(snapshot, fresh)
             recordVisit(snapshot)
         }
     }
@@ -186,6 +210,43 @@ class LabBriefViewModel(
         _state.update { it.copy(problem = null) }
     }
 
+    /**
+     * Reads the existing cluster task cache once for each fresh inventory
+     * read. A failed or disconnected read keeps the last evidence, marked
+     * last-known; with no prior evidence the brief simply has no backup line.
+     */
+    private fun refreshBackup(snapshot: LiveInventory, fresh: Boolean) {
+        val id = connectionId ?: return
+        if (snapshot.connectionId != id) return
+        if (!fresh) {
+            val stale = backup?.takeIf { it.connectionId == id && it.fresh }
+                ?.copy(fresh = false)
+            if (stale != null) {
+                backup = stale
+                recompute()
+            }
+            return
+        }
+        if (backupLoading || backupInventory == snapshot.checkedAt) return
+        backupInventory = snapshot.checkedAt
+        backupLoading = true
+        viewModelScope.launch {
+            val evidence = try {
+                backupSource.read(id)
+            } catch (_: Exception) {
+                null
+            }
+            if (connectionId != id) return@launch
+            backupLoading = false
+            backup = when {
+                evidence == null -> backup?.copy(fresh = false)
+                evidence.connectionId == id -> evidence
+                else -> backup
+            }
+            recompute()
+        }
+    }
+
     private fun recordVisit(snapshot: LiveInventory) {
         if (recordedVisit) return
         val id = connectionId ?: return
@@ -215,14 +276,32 @@ class LabBriefViewModel(
 
     private fun recompute() {
         val state = _state.value
+        val id = state.connectionId
         val snapshot = inventory
         val now = nowInstant()
         val current = snapshot?.toVisit()
+        val backup = backup?.takeIf { it.connectionId == id }
+        val journal = journalFeed.state.value?.takeIf { it.connectionId == id }
         _state.update {
             it.copy(
                 brief = buildLabBrief(
                     inventory = snapshot,
                     inventoryFresh = fresh,
+                    backupTasks = backup?.tasks.orEmpty(),
+                    backupCoverage = backup?.coverage.orEmpty(),
+                    backupCheckedAt = backup?.checkedAt,
+                    backupFresh = backup?.fresh == true,
+                    journalSources = journal?.let { source ->
+                        listOf(
+                            BriefJournalSource(
+                                node = source.node,
+                                monitored = source.monitored,
+                                findings = source.findings,
+                                permissionChecked = source.permissionChecked,
+                                checkedAt = source.checkedAt,
+                            ),
+                        )
+                    }.orEmpty(),
                     previousVisit = state.previousVisit,
                     currentVisit = current,
                     now = now,

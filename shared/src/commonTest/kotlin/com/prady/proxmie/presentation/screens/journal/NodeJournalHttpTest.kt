@@ -1,6 +1,7 @@
 package com.prady.proxmie.presentation.screens.journal
 
 import com.prady.proxmie.core.secure.SecureStorage
+import com.prady.proxmie.data.companion.JournalEvidenceStore
 import com.prady.proxmie.data.connections.KtorProxmoxTransport
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.connections.ProxmoxClient
@@ -30,6 +31,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -130,7 +132,8 @@ class NodeJournalHttpTest {
                 else -> HttpStatusCode.NotFound to """{"data":null}"""
             }
         }
-        val vm = NodeJournalViewModel(connected(), transport)
+        val evidence = JournalEvidenceStore()
+        val vm = NodeJournalViewModel(connected(), transport, evidence)
 
         vm.load("pve")
         val state = vm.awaitSettled()
@@ -155,6 +158,12 @@ class NodeJournalHttpTest {
         )
         assertEquals(setOf("oom", "service"), state.findings.map { it.kind }.toSet())
         assertEquals(AuthenticationMethod.apiToken, state.authenticationMethod)
+        val observed = assertNotNull(evidence.state.value)
+        assertEquals("pve", observed.node)
+        assertEquals(state.connectionId, observed.connectionId)
+        assertEquals(state.findings.size, observed.findings)
+        assertTrue(observed.monitored)
+        assertTrue(observed.permissionChecked)
     }
 
     @Test
@@ -177,7 +186,7 @@ class NodeJournalHttpTest {
                 else -> HttpStatusCode.NotFound to """{"data":null}"""
             }
         }
-        val vm = NodeJournalViewModel(connected(), transport)
+        val vm = NodeJournalViewModel(connected(), transport, JournalEvidenceStore())
 
         vm.load("pve")
         vm.awaitSettled()
@@ -203,7 +212,7 @@ class NodeJournalHttpTest {
                 else -> HttpStatusCode.OK to """{"data":[]}"""
             }
         }
-        val vm = NodeJournalViewModel(connected(), transport)
+        val vm = NodeJournalViewModel(connected(), transport, JournalEvidenceStore())
 
         vm.load("pve")
         val state = vm.awaitSettled()
@@ -229,7 +238,7 @@ class NodeJournalHttpTest {
                 else -> HttpStatusCode.OK to """{"data":[]}"""
             }
         }
-        val vm = NodeJournalViewModel(connected(), transport)
+        val vm = NodeJournalViewModel(connected(), transport, JournalEvidenceStore())
 
         vm.load("pve")
         val state = vm.awaitSettled()
@@ -249,7 +258,7 @@ class NodeJournalHttpTest {
                 else -> HttpStatusCode.NotFound to """{"data":null}"""
             }
         }
-        val vm = NodeJournalViewModel(connected(), transport)
+        val vm = NodeJournalViewModel(connected(), transport, JournalEvidenceStore())
 
         vm.load("pve")
         val state = vm.awaitSettled()
@@ -275,7 +284,7 @@ class NodeJournalHttpTest {
                 else -> HttpStatusCode.NotFound to """{"data":null}"""
             }
         }
-        val vm = NodeJournalViewModel(connected(), transport)
+        val vm = NodeJournalViewModel(connected(), transport, JournalEvidenceStore())
 
         vm.load("pve")
         val state = vm.awaitSettled()
@@ -300,7 +309,7 @@ class NodeJournalHttpTest {
                 else -> HttpStatusCode.NotFound to """{"data":null}"""
             }
         }
-        val vm = NodeJournalViewModel(connected(), transport)
+        val vm = NodeJournalViewModel(connected(), transport, JournalEvidenceStore())
 
         vm.load("pve")
         val state = vm.awaitSettled()
@@ -325,7 +334,7 @@ class NodeJournalHttpTest {
                 else -> HttpStatusCode.NotFound to """{"data":null}"""
             }
         }
-        val vm = NodeJournalViewModel(connected(), transport)
+        val vm = NodeJournalViewModel(connected(), transport, JournalEvidenceStore())
 
         vm.load("pve")
         val state = vm.awaitSettled()

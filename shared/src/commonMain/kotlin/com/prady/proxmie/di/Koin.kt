@@ -78,6 +78,10 @@ fun appModules() = module {
     single { com.prady.proxmie.data.companion.MaintenanceStore(store = get()) }
     single { com.prady.proxmie.data.companion.GuestPinStore(store = get()) }
     single { com.prady.proxmie.data.companion.VisitMarkerStore(store = get()) }
+    single { com.prady.proxmie.data.companion.JournalEvidenceStore() }
+    single<com.prady.proxmie.data.companion.BackupEvidenceSource> {
+        com.prady.proxmie.data.companion.BackupEvidenceRepository(get(), get(), get())
+    }
     single { com.prady.proxmie.data.notifications.AlertStore(store = get()) }
     single<AlertNotificationDelivery> { platformAlertNotificationDelivery() }
     single {
@@ -133,12 +137,12 @@ fun appModules() = module {
     }
     viewModel { com.prady.proxmie.presentation.screens.console.ConsoleViewModel(get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.maintenance.MaintenanceViewModel(get()) }
-    viewModel { com.prady.proxmie.presentation.screens.brief.LabBriefViewModel(get(), get()) }
+    viewModel { com.prady.proxmie.presentation.screens.brief.LabBriefViewModel(get(), get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.brief.GuestPinsViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.scripts.ScriptsViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.nodes.NodeDetailViewModel(get(), get(), get()) }
-    viewModel { com.prady.proxmie.presentation.screens.journal.NodeJournalViewModel(get(), get()) }
+    viewModel { com.prady.proxmie.presentation.screens.journal.NodeJournalViewModel(get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.activity.GuestActivityViewModel(get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.storage.StorageDetailViewModel(get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.storage.DiskSmartViewModel(get(), get(), get()) }

@@ -1,10 +1,18 @@
 package com.prady.proxmie.presentation.screens.brief
 
+import com.prady.proxmie.core.common.nowInstant
+import com.prady.proxmie.data.companion.BackupEvidenceSource
 import com.prady.proxmie.data.companion.GuestPinStore
+import com.prady.proxmie.data.companion.JournalEvidenceStore
 import com.prady.proxmie.data.companion.VisitMarkerStore
 import com.prady.proxmie.data.preferences.PreferenceStore
 import com.prady.proxmie.domain.companion.AddressKind
+import com.prady.proxmie.domain.companion.BackupEvidence
+import com.prady.proxmie.domain.companion.BriefBackupCoverage
+import com.prady.proxmie.domain.companion.BriefBackupTask
 import com.prady.proxmie.domain.companion.BriefKind
+import com.prady.proxmie.domain.companion.BriefTarget
+import com.prady.proxmie.domain.companion.JournalEvidence
 import com.prady.proxmie.domain.companion.GuestPinKey
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.companion.VisitSnapshot
@@ -31,6 +39,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 private const val CONNECTION = "server-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -80,13 +89,28 @@ private val FIRST = SavedConnection(
 
 private val SECOND = FIRST.copy(id = OTHER, name = "Cabin lab")
 
-private fun inventory(connectionId: String = CONNECTION) = LiveInventory(
+private fun inventory(
+    connectionId: String = CONNECTION,
+    checkedAt: Instant = NOW,
+) = LiveInventory(
     connectionId = connectionId,
     sourceUrl = "https://pve.lab:8006",
-    checkedAt = NOW,
+    checkedAt = checkedAt,
     nodes = listOf(LiveNode("pve1", NodeStatus.online, ResourceMetrics())),
     guests = emptyList(),
 )
+
+private class FakeBackupSource : BackupEvidenceSource {
+    var evidence: BackupEvidence? = null
+    var error: Exception? = null
+    var calls = 0
+
+    override suspend fun read(connectionId: String): BackupEvidence? {
+        calls++
+        error?.let { throw it }
+        return evidence
+    }
+}
 
 private fun visit() = VisitSnapshot(
     checkedAt = NOW - 1.hours,
@@ -109,8 +133,16 @@ class LabBriefViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun model(memory: PreferenceStore) =
-        LabBriefViewModel(GuestPinStore(memory), VisitMarkerStore(memory))
+    private fun model(
+        memory: PreferenceStore,
+        backup: FakeBackupSource = FakeBackupSource(),
+        journal: JournalEvidenceStore = JournalEvidenceStore(),
+    ) = LabBriefViewModel(
+        GuestPinStore(memory),
+        VisitMarkerStore(memory),
+        backup,
+        journal,
+    )
 
     @Test
     fun bindLoadsThisConnectionsPinsAndVisitMarker() = runTest(dispatcher) {
@@ -285,7 +317,12 @@ class LabBriefViewModelTest {
     fun aPinSavedOnGuestDetailReachesAnAlreadyBoundHome() = runTest(dispatcher) {
         val memory = BriefMemoryPreferences()
         val store = GuestPinStore(memory)
-        val home = LabBriefViewModel(store, VisitMarkerStore(memory))
+        val home = LabBriefViewModel(
+            store,
+            VisitMarkerStore(memory),
+            FakeBackupSource(),
+            JournalEvidenceStore(),
+        )
         home.bind(FIRST)
         advanceUntilIdle()
 
@@ -334,6 +371,168 @@ class LabBriefViewModelTest {
             model.state.value.brief?.entries.orEmpty().any {
                 it.headline == "All visible nodes online, no flagged guests"
             },
+        )
+    }
+
+    @Test
+    fun aRealBackupReadDrivesTheBriefBackupLine() = runTest(dispatcher) {
+        val memory = BriefMemoryPreferences()
+        val now = nowInstant()
+        val backup = FakeBackupSource().apply {
+            evidence = BackupEvidence(
+                connectionId = CONNECTION,
+                checkedAt = now,
+                tasks = listOf(BriefBackupTask(now - 1.hours, "pve1", "succeeded", 95)),
+                coverage = listOf(BriefBackupCoverage(complete = true)),
+            )
+        }
+        val model = model(memory, backup = backup)
+        model.bind(FIRST)
+        advanceUntilIdle()
+        model.updateInventory(inventory(), fresh = true)
+        advanceUntilIdle()
+
+        assertEquals(1, backup.calls)
+        val entry = assertNotNull(
+            model.state.value.brief?.entries?.firstOrNull { it.kind == BriefKind.backup },
+        )
+        assertEquals("Backup finished OK", entry.headline)
+        assertEquals("node pve1 · 1m35s", entry.detail)
+        assertFalse(entry.lastKnown)
+    }
+
+    @Test
+    fun aConnectionWithoutBackupEvidenceHasNoBackupLine() = runTest(dispatcher) {
+        val memory = BriefMemoryPreferences()
+        val model = model(memory)
+        model.bind(FIRST)
+        advanceUntilIdle()
+        model.updateInventory(inventory(), fresh = true)
+        advanceUntilIdle()
+
+        assertNull(
+            model.state.value.brief?.entries?.firstOrNull { it.kind == BriefKind.backup },
+        )
+    }
+
+    @Test
+    fun backupEvidenceFromAnotherConnectionIsNeverShown() = runTest(dispatcher) {
+        val memory = BriefMemoryPreferences()
+        val now = nowInstant()
+        val backup = FakeBackupSource().apply {
+            evidence = BackupEvidence(
+                connectionId = OTHER,
+                checkedAt = now,
+                tasks = listOf(BriefBackupTask(now - 1.hours, "pve2", "failed")),
+                coverage = listOf(BriefBackupCoverage(complete = true)),
+            )
+        }
+        val model = model(memory, backup = backup)
+        model.bind(FIRST)
+        advanceUntilIdle()
+        model.updateInventory(inventory(), fresh = true)
+        advanceUntilIdle()
+
+        assertNull(
+            model.state.value.brief?.entries?.firstOrNull { it.kind == BriefKind.backup },
+        )
+    }
+
+    @Test
+    fun aFailedBackupReadKeepsPriorEvidenceAsLastKnown() = runTest(dispatcher) {
+        val memory = BriefMemoryPreferences()
+        val now = nowInstant()
+        val backup = FakeBackupSource().apply {
+            evidence = BackupEvidence(
+                connectionId = CONNECTION,
+                checkedAt = now,
+                tasks = listOf(BriefBackupTask(now - 1.hours, "pve1", "succeeded")),
+                coverage = listOf(BriefBackupCoverage(complete = true)),
+            )
+        }
+        val model = model(memory, backup = backup)
+        model.bind(FIRST)
+        advanceUntilIdle()
+        model.updateInventory(inventory(checkedAt = now), fresh = true)
+        advanceUntilIdle()
+        val first = assertNotNull(
+            model.state.value.brief?.entries?.firstOrNull { it.kind == BriefKind.backup },
+        )
+        assertFalse(first.lastKnown)
+
+        backup.error = IllegalStateException("offline")
+        model.updateInventory(inventory(checkedAt = now + 1.minutes), fresh = true)
+        advanceUntilIdle()
+
+        val second = assertNotNull(
+            model.state.value.brief?.entries?.firstOrNull { it.kind == BriefKind.backup },
+        )
+        assertEquals(first.headline, second.headline)
+        assertTrue(second.lastKnown)
+    }
+
+    @Test
+    fun journalEvidenceDrivesTheJournalLineForItsConnection() = runTest(dispatcher) {
+        val memory = BriefMemoryPreferences()
+        val journal = JournalEvidenceStore()
+        journal.record(
+            JournalEvidence(
+                connectionId = CONNECTION,
+                node = "pve1",
+                monitored = true,
+                permissionChecked = true,
+                findings = 2,
+                checkedAt = nowInstant(),
+            ),
+        )
+        val model = model(memory, journal = journal)
+        model.bind(FIRST)
+        advanceUntilIdle()
+
+        val entry = assertNotNull(
+            model.state.value.brief?.entries?.firstOrNull { it.kind == BriefKind.journal },
+        )
+        assertEquals("2 journal findings on 1 node", entry.headline)
+        assertEquals(BriefTarget.nodes, entry.target)
+    }
+
+    @Test
+    fun journalEvidenceForAnotherConnectionKeepsThePlaceholder() = runTest(dispatcher) {
+        val memory = BriefMemoryPreferences()
+        val journal = JournalEvidenceStore()
+        journal.record(
+            JournalEvidence(
+                connectionId = OTHER,
+                node = "pve2",
+                monitored = true,
+                permissionChecked = true,
+                findings = 4,
+                checkedAt = nowInstant(),
+            ),
+        )
+        val model = model(memory, journal = journal)
+        model.bind(FIRST)
+        advanceUntilIdle()
+
+        assertEquals(
+            "Node journals are not monitored yet",
+            model.state.value.brief?.entries?.firstOrNull { it.kind == BriefKind.journal }?.headline,
+        )
+
+        journal.record(
+            JournalEvidence(
+                connectionId = CONNECTION,
+                node = "pve1",
+                monitored = true,
+                permissionChecked = true,
+                findings = 1,
+                checkedAt = nowInstant(),
+            ),
+        )
+        advanceUntilIdle()
+        assertEquals(
+            "1 journal finding on 1 node",
+            model.state.value.brief?.entries?.firstOrNull { it.kind == BriefKind.journal }?.headline,
         )
     }
 }
