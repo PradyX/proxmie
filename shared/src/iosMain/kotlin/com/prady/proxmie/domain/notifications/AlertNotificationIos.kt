@@ -1,5 +1,19 @@
 package com.prady.proxmie.domain.notifications
 
-/** iOS keeps the shared alert ledger in-app until a native notification host lands. */
+/**
+ * Flutter's `PlatformCapabilities` has no system-alert or background-read
+ * support on iOS, and its iOS runner implements no notification channel. Keep
+ * that gap explicit rather than fabricating a delivery path.
+ */
 actual fun platformAlertNotificationDelivery(): AlertNotificationDelivery =
     NoopAlertNotificationDelivery
+
+actual fun alertPlatformCapabilities(): AlertPlatformCapabilities =
+    AlertPlatformCapabilities(
+        systemAlerts = false,
+        periodicWorker = false,
+        whileRunningMonitor = false,
+    )
+
+actual fun platformAlertBackgroundScheduler(): AlertBackgroundScheduler =
+    NoopAlertBackgroundScheduler

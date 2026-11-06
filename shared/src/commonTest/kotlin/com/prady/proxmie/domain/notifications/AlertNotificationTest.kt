@@ -23,9 +23,12 @@ class AlertNotificationTest {
 
         val notification = alert.toNotification("server-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
-        assertEquals(AlertCode.StoragePressure.title, notification.title)
-        assertEquals("local on pve1 — local is 95% full (alert at 90%).", notification.body)
-        assertEquals(AlertNotification.ChannelId, notification.channelId)
+        assertEquals("Proxmie · Health", notification.title)
+        assertEquals(
+            "A new observed event is in your inbox. Open Proxmie to review it.",
+            notification.body,
+        )
+        assertEquals("proxmie.health", notification.channelId)
         assertEquals("server-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", notification.tag)
         assertEquals(
             notification.notificationId,
@@ -38,17 +41,31 @@ class AlertNotificationTest {
     }
 
     @Test
-    fun anAlertWithoutDetailStillHasReadableBodyText() {
+    fun aConnectionAlertUsesTheSecurityChannelAndNeverLeaksTheSubject() {
         val notification = Alert(
             id = "connection:a@1",
             key = "connection:a",
             code = AlertCode.ConnectionIssue,
             subject = "Home lab",
-            detail = "",
+            detail = "The server is unreachable.",
             at = AT,
-        ).toNotification("a")
+        ).toNotification("server-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
-        assertEquals("Home lab", notification.body)
+        assertEquals("Proxmie · Security and connection", notification.title)
+        assertEquals("proxmie.connection", notification.channelId)
         assertEquals(NotificationSeverity.Warning, notification.severity)
+        assertTrue(!notification.body.contains("Home lab"))
+        assertTrue(!notification.body.contains("unreachable"))
+    }
+
+    @Test
+    fun aPreviewIsLocalDiagnosticsOnlyAndKeepsAStableIdentity() {
+        val preview = AlertNotification.preview()
+
+        assertEquals("Proxmie notification preview", preview.title)
+        assertEquals("Local test only. Tap to open your notification inbox.", preview.body)
+        assertEquals(AlertNotification.DiagnosticsChannelId, preview.channelId)
+        assertEquals(1010, preview.notificationId)
+        assertTrue(preview.preview)
     }
 }

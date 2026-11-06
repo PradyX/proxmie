@@ -2,6 +2,7 @@ package com.prady.proxmie.data.connections
 
 import com.prady.proxmie.data.changes.CloudInitPresetStore
 import com.prady.proxmie.data.history.OperationHistoryStore
+import com.prady.proxmie.data.notifications.AlertDeliveryStore
 import com.prady.proxmie.data.notifications.AlertStore
 import com.prady.proxmie.data.notifications.NotificationPreferencesStore
 import com.prady.proxmie.data.storage.RestoreJournal
@@ -23,6 +24,7 @@ class ConnectionRemoval(
     private val live: LiveConnectionController,
     private val alerts: AlertStore,
     private val preferences: NotificationPreferencesStore,
+    private val delivery: AlertDeliveryStore,
     private val history: OperationHistoryStore,
     private val restoreJournal: RestoreJournal,
     private val presets: CloudInitPresetStore,
@@ -34,6 +36,7 @@ class ConnectionRemoval(
         return try {
             alerts.remove(saved.id)
             preferences.remove(saved.id)
+            delivery.remove()
             history.clear()
             history.persist()
             restoreJournal.forgetConnection(saved.id)

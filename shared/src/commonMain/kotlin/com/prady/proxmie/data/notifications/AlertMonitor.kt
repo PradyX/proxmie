@@ -423,7 +423,7 @@ class AlertMonitor(
                     false
                 }
             }
-            if (persisted && !visible) {
+            if (persisted && !visible && delivery.supported) {
                 newlyAdmitted.forEach { alert ->
                     try {
                         delivery.post(alert.toNotification(id))

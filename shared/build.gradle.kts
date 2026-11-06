@@ -133,6 +133,7 @@ kotlin {
             // so it cannot live in commonMain.
             implementation(libs.compose.ui.tooling)
             implementation(libs.androidx.security.crypto)
+            implementation(libs.androidx.work.runtime)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.kotlinx.coroutines.android)
             implementation(libs.koin.android)

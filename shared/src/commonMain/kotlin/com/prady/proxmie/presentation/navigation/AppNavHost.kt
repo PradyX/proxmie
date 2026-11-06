@@ -145,11 +145,16 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         }
     }
 
-    LaunchedEffect(pendingNotification, entryResolved) {
-        if (pendingNotification && entryResolved) {
-            notificationLaunch.consume()
+    LaunchedEffect(pendingNotification, entryResolved, connection.saved?.id) {
+        val request = pendingNotification ?: return@LaunchedEffect
+        if (!entryResolved) return@LaunchedEffect
+        // A preview has no slot; a real link opens only for the saved server it
+        // names. A foreign/stale link is consumed without a route, never resolved
+        // against a newly selected server.
+        if (request.connectionId == null || request.connectionId == connection.saved?.id) {
             navigation.send(NavigationEvent.OpenNotifications)
         }
+        notificationLaunch.consume()
     }
 
     // A lab widget tap opens Home (or connections when nothing is saved); a

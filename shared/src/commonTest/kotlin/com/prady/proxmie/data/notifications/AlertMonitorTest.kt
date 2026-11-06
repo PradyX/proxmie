@@ -90,18 +90,15 @@ private object TestDispatchers : DispatcherProvider {
 
 private class RecordingDelivery : AlertNotificationDelivery {
     val posted = mutableListOf<AlertNotification>()
-    override fun post(notification: AlertNotification) {
+    override val supported: Boolean = true
+    override suspend fun permission(): Boolean = true
+    override suspend fun requestPermission(): Boolean = true
+    override suspend fun post(notification: AlertNotification) {
         posted += notification
     }
+    override suspend fun preview() = Unit
 
-    fun backupPosts() = posted.filter {
-        it.title in setOf(
-            AlertCode.BackupFailed.title,
-            AlertCode.BackupCoverageUnknown.title,
-            AlertCode.BackupSucceeded.title,
-            AlertCode.BackupWarning.title,
-        )
-    }
+    fun backupPosts() = posted.filter { it.channelId == "proxmie.backups" }
 }
 
 private class FakeBackupSource : BackupEvidenceSource {
@@ -244,7 +241,7 @@ class AlertMonitorTest {
         assertEquals(AlertCode.StoragePressure, first.state.value.alerts.single().code)
         assertEquals(1, delivery.posted.size)
         assertEquals(saved.id, delivery.posted.single().connectionId)
-        assertEquals(AlertNotification.ChannelId, delivery.posted.single().channelId)
+        assertEquals("proxmie.health", delivery.posted.single().channelId)
         assertTrue(first.isRunning)
         first.stop()
         assertFalse(first.isRunning)

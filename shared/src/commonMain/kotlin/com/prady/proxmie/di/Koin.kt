@@ -21,6 +21,7 @@ import com.prady.proxmie.presentation.screens.splash.SplashViewModel
 import kotlinx.serialization.json.Json
 import org.koin.core.KoinApplication
 import org.koin.core.context.startKoin
+import org.koin.core.qualifier.named
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
@@ -89,12 +90,58 @@ fun appModules() = module {
             live = get(),
             alerts = get(),
             preferences = get(),
+            delivery = get(),
             history = get(),
             restoreJournal = get(),
             presets = get(),
         )
     }
-    single<AlertNotificationDelivery> { platformAlertNotificationDelivery() }
+    single<com.prady.proxmie.data.notifications.AlertDeliveryStore> {
+        com.prady.proxmie.data.notifications.SecureAlertDeliveryStore(
+            storage = get(),
+            json = get(),
+        )
+    }
+    single<com.prady.proxmie.domain.notifications.AlertPlatformCapabilities> {
+        com.prady.proxmie.domain.notifications.alertPlatformCapabilities()
+    }
+    single<com.prady.proxmie.domain.notifications.AlertBackgroundScheduler> {
+        com.prady.proxmie.domain.notifications.platformAlertBackgroundScheduler()
+    }
+    single<AlertNotificationDelivery>(named("nativeAlertDelivery")) {
+        platformAlertNotificationDelivery()
+    }
+    single<AlertNotificationDelivery> {
+        com.prady.proxmie.data.notifications.PreferenceGatedAlertNotificationDelivery(
+            native = get(named("nativeAlertDelivery")),
+            store = get(),
+            live = get(),
+            headless = false,
+        )
+    }
+    single {
+        com.prady.proxmie.data.notifications.AlertDeliveryController(
+            store = get(),
+            native = get(named("nativeAlertDelivery")),
+            live = get(),
+            scheduler = get(),
+            capabilities = get(),
+            dispatchers = get(),
+        )
+    }
+    single {
+        com.prady.proxmie.data.notifications.BackgroundAlertCheck(
+            live = get(),
+            inventory = get(),
+            preferencesStore = get(),
+            alertStore = get(),
+            historyStore = get(),
+            backupSource = get(),
+            nativeDelivery = get(named("nativeAlertDelivery")),
+            deliveryStore = get(),
+            dispatchers = get(),
+        )
+    }
     single {
         AlertMonitor(
             live = get(),

@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.data.appearance.AppearanceRepository
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.inventory.InventoryReadCoordinator
+import com.prady.proxmie.data.notifications.AlertDeliveryController
 import com.prady.proxmie.data.notifications.AlertMonitor
 import com.prady.proxmie.domain.widgets.HomeWidgetPublisher
 import com.prady.proxmie.domain.widgets.encode
@@ -32,6 +33,7 @@ import org.koin.compose.koinInject
 fun App(modifier: Modifier = Modifier) {
     val appearance = koinInject<AppearanceRepository>()
     val alerts = koinInject<AlertMonitor>()
+    val alertDelivery = koinInject<AlertDeliveryController>()
     val live = koinInject<LiveConnectionController>()
     val inventoryReads = koinInject<InventoryReadCoordinator>()
     val widgetPublisher = koinInject<HomeWidgetPublisher>()
@@ -66,9 +68,13 @@ fun App(modifier: Modifier = Modifier) {
             widgetPublisher.publish(projection)
         }
     }
-    DisposableEffect(alerts) {
+    DisposableEffect(alerts, alertDelivery) {
         alerts.start()
-        onDispose { alerts.stop() }
+        alertDelivery.start()
+        onDispose {
+            alerts.stop()
+            alertDelivery.stop()
+        }
     }
     ProxmieTheme(preferences = preferences) {
         Surface(

@@ -2,6 +2,7 @@ package com.prady.proxmie.data.connections
 
 import com.prady.proxmie.data.changes.CloudInitPresetStore
 import com.prady.proxmie.data.history.OperationHistoryStore
+import com.prady.proxmie.data.notifications.AlertDeliveryStore
 import com.prady.proxmie.data.notifications.AlertStore
 import com.prady.proxmie.data.notifications.NotificationPreferencesStore
 import com.prady.proxmie.data.preferences.PreferenceStore
@@ -10,6 +11,7 @@ import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.ApiToken
 import com.prady.proxmie.domain.connections.ConnectionCredential
+import com.prady.proxmie.domain.notifications.AlertDeliveryPreferences
 import com.prady.proxmie.domain.connections.LiveConnectionState
 import com.prady.proxmie.domain.connections.SavedConnection
 import com.prady.proxmie.domain.history.HistoryEntry
@@ -36,6 +38,17 @@ private class RemovalMemory : PreferenceStore {
     }
     override suspend fun remove(key: String) {
         values.remove(key)
+    }
+}
+
+private class RemovalDeliveryStore : AlertDeliveryStore {
+    var preferences = AlertDeliveryPreferences()
+    override suspend fun load(): AlertDeliveryPreferences = preferences
+    override suspend fun save(preferences: AlertDeliveryPreferences) {
+        this.preferences = preferences
+    }
+    override suspend fun remove() {
+        preferences = AlertDeliveryPreferences()
     }
 }
 
@@ -85,6 +98,12 @@ class ConnectionRemovalTest {
         val preferences = NotificationPreferencesStore(memory)
         val history = OperationHistoryStore(store = memory)
         val presets = CloudInitPresetStore(store = memory)
+        val delivery = RemovalDeliveryStore().apply {
+            this.preferences = AlertDeliveryPreferences(
+                connectionId = profile.id,
+                enabled = true,
+            )
+        }
         alerts.save(profile.id, AlertState())
         preferences.save(profile.id, NotificationPreferences.Default)
         history.record(
@@ -103,6 +122,7 @@ class ConnectionRemovalTest {
             live = live,
             alerts = alerts,
             preferences = preferences,
+            delivery = delivery,
             history = history,
             restoreJournal = RestoreJournal(memory),
             presets = presets,
@@ -113,6 +133,7 @@ class ConnectionRemovalTest {
         assertEquals(profile.id, connectionStore.removed)
         assertTrue(AlertStore.key(profile.id) !in memory.values)
         assertTrue(NotificationPreferencesStore.key(profile.id) !in memory.values)
+        assertEquals(AlertDeliveryPreferences(), delivery.preferences)
         assertTrue(history.entries.value.isEmpty())
         assertEquals(LiveConnectionState(), live.state.value)
     }

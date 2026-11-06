@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,11 +35,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.data.notifications.AlertDeliveryController
+import com.prady.proxmie.data.notifications.AlertDeliveryState
 import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.SavedConnection
+import com.prady.proxmie.domain.notifications.AlertDeliveryPreferences
 import com.prady.proxmie.domain.notifications.HealthPolicy
 import com.prady.proxmie.domain.notifications.NotificationCategory
 import com.prady.proxmie.domain.notifications.NotificationPreferences
@@ -50,6 +54,7 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.launch
 import kotlin.time.Instant
 
 /**
@@ -63,15 +68,30 @@ fun NotificationPreferencesScreen(
     onBack: () -> Unit,
     viewModel: NotificationPreferencesViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
+    deliveryController: AlertDeliveryController = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val delivery by deliveryController.state.collectAsStateWithLifecycle()
     val connection by live.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     LaunchedEffect(connection.saved) { viewModel.bind(connection.saved) }
 
     PushedPage(title = "Alert preferences", onBack = onBack) { padding ->
         NotificationPreferencesContent(
             state = state,
+            delivery = delivery,
             onUpdate = viewModel::update,
+            onSystemAlerts = { enabled -> scope.launch { deliveryController.setEnabled(enabled) } },
+            onBackgroundMonitoring = { enabled ->
+                scope.launch { deliveryController.setBackgroundEnabled(enabled) }
+            },
+            onBackgroundInterval = { minutes ->
+                scope.launch { deliveryController.setBackgroundInterval(minutes) }
+            },
+            onPreview = { scope.launch { deliveryController.preview() } },
+            onRefreshPermission = { scope.launch { deliveryController.refreshPermission() } },
+            onOpenSettings = { scope.launch { deliveryController.openSettings() } },
+            onCheckNow = { scope.launch { deliveryController.checkNow() } },
             modifier = Modifier.padding(padding),
         )
     }
@@ -80,7 +100,15 @@ fun NotificationPreferencesScreen(
 @Composable
 fun NotificationPreferencesContent(
     state: NotificationPreferencesUiState,
+    delivery: AlertDeliveryState = AlertDeliveryState(),
     onUpdate: (NotificationPreferences) -> Unit,
+    onSystemAlerts: (Boolean) -> Unit = {},
+    onBackgroundMonitoring: (Boolean) -> Unit = {},
+    onBackgroundInterval: (Int) -> Unit = {},
+    onPreview: () -> Unit = {},
+    onRefreshPermission: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onCheckNow: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val saved = state.saved
@@ -135,11 +163,10 @@ fun NotificationPreferencesContent(
 
         PreferencesCard("Preferences for ${saved.name}") {
             Text(
-                "Saved on this device. Alerts are evaluated while Proxmie is running, " +
-                    "including when Notifications is closed. Android posts system " +
-                    "notifications when permission is allowed; desktop and iOS keep alerts " +
-                    "in-app only. Checks stop when the app process stops. Operation receipts " +
-                    "remain separate in History.",
+                "Saved on this device. Alerts are evaluated by the app-wide monitor " +
+                    "using the rules below. System delivery is a separate opt-in and " +
+                    "never replays existing history. Operation receipts remain separate " +
+                    "in History.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -151,6 +178,18 @@ fun NotificationPreferencesContent(
                 )
             }
         }
+
+        SystemAlertDeliveryCard(
+            saved = saved,
+            delivery = delivery,
+            onSystemAlerts = onSystemAlerts,
+            onBackgroundMonitoring = onBackgroundMonitoring,
+            onBackgroundInterval = onBackgroundInterval,
+            onPreview = onPreview,
+            onRefreshPermission = onRefreshPermission,
+            onOpenSettings = onOpenSettings,
+            onCheckNow = onCheckNow,
+        )
 
         val preferences = state.preferences
         val now = remember { nowInstant() }
@@ -196,10 +235,10 @@ fun NotificationPreferencesContent(
 
         PreferencesCard("Backup and health monitoring") {
             Text(
-                "Opt-in thresholds are evaluated against fresh cluster reads while the " +
-                    "app is running, even when Notifications is closed. Checks stop when " +
-                    "the app process stops. Guest-specific state and backup-age expectations " +
-                    "are not selectable yet.",
+                "Opt-in thresholds are evaluated against fresh cluster reads. Foreground " +
+                    "reads and enabled background checks record new events using these " +
+                    "rules. Guest-specific state and backup-age expectations are not " +
+                    "selectable yet.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -389,6 +428,181 @@ fun NotificationPreferencesContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SystemAlertDeliveryCard(
+    saved: com.prady.proxmie.domain.connections.SavedConnection,
+    delivery: AlertDeliveryState,
+    onSystemAlerts: (Boolean) -> Unit,
+    onBackgroundMonitoring: (Boolean) -> Unit,
+    onBackgroundInterval: (Int) -> Unit,
+    onPreview: () -> Unit,
+    onRefreshPermission: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onCheckNow: () -> Unit,
+) {
+    val preferences = delivery.preferences
+    val capabilities = delivery.capabilities
+    PreferencesCard("System notifications") {
+        Text(
+            "Receive system alerts for new observed events. Enable background " +
+                "monitoring below to check while the app is closed. Existing history " +
+                "is not replayed; server names and resource details stay inside Proxmie.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text("Server: ${saved.name}", style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("System alerts", modifier = Modifier.weight(1f))
+            Switch(
+                checked = preferences.enabled,
+                onCheckedChange = onSystemAlerts,
+                enabled = delivery.ready &&
+                    delivery.supported &&
+                    (preferences.enabled || (!delivery.busy && saved.autoConnect)),
+            )
+        }
+        Text(
+            when {
+                !delivery.supported -> "Unavailable on this platform."
+                !delivery.ready -> "System alert settings are unavailable."
+                delivery.busy -> "Saving your choice…"
+                !preferences.enabled -> "Off. Your inbox still works."
+                !delivery.permission ->
+                    "Permission denied or disabled by the OS. Events stay in your inbox."
+                else -> "On for new events. Background checks, quiet hours, severity " +
+                    "and category rules determine when alerts arrive."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (!delivery.permission && preferences.enabled) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+        delivery.problem?.let { problem ->
+            Text(
+                problem,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            OutlinedButton(
+                onClick = onPreview,
+                enabled = delivery.ready && delivery.supported && !delivery.busy,
+            ) { Text("Send local preview") }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(
+                    onClick = onRefreshPermission,
+                    enabled = delivery.ready && delivery.supported,
+                ) { Text("Check OS permission") }
+                if (capabilities.periodicWorker && !delivery.permission) {
+                    TextButton(onClick = onOpenSettings, enabled = delivery.ready) {
+                        Text("Notification settings")
+                    }
+                }
+            }
+        }
+        Text(
+            "The preview asks for notification permission when needed. It sends a " +
+                "local test only and does not contact Proxmox or turn monitoring on.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Spacer(Modifier.height(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (capabilities.whileRunningMonitor) {
+                    "Monitoring while Proxmie is running"
+                } else {
+                    "Background monitoring"
+                },
+                modifier = Modifier.weight(1f),
+            )
+            Switch(
+                checked = preferences.backgroundEnabled,
+                onCheckedChange = onBackgroundMonitoring,
+                enabled = delivery.ready &&
+                    capabilities.backgroundReads &&
+                    !delivery.busy &&
+                    (preferences.backgroundEnabled || saved.autoConnect),
+            )
+        }
+        if (capabilities.backgroundReads && preferences.backgroundEnabled) {
+            Spacer(Modifier.height(8.dp))
+            Text("Check interval:", style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AlertDeliveryPreferences.IntervalOptions.forEach { minutes ->
+                    FilterChip(
+                        selected = preferences.backgroundIntervalMinutes == minutes,
+                        onClick = { onBackgroundInterval(minutes) },
+                        enabled = !delivery.busy,
+                        label = { Text("$minutes min") },
+                    )
+                }
+            }
+        }
+        Text(
+            backgroundStatus(saved, delivery),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (capabilities.periodicWorker) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = onCheckNow,
+                enabled = delivery.ready &&
+                    !delivery.busy &&
+                    preferences.backgroundEnabled,
+            ) { Text("Check now") }
+        }
+        Text(
+            when {
+                !capabilities.backgroundReads ->
+                    "Background monitoring is unavailable on this platform. Foreground " +
+                        "monitoring and your inbox remain available."
+                capabilities.periodicWorker ->
+                    "Android schedules checks through WorkManager; battery limits affect " +
+                        "timing. Open the app if sign-in needs a second factor."
+                else ->
+                    "Checks run only while Proxmie is running. Quitting the app stops " +
+                        "checks. Open the app if sign-in needs a second factor."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun backgroundStatus(
+    saved: com.prady.proxmie.domain.connections.SavedConnection,
+    delivery: AlertDeliveryState,
+): String {
+    val capabilities = delivery.capabilities
+    if (!capabilities.backgroundReads) return "Status: Unavailable"
+    if (!delivery.preferences.backgroundEnabled) return "Status: Off"
+    if (!saved.autoConnect) return "Status: Sign-in needed"
+    if (!delivery.permission && delivery.preferences.enabled) {
+        return if (capabilities.periodicWorker) {
+            "Monitoring enabled; Android notification permission is blocked."
+        } else {
+            "Monitoring enabled; system notification permission is blocked."
+        }
+    }
+    if (capabilities.periodicWorker && !delivery.backgroundScheduled) {
+        return "Status: Background scheduling needs attention. Try enabling monitoring again."
+    }
+    return if (capabilities.periodicWorker) {
+        "Status: Scheduled by Android"
+    } else {
+        "Status: While Proxmie is running"
     }
 }
 
