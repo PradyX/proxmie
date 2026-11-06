@@ -1,6 +1,7 @@
 package com.prady.proxmie.presentation.screens.scripts
 
 import androidx.compose.foundation.layout.Arrangement
+import com.prady.proxmie.domain.changes.CreateGuestDraft
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -987,27 +988,179 @@ private fun ProvisionDialog(
     onDismiss: () -> Unit,
     onConfirm: (GuestKind, Map<String, Any?>, String?) -> Unit,
 ) {
+    var selectedKind by remember { mutableStateOf(kind) }
     var vmid by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("new-guest") }
+    var media by remember {
+        mutableStateOf(
+            if (kind == GuestKind.container) {
+                "local:vztmpl/debian-12-standard_12.0-1_amd64.tar.zst"
+            } else {
+                ""
+            },
+        )
+    }
     var storage by remember { mutableStateOf("local-lvm") }
+    var disk by remember { mutableStateOf("8") }
+    var cores by remember { mutableStateOf("1") }
+    var memory by remember { mutableStateOf("1024") }
+    var swap by remember { mutableStateOf("512") }
+    var bridge by remember { mutableStateOf("vmbr0") }
+    var dhcp by remember { mutableStateOf(true) }
+    var cidr by remember { mutableStateOf("") }
+    var gateway by remember { mutableStateOf("") }
+    var nameserver by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var sshKeys by remember { mutableStateOf("") }
     var presetId by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun draft(): CreateGuestDraft? {
+        val id = vmid.trim().toLongOrNull()
+        if (id == null) {
+            error = "Enter a numeric VM/LXC ID between 100 and 999999999."
+            return null
+        }
+        val reviewed = CreateGuestDraft(
+            kind = selectedKind,
+            vmid = id,
+            name = name,
+            media = media.trim(),
+            storage = storage.trim(),
+            diskGiB = disk.trim().toIntOrNull() ?: 0,
+            cores = cores.trim().toIntOrNull() ?: 0,
+            memoryMiB = memory.trim().toIntOrNull() ?: 0,
+            swapMiB = swap.trim().toIntOrNull() ?: 0,
+            bridge = bridge.trim(),
+            dhcp = dhcp,
+            cidr = cidr.trim(),
+            gateway = gateway.trim(),
+            nameserver = nameserver.trim(),
+            password = password,
+            sshKeys = sshKeys,
+        )
+        return try {
+            reviewed.payload()
+            error = null
+            reviewed
+        } catch (failure: com.prady.proxmie.domain.connections.ConnectionFailure) {
+            error = failure.message
+            null
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("New guest on $node") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (selectedKind == GuestKind.container) {
+                        Button(onClick = {}) { Text("LXC container") }
+                    } else {
+                        OutlinedButton(onClick = {
+                            selectedKind = GuestKind.container
+                            media = "local:vztmpl/debian-12-standard_12.0-1_amd64.tar.zst"
+                        }) { Text("LXC container") }
+                    }
+                    if (selectedKind == GuestKind.vm) {
+                        Button(onClick = {}) { Text("Virtual machine") }
+                    } else {
+                        OutlinedButton(onClick = {
+                            selectedKind = GuestKind.vm
+                            media = ""
+                            memory = "2048"
+                        }) { Text("Virtual machine") }
+                    }
+                }
                 OutlinedTextField(
                     value = vmid, onValueChange = { vmid = it },
                     label = { Text("ID (100+)") }, singleLine = true,
                 )
                 OutlinedTextField(
                     value = name, onValueChange = { name = it },
-                    label = { Text("Name") }, singleLine = true,
+                    label = { Text(if (selectedKind == GuestKind.vm) "Name" else "Hostname") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = media, onValueChange = { media = it },
+                    label = {
+                        Text(
+                            if (selectedKind == GuestKind.vm) {
+                                "Installer ISO (storage:iso/…)"
+                            } else {
+                                "Template (storage:vztmpl/…)"
+                            },
+                        )
+                    },
                 )
                 OutlinedTextField(
                     value = storage, onValueChange = { storage = it },
                     label = { Text("Storage") }, singleLine = true,
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = disk, onValueChange = { disk = it },
+                        label = { Text("Disk GiB") }, singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = cores, onValueChange = { cores = it },
+                        label = { Text("Cores") }, singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = memory, onValueChange = { memory = it },
+                        label = { Text("Memory MiB") }, singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selectedKind == GuestKind.container) {
+                        OutlinedTextField(
+                            value = swap, onValueChange = { swap = it },
+                            label = { Text("Swap MiB") }, singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = bridge, onValueChange = { bridge = it },
+                    label = { Text("Network bridge") }, singleLine = true,
+                )
+                if (selectedKind == GuestKind.container) {
+                    OutlinedButton(onClick = { dhcp = !dhcp }) {
+                        Text(
+                            if (dhcp) "Address · DHCP (tap for static)"
+                            else "Address · static (tap for DHCP)",
+                        )
+                    }
+                    if (!dhcp) {
+                        OutlinedTextField(
+                            value = cidr, onValueChange = { cidr = it },
+                            label = { Text("Static address (CIDR)") }, singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = gateway, onValueChange = { gateway = it },
+                            label = { Text("Gateway") }, singleLine = true,
+                        )
+                    }
+                    OutlinedTextField(
+                        value = nameserver, onValueChange = { nameserver = it },
+                        label = { Text("DNS server (optional)") }, singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = password, onValueChange = { password = it },
+                        label = { Text("Root password for the guest") }, singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = sshKeys, onValueChange = { sshKeys = it },
+                        label = { Text("Public SSH keys (optional)") }, minLines = 2,
+                    )
+                }
                 if (presets.isNotEmpty()) {
                     Text("Cloud-init preset", style = MaterialTheme.typography.labelLarge)
                     if (presetId == null) Button(onClick = {}) { Text("None") }
@@ -1018,32 +1171,24 @@ private fun ProvisionDialog(
                         else OutlinedButton(onClick = { presetId = preset.id }) { Text(label) }
                     }
                 }
+                error?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 Text(
-                    "A 1 GiB disk and small defaults are used; adjust in Proxmox afterwards.",
+                    "Proxmie always creates an unprivileged container that stays stopped and " +
+                        "does not start at boot. Privileged containers, host mounts, extra disks " +
+                        "and automatic start are not part of this wizard.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
         },
         confirmButton = {
             Button(
-                onClick = {
-                    val id = vmid.trim().toLongOrNull() ?: return@Button
-                    val body: Map<String, Any?> = if (kind == GuestKind.vm) {
-                        mapOf(
-                            "vmid" to id, "name" to name.trim(), "memory" to 1024,
-                            "cores" to 1, "scsi0" to "$storage:1",
-                            "net0" to "virtio,bridge=vmbr0",
-                        )
-                    } else {
-                        mapOf(
-                            "vmid" to id, "hostname" to name.trim(), "memory" to 512,
-                            "rootfs" to "$storage:1", "ostemplate" to "local:vztmpl/debian-12-standard_12.0-1_amd64.tar.zst",
-                            "net0" to "name=eth0,bridge=vmbr0,ip=dhcp",
-                        )
-                    }
-                    onConfirm(kind, body, presetId)
-                },
-                enabled = vmid.trim().toLongOrNull() != null && name.isNotBlank(),
+                onClick = { draft()?.let { onConfirm(selectedKind, it.payload(), presetId) } },
             ) { Text("Create") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

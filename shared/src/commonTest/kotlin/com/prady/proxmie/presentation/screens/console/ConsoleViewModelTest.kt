@@ -341,17 +341,58 @@ class ConsoleViewModelTest {
     }
 
     @Test
-    fun aVmGraphicalConsoleIsUnavailableWithoutIssuingATicket() = runTest {
-        val transport = FakeProxmoxTransport().apply { consolePayload = ticketPayload() }
+    fun aVmGraphicalConsoleOpensAnRfbSession() = runTest {
+        val transport = FakeProxmoxTransport().apply {
+            consolePayload = ticketPayload() + mapOf("password" to "synthetic-vnc")
+        }
         val live = connected(transport)
-        val vm = ConsoleViewModel(ConsoleRepository(transport), live, FakeSocketFactory())
+        val sockets = FakeSocketFactory()
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, sockets)
         val target = guest(live, kind = GuestKind.vm)
         vm.sync(target, fresh = true)
+        assertNull(vm.state.value.blockedReason)
         vm.open(target)
         dispatcher.scheduler.runCurrent()
+
         assertEquals(ConsoleMode.graphical, vm.state.value.mode)
-        assertTrue(vm.state.value.blockedReason!!.contains("RFB"))
-        assertEquals(0, transport.consoleCalls)
+        assertEquals(1, transport.consoleCalls)
+        // An RFB session never gets the terminal's "user:ticket\n" login.
+        assertTrue(sockets.sent.none { it.decodeToString().contains("@pam") })
+
+        sockets.frames.send("RFB 003.008\n".encodeToByteArray())
+        dispatcher.scheduler.runCurrent()
+        assertEquals("RFB 003.008\n", sockets.sent.single().decodeToString())
+
+        sockets.frames.send(byteArrayOf(1, 2))
+        dispatcher.scheduler.runCurrent()
+        sockets.frames.send(ByteArray(16) { (it * 17).toByte() })
+        dispatcher.scheduler.runCurrent()
+        assertEquals(16, sockets.sent.last().size)
+
+        sockets.frames.send(byteArrayOf(0, 0, 0, 0))
+        dispatcher.scheduler.runCurrent()
+        sockets.frames.send(
+            byteArrayOf(
+                0, 4, 0, 2,
+                32, 24, 0, 1, 0, 255.toByte(), 0, 255.toByte(), 0, 255.toByte(),
+                0, 8, 16, 0, 0, 0,
+                0, 0, 0, 4, 'f'.code.toByte(), 'i'.code.toByte(), 'x'.code.toByte(), 't'.code.toByte(),
+            ),
+        )
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(ConsolePhase.connected, vm.state.value.phase)
+        assertEquals(4, vm.display.value?.width)
+        assertEquals(2, vm.display.value?.height)
+
+        sockets.sent.clear()
+        vm.pointer(1, 1, 1)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(5, sockets.sent.single()[0].toInt())
+
+        vm.close()
+        dispatcher.scheduler.runCurrent()
+        assertNull(vm.display.value)
     }
 
     @Test

@@ -47,10 +47,6 @@ fun consoleBlockedReason(
         return "This ${guest.kind.label} is not running. Start it first; Proxmie never " +
             "starts a guest from the console."
     }
-    if (mode == ConsoleMode.graphical) {
-        return "This VM's graphical display needs the RFB renderer, which this build " +
-            "does not include yet. Use Proxmox's own web console for this VM."
-    }
     if (!fresh) return "Refresh the inventory before opening a console."
     if (ownedConnectionId == null || guest.connectionId != ownedConnectionId) {
         return "Select the server that owns this guest."

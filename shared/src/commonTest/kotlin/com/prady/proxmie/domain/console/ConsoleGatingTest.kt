@@ -129,16 +129,17 @@ class ConsoleGatingTest {
     }
 
     @Test
-    fun aVmDisplayIsUnavailableUntilTheRfbRendererExists() {
-        val reason = consoleBlockedReason(
-            guest = guest(kind = GuestKind.vm),
-            fresh = true,
-            ownedConnectionId = "conn-1",
-            connected = true,
-            verification = verification("VM.Console"),
-            mode = ConsoleMode.graphical,
+    fun aRunningVmDisplayIsOpenableLikeATerminal() {
+        assertNull(
+            consoleBlockedReason(
+                guest = guest(kind = GuestKind.vm),
+                fresh = true,
+                ownedConnectionId = "conn-1",
+                connected = true,
+                verification = verification("VM.Console"),
+                mode = ConsoleMode.graphical,
+            ),
         )
-        assertTrue(reason!!.contains("RFB"))
     }
 
     @Test

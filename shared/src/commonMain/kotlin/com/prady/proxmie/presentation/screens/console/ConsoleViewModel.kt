@@ -8,6 +8,7 @@ import com.prady.proxmie.data.console.ConsoleSocket
 import com.prady.proxmie.data.console.ConsoleSocketFactory
 import com.prady.proxmie.data.console.ConsoleSocketFailure
 import com.prady.proxmie.data.console.ConsoleSocketRequest
+import com.prady.proxmie.data.console.RfbClient
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.console.ConsoleFraming
@@ -16,6 +17,8 @@ import com.prady.proxmie.domain.console.ConsoleOutputCeiling
 import com.prady.proxmie.domain.console.ConsoleProtocol
 import com.prady.proxmie.domain.console.ConsoleSession
 import com.prady.proxmie.domain.console.ConsoleTranscript
+import com.prady.proxmie.domain.console.RfbFramebuffer
+import com.prady.proxmie.domain.console.RfbKeys
 import com.prady.proxmie.domain.console.Utf8Stream
 import com.prady.proxmie.domain.console.consoleBlockedReason
 import com.prady.proxmie.domain.console.consoleModeFor
@@ -28,6 +31,7 @@ import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.operations.GuestTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -81,6 +85,14 @@ data class ConsoleOutput(
     val revision: Long = 0,
 )
 
+/** The live VM picture, versioned so the surface repaints only when it changed. */
+data class RfbDisplay(
+    val framebuffer: RfbFramebuffer,
+    val revision: Long,
+    val width: Int,
+    val height: Int,
+)
+
 /**
  * Owns exactly one short-lived console session. It never polls, never keeps a
  * transcript after close, never persists a ticket and never replays input.
@@ -100,6 +112,9 @@ class ConsoleViewModel(
     private val _output = MutableStateFlow(ConsoleOutput())
     val output: StateFlow<ConsoleOutput> = _output.asStateFlow()
 
+    private val _display = MutableStateFlow<RfbDisplay?>(null)
+    val display: StateFlow<RfbDisplay?> = _display.asStateFlow()
+
     private var guest: LiveGuest? = null
     private var fresh = false
     private var generation = 0
@@ -108,6 +123,10 @@ class ConsoleViewModel(
     private var socket: ConsoleSocket? = null
     private var reader: Job? = null
     private var keepAlive: Job? = null
+    private var writer: Job? = null
+    private var connectedWatchdog: Job? = null
+    private var rfb: RfbClient? = null
+    private var outbound: Channel<ByteArray>? = null
     private var firstFrame: CompletableDeferred<ByteArray>? = null
     private var lastColumns = 0
     private var lastRows = 0
@@ -194,7 +213,6 @@ class ConsoleViewModel(
                     )
                 }
                 if (!current(generation, verification)) return@launch
-                if (mode == ConsoleMode.graphical) throw unsupportedConsole
                 if (!session.usableAt(nowInstant())) throw ticketExpired
                 _state.value = _state.value.copy(phase = ConsolePhase.connecting)
                 val request = ConsoleSocketRequest(
@@ -210,20 +228,24 @@ class ConsoleViewModel(
                     return@launch
                 }
                 socket = dialed
-                val first = CompletableDeferred<ByteArray>()
-                firstFrame = first
-                reader = viewModelScope.launch { readFrames(generation, dialed, first) }
-                val user = session.user ?: throw invalidConsole
-                // termproxy expects the login before it answers OK; waiting
-                // first would let the server give up on a silent channel.
-                dialed.send(ConsoleFraming.login(user, session.ticket))
-                val frame = withTimeout(HANDSHAKE_TIMEOUT) { first.await() }
-                val handshake = ConsoleFraming.handshake(frame)
-                if (!handshake.connected) throw unsupportedConsole
-                if (!current(generation, verification)) return@launch
-                _state.value = _state.value.copy(phase = ConsolePhase.connected)
-                if (handshake.rest.isNotEmpty()) emit(generation, handshake.rest)
-                startKeepAlive(generation)
+                if (mode == ConsoleMode.graphical) {
+                    startDisplay(generation, dialed, session)
+                } else {
+                    val first = CompletableDeferred<ByteArray>()
+                    firstFrame = first
+                    reader = viewModelScope.launch { readFrames(generation, dialed, first) }
+                    val user = session.user ?: throw invalidConsole
+                    // termproxy expects the login before it answers OK; waiting
+                    // first would let the server give up on a silent channel.
+                    dialed.send(ConsoleFraming.login(user, session.ticket))
+                    val frame = withTimeout(HANDSHAKE_TIMEOUT) { first.await() }
+                    val handshake = ConsoleFraming.handshake(frame)
+                    if (!handshake.connected) throw unsupportedConsole
+                    if (!current(generation, verification)) return@launch
+                    _state.value = _state.value.copy(phase = ConsolePhase.connected)
+                    if (handshake.rest.isNotEmpty()) emit(generation, handshake.rest)
+                    startKeepAlive(generation)
+                }
             } catch (e: TimeoutCancellationException) {
                 fail(
                     generation,
@@ -270,6 +292,99 @@ class ConsoleViewModel(
                     "nothing was resent.",
             )
         }
+    }
+
+    /**
+     * A VM display speaks RFB over the same socket and never gets the terminal
+     * login. The client owns pixel decoding; this view model owns the socket and
+     * the writer that keeps the client's replies ordered.
+     */
+    private fun startDisplay(generation: Int, dialed: ConsoleSocket, session: ConsoleSession) {
+        val channel = Channel<ByteArray>(Channel.UNLIMITED)
+        outbound = channel
+        writer = viewModelScope.launch {
+            for (bytes in channel) {
+                if (generation != this@ConsoleViewModel.generation) return@launch
+                try {
+                    dialed.send(bytes)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    ended(
+                        generation,
+                        "The console connection was interrupted. Reopen it to continue; " +
+                            "nothing was resent.",
+                    )
+                    return@launch
+                }
+            }
+        }
+        val client = RfbClient(
+            password = session.password,
+            outgoing = { bytes -> channel.trySend(bytes) },
+            ready = {
+                if (generation == this.generation) {
+                    publishDisplay(generation)
+                    _state.value = _state.value.copy(
+                        phase = ConsolePhase.connected,
+                        failure = null,
+                        message = null,
+                    )
+                }
+            },
+            failed = { failure -> fail(generation, failure) },
+            updated = { publishDisplay(generation) },
+        )
+        rfb = client
+        reader = viewModelScope.launch { readDisplayFrames(generation, dialed, client) }
+        connectedWatchdog = viewModelScope.launch {
+            delay(HANDSHAKE_TIMEOUT)
+            if (generation == this@ConsoleViewModel.generation &&
+                _state.value.phase != ConsolePhase.connected
+            ) {
+                fail(
+                    generation,
+                    ConnectionFailure(
+                        ConnectionProblem.response,
+                        "The VM display did not start in time. It may be disabled for this " +
+                            "VM or blocked by your sign-in.",
+                    ),
+                )
+            }
+        }
+    }
+
+    private suspend fun readDisplayFrames(
+        generation: Int,
+        socket: ConsoleSocket,
+        client: RfbClient,
+    ) {
+        try {
+            socket.incoming.collect { frame ->
+                if (generation != this.generation) return@collect
+                client.write(frame)
+            }
+            ended(generation, "The console session ended on the server.")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            ended(
+                generation,
+                "The console connection was interrupted. Reopen it to continue; " +
+                    "nothing was resent.",
+            )
+        }
+    }
+
+    private fun publishDisplay(generation: Int) {
+        if (generation != this.generation) return
+        val framebuffer = rfb?.display ?: return
+        _display.value = RfbDisplay(
+            framebuffer = framebuffer,
+            revision = framebuffer.revision,
+            width = framebuffer.width,
+            height = framebuffer.height,
+        )
     }
 
     private fun startKeepAlive(generation: Int) {
@@ -337,7 +452,16 @@ class ConsoleViewModel(
         reader = null
         keepAlive?.cancel()
         keepAlive = null
+        connectedWatchdog?.cancel()
+        connectedWatchdog = null
         firstFrame = null
+        rfb?.dispose()
+        rfb = null
+        outbound?.close()
+        outbound = null
+        writer?.cancel()
+        writer = null
+        _display.value = null
         val closing = socket
         socket = null
         if (closing != null) {
@@ -369,6 +493,55 @@ class ConsoleViewModel(
         val open = socket ?: return
         viewModelScope.launch { runCatching { open.send(ConsoleFraming.resize(columns, rows)) } }
     }
+
+    /** Absolute pointer position and button mask for a VM display. */
+    fun pointer(x: Int, y: Int, buttons: Int) {
+        if (!displayReady()) return
+        rfb?.pointer(x, y, buttons)
+    }
+
+    /** One wheel notch at the guest's last pointer position. */
+    fun scroll(up: Boolean) {
+        if (!displayReady()) return
+        rfb?.scroll(up)
+    }
+
+    /** One named key, pressed or released, for the surface's key bar. */
+    fun sendKey(keysym: Int, down: Boolean) {
+        if (!displayReady()) return
+        rfb?.key(keysym, down)
+    }
+
+    /** A complete press-and-release for one named key. */
+    fun tapKey(keysym: Int) {
+        if (!displayReady()) return
+        val client = rfb ?: return
+        client.key(keysym, true)
+        client.key(keysym, false)
+    }
+
+    /** A right-button click at the guest's last pointer position. */
+    fun rightClick() {
+        if (!displayReady()) return
+        rfb?.click(2)
+    }
+
+    /** Reviewed text sent as individual key presses; nothing is kept. */
+    fun typeText(text: String): Boolean {
+        if (text.isEmpty() || !displayReady()) return false
+        val client = rfb ?: return false
+        for (character in text) {
+            val keysym = RfbKeys.keysymForCharacter(character.code) ?: continue
+            client.key(keysym, true)
+            client.key(keysym, false)
+        }
+        return true
+    }
+
+    private fun displayReady(): Boolean =
+        _state.value.mode == ConsoleMode.graphical &&
+            _state.value.phase == ConsolePhase.connected &&
+            rfb != null
 
     /** Ends the session on purpose. The next Open asks for a fresh ticket. */
     fun close() {

@@ -70,9 +70,8 @@ import com.prady.proxmie.presentation.theme.ProxmieTheme
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
- * The console for one guest. A container gets its termproxy shell; a VM's
- * graphical display is reported as unavailable in this build rather than
- * pretending to paint a framebuffer that has no RFB renderer.
+ * The console for one guest. A container gets its termproxy shell; a VM gets
+ * its own RFB framebuffer with pointer, wheel and keyboard input.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,6 +84,7 @@ fun ConsoleScreen(
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val output by viewModel.output.collectAsStateWithLifecycle()
+    val display by viewModel.display.collectAsStateWithLifecycle()
     val guest = inventory.snapshot?.guests?.firstOrNull { it.key == guestKey }
 
     LaunchedEffect(guest, inventory.fresh) {
@@ -122,10 +122,16 @@ fun ConsoleScreen(
             fresh = inventory.fresh,
             state = state,
             output = output,
+            display = display,
             onOpen = { viewModel.open(guest) },
             onClose = viewModel::close,
             onSend = viewModel::sendText,
             onResize = viewModel::resize,
+            onPointer = viewModel::pointer,
+            onScroll = viewModel::scroll,
+            onKey = viewModel::sendKey,
+            onRightClick = viewModel::rightClick,
+            onTypeText = viewModel::typeText,
             modifier = Modifier.padding(padding),
         )
     }
@@ -137,13 +143,20 @@ fun ConsoleContent(
     fresh: Boolean,
     state: ConsoleUiState,
     output: ConsoleOutput,
+    display: RfbDisplay?,
     onOpen: () -> Unit,
     onClose: () -> Unit,
     onSend: (String) -> Boolean,
     onResize: (Int, Int) -> Unit,
+    onPointer: (Int, Int, Int) -> Unit,
+    onScroll: (Boolean) -> Unit,
+    onKey: (Int, Boolean) -> Unit,
+    onRightClick: () -> Unit,
+    onTypeText: (String) -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     var pasteOpen by remember { mutableStateOf(false) }
+    var typeOpen by remember { mutableStateOf(false) }
     Column(
         modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -186,41 +199,58 @@ fun ConsoleContent(
                 Text(if (state.phase == ConsolePhase.idle) "Open console" else "Open a new session")
             }
             OutlinedButton(onClick = onClose, enabled = state.active) { Text("Close session") }
-            OutlinedButton(
-                onClick = { pasteOpen = true },
-                enabled = state.phase == ConsolePhase.connected,
-            ) { Text("Paste…") }
+            if (state.mode == ConsoleMode.terminal) {
+                OutlinedButton(
+                    onClick = { pasteOpen = true },
+                    enabled = state.phase == ConsolePhase.connected,
+                ) { Text("Paste…") }
+            }
             if (state.active && state.phase != ConsolePhase.connected) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             }
         }
 
-        if (state.mode == ConsoleMode.terminal && state.active) {
-            TerminalPanel(
-                state = state,
-                output = output,
-                onSend = onSend,
-                onResize = onResize,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
-        } else {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        if (state.mode == ConsoleMode.graphical) "Graphical console" else "Terminal",
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Text(
-                        if (state.mode == ConsoleMode.graphical) {
-                            "A VM's display is pixels, not text. This build does not ship the " +
-                                "RFB renderer, so the console stays unavailable here instead of " +
-                                "showing a dead screen."
-                        } else {
-                            "Open the console to start a new, short-lived session. Proxmie asks " +
-                                "the server for a fresh ticket every time, including after a reconnect."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+        when {
+            state.mode == ConsoleMode.graphical && state.phase == ConsolePhase.connected -> {
+                RfbSurface(
+                    display = display,
+                    connected = true,
+                    onPointer = onPointer,
+                    onScroll = onScroll,
+                    onKey = onKey,
+                    onRightClick = onRightClick,
+                    onTypeRequest = { typeOpen = true },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
+            state.mode == ConsoleMode.terminal && state.active -> {
+                TerminalPanel(
+                    state = state,
+                    output = output,
+                    onSend = onSend,
+                    onResize = onResize,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
+            else -> {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            if (state.mode == ConsoleMode.graphical) "Graphical console" else "Terminal",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            if (state.mode == ConsoleMode.graphical) {
+                                "The VM's own screen, including BIOS and installers. Open the " +
+                                    "console to start a new, short-lived session; Proxmie asks the " +
+                                    "server for a fresh ticket every time."
+                            } else {
+                                "Open the console to start a new, short-lived session. Proxmie asks " +
+                                    "the server for a fresh ticket every time, including after a reconnect."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
             }
         }
@@ -228,10 +258,22 @@ fun ConsoleContent(
 
     if (pasteOpen) {
         PasteDialog(
+            graphical = false,
             onDismiss = { pasteOpen = false },
             onSend = { text ->
                 pasteOpen = false
                 if (text.isNotEmpty()) onSend(text)
+            },
+        )
+    }
+
+    if (typeOpen) {
+        PasteDialog(
+            graphical = true,
+            onDismiss = { typeOpen = false },
+            onSend = { text ->
+                typeOpen = false
+                if (text.isNotEmpty()) onTypeText(text)
             },
         )
     }
@@ -438,16 +480,25 @@ private fun hardwareSequence(key: Key): String? = when (key) {
 }
 
 @Composable
-private fun PasteDialog(onDismiss: () -> Unit, onSend: (String) -> Unit) {
+private fun PasteDialog(
+    graphical: Boolean,
+    onDismiss: () -> Unit,
+    onSend: (String) -> Unit,
+) {
     var text by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Paste into this console?") },
+        title = { Text(if (graphical) "Type into this VM?" else "Paste into this console?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Typing controls the guest. Proxmie sends exactly what you review here, " +
-                        "once. Multiline text can run several commands. Nothing is logged or kept.",
+                    if (graphical) {
+                        "Everything you type here is sent to the VM as key presses, once. " +
+                            "Nothing is logged or kept, and Proxmie never types by itself."
+                    } else {
+                        "Typing controls the guest. Proxmie sends exactly what you review here, " +
+                            "once. Multiline text can run several commands. Nothing is logged or kept."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                 )
                 TextField(
@@ -460,7 +511,7 @@ private fun PasteDialog(onDismiss: () -> Unit, onSend: (String) -> Unit) {
             }
         },
         confirmButton = {
-            Button(onClick = { onSend(text) }) { Text("Send once") }
+            Button(onClick = { onSend(text) }) { Text(if (graphical) "Type once" else "Send once") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -488,10 +539,16 @@ private fun ConsoleContentPreview() {
                 blockedReason = "This sign-in has no VM.Console grant for this VM or LXC.",
             ),
             output = ConsoleOutput(),
+            display = null,
             onOpen = {},
             onClose = {},
             onSend = { true },
             onResize = { _, _ -> },
+            onPointer = { _, _, _ -> },
+            onScroll = {},
+            onKey = { _, _ -> },
+            onRightClick = {},
+            onTypeText = { true },
         )
     }
 }
