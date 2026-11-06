@@ -204,6 +204,39 @@ class NodeJournalHttpTest {
     }
 
     @Test
+    fun aFailedRefreshKeepsTheLastSettledJournalEvidence() = runBlocking {
+        var fail = false
+        val requests = mutableListOf<HttpRequestData>()
+        val transport = transport(requests) { request ->
+            when (request.path()) {
+                PERMISSIONS_PATH -> HttpStatusCode.OK to GRANTED
+                JOURNAL_PATH -> if (fail) {
+                    HttpStatusCode.InternalServerError to """{"errors":"boom"}"""
+                } else {
+                    HttpStatusCode.OK to """
+                        {"data":[{"timestamp":1762300000,"priority":4,"message":"kernel: Out of memory: Killed process 123 (postgres)","cursor":"c1","ident":"kernel","boot":"boot-a"}]}
+                    """.trimIndent()
+                }
+                else -> HttpStatusCode.NotFound to """{"data":null}"""
+            }
+        }
+        val evidence = JournalEvidenceStore()
+        val vm = NodeJournalViewModel(connected(), transport, evidence)
+        vm.load("pve")
+        vm.awaitSettled()
+        val observed = assertNotNull(evidence.state.value)
+        assertEquals(1, observed.findings)
+        assertTrue(observed.monitored)
+
+        fail = true
+        vm.refresh()
+        val failed = vm.awaitSettled()
+
+        assertEquals(JournalFailure.unreadable, failed.failure)
+        assertEquals(observed, evidence.state.value)
+    }
+
+    @Test
     fun aMissingSyslogGrantIsNotMonitoredAndIsNotZeroErrors() = runBlocking {
         val requests = mutableListOf<HttpRequestData>()
         val transport = transport(requests) { request ->
