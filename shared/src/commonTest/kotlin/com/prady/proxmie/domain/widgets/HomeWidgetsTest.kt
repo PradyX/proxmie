@@ -2,6 +2,7 @@ package com.prady.proxmie.domain.widgets
 
 import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.BackupEvidence
+import com.prady.proxmie.domain.companion.BackupEvidenceReason
 import com.prady.proxmie.domain.companion.BriefBackupCoverage
 import com.prady.proxmie.domain.companion.BriefBackupTask
 import com.prady.proxmie.domain.companion.GuestKind
@@ -128,12 +129,14 @@ private fun evidence(
     fresh: Boolean = true,
     tasks: List<BriefBackupTask> = emptyList(),
     coverage: List<BriefBackupCoverage> = listOf(BriefBackupCoverage(complete = true)),
+    reason: BackupEvidenceReason? = null,
 ) = BackupEvidence(
     connectionId = connectionId,
     checkedAt = NOW,
     tasks = tasks,
     coverage = coverage,
     fresh = fresh,
+    reason = reason,
 )
 
 private fun projection(
@@ -286,6 +289,7 @@ class HomeWidgetsTest {
             backup = evidence(
                 fresh = false,
                 tasks = listOf(task("succeeded", guestId = 7)),
+                reason = BackupEvidenceReason.unreachable,
             ),
         )
         val backup = assertNotNull(snapshot.backup.evidence)
@@ -308,6 +312,47 @@ class HomeWidgetsTest {
         assertEquals("unknown", backup.coverage)
         assertNull(backup.guestId)
         assertNull(backup.checkedAt)
+    }
+
+    @Test
+    fun aPermissionDeniedBackupReadEmitsThePermissionState() {
+        val snapshot = projection(
+            inventory = inventory(),
+            backup = evidence(
+                fresh = false,
+                tasks = emptyList(),
+                coverage = emptyList(),
+                reason = BackupEvidenceReason.permission,
+            ),
+        )
+        val backup = assertNotNull(snapshot.backup.evidence)
+
+        assertEquals("unavailable", backup.status)
+        assertEquals("permission", backup.reason)
+        assertEquals("unknown", backup.coverage)
+        assertNull(backup.guestId)
+        assertNull(backup.startedAt)
+        val encoded = Json.parseToJsonElement(snapshot.encode()).jsonObject["backup"]!!.jsonObject
+        assertEquals("unavailable", encoded["status"]!!.jsonPrimitive.content)
+        assertEquals("permission", encoded["reason"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun anUnreachableBackupReadStaysUnreachable() {
+        val snapshot = projection(
+            inventory = inventory(),
+            backup = evidence(
+                fresh = false,
+                tasks = emptyList(),
+                coverage = emptyList(),
+                reason = BackupEvidenceReason.unreachable,
+            ),
+        )
+        val backup = assertNotNull(snapshot.backup.evidence)
+
+        assertEquals("unavailable", backup.status)
+        assertEquals("unreachable", backup.reason)
+        assertEquals("unknown", backup.coverage)
     }
 
     @Test

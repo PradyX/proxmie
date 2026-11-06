@@ -198,9 +198,10 @@ private fun backupEvidence(evidence: BackupEvidence?, inventory: LiveInventory):
         owned.coverage.all { it.complete } -> "complete"
         else -> "partial"
     }
+    val reason = owned.reason?.wire ?: if (!owned.fresh) "unreachable" else null
     return BackupWidgetEvidence(
-        status = chosen?.result ?: "unknown",
-        reason = if (!owned.fresh) "unreachable" else null,
+        status = chosen?.result ?: if (owned.reason != null) "unavailable" else "unknown",
+        reason = reason,
         coverage = coverage,
         checkedAt = owned.checkedAt,
         guestId = guest?.routeId,

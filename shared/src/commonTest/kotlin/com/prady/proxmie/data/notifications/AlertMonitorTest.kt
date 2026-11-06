@@ -17,10 +17,13 @@ import com.prady.proxmie.data.inventory.ResourceParser
 import com.prady.proxmie.data.preferences.PreferenceStore
 import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.BackupEvidence
+import com.prady.proxmie.domain.companion.BackupEvidenceReason
 import com.prady.proxmie.domain.companion.BriefBackupCoverage
 import com.prady.proxmie.domain.companion.BriefBackupTask
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.ApiToken
+import com.prady.proxmie.domain.connections.ConnectionFailure
+import com.prady.proxmie.domain.connections.ConnectionProblem
 import com.prady.proxmie.domain.notifications.AlertCode
 import com.prady.proxmie.domain.notifications.AlertNotification
 import com.prady.proxmie.domain.notifications.AlertNotificationDelivery
@@ -536,6 +539,49 @@ class AlertMonitorTest {
             "the older failure is kept once and coverage becomes unknown",
         )
         assertEquals(2, backupAlerts(monitor).size)
+        assertEquals(BackupEvidenceReason.unknown, monitor.state.value.backup?.reason)
+        assertEquals(1, monitor.state.value.backup?.tasks?.size)
+        monitor.stop()
+    }
+
+    @Test
+    fun backupReadFailuresCarryPermissionAndUnreachableReasons() = runTest {
+        val transport = FakeProxmoxTransport(inventoryPayload())
+        val live = connected(transport)
+        val saved = assertNotNull(live.state.value.saved)
+        val memory = TestPreferences()
+        NotificationPreferencesStore(memory).save(saved.id, preferences())
+        val backup = FakeBackupSource()
+        val monitor = monitor(
+            live,
+            transport,
+            memory,
+            OperationHistoryStore(),
+            RecordingDelivery(),
+            this,
+            inventoryClock = tickingClock(),
+            backupSource = backup,
+        )
+
+        backup.error = ConnectionFailure(
+            ConnectionProblem.permission,
+            "Synthetic backup permission denial",
+        )
+        monitor.start()
+        runCurrent()
+        monitor.observeOnce()
+        runCurrent()
+        assertEquals(BackupEvidenceReason.permission, monitor.state.value.backup?.reason)
+        assertFalse(monitor.state.value.backup?.fresh ?: true)
+        assertTrue(monitor.state.value.backup?.tasks?.isEmpty() == true)
+
+        backup.error = ConnectionFailure(
+            ConnectionProblem.unreachable,
+            "Synthetic unreachable backup read",
+        )
+        monitor.observeOnce()
+        runCurrent()
+        assertEquals(BackupEvidenceReason.unreachable, monitor.state.value.backup?.reason)
         monitor.stop()
     }
 }

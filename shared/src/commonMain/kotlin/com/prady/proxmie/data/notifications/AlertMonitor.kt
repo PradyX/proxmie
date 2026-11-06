@@ -13,6 +13,8 @@ import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.connections.ConnectionProblem
 import com.prady.proxmie.domain.connections.LiveConnectionState
 import com.prady.proxmie.domain.companion.BackupEvidence
+import com.prady.proxmie.domain.companion.BackupEvidenceReason
+import com.prady.proxmie.domain.companion.toBackupEvidenceReason
 import com.prady.proxmie.domain.connections.SavedConnection
 import com.prady.proxmie.domain.history.HistoryEntry
 import com.prady.proxmie.domain.inventory.GuestStatus
@@ -338,11 +340,17 @@ class AlertMonitor(
         if (backupLoading || backupInventory == snapshot.checkedAt) return
         backupInventory = snapshot.checkedAt
         backupLoading = true
+        var failure: ConnectionFailure? = null
+        var unreadable = false
         val evidence = try {
             source.read(saved.id)
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (error: ConnectionFailure) {
+            failure = error
+            null
         } catch (_: Exception) {
+            unreadable = true
             null
         }
         if (activeId != saved.id) {
@@ -350,10 +358,21 @@ class AlertMonitor(
             return
         }
         backupLoading = false
+        val reason = failure?.problem?.toBackupEvidenceReason()
+            ?: if (unreadable) BackupEvidenceReason.unknown else null
         backupEvidence = when {
-            evidence == null -> backupEvidence?.copy(fresh = false)
-            evidence.connectionId == saved.id -> evidence
-            else -> backupEvidence
+            evidence != null && evidence.connectionId == saved.id -> evidence
+            evidence != null -> backupEvidence
+            reason != null -> backupEvidence?.copy(fresh = false, reason = reason)
+                ?: BackupEvidence(
+                    connectionId = saved.id,
+                    checkedAt = nowInstant(),
+                    tasks = emptyList(),
+                    coverage = emptyList(),
+                    fresh = false,
+                    reason = reason,
+                )
+            else -> backupEvidence?.copy(fresh = false)
         }
         _state.update { it.copy(backup = backupEvidence) }
     }
