@@ -65,13 +65,17 @@ object CommunityScriptsParser {
             if (description.length > 4096 || CONTROL.containsMatchIn(description)) throw changed
             val cats = row.stringList("categories")
             if (cats.any { it !in known }) throw changed
+            val installCommand = row.text("install_command")
             CommunityScript(
                 id = id,
                 slug = slug,
                 name = name,
                 description = description,
                 categories = cats,
-                sourceUrl = row.text("install_command")?.let { sourceUrl(it) },
+                sourceUrl = installCommand?.let { sourceUrl(it) },
+                preferDebian = installCommand
+                    ?.trimStart()
+                    ?.startsWith("var_os='debian'") == true,
             )
         }
         val unique = scripts.map { it.slug }

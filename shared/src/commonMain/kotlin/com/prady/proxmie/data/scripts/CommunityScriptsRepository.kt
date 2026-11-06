@@ -58,7 +58,15 @@ class CommunityScriptsRepository(
         return InstallPlan(
             script = script,
             sourceUrl = url,
-            command = "bash -c \"\$(curl -fsSL '$url')\"",
+            // Exactly Flutter's `UpstreamScript.command`: the node fetches the
+            // reviewed raw source once and runs it, and no scraped shell text
+            // from the catalog is ever interpreted.
+            command = buildString {
+                if (script.preferDebian) append("var_os='debian' ")
+                append("bash -c 'script=\$(curl -fsSL -- \"")
+                append(url)
+                append("\") || exit \$?; bash -c \"\$script\"'")
+            },
         )
     }
 }

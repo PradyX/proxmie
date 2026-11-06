@@ -8,8 +8,12 @@ import com.prady.proxmie.data.changes.GuestChangesRepository
 import com.prady.proxmie.data.changes.TaskFollowParser
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.console.ConsoleRepository
+import com.prady.proxmie.data.console.ConsoleSocketFactory
 import com.prady.proxmie.data.history.OperationHistoryStore
+import com.prady.proxmie.data.scripts.CommunityScriptInstallRunner
 import com.prady.proxmie.data.scripts.CommunityScriptsRepository
+import com.prady.proxmie.data.scripts.ConsoleInstallShellOpener
+import com.prady.proxmie.data.scripts.InstallRunner
 import com.prady.proxmie.domain.changes.CloudInitPreset
 import com.prady.proxmie.domain.changes.GuestChange
 import com.prady.proxmie.domain.changes.GuestChangeKind
@@ -28,6 +32,8 @@ import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.domain.scripts.CommunityScriptCatalog
 import com.prady.proxmie.domain.scripts.InstallPlan
+import com.prady.proxmie.domain.scripts.UpstreamTerminalPhase
+import com.prady.proxmie.domain.scripts.active
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +60,10 @@ data class ScriptsUiState(
     val cloneConfigAttempted: Boolean = false,
     val nodeShell: ConsoleSession? = null,
     val shellBusy: Boolean = false,
+    val installPhase: UpstreamTerminalPhase = UpstreamTerminalPhase.idle,
+    val installOutput: String = "",
+    val installMessage: String? = null,
+    val installExitCode: Int? = null,
     val pendingChange: PreparedGuestChange? = null,
     val pendingClone: PreparedClone? = null,
     val cloneFailure: String? = null,
@@ -65,9 +75,11 @@ data class ScriptsUiState(
     val trackedTask: TrackedTask? = null,
     val failure: String? = null,
 ) {
+    val installRunning: Boolean get() = installPhase.active
+
     val busy: Boolean
         get() = snapshotsLoading || catalogLoading || submitting ||
-            cloneInspecting || shellBusy
+            cloneInspecting || shellBusy || installRunning
 
     val filteredScripts = (catalog?.scripts ?: emptyList()).filter { script ->
         query.isBlank() ||
@@ -94,6 +106,8 @@ class ScriptsViewModel(
     private val console: ConsoleRepository,
     private val history: OperationHistoryStore,
     private val presetsStore: CloudInitPresetStore,
+    private val sockets: ConsoleSocketFactory,
+    private val installer: InstallRunner = CommunityScriptInstallRunner(),
     private val now: () -> Instant = ::nowInstant,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ScriptsUiState())
@@ -102,6 +116,7 @@ class ScriptsViewModel(
     private var visible = true
     private var pollJob: Job? = null
     private var pollGeneration = 0
+    private var installJob: Job? = null
 
     private data class Context(
         val address: com.prady.proxmie.domain.companion.ServerAddress,
@@ -141,7 +156,8 @@ class ScriptsViewModel(
                 pendingDelete = null, receipt = null, deletePhase = null,
                 trackedTask = null, failure = null, clonePresetSupported = false,
                 suggestedCloneId = null, cloneConfiguration = null,
-                cloneConfigAttempted = false,
+                cloneConfigAttempted = false, installPhase = UpstreamTerminalPhase.idle,
+                installOutput = "", installMessage = null, installExitCode = null,
             )
         }
         loadCloneSupport()
@@ -293,7 +309,11 @@ class ScriptsViewModel(
         }
         _state.update {
             try {
-                it.copy(plan = scripts.installPlan(catalog, slug), nodeShell = null, failure = null)
+                it.copy(
+                    plan = scripts.installPlan(catalog, slug), nodeShell = null,
+                    installPhase = UpstreamTerminalPhase.idle, installOutput = "",
+                    installMessage = null, installExitCode = null, failure = null,
+                )
             } catch (failure: ConnectionFailure) {
                 it.copy(plan = null, failure = failure.message)
             }
@@ -301,7 +321,85 @@ class ScriptsViewModel(
     }
 
     fun dismissPlan() {
-        _state.update { it.copy(plan = null, nodeShell = null) }
+        installJob?.cancel()
+        installJob = null
+        _state.update {
+            it.copy(
+                plan = null, nodeShell = null,
+                installPhase = UpstreamTerminalPhase.idle, installOutput = "",
+                installMessage = null, installExitCode = null,
+            )
+        }
+    }
+
+    /**
+     * Runs the staged command inside a fresh node shell. The runner sends it
+     * once, only after the shell acknowledges readiness; a drop or non-zero
+     * exit is a failed outcome that is never replayed.
+     */
+    fun startInstall(node: String) {
+        val plan = _state.value.plan ?: return
+        val found = requireContext() ?: return
+        if (_state.value.installRunning) return
+        installJob?.cancel()
+        _state.update {
+            it.copy(
+                installPhase = UpstreamTerminalPhase.checking, installOutput = "",
+                installMessage = null, installExitCode = null, failure = null,
+            )
+        }
+        val opener = ConsoleInstallShellOpener(
+            console = console,
+            sockets = sockets,
+            address = found.address,
+            token = found.token,
+            certificate = found.certificate,
+            verification = found.verification,
+            connectionId = found.saved.id,
+        )
+        installJob = viewModelScope.launch {
+            val outcome = installer.run(
+                open = { opener.open(node) },
+                command = plan.command,
+                onPhase = { phase ->
+                    _state.update { if (it.plan == plan) it.copy(installPhase = phase) else it }
+                },
+                onOutput = { text ->
+                    _state.update {
+                        if (it.plan == plan) {
+                            it.copy(installOutput = appendInstallOutput(it.installOutput, text))
+                        } else {
+                            it
+                        }
+                    }
+                },
+            )
+            _state.update {
+                if (it.plan == plan) {
+                    it.copy(
+                        installPhase = outcome.phase,
+                        installExitCode = outcome.exitCode,
+                        installMessage = outcome.message,
+                    )
+                } else {
+                    it
+                }
+            }
+        }
+    }
+
+    /** Cancels this attempt only; a running server-side install is not undone. */
+    fun cancelInstall() {
+        if (!_state.value.installRunning) return
+        installJob?.cancel()
+        installJob = null
+        _state.update {
+            it.copy(
+                installPhase = UpstreamTerminalPhase.interrupted,
+                installMessage = "Install canceled in the app. Any submitted installation " +
+                    "may still be running; nothing was resent.",
+            )
+        }
     }
 
     /** Issues a node-shell ticket the staged install command can run inside. */
@@ -865,5 +963,11 @@ class ScriptsViewModel(
     companion object {
         private const val MAX_POLLS = 30
         private const val POLL_INTERVAL_MILLIS = 3_000L
+        private const val INSTALL_OUTPUT_LIMIT = 65_536
+
+        private fun appendInstallOutput(current: String, text: String): String {
+            val next = current + text
+            return if (next.length <= INSTALL_OUTPUT_LIMIT) next else next.takeLast(INSTALL_OUTPUT_LIMIT)
+        }
     }
 }

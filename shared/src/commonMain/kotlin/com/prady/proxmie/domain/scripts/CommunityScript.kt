@@ -21,6 +21,8 @@ data class CommunityScript(
     val description: String,
     val categories: List<String>,
     val sourceUrl: String?,
+    /** The catalog entry explicitly prefers Debian, as Flutter's `preferDebian`. */
+    val preferDebian: Boolean = false,
 )
 
 /** A catalog read: what upstream listed, and when this copy was taken. */

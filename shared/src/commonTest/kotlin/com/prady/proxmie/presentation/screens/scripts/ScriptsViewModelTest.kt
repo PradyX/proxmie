@@ -8,9 +8,14 @@ import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.connections.ProxmoxClient
 import com.prady.proxmie.data.connections.SecureConnectionStore
 import com.prady.proxmie.data.console.ConsoleRepository
+import com.prady.proxmie.data.console.ConsoleSocketFactory
 import com.prady.proxmie.data.history.OperationHistoryStore
 import com.prady.proxmie.data.scripts.CatalogPage
+import com.prady.proxmie.data.scripts.CommunityScriptInstallRunner
 import com.prady.proxmie.data.scripts.CommunityScriptsRepository
+import com.prady.proxmie.data.scripts.InstallOutcome
+import com.prady.proxmie.data.scripts.InstallRunner
+import com.prady.proxmie.data.scripts.InstallShell
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestSnapshots
 import com.prady.proxmie.domain.changes.TrackedTaskState
@@ -21,6 +26,7 @@ import com.prady.proxmie.domain.connections.ApiToken
 import com.prady.proxmie.domain.console.ConsoleMode
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
+import com.prady.proxmie.domain.scripts.UpstreamTerminalPhase
 import com.prady.proxmie.testing.FakeProxmoxTransport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,6 +41,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -159,6 +166,32 @@ private fun catalogBody(): String = page(
         "\"install_command\":\"curl -fsSL $RAW\"}]}",
 )
 
+private class FakeInstallRunner(
+    var outcome: InstallOutcome = InstallOutcome(
+        phase = UpstreamTerminalPhase.exited,
+        exitCode = 0,
+        message = "Script finished — check the result.",
+    ),
+) : InstallRunner {
+    var command: String? = null
+    var opens = 0
+
+    override suspend fun run(
+        open: suspend () -> InstallShell,
+        command: String,
+        onPhase: (UpstreamTerminalPhase) -> Unit,
+        onOutput: (String) -> Unit,
+    ): InstallOutcome {
+        this.command = command
+        opens++
+        onPhase(UpstreamTerminalPhase.checking)
+        onPhase(UpstreamTerminalPhase.running)
+        onOutput("installing nginx\n")
+        onPhase(outcome.phase)
+        return outcome
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScriptsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -194,6 +227,7 @@ class ScriptsViewModelTest {
         live: LiveConnectionController,
         history: OperationHistoryStore = OperationHistoryStore(),
         presets: CloudInitPresetStore = CloudInitPresetStore(),
+        installer: InstallRunner = CommunityScriptInstallRunner(),
     ) = ScriptsViewModel(
         live = live,
         changes = GuestChangesRepository(transport) { NOW },
@@ -201,6 +235,8 @@ class ScriptsViewModelTest {
         console = ConsoleRepository(transport) { NOW },
         history = history,
         presetsStore = presets,
+        sockets = ConsoleSocketFactory { _, _ -> error("not used in this test") },
+        installer = installer,
     )
 
     private suspend fun kotlinx.coroutines.test.TestScope.attached(
@@ -309,6 +345,68 @@ class ScriptsViewModelTest {
         vm.selectScript("nginx")
         assertEquals(RAW, vm.state.value.plan?.sourceUrl)
         assertTrue(vm.state.value.plan?.command?.contains(RAW) == true)
+    }
+
+    @Test
+    fun aSuccessfulInstallRunsTheStagedCommandAndKeepsItsOutcome() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport()
+        val runner = FakeInstallRunner()
+        val vm = viewModel(transport, connected(transport), installer = runner)
+        attached(vm)
+        vm.selectScript("nginx")
+        val command = vm.state.value.plan?.command
+        vm.startInstall("pve1")
+        advanceUntilIdle()
+
+        assertEquals(command, runner.command)
+        assertTrue(runner.command!!.contains("curl -fsSL"))
+        assertEquals(UpstreamTerminalPhase.exited, vm.state.value.installPhase)
+        assertEquals(0, vm.state.value.installExitCode)
+        assertEquals("Script finished — check the result.", vm.state.value.installMessage)
+        assertTrue(vm.state.value.installOutput.contains("installing nginx"))
+        assertFalse(vm.state.value.installRunning)
+    }
+
+    @Test
+    fun aFailedInstallStaysFailedWithoutRetrying() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport()
+        val runner = FakeInstallRunner(
+            InstallOutcome(
+                phase = UpstreamTerminalPhase.exited,
+                exitCode = 22,
+                message = "Installer reported an error (exit code 22).",
+            ),
+        )
+        val vm = viewModel(transport, connected(transport), installer = runner)
+        attached(vm)
+        vm.selectScript("nginx")
+        vm.startInstall("pve1")
+        advanceUntilIdle()
+
+        assertEquals(1, runner.opens)
+        assertEquals(22, vm.state.value.installExitCode)
+        assertEquals("Installer reported an error (exit code 22).", vm.state.value.installMessage)
+        // The failure is terminal until the user starts a new attempt.
+        assertEquals(UpstreamTerminalPhase.exited, vm.state.value.installPhase)
+        assertFalse(vm.state.value.installRunning)
+    }
+
+    @Test
+    fun startingAReplacementInstallResetsThePreviousOutput() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport()
+        val runner = FakeInstallRunner()
+        val vm = viewModel(transport, connected(transport), installer = runner)
+        attached(vm)
+        vm.selectScript("nginx")
+        vm.startInstall("pve1")
+        advanceUntilIdle()
+        assertEquals("Script finished — check the result.", vm.state.value.installMessage)
+        vm.dismissPlan()
+        assertNull(vm.state.value.plan)
+        assertEquals(UpstreamTerminalPhase.idle, vm.state.value.installPhase)
+        assertEquals("", vm.state.value.installOutput)
+        assertEquals(null, vm.state.value.installMessage)
+        assertEquals(null, vm.state.value.installExitCode)
     }
 
     @Test

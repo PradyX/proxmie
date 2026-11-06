@@ -154,7 +154,11 @@ fun appModules() = module {
     viewModel { com.prady.proxmie.presentation.screens.maintenance.MaintenanceViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.brief.LabBriefViewModel(get(), get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.brief.GuestPinsViewModel(get()) }
-    viewModel { com.prady.proxmie.presentation.screens.scripts.ScriptsViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel {
+        com.prady.proxmie.presentation.screens.scripts.ScriptsViewModel(
+            get(), get(), get(), get(), get(), get(), get(), get(),
+        )
+    }
     viewModel { com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.nodes.NodeDetailViewModel(get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.journal.NodeJournalViewModel(get(), get(), get()) }

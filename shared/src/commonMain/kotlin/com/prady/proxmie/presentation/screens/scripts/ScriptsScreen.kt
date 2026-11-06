@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -35,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +54,9 @@ import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.domain.scripts.InstallPlan
+import com.prady.proxmie.domain.scripts.UpstreamTerminalPhase
+import com.prady.proxmie.domain.scripts.active
+import com.prady.proxmie.domain.scripts.label
 import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.domain.storage.StorageStatus
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
@@ -119,7 +124,8 @@ fun ScriptsScreen(
             onSearch = viewModel::search,
             onSelectScript = viewModel::selectScript,
             onDismissPlan = viewModel::dismissPlan,
-            onNodeShell = { viewModel.prepareNodeShell(guest.node) },
+            onInstall = { viewModel.startInstall(guest.node) },
+            onCancelInstall = viewModel::cancelInstall,
             onRequestChange = viewModel::requestChange,
             onConfirmChange = viewModel::confirmChange,
             onRequestDelete = viewModel::requestDeleteSnapshot,
@@ -150,7 +156,8 @@ fun ScriptsContent(
     onSearch: (String) -> Unit,
     onSelectScript: (String) -> Unit,
     onDismissPlan: () -> Unit,
-    onNodeShell: () -> Unit,
+    onInstall: () -> Unit,
+    onCancelInstall: () -> Unit,
     onRequestChange: (GuestChangeKind, Map<String, Any?>) -> Unit,
     onConfirmChange: () -> Unit,
     onRequestDelete: (String) -> Unit,
@@ -488,9 +495,12 @@ fun ScriptsContent(
     state.plan?.let { plan ->
         InstallDialog(
             plan = plan,
-            nodeShellPort = state.nodeShell?.port,
-            shellBusy = state.shellBusy,
-            onNodeShell = onNodeShell,
+            phase = state.installPhase,
+            output = state.installOutput,
+            message = state.installMessage,
+            exitCode = state.installExitCode,
+            onInstall = onInstall,
+            onCancelInstall = onCancelInstall,
             onDismiss = onDismissPlan,
         )
     }
@@ -1198,37 +1208,81 @@ private fun ProvisionDialog(
 @Composable
 private fun InstallDialog(
     plan: InstallPlan,
-    nodeShellPort: Int?,
-    shellBusy: Boolean,
-    onNodeShell: () -> Unit,
+    phase: UpstreamTerminalPhase,
+    output: String,
+    message: String?,
+    exitCode: Int?,
+    onInstall: () -> Unit,
+    onCancelInstall: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!phase.active) onDismiss() },
         title = { Text(plan.script.name) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(plan.script.description, style = MaterialTheme.typography.bodySmall)
                 Text("Source: ${plan.sourceUrl}", style = MaterialTheme.typography.bodySmall)
-                Text("Run on the node:", style = MaterialTheme.typography.labelLarge)
-                Text(plan.command, style = MaterialTheme.typography.bodySmall)
-                if (shellBusy) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                } else if (nodeShellPort != null) {
+                Text("Runs on the node:", style = MaterialTheme.typography.labelLarge)
+                SelectionContainer {
                     Text(
-                        "A node-shell ticket is ready (port $nodeShellPort, two minutes). " +
-                            "Paste the command into the shell. The ticket itself is never shown.",
+                        plan.command,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+                if (phase != UpstreamTerminalPhase.idle) {
+                    Text(phase.label, style = MaterialTheme.typography.labelLarge)
+                    if (phase.active) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                if (output.isNotEmpty()) {
+                    SelectionContainer {
+                        Text(
+                            output.takeLast(8_000),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                }
+                message?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (exitCode == 0) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                    )
+                }
+                if (exitCode != null) {
+                    Text(
+                        if (exitCode == 0) {
+                            "Exit code 0 confirms the script exited; review the node before " +
+                                "relying on it."
+                        } else {
+                            "Exit code $exitCode. Nothing was retried."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                     )
-                } else {
-                    OutlinedButton(onClick = onNodeShell) { Text("Prepare node shell") }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
-        dismissButton = {},
+        confirmButton = {
+            when {
+                phase.active -> TextButton(onClick = onCancelInstall) { Text("Cancel") }
+                message == null -> Button(onClick = onInstall) { Text("Install") }
+                else -> Button(onClick = onDismiss) { Text("Close") }
+            }
+        },
+        dismissButton = {
+            if (!phase.active && message == null) {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
     )
 }
 
@@ -1244,7 +1298,7 @@ private fun ScriptsContentPreview() {
             ),
             state = ScriptsUiState(),
             onReloadSnapshots = {}, onRefreshCatalog = {}, onSearch = {},
-            onSelectScript = {}, onDismissPlan = {}, onNodeShell = {},
+            onSelectScript = {}, onDismissPlan = {}, onInstall = {}, onCancelInstall = {},
             onRequestChange = { _, _ -> }, onConfirmChange = {},
             onRequestDelete = {}, onConfirmDelete = {},
             onRequestClone = { _, _ -> }, onClearCloneFailure = {}, onConfirmClone = {},

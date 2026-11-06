@@ -8,6 +8,7 @@ import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.connections.ProxmoxClient
 import com.prady.proxmie.data.connections.SecureConnectionStore
 import com.prady.proxmie.data.console.ConsoleRepository
+import com.prady.proxmie.data.console.ConsoleSocketFactory
 import com.prady.proxmie.data.history.OperationHistoryStore
 import com.prady.proxmie.data.scripts.CatalogPage
 import com.prady.proxmie.data.scripts.CommunityScriptsRepository
@@ -169,6 +170,7 @@ class ScriptsTaskHttpTest {
         console = ConsoleRepository(transport) { NOW },
         history = history,
         presetsStore = CloudInitPresetStore(),
+        sockets = ConsoleSocketFactory { _, _ -> error("not used in this test") },
     )
 
     private fun TestScope.attached(vm: ScriptsViewModel) {
