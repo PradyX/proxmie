@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,7 @@ import com.prady.proxmie.domain.operations.label
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
+import com.prady.proxmie.presentation.screens.brief.GuestPinsViewModel
 import com.prady.proxmie.presentation.screens.inventory.bytes
 import com.prady.proxmie.presentation.screens.inventory.memory
 import com.prady.proxmie.presentation.screens.inventory.percent
@@ -60,9 +62,11 @@ fun GuestDetailScreen(
     onActivityClick: (String) -> Unit = {},
     inventoryViewModel: InventoryViewModel = koinViewModel(),
     actionsViewModel: GuestActionsViewModel = koinViewModel(),
+    pinsViewModel: GuestPinsViewModel = koinViewModel(),
 ) {
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
     val actions by actionsViewModel.uiState.collectAsStateWithLifecycle()
+    val pins by pinsViewModel.state.collectAsStateWithLifecycle()
 
     DisposableEffect(inventoryViewModel) {
         inventoryViewModel.startMonitoring()
@@ -70,6 +74,9 @@ fun GuestDetailScreen(
     }
 
     val guest = inventory.snapshot?.guests?.firstOrNull { it.key == guestKey }
+    LaunchedEffect(guest?.connectionId) {
+        pinsViewModel.bind(guest?.connectionId)
+    }
 
     PushedPage(
         title = guest?.name ?: "Guest",
@@ -95,6 +102,8 @@ fun GuestDetailScreen(
             onConfigurationClick = { onConfigurationClick(guestKey) },
             onScriptsClick = { onScriptsClick(guestKey) },
             onActivityClick = { onActivityClick(guestKey) },
+            pinned = guest.key in pins.pins,
+            onTogglePin = { pinsViewModel.toggle(guest.connectionId, guest.routeId) },
             onAction = { actionsViewModel.requestAction(guest, it) },
             onConfirm = actionsViewModel::confirm,
             onDismissPreparation = actionsViewModel::dismissPreparation,
@@ -112,6 +121,8 @@ fun GuestDetailContent(
     onConfigurationClick: () -> Unit = {},
     onScriptsClick: () -> Unit = {},
     onActivityClick: () -> Unit = {},
+    pinned: Boolean = false,
+    onTogglePin: () -> Unit = {},
     onAction: (GuestAction) -> Unit,
     onConfirm: () -> Unit,
     onDismissPreparation: () -> Unit,
@@ -124,7 +135,19 @@ fun GuestDetailContent(
     ) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(guest.name, style = MaterialTheme.typography.titleLarge)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        guest.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onTogglePin) {
+                        Text(if (pinned) "Unpin" else "Pin")
+                    }
+                }
                 Text(
                     "${guest.kind.name} ${guest.id} · ${guest.node} · ${guest.status.name}",
                     style = MaterialTheme.typography.bodySmall,

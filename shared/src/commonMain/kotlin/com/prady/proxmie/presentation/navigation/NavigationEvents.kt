@@ -38,6 +38,12 @@ sealed interface NavigationEvent {
 
     data class OpenGuest(val guestKey: String) : NavigationEvent
 
+    /** Open the full roster from a lab-brief line. */
+    data object OpenGuests : NavigationEvent
+
+    /** Open the node list from a lab-brief line. */
+    data object OpenNodes : NavigationEvent
+
     /** Open the console of one guest. */
     data class OpenConsole(val guestKey: String) : NavigationEvent
 

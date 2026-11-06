@@ -29,13 +29,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prady.proxmie.core.common.nowInstant
+import com.prady.proxmie.domain.companion.BriefTarget
 import com.prady.proxmie.domain.companion.shortLabel
 import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.LiveGuest
+import com.prady.proxmie.domain.inventory.LiveInventory
 import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.domain.services.ServiceLink
 import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.domain.storage.StorageStatus
+import com.prady.proxmie.presentation.screens.brief.HomeLabBriefPanel
+import com.prady.proxmie.presentation.screens.brief.LabBriefUiState
 import com.prady.proxmie.presentation.screens.maintenance.HomeMaintenancePanel
 import com.prady.proxmie.presentation.screens.maintenance.MaintenanceUiState
 import com.prady.proxmie.presentation.theme.HomeDesign
@@ -59,6 +63,12 @@ fun BentoHomeDashboard(
     onPlanMaintenance: (String, String?, Instant, List<String>) -> Boolean = { _, _, _, _ -> false },
     onRemoveMaintenance: (String) -> Unit = {},
     onToggleMaintenanceStep: (String, String) -> Unit = { _, _ -> },
+    inventory: LiveInventory? = null,
+    brief: LabBriefUiState = LabBriefUiState(),
+    onTogglePin: (String) -> Unit = {},
+    onClearVisit: () -> Unit = {},
+    onOpenBriefTarget: (BriefTarget) -> Unit = {},
+    connectionName: String = "Home lab",
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
@@ -84,6 +94,15 @@ fun BentoHomeDashboard(
                     ServicesPanel(model.services, onServices, onOpenService, Modifier.weight(1f))
                     NodesPanel(model, Modifier.weight(1f))
                 }
+                HomeLabBriefPanel(
+                    state = brief,
+                    inventory = inventory,
+                    connectionName = connectionName,
+                    onTogglePin = onTogglePin,
+                    onClearVisit = onClearVisit,
+                    onOpenTarget = onOpenBriefTarget,
+                    onOpenGuest = onGuestClick,
+                )
                 StoragePanel(model.storages, onStorage)
                 HomeMaintenancePanel(
                     state = maintenance,
@@ -95,6 +114,15 @@ fun BentoHomeDashboard(
                 RightNowPanel(model)
                 GuestsPanel(model, onGuestClick)
                 ServicesPanel(model.services, onServices, onOpenService)
+                HomeLabBriefPanel(
+                    state = brief,
+                    inventory = inventory,
+                    connectionName = connectionName,
+                    onTogglePin = onTogglePin,
+                    onClearVisit = onClearVisit,
+                    onOpenTarget = onOpenBriefTarget,
+                    onOpenGuest = onGuestClick,
+                )
                 NodesPanel(model)
                 StoragePanel(model.storages, onStorage)
                 HomeMaintenancePanel(

@@ -34,8 +34,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.appearance.HomeStyle
+import com.prady.proxmie.domain.companion.BriefTarget
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.services.ServiceLink
+import com.prady.proxmie.presentation.screens.brief.LabBriefUiState
+import com.prady.proxmie.presentation.screens.brief.LabBriefViewModel
 import com.prady.proxmie.presentation.screens.maintenance.MaintenanceUiState
 import com.prady.proxmie.presentation.screens.maintenance.MaintenanceViewModel
 import com.prady.proxmie.presentation.screens.services.ServiceLinksViewModel
@@ -52,14 +55,18 @@ fun RackScreen(
     onStorage: () -> Unit,
     onServices: () -> Unit,
     onGuestClick: (LiveGuest) -> Unit,
+    onNodes: () -> Unit = {},
+    onGuests: () -> Unit = {},
     viewModel: InventoryViewModel = koinViewModel(),
     serviceLinks: ServiceLinksViewModel = koinViewModel(),
     maintenanceViewModel: MaintenanceViewModel = koinViewModel(),
+    briefViewModel: LabBriefViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val links by serviceLinks.state.collectAsStateWithLifecycle()
     val maintenance by maintenanceViewModel.state.collectAsStateWithLifecycle()
+    val brief by briefViewModel.state.collectAsStateWithLifecycle()
     val connection by live.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     MonitorWhileVisible(viewModel)
@@ -72,6 +79,10 @@ fun RackScreen(
     }
     LaunchedEffect(connection.saved?.id) {
         maintenanceViewModel.bind(connection.saved)
+        briefViewModel.bind(connection.saved)
+    }
+    LaunchedEffect(state.snapshot, state.fresh) {
+        briefViewModel.updateInventory(state.snapshot, state.fresh)
     }
 
     RackHomePage(
@@ -89,6 +100,16 @@ fun RackScreen(
         onPlanMaintenance = maintenanceViewModel::plan,
         onRemoveMaintenance = maintenanceViewModel::remove,
         onToggleMaintenanceStep = maintenanceViewModel::toggleStep,
+        brief = brief,
+        onTogglePin = briefViewModel::togglePin,
+        onClearVisit = briefViewModel::clearVisitMarker,
+        onOpenBriefTarget = { target ->
+            when (target) {
+                BriefTarget.storage -> onStorage()
+                BriefTarget.nodes -> onNodes()
+                BriefTarget.guests -> onGuests()
+            }
+        },
     )
 }
 
@@ -111,6 +132,10 @@ fun RackHomePage(
     onPlanMaintenance: (String, String?, Instant, List<String>) -> Boolean = { _, _, _, _ -> false },
     onRemoveMaintenance: (String) -> Unit = {},
     onToggleMaintenanceStep: (String, String) -> Unit = { _, _ -> },
+    brief: LabBriefUiState = LabBriefUiState(),
+    onTogglePin: (String) -> Unit = {},
+    onClearVisit: () -> Unit = {},
+    onOpenBriefTarget: (BriefTarget) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
@@ -130,6 +155,10 @@ fun RackHomePage(
             onPlanMaintenance = onPlanMaintenance,
             onRemoveMaintenance = onRemoveMaintenance,
             onToggleMaintenanceStep = onToggleMaintenanceStep,
+            brief = brief,
+            onTogglePin = onTogglePin,
+            onClearVisit = onClearVisit,
+            onOpenBriefTarget = onOpenBriefTarget,
             title = serverName,
             modifier = Modifier.padding(padding),
         )
@@ -149,6 +178,10 @@ fun RackContent(
     onPlanMaintenance: (String, String?, Instant, List<String>) -> Boolean = { _, _, _, _ -> false },
     onRemoveMaintenance: (String) -> Unit = {},
     onToggleMaintenanceStep: (String, String) -> Unit = { _, _ -> },
+    brief: LabBriefUiState = LabBriefUiState(),
+    onTogglePin: (String) -> Unit = {},
+    onClearVisit: () -> Unit = {},
+    onOpenBriefTarget: (BriefTarget) -> Unit = {},
     title: String = "Home lab",
     modifier: Modifier = Modifier,
 ) {
@@ -176,6 +209,12 @@ fun RackContent(
             onPlanMaintenance = onPlanMaintenance,
             onRemoveMaintenance = onRemoveMaintenance,
             onToggleMaintenanceStep = onToggleMaintenanceStep,
+            inventory = state.snapshot,
+            brief = brief,
+            onTogglePin = onTogglePin,
+            onClearVisit = onClearVisit,
+            onOpenBriefTarget = onOpenBriefTarget,
+            connectionName = title,
             title = title,
             modifier = modifier,
         )
@@ -190,6 +229,12 @@ fun RackContent(
             onPlanMaintenance = onPlanMaintenance,
             onRemoveMaintenance = onRemoveMaintenance,
             onToggleMaintenanceStep = onToggleMaintenanceStep,
+            inventory = state.snapshot,
+            brief = brief,
+            onTogglePin = onTogglePin,
+            onClearVisit = onClearVisit,
+            onOpenBriefTarget = onOpenBriefTarget,
+            connectionName = title,
             modifier = modifier,
         )
     }

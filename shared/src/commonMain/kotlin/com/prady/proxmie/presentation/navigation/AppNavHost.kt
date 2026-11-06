@@ -112,6 +112,8 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     launchSingleTop = true
                 }
                 is NavigationEvent.OpenGuest -> navController.navigate(GuestDetail(event.guestKey))
+                NavigationEvent.OpenGuests -> navController.switchSection(Guests)
+                NavigationEvent.OpenNodes -> navController.switchSection(Nodes)
                 is NavigationEvent.OpenConsole -> navController.navigate(Console(event.guestKey))
                 is NavigationEvent.OpenGuestConfiguration ->
                     navController.navigate(GuestConfiguration(event.guestKey))
@@ -194,6 +196,8 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     onStorage = { navigation.send(NavigationEvent.OpenStorage) },
                     onServices = { navigation.send(NavigationEvent.OpenServices) },
                     onGuestClick = { guest -> navigation.send(NavigationEvent.OpenGuest(guest.key)) },
+                    onNodes = { navigation.send(NavigationEvent.OpenNodes) },
+                    onGuests = { navigation.send(NavigationEvent.OpenGuests) },
                 )
             }
             composable<Services> {
