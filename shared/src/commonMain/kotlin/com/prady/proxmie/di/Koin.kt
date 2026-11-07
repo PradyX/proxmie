@@ -68,6 +68,12 @@ fun appModules() = module {
     single<com.prady.proxmie.data.scripts.CatalogStore> {
         com.prady.proxmie.data.scripts.PreferenceCatalogStore(get())
     }
+    single<com.prady.proxmie.data.scripts.CatalogIconCache> {
+        com.prady.proxmie.data.scripts.PreferenceCatalogIconCache(get())
+    }
+    single<com.prady.proxmie.data.scripts.CatalogIconRepository> {
+        com.prady.proxmie.data.scripts.KtorCatalogIconRepository(get())
+    }
     single {
         com.prady.proxmie.data.scripts.CommunityScriptsRepository(
             get(), get<com.prady.proxmie.data.scripts.CatalogStore>(),

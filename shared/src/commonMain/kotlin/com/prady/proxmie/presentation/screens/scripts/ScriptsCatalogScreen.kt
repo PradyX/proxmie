@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -39,10 +40,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.data.scripts.CatalogIconRepository
 import com.prady.proxmie.domain.scripts.CommunityScript
 import com.prady.proxmie.domain.scripts.InstallPlan
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.components.ScriptIconBadge
 import com.prady.proxmie.presentation.theme.ProxmieTheme
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Instant
 
@@ -55,6 +59,7 @@ import kotlin.time.Instant
 @Composable
 fun ScriptsCatalogScreen(
     viewModel: ScriptsCatalogViewModel = koinViewModel(),
+    icons: CatalogIconRepository = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -66,6 +71,7 @@ fun ScriptsCatalogScreen(
         onFavorite = viewModel::toggleFavorite,
         onScript = { viewModel.stage(it.slug) },
         onRefresh = viewModel::refresh,
+        icons = icons,
     )
 
     state.plan?.let { plan ->
@@ -77,6 +83,7 @@ fun ScriptsCatalogScreen(
             favoritesError = state.favoritesError,
             onToggleFavorite = { viewModel.toggleFavorite(plan.script.slug) },
             onDismiss = viewModel::dismissPlan,
+            icons = icons,
         )
     }
 }
@@ -90,6 +97,7 @@ fun ScriptsCatalogContent(
     onFavorite: (String) -> Unit,
     onScript: (CommunityScript) -> Unit,
     onRefresh: () -> Unit,
+    icons: CatalogIconRepository? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -232,6 +240,7 @@ fun ScriptsCatalogContent(
                     canFavorite = state.favoritesReady && !state.favoritesSaving,
                     onFavorite = { onFavorite(script.slug) },
                     onClick = { onScript(script) },
+                    icons = icons,
                 )
                 HorizontalDivider()
             }
@@ -246,8 +255,11 @@ private fun ScriptRow(
     canFavorite: Boolean,
     onFavorite: () -> Unit,
     onClick: () -> Unit,
+    icons: CatalogIconRepository?,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        ScriptIconBadge(script = script, icons = icons, size = 44.dp)
+        Spacer(Modifier.width(10.dp))
         Column(
             Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 10.dp),
         ) {
@@ -306,14 +318,28 @@ private fun InstallPlanDialog(
     favoritesError: String?,
     onToggleFavorite: () -> Unit,
     onDismiss: () -> Unit,
+    icons: CatalogIconRepository? = null,
 ) {
     val clipboard = LocalClipboardManager.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(plan.script.name) },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ScriptIconBadge(script = plan.script, icons = icons, size = 56.dp)
+                Spacer(Modifier.width(12.dp))
+                Text(plan.script.name)
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(plan.script.description, style = MaterialTheme.typography.bodyMedium)
+                if (plan.script.iconUrl != null) {
+                    Text(
+                        "App icon: From selfh.st/icons, linked by Community Scripts. CC BY 4.0; displayed unchanged. App trademarks belong to their owners.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
                     "Run this in the node's shell. Proxmie validates the source and builds the command; it does not execute it for you.",
                     style = MaterialTheme.typography.bodySmall,

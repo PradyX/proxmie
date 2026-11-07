@@ -5,10 +5,12 @@ import com.prady.proxmie.domain.changes.CreateGuestDraft
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.data.scripts.CatalogIconRepository
 import com.prady.proxmie.data.scripts.UpstreamRun
 import com.prady.proxmie.data.scripts.UpstreamRunEvidence
 import com.prady.proxmie.domain.changes.CloudInitPreset
@@ -66,8 +69,10 @@ import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.domain.storage.StorageStatus
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.components.PushedPage
+import com.prady.proxmie.presentation.components.ScriptIconBadge
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
 import com.prady.proxmie.presentation.theme.ProxmieTheme
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
@@ -83,6 +88,7 @@ fun ScriptsScreen(
     onBack: () -> Unit,
     inventoryViewModel: InventoryViewModel = koinViewModel(),
     viewModel: ScriptsViewModel = koinViewModel(),
+    icons: CatalogIconRepository = koinInject(),
 ) {
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -150,6 +156,7 @@ fun ScriptsScreen(
             onAcknowledgeRun = viewModel::acknowledgeRun,
             onDiscoverNode = viewModel::discoverNode,
             onDismissProvisionDiscovery = viewModel::dismissProvisionDiscovery,
+            icons = icons,
             modifier = Modifier.padding(padding),
         )
     }
@@ -187,6 +194,7 @@ fun ScriptsContent(
     onAcknowledgeRun: () -> Unit = {},
     onDiscoverNode: (String, List<StorageMount>) -> Unit = { _, _ -> },
     onDismissProvisionDiscovery: () -> Unit = {},
+    icons: CatalogIconRepository? = null,
     modifier: Modifier = Modifier,
 ) {
     var snapshotDialog by remember { mutableStateOf(false) }
@@ -320,6 +328,8 @@ fun ScriptsContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                ScriptIconBadge(script = script, icons = icons, size = 40.dp)
+                                Spacer(Modifier.width(8.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(script.name, style = MaterialTheme.typography.titleSmall)
                                     Text(
@@ -554,6 +564,7 @@ fun ScriptsContent(
             canAcknowledge = state.pendingRun != null,
             onAcknowledgeRun = onAcknowledgeRun,
             canInstall = state.pendingRun == null && state.runReady,
+            icons = icons,
         )
     }
 }
@@ -1503,16 +1514,30 @@ private fun InstallDialog(
     canAcknowledge: Boolean = false,
     onAcknowledgeRun: () -> Unit = {},
     canInstall: Boolean = true,
+    icons: CatalogIconRepository? = null,
 ) {
     AlertDialog(
         onDismissRequest = { if (!phase.active) onDismiss() },
-        title = { Text(plan.script.name) },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ScriptIconBadge(script = plan.script, icons = icons, size = 56.dp)
+                Spacer(Modifier.width(12.dp))
+                Text(plan.script.name)
+            }
+        },
         text = {
             Column(
                 Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(plan.script.description, style = MaterialTheme.typography.bodySmall)
+                if (plan.script.iconUrl != null) {
+                    Text(
+                        "App icon: From selfh.st/icons, linked by Community Scripts. CC BY 4.0; displayed unchanged. App trademarks belong to their owners.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text("Source: ${plan.sourceUrl}", style = MaterialTheme.typography.bodySmall)
                 Text("Runs on the node:", style = MaterialTheme.typography.labelLarge)
                 SelectionContainer {
