@@ -3,8 +3,12 @@ package com.prady.proxmie.presentation.screens.scripts
 import com.prady.proxmie.data.preferences.PreferenceStore
 import com.prady.proxmie.data.scripts.CatalogPage
 import com.prady.proxmie.data.scripts.CatalogPageSource
+import com.prady.proxmie.data.scripts.CatalogStore
+import com.prady.proxmie.data.scripts.CommunityScriptsParser
 import com.prady.proxmie.data.scripts.CommunityScriptsRepository
 import com.prady.proxmie.data.scripts.ScriptFavoritesStore
+import com.prady.proxmie.domain.connections.ConnectionFailure
+import com.prady.proxmie.domain.connections.ConnectionProblem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -18,6 +22,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 private class CatalogPreferences(initial: String? = null) : PreferenceStore {
     val values = mutableMapOf<String, String>()
@@ -55,7 +60,7 @@ private fun catalogPage(): String {
 }
 
 private fun repository() = CommunityScriptsRepository(
-    CatalogPageSource { CatalogPage(catalogPage()) },
+    CatalogPageSource { _, _ -> CatalogPage(catalogPage()) },
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -150,6 +155,51 @@ class ScriptsCatalogViewModelTest {
             advanceUntilIdle()
             assertEquals(raw, prefs.values.getValue(ScriptFavoritesStore.Key))
             assertTrue(viewModel.state.value.favorites.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun aFailedRefreshKeepsTheSavedCatalogVisible() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val stale = CommunityScriptsParser.parse(
+                catalogPage(),
+                Instant.parse("2026-11-01T00:00:00Z"),
+            )
+            val store = object : CatalogStore {
+                var raw: String? = CommunityScriptsParser.encodeCache(stale)
+
+                override suspend fun read(): String? = raw
+
+                override suspend fun write(value: String) {
+                    raw = value
+                }
+            }
+            var calls = 0
+            val repository = CommunityScriptsRepository(
+                source = { _, _ ->
+                    calls++
+                    throw ConnectionFailure(
+                        ConnectionProblem.unreachable,
+                        "The catalog could not be reached.",
+                    )
+                },
+                store = store,
+                now = { Instant.parse("2026-11-07T09:40:00Z") },
+            )
+            val viewModel = ScriptsCatalogViewModel(
+                repository,
+                ScriptFavoritesStore(CatalogPreferences()),
+            )
+            advanceUntilIdle()
+
+            assertEquals(1, calls)
+            assertEquals(2, viewModel.state.value.catalog?.scripts?.size)
+            assertEquals("The catalog could not be reached.", viewModel.state.value.failure)
+            assertNotNull(viewModel.state.value.retryAt)
+            assertEquals(2, viewModel.state.value.visible.size)
         } finally {
             Dispatchers.resetMain()
         }

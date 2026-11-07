@@ -333,6 +333,19 @@ fun ScriptsContent(
                         }
                     }
                 }
+                state.catalogCacheWarning?.let { warning ->
+                    Text(
+                        "Local cache: $warning",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                state.catalogRetryAt?.let { retry ->
+                    Text(
+                        "Refresh available after ${retry.toString().substringAfter('T').take(8)} UTC.",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
             }
         }
 

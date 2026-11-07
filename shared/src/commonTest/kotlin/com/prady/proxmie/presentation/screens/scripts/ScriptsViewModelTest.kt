@@ -301,7 +301,10 @@ class ScriptsViewModelTest {
     ) = ScriptsViewModel(
         live = live,
         changes = GuestChangesRepository(transport) { NOW },
-        scripts = CommunityScriptsRepository(source = { CatalogPage(catalogBody()) }, now = { NOW }),
+        scripts = CommunityScriptsRepository(
+            source = { _, _ -> CatalogPage(catalogBody()) },
+            now = { NOW },
+        ),
         console = ConsoleRepository(transport) { NOW },
         history = history,
         presetsStore = presets,

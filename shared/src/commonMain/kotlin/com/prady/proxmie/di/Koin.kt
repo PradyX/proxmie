@@ -65,7 +65,14 @@ fun appModules() = module {
     single<com.prady.proxmie.data.scripts.CatalogPageSource> {
         com.prady.proxmie.data.scripts.KtorCatalogPageSource()
     }
-    single { com.prady.proxmie.data.scripts.CommunityScriptsRepository(get()) }
+    single<com.prady.proxmie.data.scripts.CatalogStore> {
+        com.prady.proxmie.data.scripts.PreferenceCatalogStore(get())
+    }
+    single {
+        com.prady.proxmie.data.scripts.CommunityScriptsRepository(
+            get(), get<com.prady.proxmie.data.scripts.CatalogStore>(),
+        )
+    }
     single { com.prady.proxmie.data.scripts.UpstreamRunStore(get()) }
     single { com.prady.proxmie.data.scripts.ScriptFavoritesStore(get()) }
     single<com.prady.proxmie.data.preferences.PreferenceStore> {

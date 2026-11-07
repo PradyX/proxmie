@@ -9,6 +9,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 
@@ -128,21 +130,29 @@ class CommunityScriptsRepositoryTest {
     @Test
     fun refreshParsesWhateverTheSourceReturns() = runTest {
         val repository = CommunityScriptsRepository(
-            source = { CatalogPage(page(initData())) },
+            source = { _, _ -> CatalogPage(page(initData())) },
             now = { NOW },
         )
-        assertEquals("nginx", repository.refresh().scripts.single().slug)
+        assertEquals("nginx", repository.refresh().catalog!!.scripts.single().slug)
     }
 
     @Test
     fun aMissingBodyIsAnErrorNotAnEmptyCatalog() = runTest {
-        val repository = CommunityScriptsRepository(source = { CatalogPage(null) }, now = { NOW })
-        assertFailsWith<ConnectionFailure> { repository.refresh() }
+        val repository = CommunityScriptsRepository(
+            source = { _, _ -> CatalogPage(null) },
+            now = { NOW },
+        )
+        val read = repository.refresh()
+        assertNull(read.catalog)
+        assertNotNull(read.failure)
     }
 
     @Test
     fun installPlanCarriesTheValidatedSourceAndCommand() = runTest {
-        val repository = CommunityScriptsRepository(source = { CatalogPage("") }, now = { NOW })
+        val repository = CommunityScriptsRepository(
+            source = { _, _ -> CatalogPage("") },
+            now = { NOW },
+        )
         val script = CommunityScript("s1", "nginx", "Nginx", "", emptyList(), RAW)
         val plan = repository.installPlan(catalog(script), "nginx")
         assertEquals(RAW, plan.sourceUrl)
@@ -152,7 +162,10 @@ class CommunityScriptsRepositoryTest {
 
     @Test
     fun aScriptWithoutAValidatedSourceFailsClosed() = runTest {
-        val repository = CommunityScriptsRepository(source = { CatalogPage("") }, now = { NOW })
+        val repository = CommunityScriptsRepository(
+            source = { _, _ -> CatalogPage("") },
+            now = { NOW },
+        )
         val script = CommunityScript("s1", "nginx", "Nginx", "", emptyList(), null)
         val failure = assertFailsWith<ConnectionFailure> { repository.installPlan(catalog(script), "nginx") }
         assertEquals(ConnectionProblem.unsupported, failure.problem)

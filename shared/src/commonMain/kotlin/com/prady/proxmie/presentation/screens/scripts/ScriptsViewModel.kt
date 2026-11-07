@@ -57,6 +57,8 @@ data class ScriptsUiState(
     val snapshotsLoading: Boolean = false,
     val catalog: CommunityScriptCatalog? = null,
     val catalogLoading: Boolean = false,
+    val catalogCacheWarning: String? = null,
+    val catalogRetryAt: Instant? = null,
     val query: String = "",
     val plan: InstallPlan? = null,
     val presets: List<CloudInitPreset> = emptyList(),
@@ -355,7 +357,14 @@ class ScriptsViewModel(
             _state.update { it.copy(catalogLoading = true, failure = null) }
             _state.update {
                 try {
-                    it.copy(catalogLoading = false, catalog = scripts.refresh())
+                    val read = scripts.refresh()
+                    it.copy(
+                        catalogLoading = false,
+                        catalog = read.catalog ?: it.catalog,
+                        failure = read.failure,
+                        catalogCacheWarning = read.cacheWarning,
+                        catalogRetryAt = read.retryAt,
+                    )
                 } catch (failure: ConnectionFailure) {
                     it.copy(catalogLoading = false, failure = failure.message)
                 }

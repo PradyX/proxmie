@@ -166,7 +166,7 @@ class ScriptsTaskHttpTest {
         live = live,
         changes = GuestChangesRepository(transport) { NOW },
         scripts = CommunityScriptsRepository(
-            source = { CatalogPage(page(catalogBody())) },
+            source = { _, _ -> CatalogPage(page(catalogBody())) },
             now = { NOW },
         ),
         console = ConsoleRepository(transport) { NOW },

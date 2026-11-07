@@ -2,6 +2,7 @@ package com.prady.proxmie.presentation.screens.scripts
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.prady.proxmie.data.scripts.CatalogRead
 import com.prady.proxmie.data.scripts.CommunityScriptsParser
 import com.prady.proxmie.data.scripts.CommunityScriptsRepository
 import com.prady.proxmie.data.scripts.ScriptFavoritesSnapshot
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.time.Instant
 
 data class ScriptsCatalogUiState(
     val catalog: CommunityScriptCatalog? = null,
@@ -23,6 +25,8 @@ data class ScriptsCatalogUiState(
     val failure: String? = null,
     val query: String = "",
     val category: String? = null,
+    val cacheWarning: String? = null,
+    val retryAt: Instant? = null,
     val plan: InstallPlan? = null,
     val favorites: Set<String> = emptySet(),
     val favoritesReady: Boolean = false,
@@ -58,22 +62,25 @@ class ScriptsCatalogViewModel(
     private var favoritesWritable = true
 
     init {
-        refresh()
+        loadCatalog { repository.load() }
         loadFavorites()
     }
 
-    fun refresh() {
+    fun refresh() = loadCatalog { repository.refresh() }
+
+    private fun loadCatalog(read: suspend () -> CatalogRead) {
         if (_state.value.loading) return
         viewModelScope.launch {
             _state.update { it.copy(loading = true, failure = null) }
             try {
-                val catalog = repository.refresh()
-                _state.update { it.copy(catalog = catalog, loading = false) }
-            } catch (failure: ConnectionFailure) {
+                val result = read()
                 _state.update {
                     it.copy(
+                        catalog = result.catalog ?: it.catalog,
                         loading = false,
-                        failure = failure.message ?: "The catalog could not be read.",
+                        failure = result.failure,
+                        cacheWarning = result.cacheWarning,
+                        retryAt = result.retryAt,
                     )
                 }
             } catch (cancelled: CancellationException) {

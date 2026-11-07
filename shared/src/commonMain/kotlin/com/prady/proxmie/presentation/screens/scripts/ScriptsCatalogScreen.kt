@@ -44,6 +44,7 @@ import com.prady.proxmie.domain.scripts.InstallPlan
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import org.koin.compose.viewmodel.koinViewModel
+import kotlin.time.Instant
 
 /**
  * Scripts: the public Community Scripts catalog. A script can be staged to the
@@ -103,7 +104,7 @@ fun ScriptsCatalogContent(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onRefresh) { Text("Refresh") }
+            TextButton(onClick = onRefresh, enabled = !state.loading) { Text("Refresh") }
         }
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
@@ -151,9 +152,26 @@ fun ScriptsCatalogContent(
         state.failure?.let { message ->
             Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Column(Modifier.padding(12.dp)) {
-                    Text("The catalog is not available", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (state.catalog == null) "Catalog unavailable" else "Showing the saved catalog",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
                     Text(message, style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = onRefresh) { Text("Try again") }
+                    state.retryAt?.let { retry ->
+                        Text(
+                            "Refresh available after ${catalogClock(retry)} UTC.",
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    TextButton(onClick = onRefresh, enabled = !state.loading) { Text("Try again") }
+                }
+            }
+        }
+        state.cacheWarning?.let { message ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("Local cache", style = MaterialTheme.typography.titleSmall)
+                    Text(message, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -178,6 +196,12 @@ fun ScriptsCatalogContent(
                 "${state.visible.size} of ${catalog.scripts.size} scripts" +
                     if (state.favoritesOnly) " in your favorites" else "",
                 style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+            Text(
+                "Checked ${catalogCheckedAt(catalog.fetchedAt)} UTC",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 4.dp),
             )
@@ -266,6 +290,12 @@ private fun ScriptRow(
         }
     }
 }
+
+private fun catalogClock(instant: Instant): String =
+    instant.toString().substringAfter('T').take(8)
+
+private fun catalogCheckedAt(instant: Instant): String =
+    instant.toString().replace('T', ' ').take(16)
 
 @Composable
 private fun InstallPlanDialog(
