@@ -28,6 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -48,6 +51,7 @@ import com.prady.proxmie.presentation.screens.inventory.bytes
 import com.prady.proxmie.presentation.screens.inventory.memory
 import com.prady.proxmie.presentation.screens.inventory.percent
 import com.prady.proxmie.presentation.screens.inventory.uptime
+import com.prady.proxmie.presentation.screens.storage.BackupJobsViewModel
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -60,13 +64,20 @@ fun GuestDetailScreen(
     onConfigurationClick: (String) -> Unit = {},
     onScriptsClick: (String) -> Unit = {},
     onActivityClick: (String) -> Unit = {},
+    onBackupsClick: () -> Unit = {},
+    onBackupJobClick: (String) -> Unit = {},
     inventoryViewModel: InventoryViewModel = koinViewModel(),
     actionsViewModel: GuestActionsViewModel = koinViewModel(),
     pinsViewModel: GuestPinsViewModel = koinViewModel(),
+    backupsViewModel: GuestBackupsViewModel = koinViewModel(),
+    backupJobsViewModel: BackupJobsViewModel = koinViewModel(),
 ) {
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
     val actions by actionsViewModel.uiState.collectAsStateWithLifecycle()
     val pins by pinsViewModel.state.collectAsStateWithLifecycle()
+    val backups by backupsViewModel.state.collectAsStateWithLifecycle()
+    val jobs by backupJobsViewModel.state.collectAsStateWithLifecycle()
+    var backupsOpen by remember { mutableStateOf(false) }
 
     DisposableEffect(inventoryViewModel) {
         inventoryViewModel.startMonitoring()
@@ -76,6 +87,19 @@ fun GuestDetailScreen(
     val guest = inventory.snapshot?.guests?.firstOrNull { it.key == guestKey }
     LaunchedEffect(guest?.connectionId) {
         pinsViewModel.bind(guest?.connectionId)
+    }
+    LaunchedEffect(backupsOpen) {
+        if (backupsOpen) {
+            backupJobsViewModel.refresh()
+            guest?.let {
+                backupsViewModel.bind(it, inventory.snapshot, inventory.fresh, force = true)
+            }
+        }
+    }
+    LaunchedEffect(backupsOpen, guest?.key, inventory.snapshot?.checkedAt, inventory.fresh) {
+        if (backupsOpen) {
+            guest?.let { backupsViewModel.bind(it, inventory.snapshot, inventory.fresh) }
+        }
     }
 
     PushedPage(
@@ -102,6 +126,7 @@ fun GuestDetailScreen(
             onConfigurationClick = { onConfigurationClick(guestKey) },
             onScriptsClick = { onScriptsClick(guestKey) },
             onActivityClick = { onActivityClick(guestKey) },
+            onOpenBackups = { backupsOpen = true },
             pinned = guest.key in pins.pins,
             onTogglePin = { pinsViewModel.toggle(guest.connectionId, guest.routeId) },
             onAction = { actionsViewModel.requestAction(guest, it) },
@@ -110,6 +135,19 @@ fun GuestDetailScreen(
             onDismissReceipt = actionsViewModel::dismissReceipt,
             modifier = Modifier.padding(padding),
         )
+        if (backupsOpen) {
+            GuestBackupsDialog(
+                guestId = guest.id,
+                fresh = inventory.fresh,
+                backups = backups,
+                jobs = jobs,
+                onRefresh = backupsViewModel::refresh,
+                onSnapshots = { onScriptsClick(guestKey) },
+                onReviewJob = onBackupJobClick,
+                onAllJobs = onBackupsClick,
+                onDismiss = { backupsOpen = false },
+            )
+        }
     }
 }
 
@@ -121,6 +159,7 @@ fun GuestDetailContent(
     onConfigurationClick: () -> Unit = {},
     onScriptsClick: () -> Unit = {},
     onActivityClick: () -> Unit = {},
+    onOpenBackups: () -> Unit = {},
     pinned: Boolean = false,
     onTogglePin: () -> Unit = {},
     onAction: (GuestAction) -> Unit,
@@ -238,6 +277,8 @@ fun GuestDetailContent(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+
+        GuestBackupsSection(onOpen = onOpenBackups)
 
         actions.failure?.let { message ->
             Notice("This action did not complete", message)

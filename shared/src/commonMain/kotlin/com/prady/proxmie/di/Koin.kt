@@ -261,6 +261,7 @@ fun appModules() = module {
     viewModel { com.prady.proxmie.presentation.screens.storage.StorageDetailViewModel(get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.storage.DiskSmartViewModel(get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.storage.BackupJobsViewModel(get(), get(), get(), get()) }
+    viewModel { com.prady.proxmie.presentation.screens.operations.GuestBackupsViewModel(get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.storage.BackupActivityViewModel(get(), get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.storage.RestoreViewModel(get(), get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.storage.TaskLogViewModel(get(), get()) }

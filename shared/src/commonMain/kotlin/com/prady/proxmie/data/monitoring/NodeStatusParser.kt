@@ -45,6 +45,24 @@ class NodeStatusParser {
         return parsed.toLong()
     }
 
+    /** Proxmox writes flags as booleans or 0/1; anything else stays unknown. */
+    private fun boolean(value: Any?): Boolean? = when (value) {
+        null -> null
+        is Boolean -> value
+        is Number -> when {
+            value.toDouble() == 1.0 -> true
+            value.toDouble() == 0.0 -> false
+            else -> {
+                invalid++
+                null
+            }
+        }
+        else -> {
+            invalid++
+            null
+        }
+    }
+
     private fun fraction(value: Any?): Double? {
         if (value == null) return null
         val parsed = number(value)
@@ -136,6 +154,8 @@ class NodeStatusParser {
                     format = text(map["format"]),
                     content = text(map["content"]),
                     createdAt = integer(map["ctime"]),
+                    approximateSize = integer(map["approximate-size"]),
+                    protected = boolean(map["protected"]),
                 ),
             )
         }

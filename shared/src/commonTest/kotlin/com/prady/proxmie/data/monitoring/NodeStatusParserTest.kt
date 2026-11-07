@@ -98,6 +98,30 @@ class NodeStatusParserTest {
     }
 
     @Test
+    fun storageContentKeepsBackupMetadata() {
+        val volume = NodeStatusParser().storageContent(
+            listOf(
+                mapOf(
+                    "volid" to "local:backup/vzdump-lxc-100.tar.zst",
+                    "vmid" to "100",
+                    "approximate-size" to 900,
+                    "protected" to 1,
+                ),
+                mapOf(
+                    "volid" to "local:backup/vzdump-lxc-101.tar.zst",
+                    "protected" to 2,
+                ),
+            ),
+            "pve1",
+            "local",
+        ).volumes
+
+        assertEquals(900L, volume.first().approximateSize)
+        assertEquals(true, volume.first().protected)
+        assertNull(volume.last().protected)
+    }
+
+    @Test
     fun storageContentRefusesInvalidSegments() {
         for ((node, storage) in listOf("bad node" to "local", "pve1" to "../etc")) {
             assertFailsWith<ConnectionFailure> {

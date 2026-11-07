@@ -41,6 +41,8 @@ data class StorageVolume(
     val format: String? = null,
     val content: String? = null,
     val createdAt: Long? = null,
+    val approximateSize: Long? = null,
+    val protected: Boolean? = null,
 ) {
     /** `local:backup/vzdump-qemu-100.vma.zst` → `backup/vzdump-qemu-100.vma.zst`. */
     val displayName: String

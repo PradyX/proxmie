@@ -270,6 +270,10 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     onActivityClick = { guestKey ->
                         navigation.send(NavigationEvent.OpenGuestActivity(guestKey))
                     },
+                    onBackupsClick = { navigation.send(NavigationEvent.OpenBackups) },
+                    onBackupJobClick = { id ->
+                        navigation.send(NavigationEvent.OpenBackup(id))
+                    },
                 )
             }
             composable<GuestActivity> { entry ->
