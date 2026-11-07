@@ -74,6 +74,7 @@ fun RackScreen(
     val uriHandler = LocalUriHandler.current
     MonitorWhileVisible(viewModel)
     LaunchedEffect(Unit) { iconLibrary.ensureLoaded() }
+    LaunchedEffect(serviceLinks) { serviceLinks.watchStoredLinks() }
     LaunchedEffect(connection.saved?.id, connection.saved?.name) {
         serviceLinks.attach(
             connection.saved?.id,

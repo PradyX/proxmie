@@ -26,6 +26,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -70,6 +71,7 @@ class ServiceLinksViewModel(
 
     private var discoveryJob: Job? = null
     private var discoveryGeneration = 0
+    private var watchJob: Job? = null
 
     private data class Context(
         val saved: SavedConnection,
@@ -109,6 +111,28 @@ class ServiceLinksViewModel(
             }
             if (_state.value.connectionId == connectionId) {
                 _state.update { it.copy(links = links, loadingLinks = false) }
+            }
+        }
+    }
+
+    /**
+     * Reloads this view's links after another screen saves. Home keeps its own
+     * view model beneath the services route, so without this a link added
+     * there would only appear after a relaunch.
+     */
+    fun watchStoredLinks() {
+        if (watchJob != null) return
+        watchJob = viewModelScope.launch {
+            store.revision.drop(1).collect {
+                val connectionId = _state.value.connectionId ?: return@collect
+                val links = try {
+                    store.load(connectionId)
+                } catch (_: Exception) {
+                    return@collect
+                }
+                if (_state.value.connectionId == connectionId) {
+                    _state.update { it.copy(links = links, loadingLinks = false) }
+                }
             }
         }
     }

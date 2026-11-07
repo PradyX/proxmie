@@ -2,6 +2,10 @@ package com.prady.proxmie.data.services
 
 import com.prady.proxmie.data.preferences.PreferenceStore
 import com.prady.proxmie.domain.services.ServiceLink
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -21,6 +25,11 @@ class ServiceLinkStore(
     private val store: PreferenceStore?,
     private val json: Json = Json,
 ) {
+    private val _revision = MutableStateFlow(0L)
+
+    /** Bumped after every successful save so every visible list can reload. */
+    val revision: StateFlow<Long> = _revision.asStateFlow()
+
     suspend fun load(connectionId: String): List<ServiceLink> {
         val raw = store?.read(key(connectionId)) ?: return emptyList()
         if (raw.isEmpty()) return emptyList()
@@ -69,6 +78,7 @@ class ServiceLinkStore(
             ),
         ).toString()
         preferenceStore.write(key(connectionId), document)
+        _revision.update { it + 1 }
     }
 
     companion object {

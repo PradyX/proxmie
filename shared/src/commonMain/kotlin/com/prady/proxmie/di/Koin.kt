@@ -74,7 +74,9 @@ fun appModules() = module {
     single { com.prady.proxmie.data.history.OperationHistoryStore(store = get()) }
     single { com.prady.proxmie.data.changes.CloudInitPresetStore(store = get()) }
     single { com.prady.proxmie.data.services.ServiceLinkStore(store = get()) }
-    single { com.prady.proxmie.data.services.ServiceIconStore(get()) }
+    single<com.prady.proxmie.data.services.ServiceIconSource> {
+        com.prady.proxmie.data.services.ServiceIconStore(get())
+    }
     single {
         com.prady.proxmie.data.services.ServiceIconLibrary(
             source = get(),
