@@ -1,5 +1,6 @@
 package com.prady.proxmie.presentation.screens.nodes
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
@@ -21,17 +23,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.domain.companion.shortLabel
+import com.prady.proxmie.domain.inventory.GuestStatus
+import com.prady.proxmie.domain.inventory.LiveGuest
+import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.domain.monitoring.NodeStatusDetail
+import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.components.PushedPage
+import com.prady.proxmie.presentation.screens.inventory.InventoryUiState
+import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
 import com.prady.proxmie.presentation.screens.inventory.UNAVAILABLE
 import com.prady.proxmie.presentation.screens.inventory.bytes
+import com.prady.proxmie.presentation.screens.inventory.memory
 import com.prady.proxmie.presentation.screens.inventory.percent
 import com.prady.proxmie.presentation.screens.inventory.uptime
 import com.prady.proxmie.presentation.theme.ProxmieTheme
@@ -48,11 +59,21 @@ fun NodeDetailScreen(
     node: String,
     onBack: () -> Unit,
     onJournal: () -> Unit,
+    onGuestClick: (String) -> Unit = {},
+    onGuests: () -> Unit = {},
+    onStorage: (String) -> Unit = {},
+    onAllStorage: () -> Unit = {},
     viewModel: NodeDetailViewModel = koinViewModel(),
+    inventoryViewModel: InventoryViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(node) { viewModel.load(node) }
+    DisposableEffect(inventoryViewModel) {
+        inventoryViewModel.startMonitoring()
+        onDispose { inventoryViewModel.stopMonitoring() }
+    }
 
     PushedPage(
         title = node,
@@ -65,8 +86,14 @@ fun NodeDetailScreen(
     ) { padding ->
         NodeDetailContent(
             state = state,
+            inventory = inventory,
             onRetry = { viewModel.load(node, force = true) },
+            onRefreshInventory = inventoryViewModel::refreshNow,
             onJournal = onJournal,
+            onGuestClick = onGuestClick,
+            onGuests = onGuests,
+            onStorage = onStorage,
+            onAllStorage = onAllStorage,
             modifier = Modifier.padding(padding),
         )
     }
@@ -75,8 +102,14 @@ fun NodeDetailScreen(
 @Composable
 fun NodeDetailContent(
     state: NodeDetailUiState,
+    inventory: InventoryUiState = InventoryUiState(),
     onRetry: () -> Unit,
+    onRefreshInventory: () -> Unit = {},
     onJournal: () -> Unit = {},
+    onGuestClick: (String) -> Unit = {},
+    onGuests: () -> Unit = {},
+    onStorage: (String) -> Unit = {},
+    onAllStorage: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val detail = state.detail
@@ -193,6 +226,30 @@ fun NodeDetailContent(
             }
         }
 
+        val nodeInventory = NodeDetailInventory.from(detail.node, inventory.snapshot, inventory.fresh)
+        when {
+            nodeInventory == null -> NodeInventoryUnavailableCard(
+                inventory = inventory,
+                onRefresh = onRefreshInventory,
+            )
+
+            !nodeInventory.nodeVisible -> NodeNotVisibleCard()
+
+            else -> {
+                NodeInventoryNotice(nodeInventory, inventory)
+                NodeStorageCard(
+                    inventory = nodeInventory,
+                    onStorage = onStorage,
+                    onAllStorage = onAllStorage,
+                )
+                NodeGuestsCard(
+                    inventory = nodeInventory,
+                    onGuests = onGuests,
+                    onGuestClick = onGuestClick,
+                )
+            }
+        }
+
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Software", style = MaterialTheme.typography.titleMedium)
@@ -211,6 +268,280 @@ fun NodeDetailContent(
                 )
                 TextButton(onClick = onJournal) { Text("View journal") }
             }
+        }
+    }
+}
+
+@Composable
+private fun NodeInventoryUnavailableCard(
+    inventory: InventoryUiState,
+    onRefresh: () -> Unit,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Storage and guests", style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (inventory.loading) {
+                    "Reading the cluster inventory…"
+                } else {
+                    "The cluster inventory is not available, so this node's mounts and " +
+                        "guests are unknown."
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+            inventory.failure?.message?.let { message ->
+                Text(message, style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton(onClick = onRefresh) { Text("Read my cluster now") }
+        }
+    }
+}
+
+@Composable
+private fun NodeNotVisibleCard() {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Node not visible.", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "This node is absent from the selected server’s current inventory. It may " +
+                    "be removed or outside this sign-in’s access.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NodeInventoryNotice(
+    inventory: NodeDetailInventory,
+    state: InventoryUiState,
+) {
+    val snapshot = state.snapshot ?: return
+    val offline = inventory.node?.status != NodeStatus.online
+    val message = when {
+        state.failure != null && !state.fresh ->
+            "The cluster inventory refresh failed, so storage and guests are last " +
+                "known, not live."
+
+        offline -> "This node is ${inventory.node?.status?.name ?: "unknown"}; its " +
+            "storage and guests are last known, not live."
+
+        !state.fresh -> "Last known cluster inventory. Storage and guest counts are not live."
+        snapshot.partial ->
+            "Some cluster rows were not readable; only the visible rows are listed."
+
+        else -> null
+    } ?: return
+    Card(Modifier.fillMaxWidth()) {
+        Text(
+            message,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(12.dp),
+        )
+    }
+}
+
+@Composable
+private fun NodeStorageCard(
+    inventory: NodeDetailInventory,
+    onStorage: (String) -> Unit,
+    onAllStorage: () -> Unit,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Storage",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onAllStorage) { Text("All storage") }
+            }
+            Text(
+                "${inventory.mounts.size} " +
+                    if (inventory.mounts.size == 1) "mount" else "mounts",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (inventory.mounts.isEmpty()) {
+                Text(
+                    "No storage mounts are visible for this node.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            inventory.mounts.forEachIndexed { index, mount ->
+                if (index > 0) HorizontalDivider()
+                NodeStorageRow(mount, onClick = { onStorage(mount.target.storage) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun NodeStorageRow(mount: StorageMount, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable(enabled = mount.target.valid, onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(mount.target.storage, style = MaterialTheme.typography.titleSmall)
+            Text(
+                if (mount.content.isEmpty()) {
+                    "Content unavailable"
+                } else {
+                    mount.content.sorted().joinToString(", ")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Column(Modifier.width(116.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                percent(mount.fraction),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            mount.fraction?.let { fraction ->
+                LinearProgressIndicator(
+                    progress = { fraction.coerceIn(0.0, 1.0).toFloat() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Text(
+                "${bytes(mount.used)} / ${bytes(mount.total)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text("›", style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun NodeGuestsCard(
+    inventory: NodeDetailInventory,
+    onGuests: () -> Unit,
+    onGuestClick: (String) -> Unit,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                "${inventory.guests.size} visible VMs & LXCs on this node",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "${inventory.running} running · ${inventory.stopped} stopped",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onGuests) {
+                    Text("View all ${inventory.allVisibleGuests} guests")
+                }
+            }
+            if (inventory.guests.isEmpty()) {
+                Text(
+                    "No VMs or LXCs are visible to this sign-in on this host.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            inventory.guests.forEachIndexed { index, guest ->
+                if (index > 0) HorizontalDivider()
+                NodeGuestRow(
+                    guest = guest,
+                    fresh = inventory.fresh,
+                    onClick = { onGuestClick(guest.key) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NodeGuestRow(guest: LiveGuest, fresh: Boolean, onClick: () -> Unit) {
+    val active = !guest.template && guest.status == GuestStatus.running
+    val warning = !guest.template && guest.status == GuestStatus.unknown
+    val status = if (guest.template) "template" else guest.status.name
+    Column(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(guest.name, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "${guest.kind.shortLabel} ${guest.id} · ${guest.node}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                status,
+                style = MaterialTheme.typography.labelSmall,
+                color = when {
+                    warning -> MaterialTheme.colorScheme.error
+                    active -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            Text("›", style = MaterialTheme.typography.bodyLarge)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            NodeGuestStat(
+                label = "CPU",
+                value = if (active) percent(guest.metrics.cpu) else "—",
+                modifier = Modifier.weight(1f),
+            )
+            NodeGuestStat(
+                label = "Memory",
+                value = if (active) memory(guest.metrics) else "Inactive",
+                fraction = if (active) guest.metrics.memoryFraction else null,
+                modifier = Modifier.weight(1f),
+            )
+            NodeGuestStat(
+                label = "Root disk",
+                value = bytes(guest.metrics.maxDisk),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (!fresh) {
+            Text(
+                "Last known values; this guest is not reporting live.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NodeGuestStat(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    fraction: Double? = null,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            label.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(value, style = MaterialTheme.typography.bodySmall)
+        fraction?.let {
+            LinearProgressIndicator(
+                progress = { it.coerceIn(0.0, 1.0).toFloat() },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

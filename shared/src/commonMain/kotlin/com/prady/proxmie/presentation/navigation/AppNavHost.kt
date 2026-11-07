@@ -244,6 +244,12 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     node = route.node,
                     onBack = { navController.popBackStack() },
                     onJournal = { navigation.send(NavigationEvent.OpenJournal(route.node)) },
+                    onGuestClick = { key -> navigation.send(NavigationEvent.OpenGuest(key)) },
+                    onGuests = { navigation.send(NavigationEvent.OpenGuests) },
+                    onStorage = { storage ->
+                        navigation.send(NavigationEvent.OpenStorageDetail(route.node, storage))
+                    },
+                    onAllStorage = { navigation.send(NavigationEvent.OpenStorage) },
                 )
             }
             composable<NodeJournal> { entry ->
