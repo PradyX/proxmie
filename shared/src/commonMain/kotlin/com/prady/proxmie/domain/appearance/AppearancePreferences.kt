@@ -103,3 +103,15 @@ data class AppearancePreferences(
         val Count: Int get() = Accent.entries.size
     }
 }
+
+/**
+ * Whether the app renders dark: an explicit setting wins and `system` follows
+ * the platform. The theme and any surface that picks theme-dependent artwork
+ * must use this same answer.
+ */
+fun AppearancePreferences.isDark(systemDark: Boolean): Boolean =
+    when (normalised().mode) {
+        ThemeMode.dark -> true
+        ThemeMode.light -> false
+        ThemeMode.system -> systemDark
+    }

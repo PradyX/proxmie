@@ -43,6 +43,18 @@ class AppearancePreferencesTest {
     }
 
     @Test
+    fun anExplicitThemeModeWinsOverTheDevice() {
+        assertTrue(AppearancePreferences(mode = ThemeMode.dark).isDark(systemDark = false))
+        assertTrue(!AppearancePreferences(mode = ThemeMode.light).isDark(systemDark = true))
+    }
+
+    @Test
+    fun theSystemModeFollowsTheDevice() {
+        assertTrue(AppearancePreferences(mode = ThemeMode.system).isDark(systemDark = true))
+        assertTrue(!AppearancePreferences(mode = ThemeMode.system).isDark(systemDark = false))
+    }
+
+    @Test
     fun nonFiniteValuesFallBackInsteadOfCrashingTheTheme() {
         val settled = AppearancePreferences(
             contrast = Float.NaN,

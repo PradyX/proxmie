@@ -45,9 +45,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.data.appearance.AppearanceRepository
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.services.ServiceIconLibrary
 import com.prady.proxmie.data.services.ServiceIconLibraryState
+import com.prady.proxmie.domain.appearance.isDark
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.services.DiscoveredService
 import com.prady.proxmie.domain.services.ServiceAddress
@@ -76,8 +78,11 @@ fun ServiceLinksScreen(
     inventoryViewModel: InventoryViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
     iconLibrary: ServiceIconLibrary = koinInject(),
+    appearance: AppearanceRepository = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val appearanceState by appearance.state.collectAsStateWithLifecycle()
+    val darkSurface = appearanceState.isDark(isSystemInDarkTheme())
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
     val connection by live.state.collectAsStateWithLifecycle()
     val iconState by iconLibrary.state.collectAsStateWithLifecycle()
@@ -186,6 +191,7 @@ fun ServiceLinksScreen(
             link = null,
             defaultUrl = state.connectionUrl,
             iconLibrary = iconLibrary,
+            darkSurface = darkSurface,
             onDismiss = { adding = false },
             onSave = { label, url, icon, variant ->
                 val error = viewModel.add(label, url, icon, variant)
@@ -199,6 +205,7 @@ fun ServiceLinksScreen(
             link = link,
             defaultUrl = state.connectionUrl,
             iconLibrary = iconLibrary,
+            darkSurface = darkSurface,
             onDismiss = { editing = null },
             onDelete = {
                 viewModel.remove(link.id)
@@ -217,6 +224,7 @@ fun ServiceLinksScreen(
             discovered = result,
             defaultUrl = state.connectionUrl,
             iconLibrary = iconLibrary,
+            darkSurface = darkSurface,
             onDismiss = { discovered = null },
             onSave = { label, url, icon, variant ->
                 val error = viewModel.add(label, url, icon, variant)
@@ -378,6 +386,7 @@ private fun ServiceLinkDialog(
     link: ServiceLink?,
     defaultUrl: String?,
     iconLibrary: ServiceIconLibrary,
+    darkSurface: Boolean,
     onDismiss: () -> Unit,
     onSave: (String, String, String?, ServiceIconVariant) -> String?,
     discovered: DiscoveredService? = null,
@@ -385,7 +394,6 @@ private fun ServiceLinkDialog(
 ) {
     val iconState by iconLibrary.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val darkSurface = isSystemInDarkTheme()
     val initial = remember(link, discovered, defaultUrl) {
         val source = when {
             discovered != null -> discovered.endpoint.uri

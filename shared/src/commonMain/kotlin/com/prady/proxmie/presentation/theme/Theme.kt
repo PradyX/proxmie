@@ -1,6 +1,7 @@
 package com.prady.proxmie.presentation.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import com.prady.proxmie.domain.appearance.isDark
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -133,11 +134,7 @@ fun ProxmieTheme(
     content: @Composable () -> Unit,
 ) {
     val requested = preferences.normalised()
-    val dark = when (requested.mode) {
-        com.prady.proxmie.domain.appearance.ThemeMode.system -> isSystemInDarkTheme()
-        com.prady.proxmie.domain.appearance.ThemeMode.light -> false
-        com.prady.proxmie.domain.appearance.ThemeMode.dark -> true
-    }
+    val dark = requested.isDark(isSystemInDarkTheme())
     val dynamic = if (dynamicColor) rememberDynamicColorScheme(dark) else null
     val base = dynamic
         ?: AccentScheme.build(
