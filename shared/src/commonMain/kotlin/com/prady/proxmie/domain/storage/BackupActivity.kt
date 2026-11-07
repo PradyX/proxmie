@@ -44,6 +44,13 @@ data class BackupActivityReport(
     val completeCount: Int get() = activities.count { it.outcome == BackupActivityOutcome.reportedOk }
 }
 
+/** One bounded node task page, with its raw row count for cursor paging. */
+data class BackupTaskPage(
+    val tasks: List<BackupActivity>,
+    val rowCount: Int,
+    val partial: Boolean,
+)
+
 /**
  * The exact request Flutter's `backupTasks` reader makes. Kept separate from
  * the UI so the method and path can be asserted without a live server.

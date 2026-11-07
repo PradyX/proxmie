@@ -152,6 +152,22 @@ interface ProxmoxTransport {
     ): Any?
 
     /**
+     * `GET nodes/{node}/tasks?typefilter=vzdump&source=…` — one bounded page
+     * of this node's backup task history. Read-only; no task is changed.
+     */
+    suspend fun nodeBackupTasks(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        source: String,
+        start: Int,
+        limit: Int,
+        since: kotlin.time.Instant,
+        until: kotlin.time.Instant,
+    ): Any?
+
+    /**
      * `GET nodes/{node}/tasks?vmid=…&start=…&limit=…` — one bounded page of
      * this guest's recent task cache. Read-only; no task is started or changed.
      */

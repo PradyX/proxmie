@@ -6,10 +6,10 @@ import com.prady.proxmie.domain.storage.BackupActivityReport
 import kotlin.time.Instant
 
 /**
- * Backup evidence the brief can use, scoped to one saved connection. It is
- * built from the cluster's recent task cache — the same `/cluster/tasks`
- * source the Backups screen reads — and never invents a task or a coverage
- * claim the report did not carry.
+ * Backup evidence the brief can use, scoped to one saved connection. Tasks come
+ * from the cluster's recent task cache; coverage comes from the bounded
+ * per-node audit. It never invents a task or a coverage claim the server did
+ * not support.
  */
 data class BackupEvidence(
     val connectionId: String,

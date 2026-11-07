@@ -9,9 +9,9 @@ import kotlin.time.Duration.Companion.hours
  * Backup observations for the notification timeline. Flutter distinguishes
  * running, successful, warning, failed and unknown task results, and records
  * coverage separately because a bounded task list is not proof that no backup
- * exists. This port has the same distinction but only the `/cluster/tasks`
- * evidence it can actually read; the per-node audited coverage observer is
- * still unported.
+ * exists. Tasks come from `/cluster/tasks`; coverage comes from the bounded
+ * per-node audit in [com.prady.proxmie.data.companion.BackupCoverageAuditor],
+ * so an unreadable node never becomes a clean bill of health.
  */
 fun backupObservations(
     connectionId: String,

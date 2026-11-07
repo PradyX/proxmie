@@ -85,6 +85,11 @@ class FakeProxmoxTransport(
     var diskSmartPayload: Any? = null
     var backupTasksPayload: Any? = null
     var backupTasksCalls = 0
+    var nodeBackupTasksPayload: Any? = null
+    /** Optional per-page overrides keyed by `source:start`. */
+    var nodeBackupTasksPages: Map<String, Any?> = emptyMap()
+    var failNodeBackupTasks: ConnectionFailure? = null
+    var nodeBackupTasksCalls = 0
     var guestActivityPayload: Any? = null
     var failGuestActivity: ConnectionFailure? = null
     var guestActivityCalls = 0
@@ -326,6 +331,23 @@ class FakeProxmoxTransport(
         backupTasksCalls++
         guard()
         return backupTasksPayload
+    }
+
+    override suspend fun nodeBackupTasks(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        source: String,
+        start: Int,
+        limit: Int,
+        since: Instant,
+        until: Instant,
+    ): Any? {
+        nodeBackupTasksCalls++
+        failNodeBackupTasks?.let { throw it }
+        guard()
+        return nodeBackupTasksPages["$source:$start"] ?: nodeBackupTasksPayload
     }
 
     override suspend fun guestActivity(

@@ -6,6 +6,7 @@ import com.prady.proxmie.domain.storage.BackupActivityRequests
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -114,6 +115,25 @@ class BackupActivityParserTest {
         assertTrue(report.partial)
         assertFailsWith<ConnectionFailure> { BackupActivityParser().parse(mapOf<String, Any?>()) }
         assertTrue(BackupActivityParser().parse(emptyList<Any?>()).activities.isEmpty())
+    }
+
+    @Test
+    fun nodePagesKeepTheirRowCountAndNeverHideForeignOrMixedRows() {
+        val parser = BackupActivityParser()
+        val page = parser.parsePage(listOf(task()), "pve")
+        assertEquals(1, page.rowCount)
+        assertFalse(page.partial)
+
+        assertTrue(parser.parsePage(listOf(task()), "pve2").partial)
+        assertTrue(
+            parser.parsePage(
+                listOf(task(), mapOf("type" to "qmstart", "upid" to "ignored")),
+                "pve",
+            ).partial,
+        )
+        assertFailsWith<ConnectionFailure> {
+            parser.parsePage((0..50).map { task() }, "pve")
+        }
     }
 
     @Test

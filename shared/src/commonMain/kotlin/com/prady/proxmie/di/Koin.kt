@@ -99,7 +99,10 @@ fun appModules() = module {
     single { com.prady.proxmie.data.companion.VisitMarkerStore(store = get()) }
     single { com.prady.proxmie.data.companion.JournalEvidenceStore() }
     single<com.prady.proxmie.data.companion.BackupEvidenceSource> {
-        com.prady.proxmie.data.companion.BackupEvidenceRepository(get(), get(), get())
+        val inventory = get<com.prady.proxmie.data.inventory.InventoryReadCoordinator>()
+        com.prady.proxmie.data.companion.BackupEvidenceRepository(get(), get(), get()) {
+            inventory.latest.value?.inventory
+        }
     }
     single { com.prady.proxmie.data.notifications.AlertStore(store = get()) }
     single<com.prady.proxmie.data.connections.ConnectionRemover> {

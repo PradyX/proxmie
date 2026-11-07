@@ -57,7 +57,15 @@ data class BriefBackupTask(
     val guestId: Long? = null,
 )
 
-data class BriefBackupCoverage(val complete: Boolean)
+data class BriefBackupCoverage(
+    val complete: Boolean,
+    /** The node this history window belongs to, when the reader audited one. */
+    val node: String? = null,
+    /** Oldest task start the bounded window reached, when known. */
+    val from: Instant? = null,
+    /** End of the audited window; never later than the evidence's check time. */
+    val through: Instant? = null,
+)
 
 /**
  * Builds the brief from collected evidence only. The backup window is a day;

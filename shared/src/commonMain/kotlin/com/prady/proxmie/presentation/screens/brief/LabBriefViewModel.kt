@@ -43,8 +43,8 @@ data class LabBriefUiState(
  * failed clear puts the previous marker back rather than showing a marker
  * that was not actually removed.
  *
- * Backup evidence is read from the same cluster task cache as the Backups
- * screen on each fresh inventory tick, scoped to one connection. Journal
+ * Backup evidence is read from the cluster task cache plus the bounded per-node
+ * coverage audit on each fresh inventory tick, scoped to one connection. Journal
  * evidence is whatever the journal screen last observed for this connection;
  * Home never runs a journal read of its own.
  */

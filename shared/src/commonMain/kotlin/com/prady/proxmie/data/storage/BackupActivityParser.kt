@@ -5,14 +5,15 @@ import com.prady.proxmie.domain.connections.ConnectionProblem
 import com.prady.proxmie.domain.storage.BackupActivity
 import com.prady.proxmie.domain.storage.BackupActivityOutcome
 import com.prady.proxmie.domain.storage.BackupActivityReport
+import com.prady.proxmie.domain.storage.BackupTaskPage
 import com.prady.proxmie.domain.storage.StorageTarget
 import kotlin.math.floor
 import kotlin.time.Instant
 
 /**
- * The cluster's recent task cache is not a complete backup history. Only
- * `vzdump` rows are kept; the initiating user, task logs and raw error text are
- * deliberately not copied.
+ * Cluster task caches and one-node task pages are not a complete backup
+ * history. Only `vzdump` rows are kept; the initiating user, task logs and raw
+ * error text are deliberately not copied.
  */
 class BackupActivityParser {
     private var invalidFields = 0
@@ -66,6 +67,23 @@ class BackupActivityParser {
             activities = activities,
             skippedRows = skippedRows,
             invalidFields = invalidFields,
+        )
+    }
+
+    /**
+     * One node-scoped page. Unlike the cluster cache, every row must belong to
+     * the requested node and the raw row count is retained for the next cursor.
+     * Any unreadable row makes the page partial; it never disappears silently.
+     */
+    fun parsePage(value: Any?, node: String): BackupTaskPage {
+        if (value !is List<*> || value.size > PAGE_LIMIT) throw invalidPage()
+        val report = parse(value)
+        val nonBackup = value.count { row -> row !is Map<*, *> || row["type"] != "vzdump" }
+        val foreign = report.activities.any { it.node != node }
+        return BackupTaskPage(
+            tasks = report.activities,
+            rowCount = value.size,
+            partial = report.partial || foreign || nonBackup > 0,
         )
     }
 
@@ -131,9 +149,15 @@ class BackupActivityParser {
         "The server did not return valid recent backup activity. Try refreshing the activity list.",
     )
 
+    private fun invalidPage() = ConnectionFailure(
+        ConnectionProblem.response,
+        "Backup task evidence is incomplete. Its outcome and history coverage remain unknown.",
+    )
+
     private companion object {
         private val CONTROL = Regex("""[\x00-\x1f\x7f]""")
         private val WARNINGS = Regex("""^WARNINGS: [0-9]+$""")
         private const val MAX_SAFE_INTEGER = 9_007_199_254_740_991.0
+        private const val PAGE_LIMIT = 50
     }
 }

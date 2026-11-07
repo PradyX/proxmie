@@ -346,6 +346,34 @@ class KtorProxmoxTransport(
         )[shape.path]
     }
 
+    override suspend fun nodeBackupTasks(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        source: String,
+        start: Int,
+        limit: Int,
+        since: Instant,
+        until: Instant,
+    ): Any? {
+        val safe = requireNode(node)
+        if (source != "active" && source != "archive" ||
+            start !in 0..10_000 ||
+            limit !in 1..50 ||
+            since > until
+        ) {
+            throw ConnectionFailure(
+                ConnectionProblem.response,
+                "Backup task evidence is incomplete. Its outcome and history coverage remain unknown.",
+            )
+        }
+        val path = "nodes/$safe/tasks?typefilter=vzdump&source=$source&start=$start" +
+            "&limit=$limit&since=${since.toEpochMilliseconds() / 1000}" +
+            "&until=${until.toEpochMilliseconds() / 1000}"
+        return request(address, token, certificate, listOf(path))[path]
+    }
+
     override suspend fun guestActivity(
         address: ServerAddress,
         token: RequestAuthentication,
