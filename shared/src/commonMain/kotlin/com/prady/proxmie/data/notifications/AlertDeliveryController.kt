@@ -2,6 +2,7 @@ package com.prady.proxmie.data.notifications
 
 import com.prady.proxmie.core.common.DispatcherProvider
 import com.prady.proxmie.data.connections.LiveConnectionController
+import com.prady.proxmie.domain.notifications.AlertBackgroundReport
 import com.prady.proxmie.domain.notifications.AlertBackgroundScheduler
 import com.prady.proxmie.domain.notifications.AlertDeliveryPreferences
 import com.prady.proxmie.domain.notifications.AlertNotificationDelivery
@@ -30,8 +31,16 @@ data class AlertDeliveryState(
     val permission: Boolean = false,
     val busy: Boolean = false,
     val backgroundScheduled: Boolean = false,
+    /** Last check record for the current saved server, if one was ever persisted. */
+    val lastCheck: AlertBackgroundReport? = null,
+    /** The persisted check status could not be read; Refresh status can retry. */
+    val checkStatusError: Boolean = false,
     val problem: String? = null,
 )
+
+/** Hides a report that belongs to a different saved server. */
+fun AlertDeliveryState.lastCheckFor(connectionId: String?): AlertBackgroundReport? =
+    lastCheck?.takeIf { connectionId != null && it.connectionId == connectionId }
 
 /**
  * Restores and edits the system-delivery record, requests permission when the
@@ -44,6 +53,7 @@ class AlertDeliveryController(
     private val native: AlertNotificationDelivery,
     private val live: LiveConnectionController,
     private val scheduler: AlertBackgroundScheduler,
+    private val reports: AlertBackgroundReportStore,
     private val capabilities: AlertPlatformCapabilities,
     private val dispatchers: DispatcherProvider,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatchers.default),
@@ -107,6 +117,7 @@ class AlertDeliveryController(
             val saved = live.state.value.saved
             if (saved != null) adopt(saved)
             repairSchedule()
+            refreshCheckStatus()
         }
     }
 
@@ -264,12 +275,33 @@ class AlertDeliveryController(
         runCatching { native.openSettings() }
     }
 
+    /**
+     * Re-reads the persisted last-check record. The reference's Refresh check
+     * status only invalidates its store provider; it never starts a check.
+     */
+    suspend fun refreshCheckStatus() {
+        if (!_state.value.ready) return
+        try {
+            val report = reports.load()
+            _state.value = _state.value.copy(
+                lastCheck = report?.takeIf { it.connectionId == live.state.value.saved?.id },
+                checkStatusError = false,
+            )
+        } catch (_: Exception) {
+            _state.value = _state.value.copy(
+                lastCheck = null,
+                checkStatusError = true,
+            )
+        }
+    }
+
     suspend fun checkNow() {
         val current = _state.value
         if (!current.ready || current.busy || !current.preferences.backgroundEnabled) return
         _state.value = current.copy(busy = true, problem = null)
         try {
             scheduler.checkNow()
+            refreshCheckStatus()
             _state.value = _state.value.copy(
                 busy = false,
                 problem = if (scheduler.supported) null else {
@@ -288,12 +320,16 @@ class AlertDeliveryController(
         val saved = connection.saved
         if (saved == null) {
             if (seenConnection != null && !connection.busy) turnOffForConnection()
+            _state.value = _state.value.copy(lastCheck = null, checkStatusError = false)
             return
         }
         val changed = seenConnection != null && seenConnection != saved.id
         seenConnection = saved.id
         if (!restored) return
-        if (changed) turnOffForConnection()
+        if (changed) {
+            turnOffForConnection()
+            _state.value = _state.value.copy(lastCheck = null, checkStatusError = false)
+        }
         adopt(saved)
     }
 

@@ -1,6 +1,7 @@
 package com.prady.proxmie.presentation.screens.notifications
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.data.notifications.AlertDeliveryController
 import com.prady.proxmie.data.notifications.AlertDeliveryState
+import com.prady.proxmie.data.notifications.lastCheckFor
 import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.companion.AddressKind
@@ -44,6 +48,7 @@ import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.SavedConnection
 import com.prady.proxmie.domain.notifications.AlertDeliveryPreferences
 import com.prady.proxmie.domain.notifications.HealthPolicy
+import com.prady.proxmie.domain.notifications.resultLabel
 import com.prady.proxmie.domain.notifications.NotificationCategory
 import com.prady.proxmie.domain.notifications.NotificationPreferences
 import com.prady.proxmie.domain.notifications.NotificationSeverity
@@ -74,25 +79,42 @@ fun NotificationPreferencesScreen(
     val delivery by deliveryController.state.collectAsStateWithLifecycle()
     val connection by live.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(connection.saved) { viewModel.bind(connection.saved) }
 
-    PushedPage(title = "Alert preferences", onBack = onBack) { padding ->
-        NotificationPreferencesContent(
-            state = state,
-            delivery = delivery,
-            onUpdate = viewModel::update,
-            onSystemAlerts = { enabled -> scope.launch { deliveryController.setEnabled(enabled) } },
-            onBackgroundMonitoring = { enabled ->
-                scope.launch { deliveryController.setBackgroundEnabled(enabled) }
-            },
-            onBackgroundInterval = { minutes ->
-                scope.launch { deliveryController.setBackgroundInterval(minutes) }
-            },
-            onPreview = { scope.launch { deliveryController.preview() } },
-            onRefreshPermission = { scope.launch { deliveryController.refreshPermission() } },
-            onOpenSettings = { scope.launch { deliveryController.openSettings() } },
-            onCheckNow = { scope.launch { deliveryController.checkNow() } },
-            modifier = Modifier.padding(padding),
+    Box(Modifier.fillMaxSize()) {
+        PushedPage(title = "Alert preferences", onBack = onBack) { padding ->
+            NotificationPreferencesContent(
+                state = state,
+                delivery = delivery,
+                onUpdate = viewModel::update,
+                onSystemAlerts = { enabled -> scope.launch { deliveryController.setEnabled(enabled) } },
+                onBackgroundMonitoring = { enabled ->
+                    scope.launch { deliveryController.setBackgroundEnabled(enabled) }
+                },
+                onBackgroundInterval = { minutes ->
+                    scope.launch { deliveryController.setBackgroundInterval(minutes) }
+                },
+                onPreview = { scope.launch { deliveryController.preview() } },
+                onRefreshPermission = { scope.launch { deliveryController.refreshPermission() } },
+                onOpenSettings = { scope.launch { deliveryController.openSettings() } },
+                onRefreshCheckStatus = { scope.launch { deliveryController.refreshCheckStatus() } },
+                onCheckNow = {
+                    scope.launch {
+                        deliveryController.checkNow()
+                        snackbarHostState.showSnackbar(
+                            deliveryController.state.value.problem
+                                ?: "Background check requested. Android will run it when " +
+                                "network access is available; refresh the status to see the result.",
+                        )
+                    }
+                },
+                modifier = Modifier.padding(padding),
+            )
+        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 }
@@ -108,6 +130,7 @@ fun NotificationPreferencesContent(
     onPreview: () -> Unit = {},
     onRefreshPermission: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onRefreshCheckStatus: () -> Unit = {},
     onCheckNow: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -188,6 +211,7 @@ fun NotificationPreferencesContent(
             onPreview = onPreview,
             onRefreshPermission = onRefreshPermission,
             onOpenSettings = onOpenSettings,
+            onRefreshCheckStatus = onRefreshCheckStatus,
             onCheckNow = onCheckNow,
         )
 
@@ -441,6 +465,7 @@ private fun SystemAlertDeliveryCard(
     onPreview: () -> Unit,
     onRefreshPermission: () -> Unit,
     onOpenSettings: () -> Unit,
+    onRefreshCheckStatus: () -> Unit,
     onCheckNow: () -> Unit,
 ) {
     val preferences = delivery.preferences
@@ -556,12 +581,36 @@ private fun SystemAlertDeliveryCard(
         )
         if (capabilities.periodicWorker) {
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onCheckNow,
-                enabled = delivery.ready &&
-                    !delivery.busy &&
-                    preferences.backgroundEnabled,
-            ) { Text("Check now") }
+            Text(
+                when {
+                    delivery.checkStatusError ->
+                        "The last check status could not be read. Refresh the status to try again."
+                    delivery.lastCheckFor(saved.id) != null -> {
+                        val report = delivery.lastCheckFor(saved.id)!!
+                        "Last background check: ${checkTimeLabel(report.checkedAt)} " +
+                            "· ${report.outcome.resultLabel()}"
+                    }
+                    else -> "No background check has been recorded yet."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (delivery.checkStatusError) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(
+                    onClick = onCheckNow,
+                    enabled = delivery.ready &&
+                        !delivery.busy &&
+                        preferences.backgroundEnabled,
+                ) { Text("Check now") }
+                TextButton(onClick = onRefreshCheckStatus) {
+                    Text("Refresh check status")
+                }
+            }
         }
         Text(
             when {
@@ -580,6 +629,9 @@ private fun SystemAlertDeliveryCard(
         )
     }
 }
+
+private fun checkTimeLabel(instant: Instant): String =
+    instant.toString().replace('T', ' ').removeSuffix("Z") + " UTC"
 
 private fun backgroundStatus(
     saved: com.prady.proxmie.domain.connections.SavedConnection,

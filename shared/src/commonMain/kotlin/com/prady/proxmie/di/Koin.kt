@@ -91,6 +91,7 @@ fun appModules() = module {
             alerts = get(),
             preferences = get(),
             delivery = get(),
+            reports = get(),
             history = get(),
             restoreJournal = get(),
             presets = get(),
@@ -98,6 +99,12 @@ fun appModules() = module {
     }
     single<com.prady.proxmie.data.notifications.AlertDeliveryStore> {
         com.prady.proxmie.data.notifications.SecureAlertDeliveryStore(
+            storage = get(),
+            json = get(),
+        )
+    }
+    single<com.prady.proxmie.data.notifications.AlertBackgroundReportStore> {
+        com.prady.proxmie.data.notifications.SecureAlertBackgroundReportStore(
             storage = get(),
             json = get(),
         )
@@ -125,6 +132,7 @@ fun appModules() = module {
             native = get(named("nativeAlertDelivery")),
             live = get(),
             scheduler = get(),
+            reports = get(),
             capabilities = get(),
             dispatchers = get(),
         )
@@ -139,6 +147,7 @@ fun appModules() = module {
             backupSource = get(),
             nativeDelivery = get(named("nativeAlertDelivery")),
             deliveryStore = get(),
+            reports = get(),
             dispatchers = get(),
         )
     }

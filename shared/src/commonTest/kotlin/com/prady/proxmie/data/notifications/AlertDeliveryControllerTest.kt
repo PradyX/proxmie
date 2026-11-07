@@ -8,6 +8,8 @@ import com.prady.proxmie.data.connections.SecureConnectionStore
 import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.ApiToken
+import com.prady.proxmie.domain.notifications.AlertBackgroundReport
+import com.prady.proxmie.domain.notifications.AlertBackgroundReportOutcome
 import com.prady.proxmie.domain.notifications.AlertBackgroundScheduler
 import com.prady.proxmie.domain.notifications.AlertDeliveryPreferences
 import com.prady.proxmie.domain.notifications.AlertNotification
@@ -22,7 +24,9 @@ import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 private class ControllerStorage : SecureStorage {
     private val values = mutableMapOf<String, String>()
@@ -60,6 +64,24 @@ private class ControllerNative : AlertNotificationDelivery {
     override suspend fun preview() = Unit
     override suspend fun cancelAll() {
         cancellations++
+    }
+}
+
+private class ControllerReports : AlertBackgroundReportStore {
+    var report: AlertBackgroundReport? = null
+    var fail = false
+
+    override suspend fun load(): AlertBackgroundReport? {
+        if (fail) throw IllegalStateException("unreadable")
+        return report
+    }
+
+    override suspend fun save(report: AlertBackgroundReport) {
+        this.report = report
+    }
+
+    override suspend fun remove() {
+        report = null
     }
 }
 
@@ -124,6 +146,7 @@ class AlertDeliveryControllerTest {
             native = native,
             live = live,
             scheduler = scheduler,
+            reports = ControllerReports(),
             capabilities = controllerCapabilities(),
             dispatchers = ControllerDispatchers,
             scope = this,
@@ -155,6 +178,7 @@ class AlertDeliveryControllerTest {
             native = native,
             live = live,
             scheduler = scheduler,
+            reports = ControllerReports(),
             capabilities = controllerCapabilities(),
             dispatchers = ControllerDispatchers,
             scope = this,
@@ -183,6 +207,7 @@ class AlertDeliveryControllerTest {
             native = native,
             live = live,
             scheduler = scheduler,
+            reports = ControllerReports(),
             capabilities = controllerCapabilities(),
             dispatchers = ControllerDispatchers,
             scope = this,
@@ -202,5 +227,162 @@ class AlertDeliveryControllerTest {
         assertTrue(scheduler.cancellations >= 1)
         assertFalse(controller.state.value.backgroundScheduled)
         controller.stop()
+    }
+
+    @Test
+    fun refreshCheckStatusReadsTheRecordWithoutScheduling() = runTest {
+        val store = ControllerDeliveryStore()
+        val native = ControllerNative()
+        val scheduler = ControllerScheduler()
+        val live = controllerLive()
+        val reports = ControllerReports()
+        val controller = AlertDeliveryController(
+            store = store,
+            native = native,
+            live = live,
+            scheduler = scheduler,
+            reports = reports,
+            capabilities = controllerCapabilities(),
+            dispatchers = ControllerDispatchers,
+            scope = this,
+        )
+        controller.start()
+        advanceUntilIdle()
+        val owner = live.state.value.saved!!.id
+        val checkedAt = Instant.parse("2026-11-06T12:00:00Z")
+        reports.report = AlertBackgroundReport(
+            connectionId = owner,
+            checkedAt = checkedAt,
+            outcome = AlertBackgroundReportOutcome.Partial,
+        )
+
+        controller.refreshCheckStatus()
+
+        assertEquals(checkedAt, controller.state.value.lastCheck?.checkedAt)
+        assertEquals(AlertBackgroundReportOutcome.Partial, controller.state.value.lastCheck?.outcome)
+        assertEquals(0, scheduler.checks)
+        controller.stop()
+    }
+
+    @Test
+    fun refreshCheckStatusCanRecoverAfterAnUnreadableRecord() = runTest {
+        val store = ControllerDeliveryStore()
+        val native = ControllerNative()
+        val live = controllerLive()
+        val reports = ControllerReports().apply { fail = true }
+        val controller = AlertDeliveryController(
+            store = store,
+            native = native,
+            live = live,
+            scheduler = ControllerScheduler(),
+            reports = reports,
+            capabilities = controllerCapabilities(),
+            dispatchers = ControllerDispatchers,
+            scope = this,
+        )
+        controller.start()
+        advanceUntilIdle()
+        assertTrue(controller.state.value.checkStatusError)
+        assertNull(controller.state.value.lastCheck)
+
+        reports.fail = false
+        reports.report = AlertBackgroundReport(
+            connectionId = live.state.value.saved!!.id,
+            checkedAt = Instant.parse("2026-11-06T12:00:00Z"),
+            outcome = AlertBackgroundReportOutcome.SignIn,
+        )
+        controller.refreshCheckStatus()
+
+        assertFalse(controller.state.value.checkStatusError)
+        assertEquals(AlertBackgroundReportOutcome.SignIn, controller.state.value.lastCheck?.outcome)
+        controller.stop()
+    }
+
+    @Test
+    fun permissionDenialAndTurningAlertsOffDoNotDiscardTheLastCheck() = runTest {
+        val store = ControllerDeliveryStore()
+        val native = ControllerNative().apply { granted = false }
+        val live = controllerLive()
+        val owner = live.state.value.saved!!.id
+        val reports = ControllerReports().apply {
+            report = AlertBackgroundReport(
+                connectionId = owner,
+                checkedAt = Instant.parse("2026-11-06T12:00:00Z"),
+                outcome = AlertBackgroundReportOutcome.Checked,
+            )
+        }
+        val controller = AlertDeliveryController(
+            store = store,
+            native = native,
+            live = live,
+            scheduler = ControllerScheduler(),
+            reports = reports,
+            capabilities = controllerCapabilities(),
+            dispatchers = ControllerDispatchers,
+            scope = this,
+        )
+        controller.start()
+        advanceUntilIdle()
+        assertEquals(owner, controller.state.value.lastCheck?.connectionId)
+        assertFalse(controller.state.value.permission)
+
+        controller.setEnabled(false)
+        advanceUntilIdle()
+
+        assertEquals(owner, controller.state.value.lastCheck?.connectionId)
+        assertEquals(AlertBackgroundReportOutcome.Checked, controller.state.value.lastCheck?.outcome)
+        controller.stop()
+    }
+
+    @Test
+    fun checkNowSchedulesAndThenRefreshesThePersistedRecord() = runTest {
+        val store = ControllerDeliveryStore()
+        val native = ControllerNative()
+        val scheduler = ControllerScheduler()
+        val live = controllerLive()
+        val owner = live.state.value.saved!!.id
+        val checkedAt = Instant.parse("2026-11-06T12:00:00Z")
+        val reports = ControllerReports()
+        val controller = AlertDeliveryController(
+            store = store,
+            native = native,
+            live = live,
+            scheduler = scheduler,
+            reports = reports,
+            capabilities = controllerCapabilities(),
+            dispatchers = ControllerDispatchers,
+            scope = this,
+        )
+        controller.start()
+        advanceUntilIdle()
+        controller.setBackgroundEnabled(true)
+        advanceUntilIdle()
+        reports.report = AlertBackgroundReport(
+            connectionId = owner,
+            checkedAt = checkedAt,
+            outcome = AlertBackgroundReportOutcome.Failed,
+        )
+
+        controller.checkNow()
+        advanceUntilIdle()
+
+        assertEquals(1, scheduler.checks)
+        assertEquals(checkedAt, controller.state.value.lastCheck?.checkedAt)
+        assertEquals(AlertBackgroundReportOutcome.Failed, controller.state.value.lastCheck?.outcome)
+        controller.stop()
+    }
+
+    @Test
+    fun aReportForAnotherSavedServerIsNotShown() {
+        val state = AlertDeliveryState(
+            lastCheck = AlertBackgroundReport(
+                connectionId = "server-" + "b".repeat(32),
+                checkedAt = Instant.parse("2026-11-06T12:00:00Z"),
+                outcome = AlertBackgroundReportOutcome.Checked,
+            ),
+        )
+
+        assertNull(state.lastCheckFor("server-" + "a".repeat(32)))
+        assertEquals(AlertBackgroundReportOutcome.Checked, state.lastCheckFor("server-" + "b".repeat(32))?.outcome)
     }
 }

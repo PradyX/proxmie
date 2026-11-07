@@ -58,6 +58,8 @@ data class AlertMonitorState(
     val loading: Boolean = false,
     val evaluatedAt: Instant? = null,
     val problem: String? = null,
+    /** Whether the latest monitor tick had a fresh inventory answer. */
+    val inventoryFresh: Boolean? = null,
     /** Last backup evidence read for this connection; feeds the backup widget. */
     val backup: BackupEvidence? = null,
 )
@@ -165,6 +167,7 @@ class AlertMonitor(
                     lastResolveMissing = false
                     lastInventoryFailure = null
                     evaluate(connection, snapshot = null, resolveMissing = false)
+                    _state.update { it.copy(inventoryFresh = false) }
                 }
             }
         }
@@ -219,7 +222,7 @@ class AlertMonitor(
         backupEvidence = null
         backupInventory = null
         backupLoading = false
-        _state.value = AlertMonitorState(saved = saved, loading = true)
+        _state.value = AlertMonitorState(saved = saved, loading = true, inventoryFresh = null)
         val loadedPreferences = try {
             preferencesStore.load(saved.id)
         } catch (_: Exception) {
@@ -273,6 +276,7 @@ class AlertMonitor(
             lastResolveMissing = false
             backupLoading = false
             evaluate(connection, snapshot = null, resolveMissing = false)
+            _state.update { it.copy(inventoryFresh = false) }
             return
         }
         val result = try {
@@ -292,6 +296,7 @@ class AlertMonitor(
         when (result) {
             is Result.Success -> {
                 val snapshot = result.data.inventory
+                val fresh = !result.data.stale
                 if (result.data.stale) {
                     lastSnapshot = null
                     lastResolveMissing = false
@@ -303,6 +308,7 @@ class AlertMonitor(
                     readBackup(saved, snapshot)
                 }
                 evaluate(connection, lastSnapshot, lastResolveMissing)
+                _state.update { it.copy(inventoryFresh = fresh) }
             }
 
             is Result.Error -> {
@@ -314,6 +320,7 @@ class AlertMonitor(
                     result.message.asRawString(),
                 )
                 evaluate(connection, snapshot = null, resolveMissing = false)
+                _state.update { it.copy(inventoryFresh = false) }
             }
 
             is Result.Loading -> Unit
@@ -326,6 +333,7 @@ class AlertMonitor(
                     "The cluster read could not be completed.",
                 )
                 evaluate(connection, snapshot = null, resolveMissing = false)
+                _state.update { it.copy(inventoryFresh = false) }
             }
         }
     }

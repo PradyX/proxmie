@@ -86,9 +86,9 @@ fun NotificationsContent(
                 )
                 Text(
                     "Saved preferences decide what appears here. Alerts are evaluated while " +
-                        "Proxmie is running, including when this screen is closed. Android posts " +
-                        "system notifications when notification permission is allowed; desktop " +
-                        "and iOS keep alerts in-app only. Checks stop when the app process stops.",
+                        "Proxmie is running, including when this screen is closed. Android also " +
+                        "schedules background checks. Desktop and iOS evaluate only while the app " +
+                        "is running. System notifications follow the opt-in and permission state.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
