@@ -4,6 +4,7 @@ import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.inventory.LiveInventory
 import com.prady.proxmie.domain.inventory.LiveNode
+import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.domain.storage.StorageMount
 
 /**
@@ -21,6 +22,12 @@ data class NodeDetailInventory(
     val fresh: Boolean,
 ) {
     val nodeVisible: Boolean get() = node != null
+
+    /**
+     * A fresh cluster read is not enough for a power action: an offline node's
+     * rows are last known even when the surrounding inventory read succeeded.
+     */
+    val actionsFresh: Boolean get() = fresh && node?.status == NodeStatus.online
 
     companion object {
         /**

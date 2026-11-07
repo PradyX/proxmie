@@ -1,9 +1,11 @@
 package com.prady.proxmie.presentation.screens.nodes
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +22,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,13 +31,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.companion.shortLabel
 import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.domain.monitoring.NodeStatusDetail
+import com.prady.proxmie.domain.operations.GuestAction
+import com.prady.proxmie.domain.operations.GuestActionRules
+import com.prady.proxmie.domain.operations.GuestTarget
+import com.prady.proxmie.domain.operations.OperationPhase
+import com.prady.proxmie.domain.operations.label
 import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.components.PushedPage
@@ -45,7 +56,12 @@ import com.prady.proxmie.presentation.screens.inventory.bytes
 import com.prady.proxmie.presentation.screens.inventory.memory
 import com.prady.proxmie.presentation.screens.inventory.percent
 import com.prady.proxmie.presentation.screens.inventory.uptime
+import com.prady.proxmie.presentation.screens.operations.GuestActionConfirmationDialog
+import com.prady.proxmie.presentation.screens.operations.GuestActionsUiState
+import com.prady.proxmie.presentation.screens.operations.GuestActionsViewModel
+import com.prady.proxmie.presentation.screens.operations.GuestOperationReceipt
 import com.prady.proxmie.presentation.theme.ProxmieTheme
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
@@ -65,14 +81,27 @@ fun NodeDetailScreen(
     onAllStorage: () -> Unit = {},
     viewModel: NodeDetailViewModel = koinViewModel(),
     inventoryViewModel: InventoryViewModel = koinViewModel(),
+    actionsViewModel: GuestActionsViewModel = koinViewModel(),
+    live: LiveConnectionController = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
+    val actions by actionsViewModel.uiState.collectAsStateWithLifecycle()
+    val liveState by live.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(node) { viewModel.load(node) }
     DisposableEffect(inventoryViewModel) {
         inventoryViewModel.startMonitoring()
         onDispose { inventoryViewModel.stopMonitoring() }
+    }
+    // Flutter refreshes the inventory when a followed task settles so the
+    // roster and its running/stopped counts stop showing the old power state.
+    LaunchedEffect(actions.operation?.phase) {
+        if (actions.operation?.phase == OperationPhase.succeeded ||
+            actions.operation?.phase == OperationPhase.failed
+        ) {
+            inventoryViewModel.refreshNow()
+        }
     }
 
     PushedPage(
@@ -94,6 +123,16 @@ fun NodeDetailScreen(
             onGuests = onGuests,
             onStorage = onStorage,
             onAllStorage = onAllStorage,
+            actions = actions,
+            hasPowerFor = { guestId ->
+                GuestActionRules.powerGranted(liveState.verification, guestId)
+            },
+            onAction = { guest, action ->
+                actionsViewModel.requestAction(guest, action, inventory.fresh)
+            },
+            onConfirm = actionsViewModel::confirm,
+            onDismissPreparation = actionsViewModel::dismissPreparation,
+            onDismissReceipt = actionsViewModel::dismissReceipt,
             modifier = Modifier.padding(padding),
         )
     }
@@ -110,6 +149,12 @@ fun NodeDetailContent(
     onGuests: () -> Unit = {},
     onStorage: (String) -> Unit = {},
     onAllStorage: () -> Unit = {},
+    actions: GuestActionsUiState = GuestActionsUiState(),
+    hasPowerFor: (Long) -> Boolean = { false },
+    onAction: (LiveGuest, GuestAction) -> Unit = { _, _ -> },
+    onConfirm: () -> Unit = {},
+    onDismissPreparation: () -> Unit = {},
+    onDismissReceipt: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val detail = state.detail
@@ -153,6 +198,19 @@ fun NodeDetailContent(
                     Text("Not current", style = MaterialTheme.typography.titleSmall)
                     Text(message, style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = onRetry) { Text("Try again") }
+                }
+            }
+        }
+        actions.failure?.let { message ->
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("This action did not complete", style = MaterialTheme.typography.titleSmall)
+                    Text(message, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -244,8 +302,11 @@ fun NodeDetailContent(
                 )
                 NodeGuestsCard(
                     inventory = nodeInventory,
+                    actions = actions,
+                    hasPowerFor = hasPowerFor,
                     onGuests = onGuests,
                     onGuestClick = onGuestClick,
+                    onAction = onAction,
                 )
             }
         }
@@ -256,6 +317,10 @@ fun NodeDetailContent(
                 NodeRow("Kernel", detail.kernelVersion ?: UNAVAILABLE)
                 NodeRow("Proxmox VE", detail.pveVersion ?: UNAVAILABLE)
             }
+        }
+
+        actions.operation?.let { operation ->
+            GuestOperationReceipt(operation, onDismiss = onDismissReceipt)
         }
 
         Card(Modifier.fillMaxWidth()) {
@@ -269,6 +334,14 @@ fun NodeDetailContent(
                 TextButton(onClick = onJournal) { Text("View journal") }
             }
         }
+    }
+
+    actions.prepared?.let { prepared ->
+        GuestActionConfirmationDialog(
+            prepared = prepared,
+            onConfirm = onConfirm,
+            onDismiss = onDismissPreparation,
+        )
     }
 }
 
@@ -425,8 +498,11 @@ private fun NodeStorageRow(mount: StorageMount, onClick: () -> Unit) {
 @Composable
 private fun NodeGuestsCard(
     inventory: NodeDetailInventory,
+    actions: GuestActionsUiState,
+    hasPowerFor: (Long) -> Boolean,
     onGuests: () -> Unit,
     onGuestClick: (String) -> Unit,
+    onAction: (LiveGuest, GuestAction) -> Unit,
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -458,8 +534,11 @@ private fun NodeGuestsCard(
                 if (index > 0) HorizontalDivider()
                 NodeGuestRow(
                     guest = guest,
-                    fresh = inventory.fresh,
+                    fresh = inventory.actionsFresh,
+                    hasPower = hasPowerFor(guest.id),
+                    actions = actions,
                     onClick = { onGuestClick(guest.key) },
+                    onAction = { onAction(guest, it) },
                 )
             }
         }
@@ -467,59 +546,139 @@ private fun NodeGuestsCard(
 }
 
 @Composable
-private fun NodeGuestRow(guest: LiveGuest, fresh: Boolean, onClick: () -> Unit) {
+private fun NodeGuestRow(
+    guest: LiveGuest,
+    fresh: Boolean,
+    hasPower: Boolean,
+    actions: GuestActionsUiState,
+    onClick: () -> Unit,
+    onAction: (GuestAction) -> Unit,
+) {
     val active = !guest.template && guest.status == GuestStatus.running
     val warning = !guest.template && guest.status == GuestStatus.unknown
     val status = if (guest.template) "template" else guest.status.name
     Column(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
+        Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(guest.name, style = MaterialTheme.typography.titleSmall)
+        Column(
+            Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(guest.name, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "${guest.kind.shortLabel} ${guest.id} · ${guest.node}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
-                    "${guest.kind.shortLabel} ${guest.id} · ${guest.node}",
-                    style = MaterialTheme.typography.bodySmall,
+                    status,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = when {
+                        warning -> MaterialTheme.colorScheme.error
+                        active -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+                Text("›", style = MaterialTheme.typography.bodyLarge)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NodeGuestStat(
+                    label = "CPU",
+                    value = if (active) percent(guest.metrics.cpu) else "—",
+                    modifier = Modifier.weight(1f),
+                )
+                NodeGuestStat(
+                    label = "Memory",
+                    value = if (active) memory(guest.metrics) else "Inactive",
+                    fraction = if (active) guest.metrics.memoryFraction else null,
+                    modifier = Modifier.weight(1f),
+                )
+                NodeGuestStat(
+                    label = "Root disk",
+                    value = bytes(guest.metrics.maxDisk),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (!fresh) {
+                Text(
+                    "Last known values; this guest is not reporting live.",
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Text(
-                status,
-                style = MaterialTheme.typography.labelSmall,
-                color = when {
-                    warning -> MaterialTheme.colorScheme.error
-                    active -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-            Text("›", style = MaterialTheme.typography.bodyLarge)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NodeGuestStat(
-                label = "CPU",
-                value = if (active) percent(guest.metrics.cpu) else "—",
-                modifier = Modifier.weight(1f),
+        NodeGuestQuickActions(
+            guest = guest,
+            fresh = fresh,
+            hasPower = hasPower,
+            actions = actions,
+            onAction = onAction,
+        )
+    }
+}
+
+/** The compact Start / graceful shutdown / restart row from Flutter's node page. */
+@Composable
+private fun NodeGuestQuickActions(
+    guest: LiveGuest,
+    fresh: Boolean,
+    hasPower: Boolean,
+    actions: GuestActionsUiState,
+    onAction: (GuestAction) -> Unit,
+) {
+    val blocker = GuestActionRules.blocker(
+        guest = guest,
+        fresh = fresh,
+        hasPower = hasPower,
+        busy = actions.busy,
+        blocked = actions.blocks,
+    )
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        GuestAction.entries.forEach { action ->
+            val availability = GuestActionRules.availability(
+                guest = guest,
+                action = action,
+                fresh = fresh,
+                hasPower = hasPower,
+                busy = actions.busy,
+                blocked = actions.blocks,
             )
-            NodeGuestStat(
-                label = "Memory",
-                value = if (active) memory(guest.metrics) else "Inactive",
-                fraction = if (active) guest.metrics.memoryFraction else null,
-                modifier = Modifier.weight(1f),
-            )
-            NodeGuestStat(
-                label = "Root disk",
-                value = bytes(guest.metrics.maxDisk),
-                modifier = Modifier.weight(1f),
-            )
+            val spinner = actions.inFlightFor(GuestTarget.fromGuest(guest).key) &&
+                (actions.pendingAction == action || actions.operation?.action == action)
+            OutlinedButton(
+                onClick = { onAction(action) },
+                enabled = availability.enabled,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                modifier = Modifier.semantics { contentDescription = availability.hint },
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (spinner) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.width(16.dp).height(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                    Text(action.label, style = MaterialTheme.typography.labelMedium)
+                }
+            }
         }
-        if (!fresh) {
-            Text(
-                "Last known values; this guest is not reporting live.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    }
+    blocker?.let {
+        Text(
+            it,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

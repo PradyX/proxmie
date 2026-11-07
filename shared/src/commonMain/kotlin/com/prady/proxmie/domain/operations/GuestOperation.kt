@@ -21,7 +21,7 @@ val GuestAction.label: String
     get() = when (this) {
         GuestAction.start -> "Start"
         GuestAction.shutdown -> "Graceful shutdown"
-        GuestAction.reboot -> "Restart"
+        GuestAction.reboot -> "Reboot"
     }
 
 val GuestAction.consequence: String
@@ -31,7 +31,10 @@ val GuestAction.consequence: String
             "This asks the VM or LXC to shut down cleanly. Its services will become " +
                 "unavailable. If it does not respond, Proxmie will not force it off."
         GuestAction.reboot ->
-            "This asks the VM or LXC to restart. Its services will be unavailable until it is back."
+            "This asks the guest to reboot and can apply pending configuration changes. " +
+                "Its services will be interrupted while it restarts. Proxmie tracks the " +
+                "server task and refreshes its status; if it does not respond, no forced " +
+                "reset is sent."
     }
 
 val GuestAction.requiredStatus: GuestStatus

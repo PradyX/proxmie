@@ -162,6 +162,35 @@ class NodeDetailInventoryTest {
     }
 
     @Test
+    fun anOfflineNodeNeverOffersFreshPowerActions() {
+        val inventory = snapshot(
+            nodes = listOf(node("pve1", NodeStatus.offline)),
+            guests = listOf(guest(100, "pve1", GuestStatus.running)),
+            mounts = emptyList(),
+        )
+
+        val model = NodeDetailInventory.from("pve1", inventory, fresh = true)!!
+
+        assertTrue(model.fresh)
+        assertFalse(model.actionsFresh)
+    }
+
+    @Test
+    fun aPartialReadStillAllowsActionsOnTheRowsItCouldRead() {
+        val inventory = snapshot(
+            nodes = listOf(node("pve1")),
+            guests = listOf(guest(100, "pve1", GuestStatus.running)),
+            mounts = emptyList(),
+            skippedRows = 1,
+        )
+
+        val model = NodeDetailInventory.from("pve1", inventory, fresh = true)!!
+
+        assertTrue(inventory.partial)
+        assertTrue(model.actionsFresh)
+    }
+
+    @Test
     fun staleInventoryIsCarriedAsLastKnown() {
         val inventory = snapshot(
             nodes = listOf(node("pve1", NodeStatus.offline)),

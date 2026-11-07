@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -33,15 +32,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.operations.GuestAction
-import com.prady.proxmie.domain.operations.GuestOperation
+import com.prady.proxmie.domain.operations.GuestActionRules
+import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
-import com.prady.proxmie.domain.operations.consequence
 import com.prady.proxmie.domain.operations.label
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.components.PushedPage
@@ -53,6 +55,7 @@ import com.prady.proxmie.presentation.screens.inventory.percent
 import com.prady.proxmie.presentation.screens.inventory.uptime
 import com.prady.proxmie.presentation.screens.storage.BackupJobsViewModel
 import com.prady.proxmie.presentation.theme.ProxmieTheme
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,9 +74,11 @@ fun GuestDetailScreen(
     pinsViewModel: GuestPinsViewModel = koinViewModel(),
     backupsViewModel: GuestBackupsViewModel = koinViewModel(),
     backupJobsViewModel: BackupJobsViewModel = koinViewModel(),
+    live: LiveConnectionController = koinInject(),
 ) {
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
     val actions by actionsViewModel.uiState.collectAsStateWithLifecycle()
+    val liveState by live.state.collectAsStateWithLifecycle()
     val pins by pinsViewModel.state.collectAsStateWithLifecycle()
     val backups by backupsViewModel.state.collectAsStateWithLifecycle()
     val jobs by backupJobsViewModel.state.collectAsStateWithLifecycle()
@@ -99,6 +104,15 @@ fun GuestDetailScreen(
     LaunchedEffect(backupsOpen, guest?.key, inventory.snapshot?.checkedAt, inventory.fresh) {
         if (backupsOpen) {
             guest?.let { backupsViewModel.bind(it, inventory.snapshot, inventory.fresh) }
+        }
+    }
+    // Flutter refreshes the inventory when a followed task settles, so the
+    // roster and header show the guest's new power state.
+    LaunchedEffect(actions.operation?.phase) {
+        if (actions.operation?.phase == OperationPhase.succeeded ||
+            actions.operation?.phase == OperationPhase.failed
+        ) {
+            inventoryViewModel.refreshNow()
         }
     }
 
@@ -129,7 +143,9 @@ fun GuestDetailScreen(
             onOpenBackups = { backupsOpen = true },
             pinned = guest.key in pins.pins,
             onTogglePin = { pinsViewModel.toggle(guest.connectionId, guest.routeId) },
-            onAction = { actionsViewModel.requestAction(guest, it) },
+            fresh = inventory.fresh,
+            hasPower = GuestActionRules.powerGranted(liveState.verification, guest.id),
+            onAction = { actionsViewModel.requestAction(guest, it, inventory.fresh) },
             onConfirm = actionsViewModel::confirm,
             onDismissPreparation = actionsViewModel::dismissPreparation,
             onDismissReceipt = actionsViewModel::dismissReceipt,
@@ -155,6 +171,8 @@ fun GuestDetailScreen(
 fun GuestDetailContent(
     guest: LiveGuest,
     actions: GuestActionsUiState,
+    fresh: Boolean = true,
+    hasPower: Boolean = true,
     onConsoleClick: () -> Unit = {},
     onConfigurationClick: () -> Unit = {},
     onScriptsClick: () -> Unit = {},
@@ -220,32 +238,61 @@ fun GuestDetailContent(
             }
         }
 
-        if (!guest.template && guest.lock == null) {
-            Text("Actions", style = MaterialTheme.typography.labelLarge)
-            val blocked = actions.busy || actions.blocks
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (guest.status == GuestStatus.stopped) {
+        Text("Actions", style = MaterialTheme.typography.labelLarge)
+        val blocked = actions.busy || actions.blocks
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            GuestAction.entries.forEach { action ->
+                val availability = GuestActionRules.availability(
+                    guest = guest,
+                    action = action,
+                    fresh = fresh,
+                    hasPower = hasPower,
+                    busy = actions.busy,
+                    blocked = actions.blocks,
+                )
+                val spinner = actions.inFlightFor(GuestTarget.fromGuest(guest).key) &&
+                    (actions.pendingAction == action || actions.operation?.action == action)
+                val content: @Composable () -> Unit = {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (spinner) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.widthIn(min = 16.dp, max = 16.dp)
+                                    .height(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        }
+                        Text(action.label)
+                    }
+                }
+                if (action == GuestAction.start) {
                     Button(
-                        onClick = { onAction(GuestAction.start) },
-                        enabled = !blocked,
-                    ) { Text(GuestAction.start.label) }
+                        onClick = { onAction(action) },
+                        enabled = availability.enabled,
+                        modifier = Modifier.semantics { contentDescription = availability.hint },
+                    ) { content() }
                 } else {
                     OutlinedButton(
-                        onClick = { onAction(GuestAction.reboot) },
-                        enabled = !blocked && guest.status == GuestStatus.running,
-                    ) { Text(GuestAction.reboot.label) }
-                    OutlinedButton(
-                        onClick = { onAction(GuestAction.shutdown) },
-                        enabled = !blocked && guest.status == GuestStatus.running,
-                    ) { Text(GuestAction.shutdown.label) }
+                        onClick = { onAction(action) },
+                        enabled = availability.enabled,
+                        modifier = Modifier.semantics { contentDescription = availability.hint },
+                    ) { content() }
                 }
             }
-            if (guest.status == GuestStatus.unknown) {
-                Text(
-                    "This guest's state is unknown, so no power action is offered.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+        }
+        GuestActionRules.detailIssue(guest, fresh, hasPower)?.let { issue ->
+            Text(issue, style = MaterialTheme.typography.bodySmall)
+        }
+        if (blocked) {
+            Text(
+                "Wait for the current check or review Activity.",
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
 
         Text("Manage", style = MaterialTheme.typography.labelLarge)
@@ -285,89 +332,16 @@ fun GuestDetailContent(
         }
 
         actions.operation?.let { operation ->
-            OperationReceipt(operation, onDismiss = onDismissReceipt)
+            GuestOperationReceipt(operation, onDismiss = onDismissReceipt)
         }
     }
 
     actions.prepared?.let { prepared ->
-        AlertDialog(
-            onDismissRequest = onDismissPreparation,
-            title = { Text("${prepared.action.label} ${prepared.guestName}?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(prepared.action.consequence)
-                    Text(
-                        "${prepared.serverName} · ${prepared.target.node} · ${prepared.target.apiKind} " +
-                            "${prepared.target.id}",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = onConfirm) { Text("${prepared.action.label} now") }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissPreparation) { Text("Cancel") }
-            },
+        GuestActionConfirmationDialog(
+            prepared = prepared,
+            onConfirm = onConfirm,
+            onDismiss = onDismissPreparation,
         )
-    }
-}
-
-@Composable
-private fun OperationReceipt(operation: GuestOperation, onDismiss: () -> Unit) {
-    val settled = operation.phase in setOf(
-        OperationPhase.succeeded,
-        OperationPhase.failed,
-        OperationPhase.rejected,
-        OperationPhase.resolved,
-    )
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = when (operation.phase) {
-                OperationPhase.succeeded -> MaterialTheme.colorScheme.secondaryContainer
-                OperationPhase.failed, OperationPhase.rejected -> MaterialTheme.colorScheme.errorContainer
-                else -> MaterialTheme.colorScheme.surfaceVariant
-            },
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!settled) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.widthIn(min = 16.dp, max = 16.dp).height(16.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(Modifier.widthIn(min = 8.dp))
-                }
-                Text(
-                    "${operation.action.label} · ${operation.phase.name}",
-                    style = MaterialTheme.typography.titleSmall,
-                )
-            }
-            Text(
-                when (operation.phase) {
-                    OperationPhase.submitting -> "Sending this to the server once."
-                    OperationPhase.accepted -> "The server accepted it and is working on it."
-                    OperationPhase.running -> "Still running on the server."
-                    OperationPhase.succeeded -> "Finished. The server reported success."
-                    OperationPhase.failed -> "The server reported that this did not finish cleanly."
-                    OperationPhase.rejected ->
-                        "The server did not accept this action. Nothing was changed."
-                    OperationPhase.uncertain ->
-                        "I lost contact after sending this. Check the guest in Proxmox before retrying: " +
-                            "it may already have been applied."
-                    OperationPhase.resolved -> "This action was resolved."
-                },
-                style = MaterialTheme.typography.bodySmall,
-            )
-            operation.message?.let { message ->
-                Text(message, style = MaterialTheme.typography.bodySmall)
-            }
-            if (settled || operation.phase == OperationPhase.uncertain) {
-                TextButton(onClick = onDismiss) { Text("Dismiss") }
-            }
-        }
     }
 }
 

@@ -27,11 +27,19 @@ data class GuestActionsUiState(
     val submitting: Boolean = false,
     val operation: GuestOperation? = null,
     val failure: String? = null,
+    /** The guest and action currently being checked, before the dialog. */
+    val pendingTarget: com.prady.proxmie.domain.operations.GuestTarget? = null,
+    val pendingAction: GuestAction? = null,
 ) {
     val busy: Boolean get() = preparing || submitting
 
     /** The receipt is shown until the user dismisses a settled operation. */
     val blocks: Boolean get() = operation?.blocksTarget == true
+
+    /** The spinner belongs only to the row whose action is being sent. */
+    fun inFlightFor(guestKey: String): Boolean =
+        (preparing && pendingTarget?.key == guestKey) ||
+            (operation?.target?.key == guestKey && (submitting || operation.blocksTarget))
 }
 
 /**
@@ -48,8 +56,12 @@ class GuestActionsViewModel(
     private val _uiState = MutableStateFlow(GuestActionsUiState())
     val uiState: StateFlow<GuestActionsUiState> = _uiState.asStateFlow()
 
-    fun requestAction(guest: LiveGuest, action: GuestAction) {
+    fun requestAction(guest: LiveGuest, action: GuestAction, fresh: Boolean = true) {
         if (_uiState.value.busy || _uiState.value.blocks) return
+        if (!fresh) {
+            _uiState.update { it.copy(failure = "Refresh the VM or LXC first.") }
+            return
+        }
         val saved = live.state.value.saved ?: return
         val token = live.activeSession
         val certificate = live.activeCertificate
@@ -61,7 +73,14 @@ class GuestActionsViewModel(
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(preparing = true, failure = null) }
+            _uiState.update {
+                it.copy(
+                    preparing = true,
+                    failure = null,
+                    pendingTarget = com.prady.proxmie.domain.operations.GuestTarget.fromGuest(guest),
+                    pendingAction = action,
+                )
+            }
             try {
                 val prepared = operations.prepare(
                     address = saved.primary,
@@ -72,15 +91,31 @@ class GuestActionsViewModel(
                     action = action,
                     serverName = saved.name,
                 )
-                _uiState.update { it.copy(preparing = false, prepared = prepared) }
+                _uiState.update {
+                    it.copy(
+                        preparing = false,
+                        prepared = prepared,
+                        pendingTarget = null,
+                        pendingAction = null,
+                    )
+                }
             } catch (failure: ConnectionFailure) {
-                _uiState.update { it.copy(preparing = false, failure = failure.message) }
+                _uiState.update {
+                    it.copy(
+                        preparing = false,
+                        failure = failure.message,
+                        pendingTarget = null,
+                        pendingAction = null,
+                    )
+                }
             }
         }
     }
 
     fun dismissPreparation() {
-        _uiState.update { it.copy(prepared = null) }
+        _uiState.update {
+            it.copy(prepared = null, pendingTarget = null, pendingAction = null)
+        }
     }
 
     /** The user accepted the confirmation: submit exactly once, then follow it. */

@@ -78,7 +78,7 @@ data class HistoryEntry(
         private fun actionLabel(action: GuestAction): String = when (action) {
             GuestAction.start -> "Start"
             GuestAction.shutdown -> "Graceful shutdown"
-            GuestAction.reboot -> "Restart"
+            GuestAction.reboot -> "Reboot"
         }
 
         private fun changeLabel(kind: GuestChangeKind): String = when (kind) {
