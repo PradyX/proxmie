@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -370,6 +372,7 @@ private fun guestLabel(guest: LiveGuest): String =
  * starts empty for a new service, and the exact URL is shown before anything
  * is stored. Editing resumes the stored values and keeps the id and position.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ServiceLinkDialog(
     link: ServiceLink?,
@@ -533,8 +536,11 @@ private fun ServiceLinkDialog(
                     iconLibrary.search(iconQuery, limit = 6)
                 }
                 if (suggestions.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        suggestions.take(3).forEach { entry ->
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        suggestions.forEach { entry ->
                             FilterChip(
                                 selected = entry.slug == icon?.slug,
                                 onClick = { chooseIcon(entry, automatic = false) },
@@ -620,7 +626,11 @@ private fun ServiceLinkDialog(
                 }
                 // Before the catalog resolves, keep an edited link's existing
                 // icon unless the user explicitly cleared it.
-                val selectedIcon = icon?.slug ?: if (iconCleared) null else link?.icon
+                val selectedIcon = icon?.slug ?: if (iconCleared || iconNote != null) {
+                    null
+                } else {
+                    link?.icon
+                }
                 val selectedVariant = if (selectedIcon != null && selectedIcon == link?.icon) {
                     link.iconVariant
                 } else {
