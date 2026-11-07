@@ -3,6 +3,8 @@ package com.prady.proxmie.domain.inventory
 import com.prady.proxmie.domain.companion.GuestKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class GuestRosterFilterTest {
     private fun guest(
@@ -76,5 +78,56 @@ class GuestRosterFilterTest {
         assertEquals(false, GuestRosterFilter().active)
         assertEquals(false, GuestRosterFilter(query = "   ").active)
         assertEquals(true, GuestRosterFilter(includeTemplates = true).active)
+        assertEquals(true, GuestRosterFilter(templatesOnly = true).active)
+    }
+
+    @Test
+    fun aTemplatesPresetShowsOnlyTemplates() {
+        assertEquals(
+            listOf(900L),
+            guests.applyRosterFilter(GuestRosterFilter(templatesOnly = true)).map { it.id },
+        )
+        assertEquals(
+            listOf(900L),
+            guests.applyRosterFilter(
+                GuestRosterFilter(kind = GuestKind.container, templatesOnly = true),
+            ).map { it.id },
+        )
+    }
+
+    @Test
+    fun theLiveFilterReportsTheSameStateAVipresetStores() {
+        assertEquals(GuestStateFilter.all, GuestRosterFilter().state)
+        assertEquals(
+            GuestStateFilter.running,
+            GuestRosterFilter(status = GuestStatus.running).state,
+        )
+        assertEquals(
+            GuestStateFilter.stopped,
+            GuestRosterFilter(status = GuestStatus.stopped).state,
+        )
+        assertEquals(
+            GuestStateFilter.unknown,
+            GuestRosterFilter(status = GuestStatus.unknown).state,
+        )
+        assertEquals(
+            GuestStateFilter.templates,
+            GuestRosterFilter(includeTemplates = true, templatesOnly = true).state,
+        )
+    }
+
+    @Test
+    fun applyingAPresetKeepsSearchTextAndClearsTheOtherDimension() {
+        val narrowed = GuestRosterFilter(query = "pg", kind = GuestKind.vm, status = GuestStatus.running)
+        val templated = narrowed.withState(GuestStateFilter.templates)
+        assertEquals("pg", templated.query)
+        assertEquals(GuestKind.vm, templated.kind)
+        assertNull(templated.status)
+        assertTrue(templated.templatesOnly)
+
+        val running = templated.withState(GuestStateFilter.running)
+        assertEquals(GuestStatus.running, running.status)
+        assertEquals(false, running.templatesOnly)
+        assertEquals("pg", running.query)
     }
 }

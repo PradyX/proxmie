@@ -13,22 +13,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,15 +40,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.companion.pluralLabel
 import com.prady.proxmie.domain.companion.shortLabel
 import com.prady.proxmie.domain.inventory.GuestRosterFilter
+import com.prady.proxmie.domain.inventory.GuestStateFilter
 import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.LiveGuest
+import com.prady.proxmie.domain.inventory.SavedGuestFilter
 import com.prady.proxmie.domain.inventory.applyRosterFilter
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.screens.inventory.FreshnessBanner
@@ -52,24 +61,35 @@ import com.prady.proxmie.presentation.screens.inventory.InventoryUiState
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
 import com.prady.proxmie.presentation.screens.inventory.percent
 import com.prady.proxmie.presentation.theme.ProxmieTheme
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
  * VMs & LXCs: the whole roster, grouped by node, with the same search and
- * filters as Flutter's inventory view. Native search field, filter chips and
- * list rows; no custom-drawn controls.
+ * filters as Flutter's inventory view, plus the reference's per-connection
+ * saved filter presets. Native search field, filter chips and list rows; no
+ * custom-drawn controls.
  */
 @Composable
 fun GuestsScreen(
     onGuestClick: (LiveGuest) -> Unit,
     viewModel: InventoryViewModel = koinViewModel(),
+    filtersViewModel: GuestFiltersViewModel = koinViewModel(),
+    live: LiveConnectionController = koinInject(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val saved by filtersViewModel.state.collectAsStateWithLifecycle()
+    val connection by live.state.collectAsStateWithLifecycle()
     DisposableEffect(viewModel) {
         viewModel.startMonitoring()
         onDispose { viewModel.stopMonitoring() }
     }
     var filter by remember { mutableStateOf(GuestRosterFilter()) }
+    var saveDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(connection.saved?.id) {
+        filtersViewModel.bind(connection.saved?.id)
+    }
 
     GuestsContent(
         state = state,
@@ -77,7 +97,25 @@ fun GuestsScreen(
         onFilter = { filter = it },
         onRefresh = viewModel::refreshNow,
         onGuestClick = onGuestClick,
+        savedFilters = saved.filters,
+        onApplySaved = { item ->
+            filter = filter.withState(item.state).copy(kind = item.kind)
+        },
+        onRemoveSaved = filtersViewModel::remove,
+        onSaveFilter = { saveDialog = true },
     )
+
+    if (saveDialog) {
+        SaveGuestFilterDialog(
+            kind = filter.kind,
+            state = filter.state,
+            onDismiss = { saveDialog = false },
+            onSave = { name ->
+                filtersViewModel.add(name, filter.kind, filter.state)
+                saveDialog = false
+            },
+        )
+    }
 }
 
 @Composable
@@ -87,6 +125,10 @@ fun GuestsContent(
     onFilter: (GuestRosterFilter) -> Unit,
     onRefresh: () -> Unit,
     onGuestClick: (LiveGuest) -> Unit,
+    savedFilters: List<SavedGuestFilter> = emptyList(),
+    onApplySaved: (SavedGuestFilter) -> Unit = {},
+    onRemoveSaved: (String) -> Unit = {},
+    onSaveFilter: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val snapshot = state.snapshot
@@ -179,6 +221,7 @@ fun GuestsContent(
                     onFilter(
                         filter.copy(
                             status = if (filter.status == GuestStatus.running) null else GuestStatus.running,
+                            templatesOnly = false,
                         ),
                     )
                 },
@@ -190,27 +233,66 @@ fun GuestsContent(
                     onFilter(
                         filter.copy(
                             status = if (filter.status == GuestStatus.stopped) null else GuestStatus.stopped,
+                            templatesOnly = false,
                         ),
                     )
                 },
                 label = { Text("Stopped") },
             )
             FilterChip(
-                selected = filter.includeTemplates,
-                onClick = { onFilter(filter.copy(includeTemplates = !filter.includeTemplates)) },
+                selected = filter.templatesOnly,
+                onClick = {
+                    onFilter(
+                        filter.copy(
+                            status = null,
+                            includeTemplates = false,
+                            templatesOnly = !filter.templatesOnly,
+                        ),
+                    )
+                },
                 label = { Text("Templates") },
             )
         }
-        Text(
-            if (filter.active) {
-                "${visible.size} of ${snapshot.guests.size} guests"
-            } else {
-                "${visible.size} guests · ${snapshot.running} running · ${snapshot.stopped} stopped"
-            },
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 8.dp),
-        )
+        if (savedFilters.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                savedFilters.forEach { item ->
+                    InputChip(
+                        selected = filter.kind == item.kind && filter.state == item.state,
+                        onClick = { onApplySaved(item) },
+                        label = { Text(item.name) },
+                        trailingIcon = {
+                            Text(
+                                "×",
+                                modifier = Modifier
+                                    .clickable { onRemoveSaved(item.id) }
+                                    .semantics { contentDescription = "Delete ${item.name}" }
+                                    .padding(horizontal = 4.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (filter.active) {
+                    "${visible.size} of ${snapshot.guests.size} guests"
+                } else {
+                    "${visible.size} guests · ${snapshot.running} running · ${snapshot.stopped} stopped"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+            )
+            TextButton(onClick = onSaveFilter) { Text("Save filter") }
+        }
         if (byNode.isEmpty()) {
             Text(
                 if (snapshot.guests.isEmpty()) {
@@ -239,6 +321,68 @@ fun GuestsContent(
             }
         }
     }
+}
+
+/**
+ * The reference's `_SaveFilterDialog`: the name is validated against the saved
+ * filter's own 40-character rule, and the copy states exactly what is stored.
+ */
+@Composable
+private fun SaveGuestFilterDialog(
+    kind: GuestKind?,
+    state: GuestStateFilter,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Save this filter") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        error = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Name") },
+                    placeholder = { Text("Running databases") },
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Saves: ${kind?.pluralLabel ?: "All types"} · " +
+                        "${state.label}. Search text is never saved.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                error?.let { message ->
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (SavedGuestFilter.parse(name, kind, state) == null) {
+                        error = "Give the filter a name of 40 characters or less."
+                    } else {
+                        onSave(name)
+                    }
+                },
+            ) { Text("Save") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }
 
 @Composable
@@ -288,6 +432,14 @@ private fun GuestsContentPreview() {
             onFilter = {},
             onRefresh = {},
             onGuestClick = {},
+            savedFilters = listOf(
+                SavedGuestFilter(
+                    id = "preview",
+                    name = "Running databases",
+                    kind = GuestKind.container,
+                    state = GuestStateFilter.running,
+                ),
+            ),
         )
     }
 }

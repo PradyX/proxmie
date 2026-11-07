@@ -11,10 +11,36 @@ data class GuestRosterFilter(
     val kind: GuestKind? = null,
     val status: GuestStatus? = null,
     val includeTemplates: Boolean = false,
+    val templatesOnly: Boolean = false,
 ) {
     /** True when the list is narrower than the server's full inventory. */
     val active: Boolean
-        get() = query.isNotBlank() || kind != null || status != null || includeTemplates
+        get() = query.isNotBlank() || kind != null || status != null ||
+            includeTemplates || templatesOnly
+
+    /** The saved-preset dimension this live filter currently represents. */
+    val state: GuestStateFilter
+        get() = when {
+            templatesOnly -> GuestStateFilter.templates
+            status == GuestStatus.running -> GuestStateFilter.running
+            status == GuestStatus.stopped -> GuestStateFilter.stopped
+            status == GuestStatus.unknown -> GuestStateFilter.unknown
+            else -> GuestStateFilter.all
+        }
+
+    /** Applies a preset's state, leaving search text (never saved) alone. */
+    fun withState(state: GuestStateFilter): GuestRosterFilter = when (state) {
+        GuestStateFilter.all ->
+            copy(status = null, includeTemplates = false, templatesOnly = false)
+        GuestStateFilter.running ->
+            copy(status = GuestStatus.running, includeTemplates = false, templatesOnly = false)
+        GuestStateFilter.stopped ->
+            copy(status = GuestStatus.stopped, includeTemplates = false, templatesOnly = false)
+        GuestStateFilter.unknown ->
+            copy(status = GuestStatus.unknown, includeTemplates = false, templatesOnly = false)
+        GuestStateFilter.templates ->
+            copy(status = null, includeTemplates = true, templatesOnly = true)
+    }
 }
 
 /**
@@ -25,7 +51,13 @@ data class GuestRosterFilter(
 fun List<LiveGuest>.applyRosterFilter(filter: GuestRosterFilter): List<LiveGuest> {
     val needle = filter.query.trim()
     return filter { guest ->
-        (filter.includeTemplates || !guest.template) &&
+        (
+            if (filter.templatesOnly) {
+                guest.template
+            } else {
+                filter.includeTemplates || !guest.template
+            }
+        ) &&
             (filter.kind == null || guest.kind == filter.kind) &&
             (filter.status == null || guest.status == filter.status) &&
             (
