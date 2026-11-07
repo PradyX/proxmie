@@ -24,6 +24,7 @@ import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -295,6 +296,41 @@ class AlertDeliveryControllerTest {
 
         assertFalse(controller.state.value.checkStatusError)
         assertEquals(AlertBackgroundReportOutcome.SignIn, controller.state.value.lastCheck?.outcome)
+        controller.stop()
+    }
+
+    @Test
+    fun disconnectingHidesTheLastCheckButKeepsItPersisted() = runTest {
+        val store = ControllerDeliveryStore()
+        val native = ControllerNative()
+        val live = controllerLive()
+        val owner = live.state.value.saved!!.id
+        val reports = ControllerReports().apply {
+            report = AlertBackgroundReport(
+                connectionId = owner,
+                checkedAt = Instant.parse("2026-11-06T12:00:00Z"),
+                outcome = AlertBackgroundReportOutcome.Checked,
+            )
+        }
+        val controller = AlertDeliveryController(
+            store = store,
+            native = native,
+            live = live,
+            scheduler = ControllerScheduler(),
+            reports = reports,
+            capabilities = controllerCapabilities(),
+            dispatchers = ControllerDispatchers,
+            scope = this,
+        )
+        controller.start()
+        advanceUntilIdle()
+        assertNotNull(controller.state.value.lastCheck)
+
+        live.disconnect()
+        advanceUntilIdle()
+
+        assertNull(controller.state.value.lastCheck)
+        assertEquals(owner, reports.report?.connectionId)
         controller.stop()
     }
 

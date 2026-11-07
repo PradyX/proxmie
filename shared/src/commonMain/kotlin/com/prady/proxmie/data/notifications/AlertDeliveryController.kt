@@ -68,6 +68,7 @@ class AlertDeliveryController(
 
     private var observer: Job? = null
     private var seenConnection: String? = null
+    private var seenConnected = false
     private var restored = false
     private val writes = Mutex()
     private val restoreLock = Mutex()
@@ -317,9 +318,12 @@ class AlertDeliveryController(
     }
 
     private suspend fun onConnection(connection: LiveConnectionState) {
+        val wasConnected = seenConnected
+        seenConnected = connection.connected
         val saved = connection.saved
         if (saved == null) {
             if (seenConnection != null && !connection.busy) turnOffForConnection()
+            seenConnected = false
             _state.value = _state.value.copy(lastCheck = null, checkStatusError = false)
             return
         }
@@ -330,7 +334,17 @@ class AlertDeliveryController(
             turnOffForConnection()
             _state.value = _state.value.copy(lastCheck = null, checkStatusError = false)
         }
+        if (!connection.connected) {
+            if (wasConnected) {
+                // The report is historical, but it belongs to a live saved
+                // server: hide it on disconnect and reload it after reconnect.
+                _state.value = _state.value.copy(lastCheck = null, checkStatusError = false)
+            }
+            adopt(saved)
+            return
+        }
         adopt(saved)
+        if (!wasConnected) refreshCheckStatus()
     }
 
     private suspend fun adopt(saved: com.prady.proxmie.domain.connections.SavedConnection) {
