@@ -71,6 +71,25 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     val current = ProxmoxDestination.forRouteName(backStackEntry?.destination?.route)
     var entryResolved by remember { mutableStateOf(false) }
 
+    // A process death can restore the task directly on a pushed screen, skipping
+    // Splash and its connection restore. Complete startup here in that case, but
+    // never restore again for a configuration change that kept the live session.
+    val startupAction = startupEntryAction(
+        current = current,
+        entryResolved = entryResolved,
+        hasSavedSession = connection.saved != null,
+    )
+    LaunchedEffect(current != null) {
+        when (startupAction) {
+            StartupEntryAction.None -> Unit
+            StartupEntryAction.MarkResolved -> entryResolved = true
+            StartupEntryAction.RestoreSession -> {
+                live.restore()
+                entryResolved = true
+            }
+        }
+    }
+
     LaunchedEffect(navController, navigation) {
         navigation.events.collect { event ->
             when (event) {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">App Base</string>
+    <string name="app_name">Proxmie</string>
     <string name="permission_required_title">Permission required</string>
     <string name="permission_allow">Allow</string>
     <string name="permission_open_settings">Open Settings</string>
