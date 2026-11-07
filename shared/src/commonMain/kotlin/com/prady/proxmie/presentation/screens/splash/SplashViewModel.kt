@@ -10,9 +10,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * Starts the one live connection at launch: a saved profile that
- * auto-connects only reports a session once the server has actually
- * answered, so a stale profile opens setup instead of a broken home screen.
+ * Starts the one live connection at launch. Flutter's root routes a saved
+ * profile to Home as soon as restoration settles, even when the probe fails;
+ * Home then owns the offline/unreachable state and the retry control. Setup
+ * is only for a first run with no saved profile.
  */
 class SplashViewModel(
     private val live: LiveConnectionController,
@@ -23,7 +24,8 @@ class SplashViewModel(
 
     init {
         viewModelScope.launch {
-            _hasSession.value = live.restore()
+            live.restore()
+            _hasSession.value = live.state.value.saved != null
         }
     }
 
