@@ -49,15 +49,18 @@ class ServiceLinkStore(
         val preferenceStore = store ?: return
         if (connectionId.isEmpty()) return
         val values = links.take(MAX_LINKS).map { link ->
-            JsonPrimitive(
-                JsonObject(
-                    mapOf(
-                        "id" to JsonPrimitive(link.id),
-                        "label" to JsonPrimitive(link.label),
-                        "url" to JsonPrimitive(link.url),
-                    ),
-                ).toString(),
-            )
+            val row = buildMap {
+                put("id", JsonPrimitive(link.id))
+                put("label", JsonPrimitive(link.label))
+                put("url", JsonPrimitive(link.url))
+                if (link.icon != null) {
+                    put("icon", JsonPrimitive(link.icon))
+                    if (link.iconVariant != com.prady.proxmie.domain.services.ServiceIconVariant.base) {
+                        put("iconVariant", JsonPrimitive(link.iconVariant.storageName))
+                    }
+                }
+            }
+            JsonPrimitive(JsonObject(row).toString())
         }
         val document = JsonObject(
             mapOf(

@@ -69,6 +69,9 @@ kotlin {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
         }
+        // The Android-KMP plugin disables resource processing by default;
+        // Compose Multiplatform resources (fonts and the icon catalog) need it.
+        androidResources { enable = true }
     }
 
     // Desktop (macOS). Windows/Linux packaging works but must run on its own OS.

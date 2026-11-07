@@ -42,10 +42,16 @@ data class HomeModel(
     val nodes: List<HomeNode>,
     val storages: List<StorageMount>,
     val services: List<ServiceLink>,
+    /** Link id → downloaded PNG bytes; absent icons draw a monogram. */
+    val serviceIconBytes: Map<String, ByteArray> = emptyMap(),
 )
 
 /** Builds [HomeModel] from the shared inventory state, or null before a read. */
-fun homeModelOf(state: InventoryUiState, services: List<ServiceLink>): HomeModel? {
+fun homeModelOf(
+    state: InventoryUiState,
+    services: List<ServiceLink>,
+    serviceIconBytes: Map<String, ByteArray> = emptyMap(),
+): HomeModel? {
     val snapshot: LiveInventory = state.snapshot ?: return null
     val active = snapshot.guests.filter { !it.template }.sortedBy { it.id }
     val totals = snapshot.onlineTotals
@@ -70,5 +76,6 @@ fun homeModelOf(state: InventoryUiState, services: List<ServiceLink>): HomeModel
         nodes = snapshot.nodes.map { node -> HomeNode(node, byNode[node.name].orEmpty()) },
         storages = snapshot.storages,
         services = services,
+        serviceIconBytes = serviceIconBytes,
     )
 }

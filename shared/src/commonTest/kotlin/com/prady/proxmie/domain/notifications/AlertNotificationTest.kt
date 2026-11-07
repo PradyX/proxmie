@@ -59,6 +59,23 @@ class AlertNotificationTest {
     }
 
     @Test
+    fun everyCategorySelectsItsClosedReferenceChannel() {
+        val channels = NotificationCategory.entries.associateWith { it.deliveryChannel.id }
+        assertEquals(
+            mapOf(
+                NotificationCategory.Connection to "proxmie.connection",
+                NotificationCategory.Resources to "proxmie.health",
+                NotificationCategory.Backups to "proxmie.backups",
+                NotificationCategory.PowerActions to "proxmie.diagnostics",
+            ),
+            channels,
+        )
+        // The reference's native bridge posts one app icon for every category;
+        // service artwork is link metadata and never a notification icon.
+        assertEquals(NotificationCategory.entries.size, channels.size)
+    }
+
+    @Test
     fun aPreviewIsLocalDiagnosticsOnlyAndKeepsAStableIdentity() {
         val preview = AlertNotification.preview()
 

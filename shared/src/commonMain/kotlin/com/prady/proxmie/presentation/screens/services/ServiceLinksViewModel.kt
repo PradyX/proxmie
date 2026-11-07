@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.connections.ProxmoxTransport
+import com.prady.proxmie.data.services.ServiceIconLibrary
 import com.prady.proxmie.data.services.ServiceLinkStore
 import com.prady.proxmie.data.services.ServiceProbe
 import com.prady.proxmie.domain.connections.CertificateDetails
@@ -17,6 +18,7 @@ import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.services.DiscoveredService
 import com.prady.proxmie.domain.services.GuestAddressParser
 import com.prady.proxmie.domain.services.ServiceEndpoint
+import com.prady.proxmie.domain.services.ServiceIconVariant
 import com.prady.proxmie.domain.services.ServiceLink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -61,6 +63,7 @@ class ServiceLinksViewModel(
     private val store: ServiceLinkStore,
     private val transport: ProxmoxTransport,
     private val probe: ServiceProbe,
+    private val icons: ServiceIconLibrary? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ServicesUiState())
     val state: StateFlow<ServicesUiState> = _state.asStateFlow()
@@ -111,29 +114,55 @@ class ServiceLinksViewModel(
     }
 
     /** Adds a link and returns the validation message, or null when accepted. */
-    fun add(label: String, url: String): String? {
+    fun add(
+        label: String,
+        url: String,
+        icon: String? = null,
+        iconVariant: ServiceIconVariant = ServiceIconVariant.base,
+    ): String? {
         val connectionId = _state.value.connectionId
             ?: return "Connect a server to manage its services."
-        val link = ServiceLink.parse(label, url)
+        val link = ServiceLink.parse(label, url, icon, iconVariant)
             ?: return "That address cannot be opened. Use an http:// or https:// hostname or IP address."
-        val links = _state.value.links + link
+        val links = _state.value.links + withStoredIcon(link)
         _state.update { it.copy(links = links, error = null) }
         persist(connectionId, links)
         return null
     }
 
     /** Changes a link in place, keeping its id and position. */
-    fun update(id: String, label: String, url: String): String? {
+    fun update(
+        id: String,
+        label: String,
+        url: String,
+        icon: String? = null,
+        iconVariant: ServiceIconVariant = ServiceIconVariant.base,
+    ): String? {
         val connectionId = _state.value.connectionId ?: return null
         val index = _state.value.links.indexOfFirst { it.id == id }
         if (index < 0) return null
-        val parsed = ServiceLink.parse(label, url)
+        val parsed = ServiceLink.parse(label, url, icon, iconVariant)
             ?: return "That address cannot be opened. Use an http:// or https:// hostname or IP address."
         val links = _state.value.links.toMutableList()
-        links[index] = ServiceLink(id = id, label = parsed.label, url = parsed.url)
+        links[index] = withStoredIcon(
+            ServiceLink(
+                id = id,
+                label = parsed.label,
+                url = parsed.url,
+                icon = parsed.icon,
+                iconVariant = parsed.iconVariant,
+            ),
+        )
         _state.update { it.copy(links = links, error = null) }
         persist(connectionId, links)
         return null
+    }
+
+    /** A link never claims artwork this device cannot draw. */
+    private fun withStoredIcon(link: ServiceLink): ServiceLink {
+        val slug = link.icon ?: return link
+        if (icons?.state?.value?.isStored(slug, link.iconVariant) == true) return link
+        return link.copy(icon = null, iconVariant = ServiceIconVariant.base)
     }
 
     /** Moves one link to [index], clamped to the list like Flutter does. */

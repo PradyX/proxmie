@@ -38,6 +38,7 @@ import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.domain.services.ServiceLink
 import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.domain.storage.StorageStatus
+import com.prady.proxmie.presentation.components.ServiceIconBadge
 import com.prady.proxmie.presentation.screens.brief.HomeLabBriefPanel
 import com.prady.proxmie.presentation.screens.brief.LabBriefUiState
 import com.prady.proxmie.presentation.screens.maintenance.HomeMaintenancePanel
@@ -91,7 +92,13 @@ fun BentoHomeDashboard(
                     GuestsPanel(model, onGuestClick, Modifier.weight(2f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(design.gap)) {
-                    ServicesPanel(model.services, onServices, onOpenService, Modifier.weight(1f))
+                    ServicesPanel(
+                        model.services,
+                        model.serviceIconBytes,
+                        onServices,
+                        onOpenService,
+                        Modifier.weight(1f),
+                    )
                     NodesPanel(model, Modifier.weight(1f))
                 }
                 HomeLabBriefPanel(
@@ -113,7 +120,12 @@ fun BentoHomeDashboard(
             } else {
                 RightNowPanel(model)
                 GuestsPanel(model, onGuestClick)
-                ServicesPanel(model.services, onServices, onOpenService)
+                ServicesPanel(
+                    model.services,
+                    model.serviceIconBytes,
+                    onServices,
+                    onOpenService,
+                )
                 HomeLabBriefPanel(
                     state = brief,
                     inventory = inventory,
@@ -333,6 +345,7 @@ private fun BentoGuestRow(guest: LiveGuest, onClick: () -> Unit) {
 @Composable
 private fun ServicesPanel(
     links: List<ServiceLink>,
+    icons: Map<String, ByteArray>,
     onManage: () -> Unit,
     onOpen: (ServiceLink) -> Unit,
     modifier: Modifier = Modifier,
@@ -361,6 +374,13 @@ private fun ServicesPanel(
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        ServiceIconBadge(
+                            bytes = icons[link.id],
+                            label = link.label,
+                            variant = link.iconVariant,
+                            size = 34.dp,
+                        )
+                        Spacer(Modifier.width(9.dp))
                         Text(
                             link.label,
                             style = design.body,

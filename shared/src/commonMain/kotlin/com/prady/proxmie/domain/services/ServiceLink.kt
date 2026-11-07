@@ -4,22 +4,32 @@ import com.prady.proxmie.core.common.currentTimeMillis
 
 /**
  * A user-configured link to one of their own services, 1:1 with Flutter's
- * `ServiceLink` (without the optional downloaded icon catalog).
+ * `ServiceLink`.
  *
  * The URL is stored and opened exactly as typed: http is allowed because many
  * lab services run plain http on the LAN, and the port must already be part of
  * the URL. Nothing is scanned, guessed or rewritten when a link is opened.
+ * The icon is optional catalog metadata; it is only claimed once its bytes are
+ * in the local library.
  */
 data class ServiceLink(
     val id: String,
     val label: String,
     val url: String,
+    val icon: String? = null,
+    val iconVariant: ServiceIconVariant = ServiceIconVariant.base,
 ) {
-    fun toMap(): Map<String, String> = mapOf(
-        "id" to id,
-        "label" to label,
-        "url" to url,
-    )
+    fun toMap(): Map<String, String> = buildMap {
+        put("id", id)
+        put("label", label)
+        put("url", url)
+        if (icon != null) {
+            put("icon", icon)
+            if (iconVariant != ServiceIconVariant.base) {
+                put("iconVariant", iconVariant.storageName)
+            }
+        }
+    }
 
     /** The compact `host[:port][/path]` form shown in the manage list. */
     val addressLabel: String get() = ServiceAddress.display(url)
@@ -33,22 +43,49 @@ data class ServiceLink(
          * is empty/over 60 characters or a URL that is not a dialable http(s)
          * address. The stored id is generated only for a valid link.
          */
-        fun parse(label: String?, url: String?): ServiceLink? {
+        fun parse(
+            label: String?,
+            url: String?,
+            icon: String? = null,
+            iconVariant: ServiceIconVariant = ServiceIconVariant.base,
+        ): ServiceLink? {
             if (label == null || url == null) return null
             val cleanLabel = label.replace(CONTROL, " ").trim()
             if (cleanLabel.isEmpty() || cleanLabel.length > 60) return null
             if (url.length > 500 || CONTROL.containsMatchIn(url) || ' ' in url) return null
             val parts = ServiceAddress.parse(url) ?: return null
             if (!ServiceAddress.dialableHost(parts.host)) return null
-            return ServiceLink(id = newId(), label = cleanLabel, url = url)
+            val cleanIcon = icon?.takeIf(::validServiceIconSlug)
+            return ServiceLink(
+                id = newId(),
+                label = cleanLabel,
+                url = url,
+                icon = cleanIcon,
+                iconVariant = if (cleanIcon == null) {
+                    ServiceIconVariant.base
+                } else {
+                    iconVariant
+                },
+            )
         }
 
         /** Validates a stored row, keeping its original id and position. */
         fun fromMap(value: Map<String, *>): ServiceLink? {
             val id = value["id"] as? String ?: return null
             if (id.isEmpty() || id.length > 40) return null
-            val parsed = parse(value["label"] as? String, value["url"] as? String) ?: return null
-            return ServiceLink(id = id, label = parsed.label, url = parsed.url)
+            val parsed = parse(
+                label = value["label"] as? String,
+                url = value["url"] as? String,
+                icon = value["icon"] as? String,
+                iconVariant = ServiceIconVariant.fromStorage(value["iconVariant"] as? String),
+            ) ?: return null
+            return ServiceLink(
+                id = id,
+                label = parsed.label,
+                url = parsed.url,
+                icon = parsed.icon,
+                iconVariant = parsed.iconVariant,
+            )
         }
 
         private fun newId(): String {

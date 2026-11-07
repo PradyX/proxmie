@@ -36,6 +36,7 @@ import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.domain.services.ServiceLink
 import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.domain.storage.StorageStatus
+import com.prady.proxmie.presentation.components.ServiceIconBadge
 import com.prady.proxmie.presentation.screens.brief.HomeLabBriefPanel
 import com.prady.proxmie.presentation.screens.brief.LabBriefUiState
 import com.prady.proxmie.presentation.screens.maintenance.HomeMaintenancePanel
@@ -95,7 +96,12 @@ fun RackHomeDashboard(
                         verticalArrangement = Arrangement.spacedBy(design.gap),
                     ) {
                         VitalsPanel(model)
-                        ServicesPanel(model.services, onServices, onOpenService)
+                        ServicesPanel(
+                            model.services,
+                            model.serviceIconBytes,
+                            onServices,
+                            onOpenService,
+                        )
                         HomeLabBriefPanel(
                             state = brief,
                             inventory = inventory,
@@ -132,7 +138,12 @@ fun RackHomeDashboard(
                     maxRows = 6,
                 )
                 VitalsPanel(model)
-                ServicesPanel(model.services, onServices, onOpenService)
+                ServicesPanel(
+                    model.services,
+                    model.serviceIconBytes,
+                    onServices,
+                    onOpenService,
+                )
                 HomeLabBriefPanel(
                     state = brief,
                     inventory = inventory,
@@ -299,6 +310,7 @@ private fun MetricRule() {
 @Composable
 private fun ServicesPanel(
     links: List<ServiceLink>,
+    icons: Map<String, ByteArray>,
     onManage: () -> Unit,
     onOpen: (ServiceLink) -> Unit,
 ) {
@@ -325,6 +337,13 @@ private fun ServicesPanel(
                             .padding(vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        ServiceIconBadge(
+                            bytes = icons[link.id],
+                            label = link.label,
+                            variant = link.iconVariant,
+                            size = 30.dp,
+                        )
+                        Spacer(Modifier.width(9.dp))
                         Text(
                             link.label,
                             style = design.body,

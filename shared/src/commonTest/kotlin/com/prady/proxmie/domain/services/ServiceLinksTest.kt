@@ -105,6 +105,37 @@ class ServiceLinksTest {
     }
 
     @Test
+    fun serviceIconsRoundTripAndInvalidMetadataIsDropped() = runTest {
+        val preferences = MemoryPreferences()
+        val store = ServiceLinkStore(preferences)
+        val withIcon = assertNotNull(
+            ServiceLink.parse(
+                "Plex",
+                "https://plex.lan:32400",
+                icon = "plex",
+                iconVariant = ServiceIconVariant.light,
+            ),
+        )
+        assertEquals("plex", withIcon.icon)
+        assertEquals(ServiceIconVariant.light, withIcon.iconVariant)
+        store.save("server", listOf(withIcon))
+        val loaded = assertNotNull(store.load("server").single())
+        assertEquals("plex", loaded.icon)
+        assertEquals(ServiceIconVariant.light, loaded.iconVariant)
+
+        val invalid = assertNotNull(
+            ServiceLink.parse(
+                "Plex",
+                "https://plex.lan:32400",
+                icon = "../escape",
+                iconVariant = ServiceIconVariant.dark,
+            ),
+        )
+        assertNull(invalid.icon)
+        assertEquals(ServiceIconVariant.base, invalid.iconVariant)
+    }
+
+    @Test
     fun storeRoundTripsPerConnectionWithTheFlutterSchema() = runTest {
         val preferences = MemoryPreferences()
         val store = ServiceLinkStore(preferences)

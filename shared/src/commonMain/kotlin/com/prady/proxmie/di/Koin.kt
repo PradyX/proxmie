@@ -18,6 +18,9 @@ import com.prady.proxmie.domain.notifications.AlertNotificationDelivery
 import com.prady.proxmie.domain.notifications.platformAlertNotificationDelivery
 import com.prady.proxmie.presentation.navigation.NotificationLaunch
 import com.prady.proxmie.presentation.screens.splash.SplashViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
 import org.koin.core.KoinApplication
 import org.koin.core.context.startKoin
@@ -71,6 +74,18 @@ fun appModules() = module {
     single { com.prady.proxmie.data.history.OperationHistoryStore(store = get()) }
     single { com.prady.proxmie.data.changes.CloudInitPresetStore(store = get()) }
     single { com.prady.proxmie.data.services.ServiceLinkStore(store = get()) }
+    single { com.prady.proxmie.data.services.ServiceIconStore(get()) }
+    single {
+        com.prady.proxmie.data.services.ServiceIconLibrary(
+            source = get(),
+            catalogLoader = {
+                com.prady.proxmie.resources.Res
+                    .readBytes("files/service_icons.json")
+                    .decodeToString()
+            },
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        )
+    }
     single { com.prady.proxmie.data.monitoring.ObserverStore(storage = get(), json = get()) }
     single<com.prady.proxmie.data.monitoring.ObserverTransport> {
         com.prady.proxmie.data.monitoring.KtorObserverTransport(json = get())
@@ -232,7 +247,11 @@ fun appModules() = module {
     viewModel { com.prady.proxmie.presentation.screens.notifications.NotificationPreferencesViewModel(get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.monitoring.ObserverSetupViewModel(get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.settings.SettingsViewModel(get(), get()) }
-    viewModel { com.prady.proxmie.presentation.screens.services.ServiceLinksViewModel(get(), get(), get(), get()) }
+    viewModel {
+        com.prady.proxmie.presentation.screens.services.ServiceLinksViewModel(
+            get(), get(), get(), get(), get(),
+        )
+    }
 }
 
 /** Starts Koin with the shared graph (used directly on iOS). */

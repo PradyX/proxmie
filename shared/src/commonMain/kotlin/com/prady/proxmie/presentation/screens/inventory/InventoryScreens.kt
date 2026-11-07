@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.data.connections.LiveConnectionController
+import com.prady.proxmie.data.services.ServiceIconLibrary
 import com.prady.proxmie.domain.appearance.HomeStyle
 import com.prady.proxmie.domain.companion.BriefTarget
 import com.prady.proxmie.domain.inventory.LiveGuest
@@ -62,14 +63,17 @@ fun RackScreen(
     maintenanceViewModel: MaintenanceViewModel = koinViewModel(),
     briefViewModel: LabBriefViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
+    iconLibrary: ServiceIconLibrary = koinInject(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val links by serviceLinks.state.collectAsStateWithLifecycle()
     val maintenance by maintenanceViewModel.state.collectAsStateWithLifecycle()
     val brief by briefViewModel.state.collectAsStateWithLifecycle()
     val connection by live.state.collectAsStateWithLifecycle()
+    val iconState by iconLibrary.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     MonitorWhileVisible(viewModel)
+    LaunchedEffect(Unit) { iconLibrary.ensureLoaded() }
     LaunchedEffect(connection.saved?.id, connection.saved?.name) {
         serviceLinks.attach(
             connection.saved?.id,
@@ -84,11 +88,17 @@ fun RackScreen(
     LaunchedEffect(state.snapshot, state.fresh) {
         briefViewModel.updateInventory(state.snapshot, state.fresh)
     }
+    val serviceIconBytes = remember(links.links, iconState.icons) {
+        links.links.mapNotNull { link ->
+            iconState.bytesFor(link.icon, link.iconVariant)?.let { link.id to it }
+        }.toMap()
+    }
 
     RackHomePage(
         state = state,
         serverName = connection.saved?.name?.takeIf { it.isNotBlank() } ?: "Your home lab",
         serviceLinks = links.links,
+        serviceIconBytes = serviceIconBytes,
         onRefresh = viewModel::refreshNow,
         onGuestClick = onGuestClick,
         onStorage = onStorage,
@@ -123,6 +133,7 @@ fun RackHomePage(
     state: InventoryUiState,
     serverName: String = "Your home lab",
     serviceLinks: List<ServiceLink>,
+    serviceIconBytes: Map<String, ByteArray> = emptyMap(),
     onRefresh: () -> Unit,
     onGuestClick: (LiveGuest) -> Unit,
     onStorage: () -> Unit,
@@ -148,6 +159,7 @@ fun RackHomePage(
             onRefresh = onRefresh,
             onStorage = onStorage,
             serviceLinks = serviceLinks,
+            serviceIconBytes = serviceIconBytes,
             onManageServices = onServices,
             onOpenService = onOpenService,
             onGuestClick = onGuestClick,
@@ -172,6 +184,7 @@ fun RackContent(
     onGuestClick: (LiveGuest) -> Unit,
     onStorage: () -> Unit = {},
     serviceLinks: List<ServiceLink> = emptyList(),
+    serviceIconBytes: Map<String, ByteArray> = emptyMap(),
     onManageServices: () -> Unit = {},
     onOpenService: (ServiceLink) -> Unit = {},
     maintenance: MaintenanceUiState = MaintenanceUiState(),
@@ -197,7 +210,7 @@ fun RackContent(
         }
         return
     }
-    val model = homeModelOf(state, serviceLinks) ?: return
+    val model = homeModelOf(state, serviceLinks, serviceIconBytes) ?: return
     when (design.style) {
         HomeStyle.bento -> BentoHomeDashboard(
             model = model,

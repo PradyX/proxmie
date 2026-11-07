@@ -1,12 +1,19 @@
 package com.prady.proxmie.presentation.screens.services
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -27,21 +34,29 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.data.connections.LiveConnectionController
+import com.prady.proxmie.data.services.ServiceIconLibrary
+import com.prady.proxmie.data.services.ServiceIconLibraryState
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.services.DiscoveredService
 import com.prady.proxmie.domain.services.ServiceAddress
 import com.prady.proxmie.domain.services.ServiceEndpoint
+import com.prady.proxmie.domain.services.ServiceIconEntry
+import com.prady.proxmie.domain.services.ServiceIconVariant
 import com.prady.proxmie.domain.services.ServiceLink
 import com.prady.proxmie.presentation.components.PushedPage
+import com.prady.proxmie.presentation.components.ServiceIconBadge
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -58,16 +73,19 @@ fun ServiceLinksScreen(
     viewModel: ServiceLinksViewModel = koinViewModel(),
     inventoryViewModel: InventoryViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
+    iconLibrary: ServiceIconLibrary = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
     val connection by live.state.collectAsStateWithLifecycle()
+    val iconState by iconLibrary.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     var editing by remember { mutableStateOf<ServiceLink?>(null) }
     var adding by remember { mutableStateOf(false) }
     var discovered by remember { mutableStateOf<DiscoveredService?>(null) }
     var openError by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(Unit) { iconLibrary.ensureLoaded() }
     LaunchedEffect(connection.saved?.id, connection.saved?.name) {
         viewModel.attach(
             connection.saved?.id,
@@ -134,6 +152,7 @@ fun ServiceLinksScreen(
                             state.links.forEachIndexed { index, link ->
                                 ServiceLinkRow(
                                     link = link,
+                                    icon = iconState.bytesFor(link.icon, link.iconVariant),
                                     index = index,
                                     lastIndex = state.links.lastIndex,
                                     onOpen = { open(link) },
@@ -164,9 +183,10 @@ fun ServiceLinksScreen(
         ServiceLinkDialog(
             link = null,
             defaultUrl = state.connectionUrl,
+            iconLibrary = iconLibrary,
             onDismiss = { adding = false },
-            onSave = { label, url ->
-                val error = viewModel.add(label, url)
+            onSave = { label, url, icon, variant ->
+                val error = viewModel.add(label, url, icon, variant)
                 if (error == null) adding = false
                 error
             },
@@ -176,13 +196,14 @@ fun ServiceLinksScreen(
         ServiceLinkDialog(
             link = link,
             defaultUrl = state.connectionUrl,
+            iconLibrary = iconLibrary,
             onDismiss = { editing = null },
             onDelete = {
                 viewModel.remove(link.id)
                 editing = null
             },
-            onSave = { label, url ->
-                val error = viewModel.update(link.id, label, url)
+            onSave = { label, url, icon, variant ->
+                val error = viewModel.update(link.id, label, url, icon, variant)
                 if (error == null) editing = null
                 error
             },
@@ -193,9 +214,10 @@ fun ServiceLinksScreen(
             link = null,
             discovered = result,
             defaultUrl = state.connectionUrl,
+            iconLibrary = iconLibrary,
             onDismiss = { discovered = null },
-            onSave = { label, url ->
-                val error = viewModel.add(label, url)
+            onSave = { label, url, icon, variant ->
+                val error = viewModel.add(label, url, icon, variant)
                 if (error == null) discovered = null
                 error
             },
@@ -206,6 +228,7 @@ fun ServiceLinksScreen(
 @Composable
 private fun ServiceLinkRow(
     link: ServiceLink,
+    icon: ByteArray?,
     index: Int,
     lastIndex: Int,
     onOpen: () -> Unit,
@@ -217,6 +240,13 @@ private fun ServiceLinkRow(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        ServiceIconBadge(
+            bytes = icon,
+            label = link.label,
+            variant = link.iconVariant,
+            size = 40.dp,
+        )
+        Spacer(Modifier.width(8.dp))
         Column(
             Modifier.weight(1f).clickable(onClick = onOpen).padding(vertical = 8.dp),
         ) {
@@ -225,6 +255,8 @@ private fun ServiceLinkRow(
                 link.addressLabel,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         TextButton(onClick = { onMove(index - 1) }, enabled = index > 0) { Text("Up") }
@@ -342,11 +374,15 @@ private fun guestLabel(guest: LiveGuest): String =
 private fun ServiceLinkDialog(
     link: ServiceLink?,
     defaultUrl: String?,
+    iconLibrary: ServiceIconLibrary,
     onDismiss: () -> Unit,
-    onSave: (String, String) -> String?,
+    onSave: (String, String, String?, ServiceIconVariant) -> String?,
     discovered: DiscoveredService? = null,
     onDelete: (() -> Unit)? = null,
 ) {
+    val iconState by iconLibrary.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val darkSurface = isSystemInDarkTheme()
     val initial = remember(link, discovered, defaultUrl) {
         val source = when {
             discovered != null -> discovered.endpoint.uri
@@ -381,6 +417,56 @@ private fun ServiceLinkDialog(
     var addressTouched by remember(initial) { mutableStateOf(link != null || discovered != null) }
     var error by remember(initial) { mutableStateOf<String?>(null) }
     var selectedEndpoint by remember(initial) { mutableStateOf(discovered?.endpoint) }
+    var icon by remember(initial) { mutableStateOf<ServiceIconEntry?>(null) }
+    var iconVariant by remember(initial) {
+        mutableStateOf(link?.iconVariant ?: ServiceIconVariant.base)
+    }
+    // Editing is an explicit choice; a new link follows an exact name match
+    // until the user picks or clears an icon by hand.
+    var iconPickedByHand by remember(initial) { mutableStateOf(link != null) }
+    var iconCleared by remember(initial) { mutableStateOf(false) }
+    var iconBusy by remember(initial) { mutableStateOf(false) }
+    var iconNote by remember(initial) { mutableStateOf<String?>(null) }
+    var iconQuery by remember(initial) { mutableStateOf(initial.name) }
+    var iconRequest by remember(initial) { mutableStateOf(0) }
+    var browsingIcons by remember(initial) { mutableStateOf(false) }
+
+    LaunchedEffect(iconState.ready, link?.icon) {
+        val slug = link?.icon ?: return@LaunchedEffect
+        if (icon != null) return@LaunchedEffect
+        val entry = iconState.catalog?.get(slug) ?: return@LaunchedEffect
+        icon = entry
+        iconVariant = link.iconVariant
+    }
+
+    fun chooseIcon(entry: ServiceIconEntry, automatic: Boolean) {
+        val request = ++iconRequest
+        val variant = entry.preferredVariant(darkSurface)
+        icon = entry
+        iconVariant = variant
+        iconBusy = true
+        iconNote = null
+        if (!automatic) iconPickedByHand = true
+        scope.launch {
+            val stored = iconLibrary.acquire(entry, variant)
+            if (request != iconRequest) return@launch
+            iconBusy = false
+            if (!stored) {
+                icon = null
+                iconNote = "That icon couldn’t be downloaded. Check your connection and tap " +
+                    "it again — the service can be saved without it."
+            }
+        }
+    }
+
+    fun clearIcon() {
+        iconRequest++
+        icon = null
+        iconNote = null
+        iconPickedByHand = true
+        iconCleared = true
+        iconBusy = false
+    }
 
     fun chooseEndpoint(endpoint: ServiceEndpoint) {
         val parts = ServiceAddress.fromUrl(endpoint.uri) ?: return
@@ -419,11 +505,44 @@ private fun ServiceLinkDialog(
                             if (swapped != null) location = swapped
                         }
                         name = value
+                        iconQuery = value
+                        if (!iconPickedByHand) {
+                            val match = iconLibrary.exactMatch(value)
+                            if (match != null && match.slug != icon?.slug) {
+                                chooseIcon(match, automatic = true)
+                            }
+                        }
                     },
                     label = { Text("Name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                IconPickerRow(
+                    icon = icon,
+                    variant = iconVariant,
+                    label = name,
+                    library = iconState,
+                    busy = iconBusy,
+                    note = iconNote,
+                    onBrowse = { browsingIcons = true },
+                    onClear = ::clearIcon,
+                )
+                val suggestions = if (iconState.degraded) {
+                    emptyList()
+                } else {
+                    iconLibrary.search(iconQuery, limit = 6)
+                }
+                if (suggestions.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        suggestions.take(3).forEach { entry ->
+                            FilterChip(
+                                selected = entry.slug == icon?.slug,
+                                onClick = { chooseIcon(entry, automatic = false) },
+                                label = { Text(entry.title, maxLines = 1) },
+                            )
+                        }
+                    }
+                }
                 if (discovered != null && discovered.endpoints.size > 1) {
                     Text("Discovered address", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -499,9 +618,17 @@ private fun ServiceLinkDialog(
                         "hostname or IP address."
                     return@Button
                 }
-                val failure = onSave(name, url)
+                // Before the catalog resolves, keep an edited link's existing
+                // icon unless the user explicitly cleared it.
+                val selectedIcon = icon?.slug ?: if (iconCleared) null else link?.icon
+                val selectedVariant = if (selectedIcon != null && selectedIcon == link?.icon) {
+                    link.iconVariant
+                } else {
+                    iconVariant
+                }
+                val failure = onSave(name, url, selectedIcon, selectedVariant)
                 if (failure != null) error = failure
-            }) { Text(if (link == null) "Add service" else "Save changes") }
+            }, enabled = !iconBusy) { Text(if (link == null) "Add service" else "Save changes") }
         },
         dismissButton = {
             Row {
@@ -510,6 +637,145 @@ private fun ServiceLinkDialog(
                 }
                 TextButton(onClick = onDismiss) { Text("Cancel") }
             }
+        },
+    )
+    if (browsingIcons) {
+        ServiceIconBrowseDialog(
+            iconLibrary = iconLibrary,
+            initialQuery = iconQuery,
+            onDismiss = { browsingIcons = false },
+            onPick = { entry ->
+                browsingIcons = false
+                chooseIcon(entry, automatic = false)
+            },
+        )
+    }
+}
+
+@Composable
+private fun IconPickerRow(
+    icon: ServiceIconEntry?,
+    variant: ServiceIconVariant,
+    label: String,
+    library: ServiceIconLibraryState,
+    busy: Boolean,
+    note: String?,
+    onBrowse: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ServiceIconBadge(
+                bytes = library.bytesFor(icon?.slug, variant),
+                label = label,
+                variant = variant,
+                size = 48.dp,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(icon?.title ?: "Icon", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (library.degraded) {
+                        "Icons are unavailable here; tiles use the first letter."
+                    } else if (icon == null) {
+                        "Name the service and an icon is matched automatically."
+                    } else if (busy) {
+                        "Fetching ${icon.title}…"
+                    } else {
+                        "${icon.title} icon ready"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (busy) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = onBrowse, enabled = !library.degraded) {
+                Text("Browse icons")
+            }
+            if (icon != null) {
+                TextButton(onClick = onClear) { Text("No icon") }
+            }
+        }
+        note?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** A local name search over the bundled catalog; no query hits the network. */
+@Composable
+private fun ServiceIconBrowseDialog(
+    iconLibrary: ServiceIconLibrary,
+    initialQuery: String,
+    onDismiss: () -> Unit,
+    onPick: (ServiceIconEntry) -> Unit,
+) {
+    val state by iconLibrary.state.collectAsStateWithLifecycle()
+    var query by remember { mutableStateOf(initialQuery.take(60)) }
+    val results = iconLibrary.search(query, limit = 40)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose an icon") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Search icons") },
+                    placeholder = { Text("Jellyfin, Plex, Home Assistant…") },
+                    supportingText = {
+                        Text("Icons from dashboardicons.com, searched on this device.")
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                when {
+                    state.catalog == null -> Text(
+                        if (state.ready) {
+                            "The icon catalog is unavailable in this build."
+                        } else {
+                            "Loading icons…"
+                        },
+                    )
+                    results.isEmpty() -> Text("No match. Try the name the project uses.")
+                    else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(results, key = { it.slug }) { entry ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable { onPick(entry) }
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ServiceIconBadge(
+                                    bytes = state.bytesFor(entry.slug, entry.preferredVariant(false)),
+                                    label = entry.title,
+                                    size = 34.dp,
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(entry.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        entry.slug,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
 }
