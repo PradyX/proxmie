@@ -67,6 +67,10 @@ class NotificationPreferencesStore(
                     samples = health?.int("samples") ?: HealthPolicy.DefaultSamples,
                     cooldownMinutes = health?.int("cooldownMinutes")
                         ?: HealthPolicy.DefaultCooldown,
+                    stateGuests = health?.strings("stateGuests").orEmpty(),
+                    protectedGuests = health?.strings("protectedGuests").orEmpty(),
+                    backupAgeDays = health?.int("backupAgeDays")
+                        ?: HealthPolicy.DefaultBackupAgeDays,
                 ),
             ).normalised()
         } catch (_: Exception) {
@@ -93,6 +97,15 @@ class NotificationPreferencesStore(
                 put("memoryPercent", JsonPrimitive(value.health.memoryPercent))
                 put("samples", JsonPrimitive(value.health.samples))
                 put("cooldownMinutes", JsonPrimitive(value.health.cooldownMinutes))
+                put(
+                    "stateGuests",
+                    JsonArray(value.health.stateGuests.sorted().map { JsonPrimitive(it) }),
+                )
+                put(
+                    "protectedGuests",
+                    JsonArray(value.health.protectedGuests.sorted().map { JsonPrimitive(it) }),
+                )
+                put("backupAgeDays", JsonPrimitive(value.health.backupAgeDays))
             },
         )
         val document = JsonObject(
@@ -127,6 +140,11 @@ class NotificationPreferencesStore(
 
     private fun JsonObject.boolean(key: String): Boolean? =
         (this[key] as? JsonPrimitive)?.booleanOrNull
+
+    private fun JsonObject.strings(key: String): Set<String>? =
+        (this[key] as? JsonArray)
+            ?.mapNotNull { value -> (value as? JsonPrimitive)?.takeIf { it.isString }?.content }
+            ?.toSet()
 
     private fun JsonObject.instant(key: String): Instant? =
         string(key)?.let { runCatching { Instant.parse(it) }.getOrNull() }

@@ -43,15 +43,18 @@ import com.prady.proxmie.data.notifications.AlertDeliveryState
 import com.prady.proxmie.data.notifications.lastCheckFor
 import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.data.connections.LiveConnectionController
+import com.prady.proxmie.data.inventory.InventoryReadCoordinator
 import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.SavedConnection
+import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.notifications.AlertDeliveryPreferences
 import com.prady.proxmie.domain.notifications.HealthPolicy
 import com.prady.proxmie.domain.notifications.resultLabel
 import com.prady.proxmie.domain.notifications.NotificationCategory
 import com.prady.proxmie.domain.notifications.NotificationPreferences
 import com.prady.proxmie.domain.notifications.NotificationSeverity
+import com.prady.proxmie.domain.companion.shortLabel
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.theme.ProxmieTheme
@@ -74,10 +77,17 @@ fun NotificationPreferencesScreen(
     viewModel: NotificationPreferencesViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
     deliveryController: AlertDeliveryController = koinInject(),
+    inventory: InventoryReadCoordinator = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val delivery by deliveryController.state.collectAsStateWithLifecycle()
     val connection by live.state.collectAsStateWithLifecycle()
+    val latest by inventory.latest.collectAsStateWithLifecycle()
+    val guests = latest?.inventory
+        ?.takeIf { it.connectionId == connection.saved?.id }
+        ?.guests
+        ?.filter { !it.template }
+        .orEmpty()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(connection.saved) { viewModel.bind(connection.saved) }
@@ -87,6 +97,7 @@ fun NotificationPreferencesScreen(
             NotificationPreferencesContent(
                 state = state,
                 delivery = delivery,
+                guests = guests,
                 onUpdate = viewModel::update,
                 onSystemAlerts = { enabled -> scope.launch { deliveryController.setEnabled(enabled) } },
                 onBackgroundMonitoring = { enabled ->
@@ -123,6 +134,7 @@ fun NotificationPreferencesScreen(
 fun NotificationPreferencesContent(
     state: NotificationPreferencesUiState,
     delivery: AlertDeliveryState = AlertDeliveryState(),
+    guests: List<LiveGuest> = emptyList(),
     onUpdate: (NotificationPreferences) -> Unit,
     onSystemAlerts: (Boolean) -> Unit = {},
     onBackgroundMonitoring: (Boolean) -> Unit = {},
@@ -259,10 +271,10 @@ fun NotificationPreferencesContent(
 
         PreferencesCard("Backup and health monitoring") {
             Text(
-                "Opt-in thresholds are evaluated against fresh cluster reads. Foreground " +
-                    "reads and enabled background checks record new events using these " +
-                    "rules. Guest-specific state and backup-age expectations are not " +
-                    "selectable yet.",
+                "Opt-in thresholds are evaluated against fresh cluster reads. Storage " +
+                    "availability and pressure, VM/LXC state changes and backup-age " +
+                    "expectations only describe what a fresh read observed. Missing or " +
+                    "stale data is unknown, never a recovery.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -345,6 +357,114 @@ fun NotificationPreferencesContent(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            Spacer(Modifier.height(8.dp))
+            Text("VM/LXC state changes", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Choose the VMs/LXCs whose running/stopped changes you want to observe. " +
+                    "No cause is inferred.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (guests.isEmpty()) {
+                Text(
+                    "Open Home and refresh to select visible VMs/LXCs.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                guests.forEach { guest ->
+                    PreferenceSwitch(
+                        title = "${guest.kind.shortLabel} ${guest.id} · ${guest.name}",
+                        subtitle = if (guest.status.name == "running") {
+                            "Running on ${guest.node}"
+                        } else {
+                            "${guest.status.name.replaceFirstChar { it.uppercase() }} on ${guest.node}"
+                        },
+                        checked = guest.routeId in preferences.health.stateGuests,
+                        onCheckedChange = { enabled ->
+                            val next = if (enabled) {
+                                preferences.health.stateGuests + guest.routeId
+                            } else {
+                                preferences.health.stateGuests - guest.routeId
+                            }
+                            if (next.size <= HealthPolicy.MaxGuests) {
+                                onUpdate(
+                                    preferences.copy(
+                                        health = preferences.health.copy(stateGuests = next),
+                                    ),
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Text("Backup-age expectations", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Select protected VMs/LXCs and an expected interval. Guidance uses " +
+                    "successful tasks naming a guest ID. Multi-VM jobs, limited " +
+                    "permissions, missing result times or incomplete archives leave " +
+                    "coverage unknown. Success does not prove restorability.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ChoiceRow(
+                label = "Expected successful task interval",
+                options = HealthPolicy.BackupAgeOptions,
+                selected = preferences.health.backupAgeDays,
+                labelFor = { days -> "$days ${if (days == 1) "day" else "days"}" },
+                onSelect = {
+                    onUpdate(preferences.copy(health = preferences.health.copy(backupAgeDays = it)))
+                },
+            )
+            if (guests.isEmpty()) {
+                Text(
+                    "Open Home and refresh to select visible VMs/LXCs.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                guests.forEach { guest ->
+                    PreferenceSwitch(
+                        title = "${guest.kind.shortLabel} ${guest.id} · ${guest.name}",
+                        subtitle = "Expect a successful task naming this guest.",
+                        checked = guest.routeId in preferences.health.protectedGuests,
+                        onCheckedChange = { enabled ->
+                            val next = if (enabled) {
+                                preferences.health.protectedGuests + guest.routeId
+                            } else {
+                                preferences.health.protectedGuests - guest.routeId
+                            }
+                            if (next.size <= HealthPolicy.MaxGuests) {
+                                onUpdate(
+                                    preferences.copy(
+                                        health = preferences.health.copy(protectedGuests = next),
+                                    ),
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+            if (
+                preferences.health.stateGuests.isNotEmpty() ||
+                preferences.health.protectedGuests.isNotEmpty()
+            ) {
+                TextButton(
+                    onClick = {
+                        onUpdate(
+                            preferences.copy(
+                                health = preferences.health.copy(
+                                    stateGuests = emptySet(),
+                                    protectedGuests = emptySet(),
+                                ),
+                            ),
+                        )
+                    },
+                ) { Text("Clear VM/LXC selections") }
+            }
         }
 
         PreferencesCard("Take a break") {

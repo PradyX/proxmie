@@ -73,6 +73,41 @@ private fun condition(
     active = active,
 )
 
+private fun health(
+    code: AlertCode,
+    at: Instant,
+    key: String = "guest:a",
+    initialCode: AlertCode? = null,
+    initialEvent: Boolean = false,
+    confirmations: Int = 2,
+    silent: Boolean = false,
+): AlertObservation.Health = AlertObservation.Health(
+    key = key,
+    code = code,
+    subject = key,
+    detail = key,
+    observedAt = at,
+    initialCode = initialCode,
+    initialEvent = initialEvent,
+    confirmations = confirmations,
+    silent = silent,
+)
+
+private fun pressure(
+    value: Double,
+    at: Instant,
+    key: String = "storage:a",
+): AlertObservation.Threshold = AlertObservation.Threshold(
+    key = key,
+    code = AlertCode.StoragePressure,
+    subject = key,
+    detail = key,
+    observedAt = at,
+    valuePercent = value,
+    thresholdPercent = 90,
+    normalCode = AlertCode.StorageNormal,
+)
+
 private fun evaluate(
     state: AlertState,
     observations: List<AlertObservation>,
@@ -347,6 +382,207 @@ class AlertEvaluatorTest {
         )
         assertEquals(1, result.alerts.size)
         assertEquals(AlertCode.StoragePressure, result.alerts.single().code)
+    }
+
+    @Test
+    fun aHealthCheckpointOnlyAnnouncesAChangeAwayFromItsInitialState() {
+        val prefs = preferences(samples = 2, minimum = NotificationSeverity.Information)
+        var state = evaluate(
+            AlertState(),
+            listOf(
+                health(
+                    AlertCode.StorageAvailable,
+                    T0,
+                    key = "storage:a:availability",
+                    initialCode = AlertCode.StorageAvailable,
+                    initialEvent = true,
+                ),
+            ),
+            T0,
+            prefs,
+        ).state
+        assertEquals(0, state.alerts.size, "the initial state is a checkpoint, not an event")
+
+        state = evaluate(
+            state,
+            listOf(
+                health(
+                    AlertCode.StorageAvailable,
+                    T0 + 1.minutes,
+                    key = "storage:a:availability",
+                    initialCode = AlertCode.StorageAvailable,
+                    initialEvent = true,
+                ),
+            ),
+            T0 + 1.minutes,
+            prefs,
+        ).state
+        assertEquals(0, state.alerts.size)
+
+        // A first reading that already differs from the initial state still
+        // has to repeat before it is admitted.
+        var unavailable = evaluate(
+            AlertState(),
+            listOf(
+                health(
+                    AlertCode.StorageUnavailable,
+                    T0,
+                    key = "storage:a:availability",
+                    initialCode = AlertCode.StorageAvailable,
+                    initialEvent = true,
+                ),
+            ),
+            T0,
+            prefs,
+        )
+        assertEquals(0, unavailable.alerts.size)
+        unavailable = evaluate(
+            unavailable.state,
+            listOf(
+                health(
+                    AlertCode.StorageUnavailable,
+                    T0 + 1.minutes,
+                    key = "storage:a:availability",
+                    initialCode = AlertCode.StorageAvailable,
+                    initialEvent = true,
+                ),
+            ),
+            T0 + 1.minutes,
+            prefs,
+        )
+        assertEquals(AlertCode.StorageUnavailable, unavailable.alerts.single().code)
+    }
+
+    @Test
+    fun aGuestStateCheckpointsFirstSightAndRequiresSamplesForTheChange() {
+        val prefs = preferences(samples = 2, minimum = NotificationSeverity.Information)
+        var state = evaluate(AlertState(), listOf(health(AlertCode.GuestRunning, T0)), T0, prefs)
+        assertEquals(0, state.alerts.size, "no initial state: the first sight seeds only")
+
+        state = evaluate(
+            state.state,
+            listOf(health(AlertCode.GuestStopped, T0 + 1.minutes)),
+            T0 + 1.minutes,
+            prefs,
+        )
+        assertEquals(0, state.alerts.size)
+
+        state = evaluate(
+            state.state,
+            listOf(health(AlertCode.GuestStopped, T0 + 2.minutes)),
+            T0 + 2.minutes,
+            prefs,
+        )
+        assertEquals(AlertCode.GuestStopped, state.alerts.single().code)
+        assertTrue(state.alerts.single().active)
+    }
+
+    @Test
+    fun aSilentTombstoneResolvesWithoutAnnouncingAndForgetsTheStaleRecovery() {
+        val prefs = preferences(samples = 2, minimum = NotificationSeverity.Information)
+        var state = evaluate(AlertState(), listOf(health(AlertCode.GuestRunning, T0)), T0, prefs).state
+        state = evaluate(
+            state,
+            listOf(health(AlertCode.GuestStopped, T0 + 1.minutes)),
+            T0 + 1.minutes,
+            prefs,
+        ).state
+        state = evaluate(
+            state,
+            listOf(health(AlertCode.GuestStopped, T0 + 2.minutes)),
+            T0 + 2.minutes,
+            prefs,
+        ).state
+        assertTrue(state.alerts.single().active)
+
+        val tombstone = evaluate(
+            state,
+            listOf(health(AlertCode.GuestUnknown, T0 + 3.minutes, silent = true)),
+            T0 + 3.minutes,
+            prefs,
+        )
+        assertNotNull(tombstone.alerts.single().resolvedAt)
+        assertEquals(1, tombstone.alerts.size, "a tombstone never creates an event")
+        assertEquals(AlertCode.GuestUnknown, tombstone.state.watches.getValue("guest:a").code)
+
+        val returning = evaluate(
+            tombstone.state,
+            listOf(health(AlertCode.GuestRunning, T0 + 4.minutes)),
+            T0 + 4.minutes,
+            prefs,
+        )
+        assertEquals(1, returning.alerts.size, "no new episode may be admitted yet")
+        assertTrue(
+            returning.alerts.none { it.active },
+            "the stale checkpoint is gone, so the recovery must confirm again",
+        )
+    }
+
+    @Test
+    fun anUnobservedHealthSourceIsNotTreatedAsRecovered() {
+        val prefs = preferences(samples = 2)
+        var state = evaluate(
+            AlertState(),
+            listOf(
+                health(
+                    AlertCode.CpuPressure,
+                    T0,
+                    key = "cpu:node:pve1",
+                    initialCode = AlertCode.CpuNormal,
+                    initialEvent = true,
+                ),
+            ),
+            T0,
+            prefs,
+        ).state
+        state = evaluate(
+            state,
+            listOf(
+                health(
+                    AlertCode.CpuPressure,
+                    T0 + 1.minutes,
+                    key = "cpu:node:pve1",
+                    initialCode = AlertCode.CpuNormal,
+                    initialEvent = true,
+                ),
+            ),
+            T0 + 1.minutes,
+            prefs,
+        ).state
+        assertTrue(state.alerts.single().active)
+
+        val missing = evaluate(state, emptyList(), T0 + 2.minutes, prefs, resolveMissing = true)
+        assertTrue(
+            missing.alerts.single().active,
+            "an unread tick is unknown, not a recovery",
+        )
+        assertEquals(AlertCode.CpuPressure, missing.state.watches.getValue("cpu:node:pve1").code)
+    }
+
+    @Test
+    fun aHealthThresholdRecoversOnlyAfterSamplesBelowThresholdMinusTen() {
+        val prefs = preferences(samples = 2, minimum = NotificationSeverity.Information)
+        var state = evaluate(AlertState(), listOf(pressure(95.0, T0)), T0, prefs).state
+        state = evaluate(state, listOf(pressure(95.0, T0 + 1.minutes)), T0 + 1.minutes, prefs).state
+        assertTrue(state.alerts.single().active)
+        assertNull(state.watches.getValue("storage:a").candidate)
+
+        // 80 is the hysteresis floor: it keeps the episode but is not a recovery.
+        state = evaluate(state, listOf(pressure(80.0, T0 + 2.minutes)), T0 + 2.minutes, prefs).state
+        assertNull(state.alerts.single().resolvedAt)
+
+        var at = T0 + 20.minutes
+        state = evaluate(state, listOf(pressure(79.0, at)), at, prefs).state
+        assertNull(state.alerts.single().resolvedAt, "the first normal reading confirms only")
+        assertEquals(AlertCode.StorageNormal, state.watches.getValue("storage:a").candidate)
+
+        at = T0 + 21.minutes
+        val recovered = evaluate(state, listOf(pressure(79.0, at)), at, prefs)
+        assertNotNull(recovered.alerts.first { it.code == AlertCode.StoragePressure }.resolvedAt)
+        assertEquals(
+            AlertCode.StorageNormal,
+            recovered.alerts.first { it.active }.code,
+        )
     }
 
     @Test

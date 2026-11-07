@@ -50,6 +50,9 @@ class NotificationPreferencesStoreTest {
                 memoryPercent = 95,
                 samples = 5,
                 cooldownMinutes = 60,
+                stateGuests = setOf("vm-101", "container-204"),
+                protectedGuests = setOf("vm-101"),
+                backupAgeDays = 3,
             ),
         )
         store.save(CONNECTION, preferences)
@@ -118,6 +121,27 @@ class NotificationPreferencesStoreTest {
         assertEquals(80, loaded.health.memoryPercent)
         assertEquals(HealthPolicy.DefaultSamples, loaded.health.samples)
         assertEquals(HealthPolicy.DefaultCooldown, loaded.health.cooldownMinutes)
+    }
+
+    @Test
+    fun guestSelectorsAreValidatedAndTheBackupIntervalFallsBack() = runTest {
+        val memory = MemoryPreferences()
+        val store = NotificationPreferencesStore(memory)
+        store.save(
+            CONNECTION,
+            NotificationPreferences(
+                health = HealthPolicy(
+                    stateGuests = setOf("vm-101", "web", "vm-0", "container-999999999999"),
+                    protectedGuests = setOf("container-7", "vm-101"),
+                    backupAgeDays = 2,
+                ),
+            ),
+        )
+
+        val loaded = store.load(CONNECTION)
+        assertEquals(setOf("vm-101"), loaded.health.stateGuests)
+        assertEquals(setOf("container-7", "vm-101"), loaded.health.protectedGuests)
+        assertEquals(HealthPolicy.DefaultBackupAgeDays, loaded.health.backupAgeDays)
     }
 
     @Test

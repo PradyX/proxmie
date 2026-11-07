@@ -20,6 +20,7 @@ import com.prady.proxmie.domain.history.HistoryEntry
 import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.LiveInventory
 import com.prady.proxmie.domain.inventory.NodeStatus
+import com.prady.proxmie.domain.inventory.ResourceMetrics
 import com.prady.proxmie.domain.notifications.Alert
 import com.prady.proxmie.domain.notifications.AlertCode
 import com.prady.proxmie.domain.notifications.AlertEvaluator
@@ -27,6 +28,7 @@ import com.prady.proxmie.domain.notifications.AlertNotificationDelivery
 import com.prady.proxmie.domain.notifications.AlertObservation
 import com.prady.proxmie.domain.notifications.AlertState
 import com.prady.proxmie.domain.notifications.NotificationPreferences
+import com.prady.proxmie.domain.notifications.backupAgeObservations
 import com.prady.proxmie.domain.notifications.backupObservations
 import com.prady.proxmie.domain.notifications.toNotification
 import com.prady.proxmie.domain.operations.OperationPhase
@@ -494,6 +496,7 @@ class AlertMonitor(
         )
 
         if (snapshot != null) {
+            val samples = preferences.health.samples
             snapshot.nodes.forEach { node ->
                 if (node.status == NodeStatus.offline) {
                     result += AlertObservation.Condition(
@@ -504,91 +507,158 @@ class AlertMonitor(
                         observedAt = snapshot.checkedAt,
                     )
                 }
-                if (preferences.health.resourcePressure && node.status == NodeStatus.online) {
-                    node.metrics.cpu?.let { fraction ->
-                        result += threshold(
-                            key = "cpu:node:${connection.id}:${node.name}",
-                            code = AlertCode.CpuPressure,
-                            subject = "${node.name} CPU",
-                            value = fraction * 100.0,
-                            threshold = preferences.health.cpuPercent,
-                            observedAt = snapshot.checkedAt,
-                            detail = { value, limit ->
-                                "Node ${node.name} CPU is at ${rounded(value)}% (alert at $limit%)."
-                            },
-                        )
-                    }
-                    node.metrics.memoryFraction?.let { fraction ->
-                        result += threshold(
-                            key = "memory:node:${connection.id}:${node.name}",
-                            code = AlertCode.MemoryPressure,
-                            subject = "${node.name} memory",
-                            value = fraction * 100.0,
-                            threshold = preferences.health.memoryPercent,
-                            observedAt = snapshot.checkedAt,
-                            detail = { value, limit ->
-                                "Node ${node.name} memory is at ${rounded(value)}% (alert at $limit%)."
-                            },
-                        )
-                    }
-                }
             }
 
-            if (preferences.health.storagePressure) {
-                snapshot.storages.forEach { mount ->
-                    if (mount.status != StorageStatus.available) return@forEach
-                    val fraction = mount.fraction ?: return@forEach
-                    result += threshold(
-                        key = "storage:${connection.id}:${mount.target.node}:${mount.target.storage}",
-                        code = AlertCode.StoragePressure,
-                        subject = "${mount.target.storage} on ${mount.target.node}",
-                        value = fraction * 100.0,
+            snapshot.storages.forEach { mount ->
+                val subject = "${mount.target.storage} on ${mount.target.node}"
+                val source =
+                    "storage:${connection.id}:${mount.target.node}:${mount.target.storage}"
+                result += AlertObservation.Health(
+                    key = "$source:availability",
+                    code = when (mount.status) {
+                        StorageStatus.available -> AlertCode.StorageAvailable
+                        StorageStatus.unavailable -> AlertCode.StorageUnavailable
+                        StorageStatus.unknown -> AlertCode.StorageUnknown
+                    },
+                    subject = subject,
+                    detail = when (mount.status) {
+                        StorageStatus.available -> "$subject reported available."
+                        StorageStatus.unavailable -> "$subject reported unavailable."
+                        else -> "$subject did not report a usable state."
+                    },
+                    observedAt = snapshot.checkedAt,
+                    initialCode = AlertCode.StorageAvailable,
+                    initialEvent = true,
+                    confirmations = samples,
+                )
+                if (preferences.health.storagePressure) {
+                    val fraction = mount.fraction
+                        ?.takeIf {
+                            mount.status == StorageStatus.available &&
+                                it.isFinite() &&
+                                it >= 0.0
+                        }
+                    result += metricObservation(
+                        key = "$source:pressure",
+                        pressure = AlertCode.StoragePressure,
+                        normal = AlertCode.StorageNormal,
+                        fraction = fraction,
+                        subject = subject,
                         threshold = preferences.health.storagePercent,
+                        samples = samples,
                         observedAt = snapshot.checkedAt,
-                        detail = { value, limit ->
-                            "${mount.target.storage} is ${rounded(value)}% full (alert at $limit%)."
-                        },
                     )
                 }
             }
 
             if (preferences.health.resourcePressure) {
-                snapshot.guests
-                    .filter { it.status == GuestStatus.running }
-                    .forEach { guest ->
-                        guest.metrics.cpu?.let { fraction ->
-                            result += threshold(
-                                key = "cpu:guest:${connection.id}:${guest.routeId}",
-                                code = AlertCode.CpuPressure,
-                                subject = guest.name,
-                                value = fraction * 100.0,
-                                threshold = preferences.health.cpuPercent,
-                                observedAt = snapshot.checkedAt,
-                                detail = { value, limit ->
-                                    "${guest.name} CPU is at ${rounded(value)}% (alert at $limit%)."
-                                },
-                            )
-                        }
-                        guest.metrics.memoryFraction?.let { fraction ->
-                            result += threshold(
-                                key = "memory:guest:${connection.id}:${guest.routeId}",
-                                code = AlertCode.MemoryPressure,
-                                subject = guest.name,
-                                value = fraction * 100.0,
-                                threshold = preferences.health.memoryPercent,
-                                observedAt = snapshot.checkedAt,
-                                detail = { value, limit ->
-                                    "${guest.name} memory is at ${rounded(value)}% (alert at $limit%)."
-                                },
-                            )
-                        }
+                snapshot.nodes.forEach { node ->
+                    // Flutter reads an empty metric set for a node that is not
+                    // online, so its pressure sources become unknown instead of
+                    // silently disappearing.
+                    val metrics = if (node.status == NodeStatus.online) {
+                        node.metrics
+                    } else {
+                        ResourceMetrics()
                     }
+                    result += metricObservation(
+                        key = "cpu:node:${connection.id}:${node.name}",
+                        pressure = AlertCode.CpuPressure,
+                        normal = AlertCode.CpuNormal,
+                        fraction = metrics.cpu,
+                        subject = "${node.name} CPU",
+                        threshold = preferences.health.cpuPercent,
+                        samples = samples,
+                        observedAt = snapshot.checkedAt,
+                    )
+                    result += metricObservation(
+                        key = "memory:node:${connection.id}:${node.name}",
+                        pressure = AlertCode.MemoryPressure,
+                        normal = AlertCode.MemoryNormal,
+                        fraction = metrics.memoryFraction,
+                        subject = "${node.name} memory",
+                        threshold = preferences.health.memoryPercent,
+                        samples = samples,
+                        observedAt = snapshot.checkedAt,
+                    )
+                }
+                snapshot.guests.filter { !it.template }.forEach { guest ->
+                    val metrics = if (guest.status == GuestStatus.running) {
+                        guest.metrics
+                    } else {
+                        ResourceMetrics()
+                    }
+                    result += metricObservation(
+                        key = "cpu:guest:${connection.id}:${guest.routeId}",
+                        pressure = AlertCode.CpuPressure,
+                        normal = AlertCode.CpuNormal,
+                        fraction = metrics.cpu,
+                        subject = guest.name,
+                        threshold = preferences.health.cpuPercent,
+                        samples = samples,
+                        observedAt = snapshot.checkedAt,
+                    )
+                    result += metricObservation(
+                        key = "memory:guest:${connection.id}:${guest.routeId}",
+                        pressure = AlertCode.MemoryPressure,
+                        normal = AlertCode.MemoryNormal,
+                        fraction = metrics.memoryFraction,
+                        subject = guest.name,
+                        threshold = preferences.health.memoryPercent,
+                        samples = samples,
+                        observedAt = snapshot.checkedAt,
+                    )
+                }
             }
+
+            snapshot.guests.filter { !it.template }.forEach { guest ->
+                if (guest.routeId in preferences.health.stateGuests) {
+                    result += AlertObservation.Health(
+                        key = "guest:${connection.id}:${guest.routeId}",
+                        code = when (guest.status) {
+                            GuestStatus.running -> AlertCode.GuestRunning
+                            GuestStatus.stopped -> AlertCode.GuestStopped
+                            GuestStatus.unknown -> AlertCode.GuestUnknown
+                        },
+                        subject = guest.name,
+                        detail = "${guest.name} was observed ${guest.status.name} on " +
+                            "${guest.node}. No cause is inferred.",
+                        observedAt = snapshot.checkedAt,
+                        confirmations = samples,
+                    )
+                }
+            }
+
+            // A source that had a checkpoint but is no longer visible gets a
+            // silent unknown tombstone: the prior alert resolves and no new
+            // event claims a recovery nobody observed.
+            val visible = result.mapTo(mutableSetOf()) { it.key }
+            alertState.watches.values
+                .filter { it.checkpointed && it.key !in visible }
+                .forEach { watch ->
+                    val unknown = tombstoneCode(watch.key, connection.id) ?: return@forEach
+                    result += AlertObservation.Health(
+                        key = watch.key,
+                        code = unknown,
+                        subject = connection.name,
+                        detail = "An earlier health source is no longer visible. " +
+                            "Its last state is unknown.",
+                        observedAt = snapshot.checkedAt,
+                        silent = true,
+                    )
+                }
         }
 
         if (snapshot != null) {
             backupEvidence?.let { evidence ->
                 result += backupObservations(connection.id, evidence)
+                result += backupAgeObservations(
+                    connectionId = connection.id,
+                    inventory = snapshot,
+                    preferences = preferences,
+                    evidence = evidence,
+                    now = at,
+                )
             }
         }
 
@@ -625,23 +695,58 @@ class AlertMonitor(
         )
     }
 
-    private fun threshold(
+    /**
+     * One pressure source. A valid reading becomes a threshold observation the
+     * evaluator turns into pressure or normal; a missing or invalid reading is
+     * an explicit unknown that can never report recovery.
+     */
+    private fun metricObservation(
         key: String,
-        code: AlertCode,
+        pressure: AlertCode,
+        normal: AlertCode,
+        fraction: Double?,
         subject: String,
-        value: Double,
         threshold: Int,
+        samples: Int,
         observedAt: Instant,
-        detail: (Double, Int) -> String,
-    ): AlertObservation.Threshold = AlertObservation.Threshold(
-        key = key,
-        code = code,
-        subject = subject,
-        detail = detail(value, threshold),
-        observedAt = observedAt,
-        valuePercent = value,
-        thresholdPercent = threshold,
-    )
+    ): AlertObservation {
+        val valid = fraction?.takeIf { it.isFinite() && it >= 0.0 }
+        return if (valid == null) {
+            AlertObservation.Health(
+                key = key,
+                code = AlertCode.MetricUnknown,
+                subject = subject,
+                detail = "$subject is unavailable or invalid. A missing metric " +
+                    "cannot report recovery.",
+                observedAt = observedAt,
+                initialCode = normal,
+                initialEvent = true,
+                confirmations = samples,
+            )
+        } else {
+            AlertObservation.Threshold(
+                key = key,
+                code = pressure,
+                subject = subject,
+                detail = "$subject is at ${rounded(valid * 100.0)}% " +
+                    "(alert at $threshold%). Missing or stale metrics cannot " +
+                    "report recovery.",
+                observedAt = observedAt,
+                valuePercent = valid * 100.0,
+                thresholdPercent = threshold,
+                normalCode = normal,
+            )
+        }
+    }
+
+    private fun tombstoneCode(key: String, connectionId: String): AlertCode? = when {
+        key.startsWith("guest:$connectionId:") -> AlertCode.GuestUnknown
+        key.startsWith("storage:$connectionId:") && key.endsWith(":availability") ->
+            AlertCode.StorageUnknown
+        key.startsWith("storage:$connectionId:") -> AlertCode.MetricUnknown
+        key.startsWith("cpu:") || key.startsWith("memory:") -> AlertCode.MetricUnknown
+        else -> null
+    }
 
     private fun rounded(value: Double): Int = value.roundToInt()
 

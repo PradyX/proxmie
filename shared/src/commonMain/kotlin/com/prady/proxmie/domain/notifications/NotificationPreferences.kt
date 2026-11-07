@@ -32,6 +32,10 @@ enum class AlertDecision {
 /**
  * Connection-owned, opt-in thresholds. Values are percentages, not rates.
  * The evaluator consumes these rules together with fresh inventory readings.
+ *
+ * [stateGuests] and [protectedGuests] hold stable kind-ID route identities
+ * (`vm-101`, `container-204`), never names: a rename or recreate must not
+ * silently move an expectation to another guest.
  */
 data class HealthPolicy(
     val storagePressure: Boolean = false,
@@ -41,6 +45,9 @@ data class HealthPolicy(
     val memoryPercent: Int = DefaultPercent,
     val samples: Int = DefaultSamples,
     val cooldownMinutes: Int = DefaultCooldown,
+    val stateGuests: Set<String> = emptySet(),
+    val protectedGuests: Set<String> = emptySet(),
+    val backupAgeDays: Int = DefaultBackupAgeDays,
 ) {
     fun normalised(): HealthPolicy = copy(
         storagePercent = storagePercent.valid(PercentOptions),
@@ -48,6 +55,9 @@ data class HealthPolicy(
         memoryPercent = memoryPercent.valid(PercentOptions),
         samples = samples.valid(SampleOptions),
         cooldownMinutes = cooldownMinutes.valid(CooldownOptions),
+        stateGuests = stateGuests.validGuests(),
+        protectedGuests = protectedGuests.validGuests(),
+        backupAgeDays = backupAgeDays.valid(BackupAgeOptions),
     )
 
     private fun Int.valid(options: List<Int>): Int =
@@ -57,16 +67,32 @@ data class HealthPolicy(
         PercentOptions -> DefaultPercent
         SampleOptions -> DefaultSamples
         CooldownOptions -> DefaultCooldown
+        BackupAgeOptions -> DefaultBackupAgeDays
         else -> options.first()
+    }
+
+    private fun Set<String>.validGuests(): Set<String> = asSequence()
+        .filter { GuestRoute.matches(it) }
+        .take(MaxGuests)
+        .toSet()
+
+    /** Mirrors the store's closed vocabulary for a guest route identity. */
+    object GuestRoute {
+        private val Shape = Regex("""^(vm|container)-[1-9][0-9]{0,8}$""")
+
+        fun matches(value: String): Boolean = Shape.matches(value)
     }
 
     companion object {
         const val DefaultPercent = 90
         const val DefaultSamples = 3
         const val DefaultCooldown = 15
+        const val DefaultBackupAgeDays = 1
+        const val MaxGuests = 64
         val PercentOptions = listOf(80, 90, 95)
         val SampleOptions = listOf(2, 3, 5)
         val CooldownOptions = listOf(15, 30, 60)
+        val BackupAgeOptions = listOf(1, 3, 7)
     }
 }
 

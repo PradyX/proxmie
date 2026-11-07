@@ -74,6 +74,8 @@ class AlertStore(
                         watch.code?.let { put("code", JsonPrimitive(it.name)) }
                         put("active", JsonPrimitive(watch.active))
                         put("streak", JsonPrimitive(watch.streak))
+                        watch.candidate?.let { put("candidate", JsonPrimitive(it.name)) }
+                        put("checkpointed", JsonPrimitive(watch.checkpointed))
                         watch.lastObservedAt?.let {
                             put("lastObservedAt", JsonPrimitive(it.toString()))
                         }
@@ -124,6 +126,10 @@ class AlertStore(
             },
             active = boolean("active") ?: false,
             streak = int("streak") ?: 0,
+            candidate = string("candidate")?.let { name ->
+                AlertCode.entries.firstOrNull { it.name == name }
+            },
+            checkpointed = boolean("checkpointed") ?: false,
             lastObservedAt = instant("lastObservedAt"),
             activeSince = instant("activeSince"),
             announced = boolean("announced") ?: false,

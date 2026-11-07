@@ -30,6 +30,7 @@ import com.prady.proxmie.domain.notifications.AlertNotificationDelivery
 import com.prady.proxmie.domain.notifications.HealthPolicy
 import com.prady.proxmie.domain.notifications.NotificationCategory
 import com.prady.proxmie.domain.notifications.NotificationPreferences
+import com.prady.proxmie.domain.notifications.NotificationSeverity
 import com.prady.proxmie.testing.FakeProxmoxTransport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,6 +46,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -140,8 +142,15 @@ private fun preferences(
     muted: Set<NotificationCategory> = emptySet(),
     quietHours: Boolean = false,
     backupResults: Boolean = false,
+    minimum: NotificationSeverity = NotificationSeverity.Warning,
+    resourcePressure: Boolean = false,
+    stateGuests: Set<String> = emptySet(),
+    protectedGuests: Set<String> = emptySet(),
+    backupAgeDays: Int = 1,
+    samples: Int = 2,
 ) = NotificationPreferences(
     mutedCategories = muted,
+    minimumSeverity = minimum,
     quietHours = quietHours,
     quietStartMinutes = 12 * 60,
     quietEndMinutes = 13 * 60,
@@ -149,9 +158,58 @@ private fun preferences(
     health = HealthPolicy(
         storagePressure = true,
         storagePercent = 90,
-        samples = 2,
+        resourcePressure = resourcePressure,
+        stateGuests = stateGuests,
+        protectedGuests = protectedGuests,
+        backupAgeDays = backupAgeDays,
+        samples = samples,
     ),
 )
+
+/** A read whose storage stays comfortably below pressure, with VM guests. */
+private fun guestInventoryPayload(
+    vararg guests: Pair<Long, String>,
+    node: String = "pve1",
+) = buildJsonArray {
+    add(
+        buildJsonObject {
+            put("id", "node/$node")
+            put("type", "node")
+            put("node", node)
+            put("status", "online")
+            put("maxcpu", 4)
+        },
+    )
+    add(
+        buildJsonObject {
+            put("id", "storage/$node/local")
+            put("type", "storage")
+            put("node", node)
+            put("storage", "local")
+            put("status", "available")
+            put("disk", 10)
+            put("maxdisk", 100)
+        },
+    )
+    guests.forEach { (id, status) ->
+        add(
+            buildJsonObject {
+                put("id", "qemu/$id")
+                put("type", "qemu")
+                put("node", node)
+                put("vmid", id)
+                put("name", "guest-$id")
+                put("status", status)
+                if (status == "running") {
+                    put("cpu", 0.1)
+                    put("maxcpu", 2)
+                    put("mem", 100)
+                    put("maxmem", 1000)
+                }
+            },
+        )
+    }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AlertMonitorTest {
@@ -188,6 +246,7 @@ class AlertMonitorTest {
         delivery: AlertNotificationDelivery,
         scope: kotlinx.coroutines.CoroutineScope,
         inventoryClock: () -> Instant = { NOW },
+        now: () -> Instant = { NOW },
         backupSource: BackupEvidenceSource? = null,
     ) = AlertMonitor(
         live = live,
@@ -206,7 +265,7 @@ class AlertMonitorTest {
         backupSource = backupSource,
         delivery = delivery,
         dispatchers = TestDispatchers,
-        now = { NOW },
+        now = now,
         minuteOfDay = { 12 * 60 },
         pollInterval = 1.hours,
         inventoryTtl = kotlin.time.Duration.ZERO,
@@ -579,6 +638,163 @@ class AlertMonitorTest {
         monitor.observeOnce()
         runCurrent()
         assertEquals(BackupEvidenceReason.unreachable, monitor.state.value.backup?.reason)
+        monitor.stop()
+    }
+
+    @Test
+    fun guestStateChangesAreObservedOnlyForTheSelectedGuest() = runTest {
+        val transport = FakeProxmoxTransport(
+            guestInventoryPayload(101L to "running", 102L to "running"),
+        )
+        val live = connected(transport)
+        val saved = assertNotNull(live.state.value.saved)
+        val memory = TestPreferences()
+        NotificationPreferencesStore(memory).save(
+            saved.id,
+            preferences(
+                minimum = NotificationSeverity.Information,
+                stateGuests = setOf("vm-101"),
+            ),
+        )
+        val monitor = monitor(
+            live,
+            transport,
+            memory,
+            OperationHistoryStore(),
+            RecordingDelivery(),
+            this,
+            inventoryClock = tickingClock(),
+        )
+
+        monitor.start()
+        runCurrent()
+        monitor.observeOnce()
+        runCurrent()
+        assertTrue(
+            monitor.state.value.alerts.isEmpty(),
+            "the first sight of a guest state is a checkpoint, not an event",
+        )
+
+        transport.resourcesPayload =
+            guestInventoryPayload(101L to "stopped", 102L to "stopped")
+        monitor.observeOnce()
+        runCurrent()
+        assertTrue(
+            monitor.state.value.alerts.none { it.code == AlertCode.GuestStopped },
+            "one changed reading must not be admitted before the sample count",
+        )
+
+        monitor.observeOnce()
+        runCurrent()
+        assertEquals(
+            listOf(AlertCode.GuestStopped),
+            monitor.state.value.alerts.map { it.code },
+            "guest 102 was not selected, so its state change stays unobserved",
+        )
+        assertEquals("guest-101", monitor.state.value.alerts.single().subject)
+        monitor.stop()
+    }
+
+    @Test
+    fun aStoppedGuestReportsUnknownMetricsInsteadOfADisappearingSource() = runTest {
+        val transport = FakeProxmoxTransport(
+            guestInventoryPayload(101L to "stopped", 102L to "running"),
+        )
+        val live = connected(transport)
+        val saved = assertNotNull(live.state.value.saved)
+        val memory = TestPreferences()
+        NotificationPreferencesStore(memory).save(
+            saved.id,
+            preferences(
+                minimum = NotificationSeverity.Information,
+                resourcePressure = true,
+                samples = 3,
+            ),
+        )
+        val monitor = monitor(
+            live,
+            transport,
+            memory,
+            OperationHistoryStore(),
+            RecordingDelivery(),
+            this,
+            inventoryClock = tickingClock(),
+        )
+
+        monitor.start()
+        runCurrent()
+        monitor.observeOnce()
+        runCurrent()
+        assertTrue(
+            monitor.state.value.alerts.none { it.code == AlertCode.MetricUnknown },
+            "two readings are not yet the configured three",
+        )
+
+        monitor.observeOnce()
+        runCurrent()
+        val unknownKeys = monitor.state.value.alerts
+            .filter { it.code == AlertCode.MetricUnknown }
+            .map { it.key }
+            .toSet()
+        assertTrue("cpu:guest:${saved.id}:vm-101" in unknownKeys)
+        assertTrue("memory:guest:${saved.id}:vm-101" in unknownKeys)
+        assertTrue(
+            unknownKeys.none { it.endsWith(":vm-102") },
+            "a running guest keeps a real metric source",
+        )
+        monitor.stop()
+    }
+
+    @Test
+    fun aProtectedGuestWithACleanWindowAndNoTaskIsBackupOverdue() = runTest {
+        val transport = FakeProxmoxTransport(guestInventoryPayload(101L to "running"))
+        val live = connected(transport)
+        val saved = assertNotNull(live.state.value.saved)
+        val memory = TestPreferences()
+        NotificationPreferencesStore(memory).save(
+            saved.id,
+            preferences(
+                minimum = NotificationSeverity.Information,
+                protectedGuests = setOf("vm-101"),
+            ),
+        )
+        val backup = FakeBackupSource().apply {
+            evidence = BackupEvidence(
+                connectionId = saved.id,
+                checkedAt = NOW,
+                tasks = emptyList(),
+                coverage = listOf(
+                    BriefBackupCoverage(
+                        complete = true,
+                        node = "pve1",
+                        from = NOW - 8.days,
+                        through = NOW,
+                    ),
+                ),
+            )
+        }
+        val monitor = monitor(
+            live,
+            transport,
+            memory,
+            OperationHistoryStore(),
+            RecordingDelivery(),
+            this,
+            inventoryClock = tickingClock(),
+            now = tickingClock(),
+            backupSource = backup,
+        )
+
+        monitor.start()
+        runCurrent()
+        monitor.observeOnce()
+        runCurrent()
+        monitor.observeOnce()
+        runCurrent()
+
+        val age = monitor.state.value.alerts.filter { it.key.startsWith("age:") }
+        assertEquals(listOf(AlertCode.BackupOverdue), age.map { it.code })
+        assertEquals("guest-101", age.single().subject)
         monitor.stop()
     }
 }
