@@ -427,15 +427,19 @@ object AndroidWidgetRoute {
     )
 
     /** Returns true when this intent came from one of the lab widgets. */
-    fun handle(intent: Intent?): Boolean {
+    fun handle(context: Context, intent: Intent?): Boolean {
         val action = intent?.action ?: return false
         if (ActionPrefixes.none { action.startsWith(it) }) return false
+        val id = intent.getIntExtra("proxmie.widgetId", AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return true
+        val connectionId = WidgetStore.prefs(context).getString("connection.$id", null)
+            ?: return true
         val refresh = intent.getBooleanExtra("proxmie.widgetRefresh", false)
         val guest = intent.getStringExtra("proxmie.widgetGuest")
         runCatching {
             org.koin.core.context.GlobalContext.get()
                 .get<com.prady.proxmie.presentation.navigation.WidgetLaunch>()
-                .request(refresh, guest)
+                .request(refresh, connectionId, guest)
         }
         return true
     }

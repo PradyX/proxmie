@@ -11,21 +11,23 @@ import kotlinx.coroutines.flow.asStateFlow
  * foreground inventory read, matching Flutter's widget bridge.
  */
 class WidgetLaunch {
-    data class Request(val refresh: Boolean, val guest: String? = null)
+    data class Request(
+        val refresh: Boolean,
+        val connectionId: String,
+        val guest: String? = null,
+    ) {
+        fun destination(savedConnectionId: String?): WidgetRoute =
+            WidgetLink(connectionId, guest).destination(savedConnectionId)
+    }
 
     private val _pending = MutableStateFlow<Request?>(null)
     val pending: StateFlow<Request?> = _pending.asStateFlow()
 
-    fun request(refresh: Boolean, guest: String? = null) {
-        _pending.value = Request(refresh, guest?.takeIf { GuestKey.matches(it) })
+    fun request(refresh: Boolean, connectionId: String, guest: String? = null) {
+        _pending.value = Request(refresh, connectionId, guest)
     }
 
     fun consume() {
         _pending.value = null
-    }
-
-    private companion object {
-        /** The native side may only name an app-owned route, never an arbitrary link. */
-        val GuestKey = Regex("^(vm|container)-\\d+$")
     }
 }

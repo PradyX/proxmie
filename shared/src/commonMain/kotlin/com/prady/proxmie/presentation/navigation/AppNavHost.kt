@@ -176,21 +176,24 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         notificationLaunch.consume()
     }
 
-    // A lab widget tap opens Home (or connections when nothing is saved); a
-    // refresh tap also runs the one foreground inventory read Home would run.
+    // A widget tap is bound to the server that produced it. A foreign, missing
+    // or malformed link lands on Connections; only the saved server's own guest
+    // opens a detail page, and only a Home tap refreshes the inventory.
     LaunchedEffect(pendingWidget, entryResolved, connection.busy) {
         val request = pendingWidget ?: return@LaunchedEffect
         if (!entryResolved || connection.busy) return@LaunchedEffect
         widgetLaunch.consume()
         val saved = connection.saved
-        val guest = request.guest
-        when {
-            guest != null && saved != null ->
-                navigation.send(NavigationEvent.OpenGuest("${saved.id}/$guest"))
-            saved == null -> navigation.send(NavigationEvent.OpenConnections)
-            else -> navigation.send(NavigationEvent.OpenHome)
+        val route = request.destination(saved?.id)
+        when (route) {
+            WidgetRoute.Connections -> navigation.send(NavigationEvent.OpenConnections)
+            WidgetRoute.Home -> navigation.send(NavigationEvent.OpenHome)
+            is WidgetRoute.Guest -> {
+                val owner = saved?.id ?: return@LaunchedEffect
+                navigation.send(NavigationEvent.OpenGuest("$owner/${route.guestKey}"))
+            }
         }
-        if (request.refresh && guest == null && saved != null) resourceRefresh.refresh()
+        if (request.refresh && route == WidgetRoute.Home) resourceRefresh.refresh()
     }
 
     ProxmieScaffold(
