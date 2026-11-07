@@ -12,6 +12,7 @@ import android.os.Build
 import android.provider.Settings
 import com.prady.proxmie.data.notifications.AndroidAlertBackgroundScheduler
 import com.prady.proxmie.platform.AndroidContext
+import com.prady.proxmie.presentation.navigation.NotificationLinks
 import org.koin.core.context.GlobalContext
 
 /**
@@ -215,19 +216,18 @@ object AndroidNotificationRoute {
     const val ExtraConnectionId = "com.prady.proxmie.extra.CONNECTION_ID"
     const val ExtraAlertId = "com.prady.proxmie.extra.ALERT_ID"
 
-    private val connectionPattern = Regex("^server-[a-f0-9]{32}$")
-    private val alertPattern = Regex("^[A-Za-z0-9:_.@-]{1,200}$")
-
     /** Called by MainActivity before and during composition. */
     fun handle(intent: Intent?): Boolean {
         if (intent?.getBooleanExtra(ExtraOpenNotifications, false) != true) return false
-        val connection = intent.getStringExtra(ExtraConnectionId)
-            ?.takeIf { connectionPattern.matches(it) }
-        val alert = intent.getStringExtra(ExtraAlertId)
-            ?.takeIf { alertPattern.matches(it) }
-        runCatching {
-            GlobalContext.get().get<com.prady.proxmie.presentation.navigation.NotificationLaunch>()
-                .requestOpen(connection, alert)
+        val link = NotificationLinks.parse(
+            connectionId = intent.getStringExtra(ExtraConnectionId),
+            alertId = intent.getStringExtra(ExtraAlertId),
+        )
+        if (link != null) {
+            runCatching {
+                GlobalContext.get().get<com.prady.proxmie.presentation.navigation.NotificationLaunch>()
+                    .requestOpen(link)
+            }
         }
         return true
     }
