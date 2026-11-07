@@ -26,10 +26,14 @@ object CommunityScriptsParser {
     const val MaxBytes = 3 * 1024 * 1024
     const val MaxEntries = 2500
 
-    private val FLIGHT = Regex("""self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)""")
+    private const val FLIGHT_PREFIX = "self.__next_f.push([1,"
+    private const val FLIGHT_SUFFIX = "])"
     private val INIT_DATA = Regex(""""initData"\s*:\s*\{""")
     private val SLUG = Regex("^[a-z0-9][a-z0-9_-]{0,99}$")
     private val ID = Regex("^[a-zA-Z0-9_-]{1,100}$")
+
+    /** The exact slug shape the catalog accepts, shared with favorites storage. */
+    fun validSlug(slug: String): Boolean = SLUG.matches(slug)
     private val CONTROL = Regex("""[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]""")
 
     val changed = ConnectionFailure(
@@ -90,12 +94,32 @@ object CommunityScriptsParser {
     /**
      * Extracts the `initData` object from the page's Flight payload. The brace
      * scan is string-aware so a `}` inside a description cannot end it early.
+     *
+     * The chunks are read with a linear scan, not a regex: the catalog page is
+     * over a megabyte, and a repeated-alternation regex over that input
+     * exhausts the JVM/Android regex stack (or returns no chunks at all).
      */
     internal fun initData(page: String): JsonObject {
         val flight = StringBuilder()
-        FLIGHT.findAll(page).forEach { match ->
-            val literal = Json.parseToJsonElement(match.groupValues[1])
-            flight.append((literal as? JsonPrimitive)?.content ?: throw changed)
+        var cursor = 0
+        while (cursor < page.length) {
+            val marker = page.indexOf(FLIGHT_PREFIX, cursor)
+            if (marker < 0) break
+            val literalStart = marker + FLIGHT_PREFIX.length
+            val literalEnd = stringEnd(page, literalStart)
+            if (literalEnd == null || !page.startsWith(FLIGHT_SUFFIX, literalEnd)) {
+                cursor = literalStart
+                continue
+            }
+            val literal = try {
+                Json.parseToJsonElement(page.substring(literalStart, literalEnd))
+            } catch (_: Exception) {
+                throw changed
+            }
+            flight.append(
+                (literal as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw changed,
+            )
+            cursor = literalEnd
         }
         val text = flight.toString()
         if (text.isEmpty()) throw changed
@@ -108,6 +132,24 @@ object CommunityScriptsParser {
             throw changed
         }
         return decoded as? JsonObject ?: throw changed
+    }
+
+    /** Index just past the quoted string that starts at [start], or null. */
+    private fun stringEnd(text: String, start: Int): Int? {
+        if (start >= text.length || text[start] != '"') return null
+        var escaped = false
+        for (index in start + 1 until text.length) {
+            val char = text[index]
+            if (escaped) {
+                escaped = false
+                continue
+            }
+            when (char) {
+                '\\' -> escaped = true
+                '"' -> return index + 1
+            }
+        }
+        return null
     }
 
     /** Index just past the object that starts at [start], or null when unbalanced. */

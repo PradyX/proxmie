@@ -72,6 +72,13 @@ class CommunityScriptsParserTest {
     }
 
     @Test
+    fun aLargePageIsScannedWithoutExhaustingTheRegexStack() {
+        val filler = buildString { repeat(120_000) { append("<p>filler</p>") } }
+        val catalog = CommunityScriptsParser.parse(filler + page(initData()), NOW)
+        assertEquals("nginx", catalog.scripts.single().slug)
+    }
+
+    @Test
     fun aPageWithoutInitDataIsRefused() {
         assertFailsWith<ConnectionFailure> {
             CommunityScriptsParser.parse("<html><body>maintenance</body></html>", NOW)

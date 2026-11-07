@@ -19,8 +19,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,6 +31,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -57,12 +61,22 @@ fun ScriptsCatalogScreen(
         state = state,
         onQuery = viewModel::setQuery,
         onCategory = viewModel::setCategory,
+        onFavoritesOnly = viewModel::setFavoritesOnly,
+        onFavorite = viewModel::toggleFavorite,
         onScript = { viewModel.stage(it.slug) },
         onRefresh = viewModel::refresh,
     )
 
     state.plan?.let { plan ->
-        InstallPlanDialog(plan = plan, onDismiss = viewModel::dismissPlan)
+        InstallPlanDialog(
+            plan = plan,
+            favorite = state.favorites.contains(plan.script.slug),
+            favoritesReady = state.favoritesReady,
+            favoritesSaving = state.favoritesSaving,
+            favoritesError = state.favoritesError,
+            onToggleFavorite = { viewModel.toggleFavorite(plan.script.slug) },
+            onDismiss = viewModel::dismissPlan,
+        )
     }
 }
 
@@ -71,6 +85,8 @@ fun ScriptsCatalogContent(
     state: ScriptsCatalogUiState,
     onQuery: (String) -> Unit,
     onCategory: (String?) -> Unit,
+    onFavoritesOnly: (Boolean) -> Unit,
+    onFavorite: (String) -> Unit,
     onScript: (CommunityScript) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
@@ -99,11 +115,18 @@ fun ScriptsCatalogContent(
             placeholder = { Text("Name, slug or description") },
         )
         val categories = state.catalog?.categories.orEmpty()
-        if (categories.isNotEmpty()) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(vertical = 8.dp),
-            ) {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(vertical = 8.dp),
+        ) {
+            item {
+                FilterChip(
+                    selected = state.favoritesOnly,
+                    onClick = { onFavoritesOnly(!state.favoritesOnly) },
+                    label = { Text("Favorites") },
+                )
+            }
+            if (categories.isNotEmpty()) {
                 item {
                     FilterChip(
                         selected = state.category == null,
@@ -121,8 +144,6 @@ fun ScriptsCatalogContent(
                     )
                 }
             }
-        } else {
-            Spacer(Modifier.height(8.dp))
         }
         if (state.loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -136,6 +157,14 @@ fun ScriptsCatalogContent(
                 }
             }
         }
+        state.favoritesError?.let { message ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("Favorites", style = MaterialTheme.typography.titleSmall)
+                    Text(message, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         val catalog = state.catalog
         if (catalog == null && !state.loading) {
             Text(
@@ -146,19 +175,40 @@ fun ScriptsCatalogContent(
         }
         if (catalog != null) {
             Text(
-                "${state.visible.size} of ${catalog.scripts.size} scripts",
+                "${state.visible.size} of ${catalog.scripts.size} scripts" +
+                    if (state.favoritesOnly) " in your favorites" else "",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 4.dp),
             )
         }
         if (state.visible.isEmpty()) {
-            Text("No script matches this search.", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                if (state.favoritesOnly) "No matching favorites" else "No matching scripts",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Try another search, category or target type.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TextButton(
+                onClick = {
+                    onQuery("")
+                    onCategory(null)
+                    onFavoritesOnly(false)
+                },
+            ) { Text("Clear filters") }
             return@Column
         }
         LazyColumn(Modifier.weight(1f)) {
             items(state.visible, key = { it.slug }) { script ->
-                ScriptRow(script, onClick = { onScript(script) })
+                ScriptRow(
+                    script = script,
+                    favorite = state.favorites.contains(script.slug),
+                    canFavorite = state.favoritesReady && !state.favoritesSaving,
+                    onFavorite = { onFavorite(script.slug) },
+                    onClick = { onScript(script) },
+                )
                 HorizontalDivider()
             }
         }
@@ -166,30 +216,67 @@ fun ScriptsCatalogContent(
 }
 
 @Composable
-private fun ScriptRow(script: CommunityScript, onClick: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
-    ) {
-        Text(script.name, style = MaterialTheme.typography.bodyLarge)
-        Text(
-            script.description,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (script.categories.isNotEmpty()) {
+private fun ScriptRow(
+    script: CommunityScript,
+    favorite: Boolean,
+    canFavorite: Boolean,
+    onFavorite: () -> Unit,
+    onClick: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 10.dp),
+        ) {
+            Text(script.name, style = MaterialTheme.typography.bodyLarge)
             Text(
-                script.categories.joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
+                script.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (script.categories.isNotEmpty()) {
+                Text(
+                    script.categories.joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+        IconButton(
+            onClick = onFavorite,
+            enabled = canFavorite,
+            modifier = Modifier.semantics {
+                contentDescription = if (favorite) {
+                    "Remove ${script.name} from favorites"
+                } else {
+                    "Favorite ${script.name}"
+                }
+            },
+        ) {
+            Text(
+                if (favorite) "★" else "☆",
+                style = MaterialTheme.typography.titleMedium,
+                color = if (favorite) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             )
         }
     }
 }
 
 @Composable
-private fun InstallPlanDialog(plan: InstallPlan, onDismiss: () -> Unit) {
+private fun InstallPlanDialog(
+    plan: InstallPlan,
+    favorite: Boolean,
+    favoritesReady: Boolean,
+    favoritesSaving: Boolean,
+    favoritesError: String?,
+    onToggleFavorite: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val clipboard = LocalClipboardManager.current
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -213,6 +300,19 @@ private fun InstallPlanDialog(plan: InstallPlan, onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                OutlinedButton(
+                    onClick = onToggleFavorite,
+                    enabled = favoritesReady && !favoritesSaving,
+                ) {
+                    Text(if (favorite) "★ Remove favorite" else "☆ Save favorite")
+                }
+                favoritesError?.let { message ->
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         },
         confirmButton = {
@@ -235,6 +335,8 @@ private fun ScriptsCatalogPreview() {
             state = ScriptsCatalogUiState(),
             onQuery = {},
             onCategory = {},
+            onFavoritesOnly = {},
+            onFavorite = {},
             onScript = {},
             onRefresh = {},
         )

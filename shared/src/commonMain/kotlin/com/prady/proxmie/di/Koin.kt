@@ -67,6 +67,7 @@ fun appModules() = module {
     }
     single { com.prady.proxmie.data.scripts.CommunityScriptsRepository(get()) }
     single { com.prady.proxmie.data.scripts.UpstreamRunStore(get()) }
+    single { com.prady.proxmie.data.scripts.ScriptFavoritesStore(get()) }
     single<com.prady.proxmie.data.preferences.PreferenceStore> {
         com.prady.proxmie.data.preferences.SqlPreferenceStore(get())
     }
@@ -236,7 +237,9 @@ fun appModules() = module {
             get(), get(), get(), get(), get(), get(), get(), get(), get(),
         )
     }
-    viewModel { com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogViewModel(get()) }
+    viewModel {
+        com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogViewModel(get(), get())
+    }
     viewModel { com.prady.proxmie.presentation.screens.nodes.NodeDetailViewModel(get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.journal.NodeJournalViewModel(get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.activity.GuestActivityViewModel(get(), get()) }
