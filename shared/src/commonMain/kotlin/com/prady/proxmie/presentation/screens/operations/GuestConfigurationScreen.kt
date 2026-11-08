@@ -276,176 +276,178 @@ private fun GuestConfigurationContent(
             }
         }
 
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("General", style = MaterialTheme.typography.titleMedium)
+        Column(
+            Modifier.fillMaxWidth().padding(top = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("General", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(displayName) },
+                singleLine = true,
+                enabled = editable,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(displayName) },
+                    value = cores,
+                    onValueChange = { cores = it },
+                    label = { Text("Cores") },
                     singleLine = true,
                     enabled = editable,
-                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = cores,
-                        onValueChange = { cores = it },
-                        label = { Text("Cores") },
-                        singleLine = true,
-                        enabled = editable,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = memory,
-                        onValueChange = { memory = it },
-                        label = { Text("Memory (MiB)") },
-                        singleLine = true,
-                        enabled = editable,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
+                OutlinedTextField(
+                    value = memory,
+                    onValueChange = { memory = it },
+                    label = { Text("Memory (MiB)") },
+                    singleLine = true,
+                    enabled = editable,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            OutlinedTextField(
+                value = tags,
+                onValueChange = { tags = it },
+                label = { Text("Tags") },
+                supportingText = { Text("Separate tags with semicolons.") },
+                singleLine = true,
+                enabled = editable,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = startup,
+                onValueChange = { startup = it },
+                label = { Text("Startup order") },
+                supportingText = { Text("Optional, for example order=1,up=5") },
+                singleLine = true,
+                enabled = editable,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Start on boot", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "The server starts this guest when the node boots.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                OutlinedTextField(
-                    value = tags,
-                    onValueChange = { tags = it },
-                    label = { Text("Tags") },
-                    supportingText = { Text("Separate tags with semicolons.") },
-                    singleLine = true,
+                Switch(
+                    checked = onboot,
+                    onCheckedChange = { onboot = it },
                     enabled = editable,
-                    modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = startup,
-                    onValueChange = { startup = it },
-                    label = { Text("Startup order") },
-                    supportingText = { Text("Optional, for example order=1,up=5") },
-                    singleLine = true,
-                    enabled = editable,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Start on boot", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "The server starts this guest when the node boots.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            }
+            Button(
+                onClick = {
+                    val desired = linkedMapOf<String, Any?>()
+                    desired[configuration.nameKey] = name.trim()
+                    if (cores.trim().isNotEmpty()) {
+                        val value = cores.trim().toIntOrNull()
+                        if (value == null) {
+                            formError = "Cores must be a whole number."
+                            return@Button
+                        }
+                        desired["cores"] = value
                     }
-                    Switch(
-                        checked = onboot,
-                        onCheckedChange = { onboot = it },
-                        enabled = editable,
-                    )
-                }
-                Button(
-                    onClick = {
-                        val desired = linkedMapOf<String, Any?>()
-                        desired[configuration.nameKey] = name.trim()
-                        if (cores.trim().isNotEmpty()) {
-                            val value = cores.trim().toIntOrNull()
-                            if (value == null) {
-                                formError = "Cores must be a whole number."
-                                return@Button
-                            }
-                            desired["cores"] = value
+                    if (memory.trim().isNotEmpty()) {
+                        val value = memory.trim().toIntOrNull()
+                        if (value == null) {
+                            formError = "Memory must be a whole number of MiB."
+                            return@Button
                         }
-                        if (memory.trim().isNotEmpty()) {
-                            val value = memory.trim().toIntOrNull()
-                            if (value == null) {
-                                formError = "Memory must be a whole number of MiB."
-                                return@Button
-                            }
-                            desired["memory"] = value
-                        }
-                        desired["tags"] = tags.trim()
-                        if (startup.trim().isNotEmpty()) desired["startup"] = startup.trim()
-                        desired["onboot"] = if (onboot) 1 else 0
-                        formError = null
-                        onSave(desired)
-                    },
-                    enabled = editable,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Review configuration change")
-                }
+                        desired["memory"] = value
+                    }
+                    desired["tags"] = tags.trim()
+                    if (startup.trim().isNotEmpty()) desired["startup"] = startup.trim()
+                    desired["onboot"] = if (onboot) 1 else 0
+                    formError = null
+                    onSave(desired)
+                },
+                enabled = editable,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Review configuration change")
             }
         }
 
         if (configuration.disks.isNotEmpty()) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Grow a disk", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Proxmox can grow a disk; it cannot shrink one here. " +
-                            "The new size is the total size, not an increment.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Box(Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = { diskMenu = true },
-                            enabled = editable,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                disk.ifBlank { "Choose a disk" } +
-                                    (configuration.disks[disk]?.let { " · ${gibText(it)} GiB" } ?: ""),
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text("▾")
-                        }
-                        DropdownMenu(
-                            expanded = diskMenu,
-                            onDismissRequest = { diskMenu = false },
-                        ) {
-                            configuration.disks.forEach { (name, bytes) ->
-                                DropdownMenuItem(
-                                    text = { Text("$name · ${gibText(bytes)} GiB") },
-                                    onClick = {
-                                        disk = name
-                                        diskMenu = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    if (disk.isNotBlank()) {
-                        Text(
-                            "Current size: ${configuration.disks[disk]?.let(::gibText) ?: "unknown"} GiB",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    OutlinedTextField(
-                        value = size,
-                        onValueChange = { size = it },
-                        label = { Text("New total size (GiB)") },
-                        singleLine = true,
-                        enabled = editable,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+            Column(
+                Modifier.fillMaxWidth().padding(top = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Grow a disk", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Proxmox can grow a disk; it cannot shrink one here. " +
+                        "The new size is the total size, not an increment.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Box(Modifier.fillMaxWidth()) {
                     OutlinedButton(
-                        onClick = {
-                            val value = size.trim().toLongOrNull()
-                            if (value == null || value <= 0) {
-                                formError = "Enter the new total disk size in whole GiB."
-                                return@OutlinedButton
-                            }
-                            formError = null
-                            onGrow(disk, "${value}G")
-                        },
-                        enabled = editable && disk.isNotBlank() && size.trim().isNotEmpty(),
+                        onClick = { diskMenu = true },
+                        enabled = editable,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Review disk growth")
+                        Text(
+                            disk.ifBlank { "Choose a disk" } +
+                                (configuration.disks[disk]?.let { " · ${gibText(it)} GiB" } ?: ""),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text("▾")
                     }
+                    DropdownMenu(
+                        expanded = diskMenu,
+                        onDismissRequest = { diskMenu = false },
+                    ) {
+                        configuration.disks.forEach { (name, bytes) ->
+                            DropdownMenuItem(
+                                text = { Text("$name · ${gibText(bytes)} GiB") },
+                                onClick = {
+                                    disk = name
+                                    diskMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
+                if (disk.isNotBlank()) {
+                    Text(
+                        "Current size: ${configuration.disks[disk]?.let(::gibText) ?: "unknown"} GiB",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                OutlinedTextField(
+                    value = size,
+                    onValueChange = { size = it },
+                    label = { Text("New total size (GiB)") },
+                    singleLine = true,
+                    enabled = editable,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedButton(
+                    onClick = {
+                        val value = size.trim().toLongOrNull()
+                        if (value == null || value <= 0) {
+                            formError = "Enter the new total disk size in whole GiB."
+                            return@OutlinedButton
+                        }
+                        formError = null
+                        onGrow(disk, "${value}G")
+                    },
+                    enabled = editable && disk.isNotBlank() && size.trim().isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Review disk growth")
                 }
             }
         } else {
