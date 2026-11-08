@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.presentation.theme.homeDesign
 import kotlinx.coroutines.delay
@@ -116,11 +117,12 @@ fun HomePanelFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val design = homeDesign()
+    val shape = if (design.isRack) design.tileShape else RoundedCornerShape(design.panelCorner)
     Column(
         modifier
-            .clip(design.tileShape)
+            .clip(shape)
             .background(design.tile)
-            .border(1.dp, design.hairline, design.tileShape)
+            .border(1.dp, design.hairline, shape)
             .padding(contentPadding),
     ) {
         if (title != null || meta != null || action != null) {
@@ -145,7 +147,7 @@ fun HomePanelFrame(
                 }
                 action?.invoke()
             }
-            Spacer(Modifier.height(if (design.isRack) 8.dp else 12.dp))
+            Spacer(Modifier.height(8.dp))
         }
         content()
     }
@@ -188,6 +190,7 @@ fun HomeMetric(
     unit: String?,
     fraction: Double?,
     modifier: Modifier = Modifier,
+    detail: String? = null,
 ) {
     val design = homeDesign()
     Column(modifier) {
@@ -210,7 +213,17 @@ fun HomeMetric(
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
+        if (!detail.isNullOrEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                detail,
+                style = design.mono.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
         HomeTrack(fraction)
     }
 }

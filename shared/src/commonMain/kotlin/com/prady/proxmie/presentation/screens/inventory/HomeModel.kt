@@ -20,6 +20,10 @@ data class HomeVitals(
     val memoryUsed: Long?,
     val memoryTotal: Long?,
     val memoryFraction: Double?,
+    val nodesOffline: Int = 0,
+    val nodesUnknown: Int = 0,
+    val guestsUnknown: Int = 0,
+    val templates: Int = 0,
 )
 
 /** One node and the guests it holds, so both layouts read the same grouping. */
@@ -71,6 +75,10 @@ fun homeModelOf(
             memoryUsed = totals.memory,
             memoryTotal = totals.maxMemory,
             memoryFraction = totals.memoryFraction,
+            nodesOffline = snapshot.nodes.count { it.status == NodeStatus.offline },
+            nodesUnknown = snapshot.nodes.count { it.status == NodeStatus.unknown },
+            guestsUnknown = active.count { it.status == GuestStatus.unknown },
+            templates = snapshot.guests.count { it.template },
         ),
         guests = active,
         nodes = snapshot.nodes.map { node -> HomeNode(node, byNode[node.name].orEmpty()) },

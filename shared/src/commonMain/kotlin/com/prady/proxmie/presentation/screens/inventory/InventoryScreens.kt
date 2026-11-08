@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -98,6 +99,7 @@ fun RackScreen(
     RackHomePage(
         state = state,
         serverName = connection.saved?.name?.takeIf { it.isNotBlank() } ?: "Your home lab",
+        connected = connection.connected,
         serviceLinks = links.links,
         serviceIconBytes = serviceIconBytes,
         onRefresh = viewModel::refreshNow,
@@ -133,6 +135,7 @@ fun RackScreen(
 fun RackHomePage(
     state: InventoryUiState,
     serverName: String = "Your home lab",
+    connected: Boolean = state.fresh,
     serviceLinks: List<ServiceLink>,
     serviceIconBytes: Map<String, ByteArray> = emptyMap(),
     onRefresh: () -> Unit,
@@ -154,6 +157,9 @@ fun RackHomePage(
     Scaffold(
         modifier = modifier,
         containerColor = design.field,
+        // The shared shell owns system insets; applying the navigation bar
+        // again here clipped Home's first viewport 44 px above the Flutter raster.
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
         RackContent(
             state = state,
@@ -173,6 +179,7 @@ fun RackHomePage(
             onClearVisit = onClearVisit,
             onOpenBriefTarget = onOpenBriefTarget,
             title = serverName,
+            connected = connected,
             modifier = Modifier.padding(padding),
         )
     }
@@ -197,6 +204,7 @@ fun RackContent(
     onClearVisit: () -> Unit = {},
     onOpenBriefTarget: (BriefTarget) -> Unit = {},
     title: String = "Home lab",
+    connected: Boolean = state.fresh,
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
@@ -230,6 +238,7 @@ fun RackContent(
             onOpenBriefTarget = onOpenBriefTarget,
             connectionName = title,
             title = title,
+            connected = connected,
             modifier = modifier,
         )
 
