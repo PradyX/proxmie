@@ -46,8 +46,14 @@ enum class ProxmoxDestination(
     /** Cluster-level provisioning, reachable without an existing guest. */
     CreateGuest("create-guest", "New guest", RailGlyph.Script, Level.Pushed, 6, "CreateGuest"),
 
+    /** Cluster-level template reuse: pick a source, then open its guarded clone form. */
+    ReuseTemplate("reuse-template", "Reuse template", RailGlyph.Script, Level.Pushed, 6, "ReuseTemplate"),
+
     /** One guest's bounded, read-only server task history. */
     GuestActivity("guest-activity", "Activity", RailGlyph.History, Level.Pushed, 7, "GuestActivity"),
+
+    /** The active server's submitted-operation journal, entered from the roster. */
+    ClusterActivity("cluster-activity", "Activity", RailGlyph.History, Level.Pushed, 7, "ClusterActivity"),
 
     /** The receipt and alert timeline. */
     Notifications("notifications", "Notifications", RailGlyph.History, Level.Pushed, 7, "Notifications"),

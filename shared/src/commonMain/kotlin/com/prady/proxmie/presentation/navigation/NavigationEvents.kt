@@ -55,6 +55,12 @@ sealed interface NavigationEvent {
     /** Open cluster-level provisioning without choosing an existing guest. */
     data object OpenCreateGuest : NavigationEvent
 
+    /** Open the active server's local operation journal. */
+    data object OpenClusterActivity : NavigationEvent
+
+    /** Open cluster-level template reuse without choosing an existing guest. */
+    data object OpenReuseTemplate : NavigationEvent
+
     /** Open one node's live status detail. */
     data class OpenNode(val node: String) : NavigationEvent
 

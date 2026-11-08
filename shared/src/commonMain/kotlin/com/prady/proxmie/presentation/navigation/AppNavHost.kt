@@ -31,8 +31,10 @@ import com.prady.proxmie.presentation.screens.journal.NodeJournalScreen
 import com.prady.proxmie.presentation.screens.nodes.NodeDetailScreen
 import com.prady.proxmie.presentation.screens.nodes.NodesScreen
 import com.prady.proxmie.presentation.screens.activity.GuestActivityScreen
+import com.prady.proxmie.presentation.screens.activity.ClusterActivityScreen
 import com.prady.proxmie.presentation.screens.operations.GuestDetailScreen
 import com.prady.proxmie.presentation.screens.scripts.CreateGuestScreen
+import com.prady.proxmie.presentation.screens.scripts.ReuseTemplateScreen
 import com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogScreen
 import com.prady.proxmie.presentation.screens.scripts.ScriptsScreen
 import com.prady.proxmie.presentation.screens.services.ServiceLinksScreen
@@ -136,6 +138,12 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 is NavigationEvent.OpenGuest -> navController.navigate(GuestDetail(event.guestKey))
                 NavigationEvent.OpenGuests -> navController.switchSection(Guests)
                 NavigationEvent.OpenCreateGuest -> navController.navigate(CreateGuest) {
+                    launchSingleTop = true
+                }
+                NavigationEvent.OpenClusterActivity -> navController.navigate(ClusterActivity) {
+                    launchSingleTop = true
+                }
+                NavigationEvent.OpenReuseTemplate -> navController.navigate(ReuseTemplate) {
                     launchSingleTop = true
                 }
                 NavigationEvent.OpenNodes -> navController.switchSection(Nodes)
@@ -255,7 +263,15 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 GuestsScreen(
                     onGuestClick = { guest -> navigation.send(NavigationEvent.OpenGuest(guest.key)) },
                     onCreateGuest = { navigation.send(NavigationEvent.OpenCreateGuest) },
+                    onActivity = { navigation.send(NavigationEvent.OpenClusterActivity) },
+                    onReuseTemplate = { navigation.send(NavigationEvent.OpenReuseTemplate) },
                 )
+            }
+            composable<ClusterActivity> {
+                ClusterActivityScreen(onBack = { navController.popBackStack() })
+            }
+            composable<ReuseTemplate> {
+                ReuseTemplateScreen(onBack = { navController.popBackStack() })
             }
             composable<Nodes> {
                 NodesScreen(

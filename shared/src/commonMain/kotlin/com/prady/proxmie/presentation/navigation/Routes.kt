@@ -60,6 +60,14 @@ data class Scripts(val guestKey: String)
 @Serializable
 data object CreateGuest
 
+/** The active server's submitted-operation journal. */
+@Serializable
+data object ClusterActivity
+
+/** Cluster-level source picker feeding the guarded guest/template clone flow. */
+@Serializable
+data object ReuseTemplate
+
 /** Storage mounts and their backup content. */
 @Serializable
 data object Storage

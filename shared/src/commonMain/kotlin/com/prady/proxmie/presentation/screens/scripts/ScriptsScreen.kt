@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.data.scripts.CatalogIconRepository
 import com.prady.proxmie.data.scripts.UpstreamRun
 import com.prady.proxmie.data.scripts.UpstreamRunEvidence
+import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.changes.CloudInitPreset
 import com.prady.proxmie.domain.changes.defaultCloneName
 import com.prady.proxmie.domain.changes.GuestChangeKind
@@ -89,21 +90,23 @@ fun ScriptsScreen(
     inventoryViewModel: InventoryViewModel = koinViewModel(),
     viewModel: ScriptsViewModel = koinViewModel(),
     icons: CatalogIconRepository = koinInject(),
+    live: LiveConnectionController = koinInject(),
 ) {
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val connection by live.state.collectAsStateWithLifecycle()
     val guest = inventory.snapshot?.guests?.firstOrNull { it.key == guestKey }
     val nodes = inventory.snapshot?.nodes
         ?.filter { it.status == NodeStatus.online }
         ?.map { it.name }
         .orEmpty()
 
-    LaunchedEffect(guest) {
+    LaunchedEffect(guest?.key, connection.saved?.name) {
         if (guest != null) {
             viewModel.attach(
                 GuestTarget.fromGuest(guest),
                 guest.name,
-                inventory.snapshot?.let { "Cluster" } ?: "Server",
+                connection.saved?.name ?: "Server",
             )
         }
     }
@@ -810,7 +813,7 @@ private fun SnapshotDialog(onDismiss: () -> Unit, onConfirm: (String, String) ->
 }
 
 @Composable
-private fun CloneDialog(
+internal fun CloneDialog(
     guest: LiveGuest,
     nodes: List<String>,
     storages: List<StorageMount>,

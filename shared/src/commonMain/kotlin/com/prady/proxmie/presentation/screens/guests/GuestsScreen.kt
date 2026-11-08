@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,6 +92,8 @@ import org.koin.compose.viewmodel.koinViewModel
 fun GuestsScreen(
     onGuestClick: (LiveGuest) -> Unit,
     onCreateGuest: () -> Unit,
+    onActivity: () -> Unit,
+    onReuseTemplate: () -> Unit,
     viewModel: InventoryViewModel = koinViewModel(),
     filtersViewModel: GuestFiltersViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
@@ -116,6 +119,8 @@ fun GuestsScreen(
         onRefresh = viewModel::refreshNow,
         onGuestClick = onGuestClick,
         onCreateGuest = onCreateGuest,
+        onActivity = onActivity,
+        onReuseTemplate = onReuseTemplate,
         savedFilters = saved.filters,
         onApplySaved = { item ->
             filter = filter.withState(item.state).copy(kind = item.kind)
@@ -145,6 +150,8 @@ fun GuestsContent(
     onRefresh: () -> Unit,
     onGuestClick: (LiveGuest) -> Unit,
     onCreateGuest: () -> Unit = {},
+    onActivity: () -> Unit = {},
+    onReuseTemplate: () -> Unit = {},
     savedFilters: List<SavedGuestFilter> = emptyList(),
     onApplySaved: (SavedGuestFilter) -> Unit = {},
     onRemoveSaved: (String) -> Unit = {},
@@ -204,17 +211,37 @@ fun GuestsContent(
     ) {
         item {
             Column {
-                Text(
-                    "VMs & LXCs",
-                    style = design.display.copy(
-                        fontSize = 32.sp,
-                        lineHeight = 33.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.8).sp,
-                    ),
-                )
-                Spacer(Modifier.height(9.dp))
-                Text(countLine, style = design.mono.copy(fontSize = 10.5.sp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "VMs & LXCs",
+                            style = design.display.copy(
+                                fontSize = 32.sp,
+                                lineHeight = 33.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = (-0.8).sp,
+                            ),
+                        )
+                        Spacer(Modifier.height(9.dp))
+                        Text(countLine, style = design.mono.copy(fontSize = 10.5.sp))
+                    }
+                    Box(
+                        Modifier
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .clickable(
+                                role = androidx.compose.ui.semantics.Role.Button,
+                                onClick = onRefresh,
+                            )
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "Refresh",
+                            style = design.body.copy(fontSize = 11.sp, color = design.inkMuted),
+                        )
+                    }
+                }
                 if (!state.fresh) {
                     Spacer(Modifier.height(8.dp))
                     FreshnessBanner(state)
@@ -222,43 +249,26 @@ fun GuestsContent(
                 Spacer(Modifier.height(14.dp))
                 Row(
                     Modifier.fillMaxWidth().height(40.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(
-                        Modifier
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onRefresh)
-                            .padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "Refresh",
-                            style = design.body.copy(
-                                fontSize = 12.sp,
-                                color = design.inkMuted,
-                            ),
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Box(
-                        Modifier
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(design.signal)
-                            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onCreateGuest)
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "+ Create a VM or LXC",
-                            style = design.body.copy(
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = design.onSignal,
-                            ),
-                        )
-                    }
+                    GuestBandAction(
+                        label = "Activity",
+                        onClick = onActivity,
+                        modifier = Modifier.weight(1f),
+                        tone = design.inkMuted,
+                    )
+                    GuestBandAction(
+                        label = "Reuse Template",
+                        onClick = onReuseTemplate,
+                        modifier = Modifier.weight(1f),
+                        outlined = true,
+                    )
+                    GuestBandAction(
+                        label = "+ Create a VM or LXC",
+                        onClick = onCreateGuest,
+                        modifier = Modifier.weight(1f),
+                        filled = true,
+                    )
                 }
                 Spacer(Modifier.height(16.dp))
                 state.failure?.let { failure ->
@@ -463,6 +473,37 @@ fun GuestsContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GuestBandAction(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tone: Color? = null,
+    outlined: Boolean = false,
+    filled: Boolean = false,
+) {
+    val design = homeDesign()
+    val shape = RoundedCornerShape(3.dp)
+    var control = modifier.height(40.dp).clip(shape)
+    if (filled) control = control.background(design.signal)
+    if (outlined) control = control.border(1.dp, design.hairline, shape)
+    Box(
+        control.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = design.body.copy(
+                fontSize = 11.5.sp,
+                fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (filled) design.onSignal else tone ?: design.ink,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
