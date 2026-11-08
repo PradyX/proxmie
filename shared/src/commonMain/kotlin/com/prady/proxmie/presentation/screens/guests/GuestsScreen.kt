@@ -26,8 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
@@ -223,10 +221,17 @@ fun GuestsContent(
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().height(40.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = onRefresh) {
+                    Box(
+                        Modifier
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onRefresh)
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Text(
                             "Refresh",
                             style = design.body.copy(
@@ -236,15 +241,14 @@ fun GuestsContent(
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    Button(
-                        onClick = onCreateGuest,
-                        shape = RoundedCornerShape(3.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = design.signal,
-                            contentColor = design.onSignal,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        modifier = Modifier.height(48.dp),
+                    Box(
+                        Modifier
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(design.signal)
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onCreateGuest)
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             "+ Create a VM or LXC",
@@ -256,7 +260,7 @@ fun GuestsContent(
                         )
                     }
                 }
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
                 state.failure?.let { failure ->
                     HomePanelFrame(
                         title = "Refresh failed",
@@ -275,7 +279,7 @@ fun GuestsContent(
         item {
             HomePanelFrame(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(start = 14.dp, top = 13.dp, end = 14.dp, bottom = 12.dp),
+                contentPadding = PaddingValues(start = 14.dp, top = 13.dp, end = 14.dp, bottom = 14.dp),
             ) {
                 BasicTextField(
                     value = filter.query,
@@ -336,7 +340,7 @@ fun GuestsContent(
                 Spacer(Modifier.height(8.dp))
                 Row(
                     Modifier
-                        .height(30.dp)
+                        .height(22.dp)
                         .clip(RoundedCornerShape(3.dp))
                         .border(1.dp, design.hairline, RoundedCornerShape(3.dp))
                         .clickable(onClick = onSaveFilter)

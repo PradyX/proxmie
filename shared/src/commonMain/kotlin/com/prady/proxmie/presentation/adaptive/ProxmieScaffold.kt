@@ -220,8 +220,9 @@ private fun ExpandedRail(
                     .clip(shape)
                     .background(design.tile)
                     .border(1.dp, design.hairline, shape)
-                    .padding(12.dp),
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+                    // Flutter's line boxes include the 1.45 line height; Compose's
+                    // single-line boxes are tighter, so the gaps carry that leading.
+                    .padding(start = 12.dp, top = 15.dp, end = 12.dp, bottom = 13.5.dp),
             ) {
                 Text(
                     sessionName,
@@ -229,11 +230,13 @@ private fun ExpandedRail(
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(9.25.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(design.positive))
                     Spacer(Modifier.width(6.dp))
                     Text("Session active", style = design.body.copy(fontSize = 10.5.sp, color = design.inkMuted))
                 }
+                Spacer(Modifier.height(8.5.dp))
                 Text("Local · this device", style = design.mono.copy(fontSize = 9.sp, lineHeight = 13.sp))
             }
         }
