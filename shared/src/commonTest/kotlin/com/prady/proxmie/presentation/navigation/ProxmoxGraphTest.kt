@@ -37,6 +37,18 @@ class ProxmoxGraphTest {
             ProxmoxDestination.Detail,
             ProxmoxDestination.forRouteName("com.prady.proxmie.presentation.navigation.GuestDetail"),
         )
+        assertEquals(
+            ProxmoxDestination.Detail,
+            ProxmoxDestination.forRouteName(
+                "com.prady.proxmie.presentation.navigation.GuestDetail?guestKey={guestKey}",
+            ),
+        )
+        assertEquals(
+            ProxmoxDestination.Detail,
+            ProxmoxDestination.forRouteName(
+                "com.prady.proxmie.presentation.navigation.GuestDetail/{guestKey}",
+            ),
+        )
         assertNull(ProxmoxDestination.forRouteName(null))
         assertNull(ProxmoxDestination.forRouteName("com.example.Unknown"))
     }

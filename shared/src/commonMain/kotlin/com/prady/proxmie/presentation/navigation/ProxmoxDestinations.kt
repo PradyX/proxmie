@@ -114,7 +114,10 @@ enum class ProxmoxDestination(
          */
         fun forRouteName(routeName: String?): ProxmoxDestination? {
             if (routeName == null) return null
-            val simple = routeName.substringAfterLast('.')
+            val simple = routeName
+                .substringAfterLast('.')
+                .substringBefore('?')
+                .substringBefore('/')
             return entries.firstOrNull { it.routeName == simple }
         }
     }

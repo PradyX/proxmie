@@ -31,28 +31,32 @@ import com.prady.proxmie.domain.storage.coverageForGuest
 import com.prady.proxmie.domain.storage.timestampLabel
 import com.prady.proxmie.presentation.screens.inventory.bytes
 import com.prady.proxmie.presentation.screens.storage.BackupJobsUiState
+import com.prady.proxmie.presentation.theme.homeDesign
 import org.koin.compose.koinInject
 import kotlin.time.Instant
 
 /** The reference's Backups panel on a guest's details page. */
 @Composable
-fun GuestBackupsSection(onOpen: () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+fun GuestBackupsSection(onOpen: () -> Unit, onSnapshots: (() -> Unit)? = null) {
+    val design = homeDesign()
+    GuestDetailPanel(title = "Backups", meta = "Archives & schedules") {
+        Text(
+            "Stored archives, their read status and scheduled coverage for this guest.",
+            style = design.body.copy(color = design.inkMuted),
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Backups", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Archives & schedules",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            GuestDetailButton(
+                label = "Open backups",
+                onClick = onOpen,
+                leading = GuestGlyph.archive,
             )
-            Text(
-                "Stored archives, their read status and scheduled coverage for this guest.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            OutlinedButton(onClick = onOpen) { Text("Open backups") }
+            if (onSnapshots != null) {
+                GuestTextAction("Snapshots & scripts", onSnapshots)
+            }
         }
     }
 }
