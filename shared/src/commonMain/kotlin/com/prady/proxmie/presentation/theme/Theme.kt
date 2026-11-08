@@ -142,20 +142,22 @@ fun ProxmieTheme(
             requested.accent,
             requested.contrast,
         )
+    val rack = requested.homeStyle == com.prady.proxmie.domain.appearance.HomeStyle.rack
+    val neutral = if (rack) rackNeutrals(base, dark) else base
     // Frosted lowers the container alphas by the glass slider; solid keeps them opaque.
     val colorScheme = if (requested.surface == com.prady.proxmie.domain.appearance.SurfaceStyle.frosted) {
         val alpha = requested.glassOpacity
-        base.copy(
-            surfaceContainerLowest = base.surfaceContainerLowest.copy(alpha = alpha),
-            surfaceContainerLow = base.surfaceContainerLow.copy(alpha = alpha),
-            surfaceContainer = base.surfaceContainer.copy(alpha = alpha),
-            surfaceContainerHigh = base.surfaceContainerHigh.copy(alpha = alpha),
-            surfaceContainerHighest = base.surfaceContainerHighest.copy(alpha = alpha),
+        neutral.copy(
+            surfaceContainerLowest = neutral.surfaceContainerLowest.copy(alpha = alpha),
+            surfaceContainerLow = neutral.surfaceContainerLow.copy(alpha = alpha),
+            surfaceContainer = neutral.surfaceContainer.copy(alpha = alpha),
+            surfaceContainerHigh = neutral.surfaceContainerHigh.copy(alpha = alpha),
+            surfaceContainerHighest = neutral.surfaceContainerHighest.copy(alpha = alpha),
         )
     } else {
-        base
+        neutral
     }
-    val typography = proxmieTypography()
+    val typography = proxmieTypography(rack = rack)
     val home = rememberHomeDesign(colorScheme, requested.homeStyle, dark)
     val density = androidx.compose.ui.platform.LocalDensity.current
     val scaled = androidx.compose.ui.unit.Density(
@@ -170,8 +172,27 @@ fun ProxmieTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = typography,
-            shapes = AppShapes,
+            shapes = if (rack) RackShapes else AppShapes,
             content = content,
         )
     }
+}
+
+/** Flutter's cool Rack neutral ramp, leaving every accent role untouched. */
+private fun rackNeutrals(base: ColorScheme, dark: Boolean): ColorScheme {
+    return base.copy(
+        surface = androidx.compose.ui.graphics.Color(if (dark) 0xFF0C0E10 else 0xFFF2F3F5),
+        onSurface = androidx.compose.ui.graphics.Color(if (dark) 0xFFE9EDF1 else 0xFF16191C),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(if (dark) 0xFF98A2AC else 0xFF535D66),
+        surfaceDim = androidx.compose.ui.graphics.Color(if (dark) 0xFF080A0B else 0xFFE3E6EA),
+        surfaceBright = androidx.compose.ui.graphics.Color(if (dark) 0xFF2A3138 else 0xFFFFFFFF),
+        surfaceContainerLowest = androidx.compose.ui.graphics.Color(if (dark) 0xFF101316 else 0xFFFFFFFF),
+        surfaceContainerLow = androidx.compose.ui.graphics.Color(if (dark) 0xFF14181C else 0xFFF7F8F9),
+        surfaceContainer = androidx.compose.ui.graphics.Color(if (dark) 0xFF191E23 else 0xFFEDEFF2),
+        surfaceContainerHigh = androidx.compose.ui.graphics.Color(if (dark) 0xFF1F252B else 0xFFE7EAEE),
+        surfaceContainerHighest = androidx.compose.ui.graphics.Color(if (dark) 0xFF262D34 else 0xFFDFE3E8),
+        outline = androidx.compose.ui.graphics.Color(if (dark) 0xFF6A747E else 0xFF616B75),
+        outlineVariant = androidx.compose.ui.graphics.Color(if (dark) 0xFF2A3138 else 0xFFCDD2D8),
+        inverseSurface = androidx.compose.ui.graphics.Color(if (dark) 0xFFE9EDF1 else 0xFF23282E),
+    )
 }

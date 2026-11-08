@@ -178,9 +178,8 @@ fun GuestsContent(
 
     val design = homeDesign()
     val compact = LocalWindowWidthClass.current == WindowWidthClass.Compact
-    val horizontal = if (compact) 16.dp else 40.dp
+    val horizontal = if (compact) 20.dp else 36.dp
     val visible = snapshot.guests.applyRosterFilter(filter)
-    val nodeCount = visible.map { it.node }.distinct().size
     val templateCount = snapshot.guests.count { it.template }
     val unknownCount = snapshot.unknown
     val countLine = buildAnnotatedString {
@@ -189,16 +188,10 @@ fun GuestsContent(
         withStyle(SpanStyle(color = design.positive)) { append("${snapshot.running} running") }
         append("  ·  ")
         withStyle(SpanStyle(color = design.negative)) { append("${snapshot.stopped} stopped") }
-        if (templateCount > 0) {
-            append("  ·  ")
-            withStyle(SpanStyle(color = design.inkMuted)) {
-                append("$templateCount ${if (templateCount == 1) "template" else "templates"}")
-            }
-        }
-        if (unknownCount > 0) {
-            append("  ·  ")
-            withStyle(SpanStyle(color = design.warning)) { append("$unknownCount unknown") }
-        }
+        append("  ·  ")
+        withStyle(SpanStyle(color = design.inkMuted)) { append("$templateCount template") }
+        append("  ·  ")
+        withStyle(SpanStyle(color = design.warning)) { append("$unknownCount unknown") }
     }
 
     LazyColumn(
@@ -206,17 +199,29 @@ fun GuestsContent(
         contentPadding = PaddingValues(
             start = horizontal,
             end = horizontal,
-            top = 16.dp,
-            bottom = 28.dp,
+            top = 36.dp,
+            bottom = 36.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("VMs & LXCs", style = design.display)
-                Text(countLine, style = design.body.copy(fontSize = 13.sp))
-                if (!state.fresh) FreshnessBanner(state)
-                Spacer(Modifier.height(4.dp))
+            Column {
+                Text(
+                    "VMs & LXCs",
+                    style = design.display.copy(
+                        fontSize = 32.sp,
+                        lineHeight = 33.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.8).sp,
+                    ),
+                )
+                Spacer(Modifier.height(9.dp))
+                Text(countLine, style = design.mono.copy(fontSize = 10.5.sp))
+                if (!state.fresh) {
+                    Spacer(Modifier.height(8.dp))
+                    FreshnessBanner(state)
+                }
+                Spacer(Modifier.height(14.dp))
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -233,23 +238,25 @@ fun GuestsContent(
                     Spacer(Modifier.weight(1f))
                     Button(
                         onClick = onCreateGuest,
-                        shape = design.controlShape,
+                        shape = RoundedCornerShape(3.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = design.inkTile,
-                            contentColor = design.onInkTile,
+                            containerColor = design.signal,
+                            contentColor = design.onSignal,
                         ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        modifier = Modifier.height(48.dp),
                     ) {
                         Text(
                             "+ Create a VM or LXC",
                             style = design.body.copy(
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = design.onInkTile,
+                                color = design.onSignal,
                             ),
                         )
                     }
                 }
+                Spacer(Modifier.height(18.dp))
                 state.failure?.let { failure ->
                     HomePanelFrame(
                         title = "Refresh failed",
@@ -268,7 +275,7 @@ fun GuestsContent(
         item {
             HomePanelFrame(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(14.dp),
+                contentPadding = PaddingValues(start = 14.dp, top = 13.dp, end = 14.dp, bottom = 12.dp),
             ) {
                 BasicTextField(
                     value = filter.query,
@@ -276,8 +283,9 @@ fun GuestsContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(40.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(design.tileMuted),
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(design.tileMuted)
+                        .border(1.dp, design.hairline, RoundedCornerShape(6.dp)),
                     singleLine = true,
                     textStyle = design.body.copy(fontSize = 12.sp),
                     cursorBrush = SolidColor(design.signal),
@@ -303,7 +311,7 @@ fun GuestsContent(
                         }
                     },
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -325,7 +333,22 @@ fun GuestsContent(
                         )
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .border(1.dp, design.hairline, RoundedCornerShape(3.dp))
+                        .clickable(onClick = onSaveFilter)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Save current filter",
+                        style = design.body.copy(fontSize = 10.5.sp, color = design.inkMuted),
+                    )
+                }
+                HomeHairline(Modifier.padding(vertical = 10.dp))
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -376,65 +399,22 @@ fun GuestsContent(
                         }
                     }
                 }
-                HomeHairline(Modifier.padding(vertical = 8.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable(onClick = onSaveFilter)
-                            .padding(horizontal = 2.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            "Save current filter",
-                            style = design.body.copy(
-                                fontSize = 10.5.sp,
-                                color = design.inkMuted,
-                            ),
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        "${visible.size} of ${snapshot.guests.size} visible",
-                        style = design.body.copy(fontSize = 10.5.sp, color = design.inkMuted),
-                    )
-                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "${visible.size} of ${snapshot.guests.size} visible VMs & LXCs",
+                    style = design.mono.copy(fontSize = 9.5.sp, color = design.inkMuted),
+                    modifier = Modifier.align(Alignment.End),
+                )
             }
         }
+
+        item { Spacer(Modifier.height(10.dp)) }
 
         item {
             HomePanelFrame(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(0.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Roster", style = design.title)
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        "All guests this sign-in can see",
-                        style = design.body.copy(fontSize = 11.5.sp, color = design.inkMuted),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        "$nodeCount ${if (nodeCount == 1) "node" else "nodes"}",
-                        style = design.body.copy(fontSize = 10.5.sp, color = design.inkMuted),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        "${visible.size} visible",
-                        style = design.body.copy(
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = design.inkMuted,
-                        ),
-                    )
-                }
-                HomeHairline()
                 if (visible.isEmpty()) {
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
@@ -463,19 +443,18 @@ fun GuestsContent(
                         if (index < visible.lastIndex) HomeHairline()
                     }
                 }
-                HomeHairline()
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         "Select a guest to open its detail.",
-                        style = design.body.copy(fontSize = 10.5.sp, color = design.inkMuted),
+                        style = design.mono.copy(fontSize = 9.5.sp, color = design.inkMuted),
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         "${visible.size} of ${snapshot.guests.size}",
-                        style = design.body.copy(fontSize = 10.5.sp, color = design.inkMuted),
+                        style = design.mono.copy(fontSize = 9.5.sp, color = design.inkMuted),
                     )
                 }
             }
@@ -491,15 +470,19 @@ private fun CompactFilterChip(
     dotColor: Color? = null,
 ) {
     val design = homeDesign()
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(3.dp)
     Box(
         Modifier
             .height(30.dp)
             .clip(shape)
             .background(if (selected) design.tileMuted else Color.Transparent)
-            .border(1.dp, if (selected) Color.Transparent else design.hairline, shape)
+            .border(
+                1.dp,
+                if (selected) design.inkMuted.copy(alpha = .35f) else design.hairline,
+                shape,
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp),
+            .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -510,9 +493,9 @@ private fun CompactFilterChip(
             Text(
                 label,
                 style = design.body.copy(
-                    fontSize = 10.5.sp,
+                    fontSize = 11.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = design.ink,
+                    color = if (selected) design.ink else design.inkMuted,
                 ),
             )
         }
@@ -625,41 +608,37 @@ private fun GuestRosterRow(guest: LiveGuest, fresh: Boolean, onClick: () -> Unit
     }
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.Top,
     ) {
         Box(
             Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(34.dp)
+                .clip(RoundedCornerShape(3.dp))
                 .background(design.tileMuted),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 guest.kind.shortLabel,
-                style = design.label.copy(fontSize = 10.sp, color = design.inkMuted),
+                style = design.label.copy(fontSize = 9.5.sp, color = design.inkMuted),
             )
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 guest.name,
-                style = design.body.copy(
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-.1).sp,
-                ),
+                style = design.title.copy(fontSize = 14.sp),
                 maxLines = 1,
             )
             Text(
-                subtitle + if (guest.tags.isNotEmpty()) " · ${guest.tags.joinToString(", ")}" else "",
-                style = design.body.copy(fontSize = 10.5.sp, color = design.inkMuted),
+                subtitle,
+                style = design.mono.copy(fontSize = 9.5.sp, color = design.inkMuted),
                 maxLines = 1,
             )
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(6.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 GuestStatusPill(guest = guest, fresh = fresh)
                 GuestInlineMetric("CPU", cpu)
@@ -667,10 +646,10 @@ private fun GuestRosterRow(guest: LiveGuest, fresh: Boolean, onClick: () -> Unit
                 if (disk != "—") GuestInlineMetric("Root disk", disk)
             }
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
         Text(
             "›",
-            style = design.title.copy(fontSize = 20.sp, color = design.inkMuted),
+            style = design.title.copy(fontSize = 16.sp, color = design.inkMuted),
         )
     }
 }
@@ -715,18 +694,11 @@ private fun GuestStatusPill(guest: LiveGuest, fresh: Boolean) {
 @Composable
 private fun GuestInlineMetric(label: String, value: String) {
     val design = homeDesign()
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            label.uppercase(),
-            style = design.label.copy(fontSize = 8.5.sp, color = design.inkMuted),
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            value,
-            style = design.unit.copy(fontSize = 10.5.sp, color = design.ink),
-            maxLines = 1,
-        )
-    }
+    Text(
+        "$label $value",
+        style = design.unit.copy(fontSize = 10.5.sp, color = design.inkMuted),
+        maxLines = 1,
+    )
 }
 
 @FormFactorPreviews

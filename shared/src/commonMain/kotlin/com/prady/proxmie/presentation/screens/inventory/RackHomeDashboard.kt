@@ -6,15 +6,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,18 +28,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.prady.proxmie.core.common.localMinuteOfDay
 import com.prady.proxmie.domain.companion.BriefTarget
 import com.prady.proxmie.domain.companion.shortLabel
 import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.inventory.LiveInventory
-import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.domain.services.ServiceLink
 import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.domain.storage.StorageStatus
+import com.prady.proxmie.presentation.adaptive.LocalWindowWidthClass
+import com.prady.proxmie.presentation.adaptive.WindowWidthClass
 import com.prady.proxmie.presentation.components.ServiceIconBadge
 import com.prady.proxmie.presentation.screens.brief.HomeLabBriefPanel
 import com.prady.proxmie.presentation.screens.brief.LabBriefUiState
@@ -45,10 +52,9 @@ import com.prady.proxmie.presentation.theme.homeDesign
 import kotlin.time.Instant
 
 /**
- * Home in the Rack style: a guest elevation on the left, then hairline
- * instrument strips for vitals, services, nodes and storage. It reads the same
- * [HomeModel] as Bento; every surface, numeral and divider comes from the
- * HomeDesign token set, so it no longer leans on Material cards.
+ * Home in the Rack style, following Flutter's `RackHome`: the server caption,
+ * an eight-row guest elevation, then the instrument panels in the same order.
+ * The page owns one scroll; the guest elevation is not fixed beside it.
  */
 @Composable
 fun RackHomeDashboard(
@@ -67,109 +73,171 @@ fun RackHomeDashboard(
     onClearVisit: () -> Unit = {},
     onOpenBriefTarget: (BriefTarget) -> Unit = {},
     connectionName: String = "Home lab",
+    connected: Boolean = model.fresh,
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
-    BoxWithConstraints(
-        modifier
-            .fillMaxSize()
-            .background(design.field),
+    val compact = LocalWindowWidthClass.current == WindowWidthClass.Compact
+    val horizontal = if (compact) 20.dp else 36.dp
+    Box(
+        modifier.fillMaxSize().background(design.field),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        val wide = maxWidth >= 900.dp
-        if (wide) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                RackChrome(model)
-                Spacer(Modifier.height(design.gap))
-                Row(Modifier.weight(1f).fillMaxWidth()) {
-                    GuestRack(
-                        guests = model.guests,
-                        onGuestClick = onGuestClick,
-                        maxRows = 14,
-                        modifier = Modifier.width(292.dp),
+        Column(
+            Modifier
+                .fillMaxSize()
+                .widthIn(max = 1240.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = horizontal, vertical = 36.dp),
+        ) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val wide = maxWidth >= 1020.dp
+                Column(Modifier.fillMaxWidth()) {
+                    RackStatusCaption(
+                        serverName = connectionName,
+                        connected = connected,
+                        checkedAt = model.checkedAt,
+                        modifier = Modifier.padding(bottom = if (wide) 0.dp else 6.dp),
                     )
-                    Spacer(Modifier.width(design.gap))
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(design.gap),
+                    Spacer(Modifier.height(design.gap))
+                    if (wide) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(design.gap),
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        VitalsPanel(model)
-                        ServicesPanel(
-                            model.services,
-                            model.serviceIconBytes,
-                            onServices,
-                            onOpenService,
+                        GuestRack(
+                            guests = model.guests,
+                            onGuestClick = onGuestClick,
+                            maxRows = 16,
+                            onAllGuests = { onOpenBriefTarget(BriefTarget.guests) },
+                            modifier = Modifier.width(292.dp),
                         )
-                        HomeLabBriefPanel(
-                            state = brief,
-                            inventory = inventory,
+                        RackMain(
+                            model = model,
                             connectionName = connectionName,
+                            onStorage = onStorage,
+                            onServices = onServices,
+                            onOpenService = onOpenService,
+                            maintenance = maintenance,
+                            onPlanMaintenance = onPlanMaintenance,
+                            onRemoveMaintenance = onRemoveMaintenance,
+                            onToggleMaintenanceStep = onToggleMaintenanceStep,
+                            inventory = inventory,
+                            brief = brief,
                             onTogglePin = onTogglePin,
                             onClearVisit = onClearVisit,
-                            onOpenTarget = onOpenBriefTarget,
-                            onOpenGuest = onGuestClick,
-                        )
-                        model.failure?.let { message -> RackNotice(message) }
-                        NodesPanel(model)
-                        StoragePanel(model.storages, onStorage)
-                        HomeMaintenancePanel(
-                            state = maintenance,
-                            onPlan = onPlanMaintenance,
-                            onRemove = onRemoveMaintenance,
-                            onToggleStep = onToggleMaintenanceStep,
+                            onOpenBriefTarget = onOpenBriefTarget,
+                            onGuestClick = onGuestClick,
+                            modifier = Modifier.weight(1f),
                         )
                     }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(design.gap)) {
+                        GuestRack(
+                            guests = model.guests,
+                            onGuestClick = onGuestClick,
+                            maxRows = 8,
+                            onAllGuests = { onOpenBriefTarget(BriefTarget.guests) },
+                        )
+                        RackMain(
+                            model = model,
+                            connectionName = connectionName,
+                            onStorage = onStorage,
+                            onServices = onServices,
+                            onOpenService = onOpenService,
+                            maintenance = maintenance,
+                            onPlanMaintenance = onPlanMaintenance,
+                            onRemoveMaintenance = onRemoveMaintenance,
+                            onToggleMaintenanceStep = onToggleMaintenanceStep,
+                            inventory = inventory,
+                            brief = brief,
+                            onTogglePin = onTogglePin,
+                            onClearVisit = onClearVisit,
+                            onOpenBriefTarget = onOpenBriefTarget,
+                            onGuestClick = onGuestClick,
+                        )
+                        }
+                    }
                 }
-            }
-        } else {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(design.gap),
-            ) {
-                RackChrome(model)
-                GuestRack(
-                    guests = model.guests,
-                    onGuestClick = onGuestClick,
-                    maxRows = 6,
-                )
-                VitalsPanel(model)
-                ServicesPanel(
-                    model.services,
-                    model.serviceIconBytes,
-                    onServices,
-                    onOpenService,
-                )
-                HomeLabBriefPanel(
-                    state = brief,
-                    inventory = inventory,
-                    connectionName = connectionName,
-                    onTogglePin = onTogglePin,
-                    onClearVisit = onClearVisit,
-                    onOpenTarget = onOpenBriefTarget,
-                    onOpenGuest = onGuestClick,
-                )
-                model.failure?.let { message -> RackNotice(message) }
-                NodesPanel(model)
-                StoragePanel(model.storages, onStorage)
-                HomeMaintenancePanel(
-                    state = maintenance,
-                    onPlan = onPlanMaintenance,
-                    onRemove = onRemoveMaintenance,
-                    onToggleStep = onToggleMaintenanceStep,
-                )
             }
         }
     }
 }
 
 @Composable
-private fun RackChrome(model: HomeModel) {
-    HomeStatusLine(model, Modifier.fillMaxWidth())
+private fun RackMain(
+    model: HomeModel,
+    connectionName: String,
+    onStorage: () -> Unit,
+    onServices: () -> Unit,
+    onOpenService: (ServiceLink) -> Unit,
+    maintenance: MaintenanceUiState,
+    onPlanMaintenance: (String, String?, Instant, List<String>) -> Boolean,
+    onRemoveMaintenance: (String) -> Unit,
+    onToggleMaintenanceStep: (String, String) -> Unit,
+    inventory: LiveInventory?,
+    brief: LabBriefUiState,
+    onTogglePin: (String) -> Unit,
+    onClearVisit: () -> Unit,
+    onOpenBriefTarget: (BriefTarget) -> Unit,
+    onGuestClick: (LiveGuest) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val design = homeDesign()
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(design.gap)) {
+        VitalsPanel(model)
+        ServicesPanel(
+            links = model.services,
+            icons = model.serviceIconBytes,
+            onManage = onServices,
+            onOpen = onOpenService,
+        )
+        RecentTasksPanel()
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val two = maxWidth >= 640.dp
+            if (two) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(design.gap),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    StoragePanel(model.storages, onStorage, Modifier.weight(1f))
+                    HomeMaintenancePanel(
+                        state = maintenance,
+                        onPlan = onPlanMaintenance,
+                        onRemove = onRemoveMaintenance,
+                        onToggleStep = onToggleMaintenanceStep,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(design.gap)) {
+                    StoragePanel(model.storages, onStorage)
+                    HomeMaintenancePanel(
+                        state = maintenance,
+                        onPlan = onPlanMaintenance,
+                        onRemove = onRemoveMaintenance,
+                        onToggleStep = onToggleMaintenanceStep,
+                    )
+                }
+            }
+        }
+        HomePanelFrame(title = "Recent activity", meta = "This visit") {
+            HomeLabBriefPanel(
+                state = brief,
+                inventory = inventory,
+                connectionName = connectionName,
+                onTogglePin = onTogglePin,
+                onClearVisit = onClearVisit,
+                onOpenTarget = onOpenBriefTarget,
+                onOpenGuest = onGuestClick,
+            )
+        }
+        model.failure?.let { message -> RackNotice(message) }
+        Spacer(Modifier.height(2.dp))
+        HomeFooterStrip(model)
+    }
 }
 
 @Composable
@@ -177,15 +245,16 @@ private fun GuestRack(
     guests: List<LiveGuest>,
     onGuestClick: (LiveGuest) -> Unit,
     maxRows: Int,
+    onAllGuests: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
     val shown = guests.take(maxRows)
+    val hidden = guests.size - shown.size
     HomePanelFrame(
         title = "Guests",
         meta = "${guests.size} units",
         modifier = modifier,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     ) {
         if (guests.isEmpty()) {
             Text(
@@ -194,117 +263,155 @@ private fun GuestRack(
             )
         } else {
             Column {
-                shown.forEachIndexed { index, guest ->
-                    RackGuestRow(guest, onClick = { onGuestClick(guest) })
-                    if (index < shown.lastIndex) HomeHairline()
+                shown.forEach { guest ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(31.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .clickable { onGuestClick(guest) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(led(guest.status)),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            guest.name,
+                            style = design.body.copy(fontSize = 12.5.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "${guest.kind.shortLabel} ${guest.id}",
+                            style = design.mono.copy(fontSize = 10.sp),
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            when (guest.status) {
+                                GuestStatus.running -> "✓"
+                                GuestStatus.stopped -> "✕"
+                                GuestStatus.unknown -> "–"
+                            },
+                            style = design.mono.copy(
+                                fontSize = 12.sp,
+                                lineHeight = 14.sp,
+                                color = led(guest.status),
+                            ),
+                        )
+                    }
+                    HomeHairline()
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${guests.count { it.status == GuestStatus.running }} RUN · " +
-                        "${guests.count { it.status == GuestStatus.stopped }} STOP",
-                    style = design.label,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                )
-                if (guests.size > shown.size) {
-                    Text("+${guests.size - shown.size} MORE", style = design.label.copy(color = design.signal))
-                }
-            }
         }
-    }
-}
-
-@Composable
-private fun RackGuestRow(guest: LiveGuest, onClick: () -> Unit) {
-    val design = homeDesign()
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(2.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(led(guest.status)))
-        Spacer(Modifier.width(9.dp))
-        Text(
-            guest.name,
-            style = design.body.copy(fontSize = 12.5.sp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            "${guest.kind.shortLabel} ${guest.id}",
-            style = design.mono.copy(fontSize = 10.sp),
-            maxLines = 1,
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            when (guest.status) {
-                GuestStatus.running -> "✓"
-                GuestStatus.stopped -> "✕"
-                GuestStatus.unknown -> "–"
-            },
-            style = design.mono.copy(color = led(guest.status)),
-        )
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 32.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "${guests.count { it.status == GuestStatus.running }} RUN · " +
+                    "${guests.count { it.status == GuestStatus.stopped }} STOP",
+                style = design.label.copy(fontSize = 9.sp),
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                if (hidden > 0) "ALL ${guests.size} GUESTS" else "ALL GUESTS",
+                style = design.label.copy(fontSize = 9.sp, color = design.signal),
+                maxLines = 1,
+                modifier = Modifier
+                    .heightIn(min = 32.dp)
+                    .clip(design.controlShape)
+                    .clickable(onClick = onAllGuests)
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
+            )
+        }
     }
 }
 
 @Composable
 private fun VitalsPanel(model: HomeModel) {
-    val design = homeDesign()
     val vitals = model.vitals
-    HomePanelFrame(
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
+    val metrics = listOf<@Composable (Modifier) -> Unit>(
+        { modifier ->
             HomeMetric(
                 label = "Nodes",
                 value = "${vitals.nodesOnline} / ${vitals.nodesTotal}",
                 unit = "online",
                 fraction = if (vitals.nodesTotal == 0) null else vitals.nodesOnline.toDouble() / vitals.nodesTotal,
-                modifier = Modifier.weight(1f),
+                modifier = modifier,
             )
-            MetricRule()
+        },
+        { modifier ->
             HomeMetric(
                 label = "Guests",
                 value = "${vitals.running}",
                 unit = "running",
                 fraction = if (vitals.guestsTotal == 0) null else vitals.running.toDouble() / vitals.guestsTotal,
-                modifier = Modifier.weight(1f),
+                modifier = modifier,
             )
-            MetricRule()
+        },
+        { modifier ->
             HomeMetric(
                 label = "Load",
-                value = percent(vitals.cpu),
-                unit = null,
+                value = percent(vitals.cpu).replace("%", ""),
+                unit = if (percent(vitals.cpu) == "—") null else "%",
                 fraction = vitals.cpu,
-                modifier = Modifier.weight(1f),
+                modifier = modifier,
             )
-            MetricRule()
+        },
+        { modifier ->
             HomeMetric(
                 label = "Memory",
                 value = usedValue(vitals.memoryUsed),
                 unit = usedUnit(vitals.memoryUsed, vitals.memoryTotal),
                 fraction = vitals.memoryFraction,
-                modifier = Modifier.weight(1f),
+                modifier = modifier,
             )
+        },
+    )
+    HomePanelFrame(
+        contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 16.dp),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth < 560.dp) {
+                Column(Modifier.fillMaxWidth()) {
+                    metrics.forEachIndexed { index, metric ->
+                        if (index > 0) HomeHairline(Modifier.padding(vertical = 9.dp))
+                        metric(Modifier.fillMaxWidth())
+                    }
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    metrics.forEachIndexed { index, metric ->
+                        if (index > 0) {
+                            Box(
+                                Modifier
+                                    .fillMaxHeight()
+                                    .width(1.dp)
+                                    .background(homeDesign().hairline),
+                            )
+                        }
+                        metric(Modifier.weight(1f))
+                    }
+                }
+            }
         }
     }
-}
-
-@Composable
-private fun MetricRule() {
-    val design = homeDesign()
-    Box(Modifier.width(1.dp).height(62.dp).background(design.hairline))
 }
 
 @Composable
@@ -317,9 +424,8 @@ private fun ServicesPanel(
     val design = homeDesign()
     HomePanelFrame(
         title = "Your services",
-        meta = if (links.isEmpty()) null else "${links.size}",
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        action = { HomeAction("Manage", onManage) },
+        meta = "${links.size} saved",
+        action = { HomeAction("Edit", onManage) },
     ) {
         if (links.isEmpty()) {
             Text(
@@ -328,7 +434,7 @@ private fun ServicesPanel(
             )
         } else {
             Column {
-                links.take(4).forEachIndexed { index, link ->
+                links.forEach { link ->
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -359,7 +465,7 @@ private fun ServicesPanel(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (index < links.take(4).lastIndex) HomeHairline()
+                    HomeHairline()
                 }
             }
         }
@@ -367,86 +473,27 @@ private fun ServicesPanel(
 }
 
 @Composable
-private fun NodesPanel(model: HomeModel) {
+private fun RecentTasksPanel() {
     val design = homeDesign()
-    if (model.nodes.isEmpty()) return
-    HomePanelFrame(
-        title = "Nodes",
-        meta = "${model.vitals.nodesOnline} online",
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-    ) {
-        Column {
-            model.nodes.forEachIndexed { index, entry ->
-                val metrics = entry.node.metrics
-                val disk = if (metrics.disk != null && metrics.maxDisk != null && metrics.maxDisk > 0) {
-                    metrics.disk.toDouble() / metrics.maxDisk
-                } else {
-                    null
-                }
-                Column(Modifier.padding(vertical = 8.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            entry.node.name,
-                            style = design.title,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            entry.node.status.name.uppercase(),
-                            style = design.label.copy(
-                                color = when (entry.node.status) {
-                                    NodeStatus.online -> design.positive
-                                    NodeStatus.offline -> design.negative
-                                    NodeStatus.unknown -> design.inkMuted
-                                },
-                            ),
-                        )
-                    }
-                    if (entry.node.status == NodeStatus.online) {
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            RackNodeMetric("CPU", percent(metrics.cpu), metrics.cpu, Modifier.weight(1f))
-                            RackNodeMetric("MEM", percent(metrics.memoryFraction), metrics.memoryFraction, Modifier.weight(1f))
-                            RackNodeMetric("DISK", percent(disk), disk, Modifier.weight(1f))
-                        }
-                        Spacer(Modifier.height(7.dp))
-                        Text(
-                            "${entry.guests.count { !it.template }} guests · uptime ${uptime(metrics.uptime)}",
-                            style = design.mono,
-                        )
-                    } else {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Offline in this read. Metrics and guests are not current.",
-                            style = design.body.copy(color = design.inkMuted),
-                        )
-                    }
-                }
-                if (index < model.nodes.lastIndex) HomeHairline()
-            }
-        }
+    HomePanelFrame(title = "Recent tasks", meta = "0 tracked") {
+        Text(
+            "No backup tasks have been observed for this connection yet.",
+            style = design.body.copy(color = design.inkMuted),
+        )
     }
 }
 
 @Composable
-private fun RackNodeMetric(value: String, text: String, fraction: Double?, modifier: Modifier = Modifier) {
-    val design = homeDesign()
-    Column(modifier) {
-        Text(value, style = design.label)
-        Text(text, style = design.mono.copy(color = design.ink), maxLines = 1)
-        Spacer(Modifier.height(3.dp))
-        HomeTrack(fraction, height = 2.dp)
-    }
-}
-
-@Composable
-private fun StoragePanel(storages: List<StorageMount>, onStorage: () -> Unit) {
+private fun StoragePanel(
+    storages: List<StorageMount>,
+    onStorage: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val design = homeDesign()
     HomePanelFrame(
         title = "Storage",
         meta = if (storages.size == 1) "1 datastore" else "${storages.size} datastores",
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        modifier = modifier,
         action = { HomeAction("Storage and backups", onStorage) },
     ) {
         if (storages.isEmpty()) {
@@ -496,6 +543,37 @@ private fun StoragePanel(storages: List<StorageMount>, onStorage: () -> Unit) {
 }
 
 @Composable
+private fun HomeFooterStrip(model: HomeModel) {
+    val design = homeDesign()
+    val read = "LAST SYNC ${rackClock(localMinuteOfDay(model.checkedAt))}".uppercase()
+    val facts = listOf(
+        read,
+        "${model.guests.count { it.status == GuestStatus.running }} RUNNING · " +
+            "${model.guests.count { it.status == GuestStatus.stopped }} STOPPED",
+        "${model.nodes.size} NODES · ${model.guests.size} GUESTS",
+    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val style = design.mono.copy(
+            fontSize = 9.5.sp,
+            letterSpacing = 0.8.sp,
+            color = design.inkMuted,
+        )
+        if (maxWidth >= 620.dp) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                facts.forEachIndexed { index, fact ->
+                    if (index > 0) Spacer(Modifier.weight(1f))
+                    Text(fact, style = style, maxLines = 1)
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                facts.forEach { fact -> Text(fact, style = style) }
+            }
+        }
+    }
+}
+
+@Composable
 private fun RackNotice(message: String) {
     val design = homeDesign()
     Column(
@@ -509,4 +587,10 @@ private fun RackNotice(message: String) {
         Spacer(Modifier.height(4.dp))
         Text(message, style = design.body.copy(color = design.inkMuted))
     }
+}
+
+private fun rackClock(minuteOfDay: Int): String {
+    val hour = (minuteOfDay / 60).toString().padStart(2, '0')
+    val minute = (minuteOfDay % 60).toString().padStart(2, '0')
+    return "$hour:$minute"
 }

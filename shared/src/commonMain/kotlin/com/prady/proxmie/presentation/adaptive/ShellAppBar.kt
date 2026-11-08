@@ -85,14 +85,20 @@ internal fun ShellAppBar(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(if (compact) 52.dp else 60.dp)
+                .height(if (design.isRack) 51.dp else 63.dp)
                 .padding(
-                    start = if (compact) 12.dp else 18.dp,
+                    start = if (compact) 12.dp else if (design.isRack) 18.dp else 20.dp,
                     end = if (compact) 6.dp else 14.dp,
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ProxmieWordmark(height = if (compact) 18.dp else 22.dp)
+            ProxmieWordmark(
+                height = when {
+                    compact -> 16.dp
+                    design.isRack -> 18.5.dp
+                    else -> 23.5.dp
+                },
+            )
             Spacer(Modifier.weight(1f))
             NotificationAction(
                 count = activeAlertCount,
@@ -203,7 +209,7 @@ private fun ConnectionAction(
                 connection.label,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelLarge,
+                style = design.body.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
             )
         }
         DropdownMenu(

@@ -32,9 +32,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.prady.proxmie.core.common.localMinuteOfDay
 import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.presentation.theme.homeDesign
 import kotlinx.coroutines.delay
+import kotlin.time.Instant
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -133,8 +135,8 @@ fun HomePanelFrame(
             ) {
                 if (title != null) {
                     Text(
-                        title,
-                        style = design.title,
+                        if (design.isRack) title.uppercase() else title,
+                        style = if (design.isRack) design.label else design.title,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -147,7 +149,7 @@ fun HomePanelFrame(
                 }
                 action?.invoke()
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(if (design.isRack) 10.dp else 16.dp))
         }
         content()
     }
@@ -195,7 +197,7 @@ fun HomeMetric(
     val design = homeDesign()
     Column(modifier) {
         Text(label.uppercase(), style = design.label, maxLines = 1)
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(if (design.isRack) 7.dp else 4.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 value,
@@ -223,9 +225,55 @@ fun HomeMetric(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.height(10.dp))
-        HomeTrack(fraction)
+        Spacer(Modifier.height(if (design.isRack) 10.dp else 10.dp))
+        HomeTrack(fraction, height = if (design.isRack) 3.dp else 4.dp)
     }
+}
+
+/** The compact Rack caption used above narrow Home content. */
+@Composable
+fun RackStatusCaption(
+    serverName: String,
+    connected: Boolean,
+    checkedAt: Instant?,
+    modifier: Modifier = Modifier,
+) {
+    val design = homeDesign()
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            serverName,
+            style = design.body.copy(fontSize = 12.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.size(3.dp).clip(CircleShape).background(design.inkMuted.copy(alpha = .5f)))
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(if (connected) design.positive else design.negative),
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(if (connected) "Online" else "Offline", style = design.label.copy(fontSize = 9.sp))
+        checkedAt?.let { readAt ->
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.size(3.dp).clip(CircleShape).background(design.inkMuted.copy(alpha = .5f)))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "READ ${rackClock(localMinuteOfDay(readAt))}",
+                style = design.label.copy(fontSize = 9.5.sp),
+            )
+        }
+    }
+}
+
+private fun rackClock(minuteOfDay: Int): String {
+    val hour = (minuteOfDay / 60).toString().padStart(2, '0')
+    val minute = (minuteOfDay % 60).toString().padStart(2, '0')
+    return "$hour:$minute"
 }
 
 /** `22.8` / `of 39.0 GiB` — number and unit split so they can be styled apart. */

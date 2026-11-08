@@ -1,6 +1,7 @@
 package com.prady.proxmie.presentation.adaptive
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,9 +13,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.prady.proxmie.domain.connections.LiveConnectionState
 import com.prady.proxmie.domain.inventory.ResourceRefreshState
 import com.prady.proxmie.presentation.navigation.ProxmoxDestination
@@ -89,12 +93,14 @@ fun ProxmieScaffold(
             .fillMaxSize()
             .padding(padding)
             .consumeWindowInsets(padding)
+            .windowInsetsPadding(WindowInsets.navigationBars)
         if (!showNavigation) {
             Box(body) { content() }
         } else {
             ShellFrame(
                 selected = selected,
                 onSelect = onSelect,
+                sessionName = connection.saved?.name,
                 modifier = body,
             ) {
                 content()
@@ -107,6 +113,7 @@ fun ProxmieScaffold(
 private fun ShellFrame(
     selected: ProxmoxDestination?,
     onSelect: (ProxmoxDestination) -> Unit,
+    sessionName: String?,
     modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -143,7 +150,7 @@ private fun ShellFrame(
                 }
             }
         } else {
-            ExpandedRail(selected = selected, onSelect = onSelect)
+            ExpandedRail(selected = selected, onSelect = onSelect, sessionName = sessionName)
         }
         Box(Modifier.weight(1f).fillMaxSize()) { content() }
     }
@@ -154,25 +161,26 @@ private fun ShellFrame(
 private fun ExpandedRail(
     selected: ProxmoxDestination?,
     onSelect: (ProxmoxDestination) -> Unit,
+    sessionName: String?,
 ) {
+    val design = homeDesign()
     Column(
         Modifier
             .width(236.dp)
             .fillMaxHeight()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .background(design.chrome)
+            .padding(start = 16.dp, top = 18.dp, end = 16.dp, bottom = 16.dp),
     ) {
-        Spacer(Modifier.height(8.dp))
         ProxmoxDestination.railDestinations.forEach { destination ->
             val active = destination == selected
             Row(
                 Modifier
                     .fillMaxWidth()
                     .padding(vertical = 2.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(if (design.isRack) RoundedCornerShape(6.dp) else RoundedCornerShape(11.dp))
                     .clickable { onSelect(destination) }
                     .background(
-                        if (active) MaterialTheme.colorScheme.primaryContainer
+                        if (active) design.signal.copy(alpha = 0.10f)
                         else Color.Transparent,
                     )
                     .padding(horizontal = 10.dp, vertical = 10.dp),
@@ -180,22 +188,17 @@ private fun ExpandedRail(
             ) {
                 RailIcon(
                     destination.glyph,
-                    size = 20.dp,
-                    tint = if (active) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    size = if (design.isRack) 20.dp else 18.dp,
+                    tint = if (active) design.signal else design.chromeMuted,
                 )
                 Spacer(Modifier.width(11.dp))
                 Text(
                     destination.label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (active) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    style = design.body.copy(
+                        fontSize = 13.sp,
+                        fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+                        color = if (active) design.chromeInk else design.chromeMuted,
+                    ),
                     modifier = Modifier.weight(1f),
                 )
                 if (active) {
@@ -203,18 +206,37 @@ private fun ExpandedRail(
                         Modifier
                             .size(5.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(design.signal),
                     )
                 }
             }
         }
         Spacer(Modifier.weight(1f))
-        Text(
-            "LOCAL SESSION",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 10.dp),
-        )
+        if (sessionName != null) {
+            val shape = if (design.isRack) RoundedCornerShape(6.dp) else RoundedCornerShape(14.dp)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(design.tile)
+                    .border(1.dp, design.hairline, shape)
+                    .padding(12.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    sessionName,
+                    style = design.body.copy(fontSize = 12.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(design.positive))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Session active", style = design.body.copy(fontSize = 10.5.sp, color = design.inkMuted))
+                }
+                Text("Local · this device", style = design.mono.copy(fontSize = 9.sp, lineHeight = 13.sp))
+            }
+        }
     }
 }
 

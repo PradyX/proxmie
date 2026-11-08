@@ -26,9 +26,10 @@ import org.jetbrains.compose.resources.FontResource
  * the same outline instead of synthesising a bolder cut.
  */
 @Composable
-fun proxmieTypography(): Typography {
-    val body = faces(Res.font.hanken_grotesk)
-    val display = faces(Res.font.bricolage)
+fun proxmieTypography(rack: Boolean = false): Typography {
+    val body = if (rack) faces(Res.font.archivo) else faces(Res.font.hanken_grotesk)
+    val display = if (rack) faces(Res.font.archivo) else faces(Res.font.bricolage)
+    val label = if (rack) monoFamily() else body
     return Typography(
         displayLarge = TextStyle(
             fontFamily = display,
@@ -128,11 +129,11 @@ fun proxmieTypography(): Typography {
             letterSpacing = 0.5.sp,
         ),
         labelSmall = TextStyle(
-            fontFamily = body,
+            fontFamily = label,
             fontWeight = FontWeight.SemiBold,
             fontSize = 11.sp,
             lineHeight = 16.sp,
-            letterSpacing = 0.9.sp,
+            letterSpacing = if (rack) 1.1.sp else 0.9.sp,
         ),
     )
 }
