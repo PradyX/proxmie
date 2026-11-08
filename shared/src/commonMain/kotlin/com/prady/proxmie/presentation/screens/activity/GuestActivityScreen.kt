@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -57,6 +58,10 @@ fun GuestActivityScreen(
     LaunchedEffect(guest?.key) {
         guest?.let { viewModel.load(it.node, it.id, it.name) }
     }
+    DisposableEffect(inventoryViewModel) {
+        inventoryViewModel.startMonitoring()
+        onDispose { inventoryViewModel.stopMonitoring() }
+    }
 
     PushedPage(
         title = guest?.name?.let { "Activity · $it" } ?: "Activity",
@@ -74,7 +79,7 @@ fun GuestActivityScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (inventory.loading) "Reading this guest…"
+                    if (inventory.snapshot == null || inventory.loading) "Reading this guest…"
                     else "This guest is no longer in the cluster. Go back and refresh.",
                     style = MaterialTheme.typography.bodyMedium,
                 )

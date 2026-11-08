@@ -111,6 +111,10 @@ fun ScriptsScreen(
         viewModel.setVisible(true)
         onDispose { viewModel.setVisible(false) }
     }
+    DisposableEffect(inventoryViewModel) {
+        inventoryViewModel.startMonitoring()
+        onDispose { inventoryViewModel.stopMonitoring() }
+    }
 
     PushedPage(
         title = guest?.name?.let { "$it scripts" } ?: "Scripts",
@@ -119,7 +123,7 @@ fun ScriptsScreen(
         if (guest == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 Text(
-                    if (inventory.loading) "Reading this guest…"
+                    if (inventory.snapshot == null || inventory.loading) "Reading this guest…"
                     else "This guest is no longer in the cluster. Go back and refresh.",
                 )
             }
