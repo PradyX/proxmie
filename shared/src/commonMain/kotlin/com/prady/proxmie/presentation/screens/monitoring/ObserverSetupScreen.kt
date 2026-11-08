@@ -65,7 +65,12 @@ fun ObserverSetupScreen(
     val connection by live.state.collectAsStateWithLifecycle()
     LaunchedEffect(connection.saved) { viewModel.bind(connection.saved) }
 
-    PushedPage(title = "Observer setup", onBack = onBack) { padding ->
+    PushedPage(
+        title = "Continuous monitoring.",
+        subtitle = "Watch backups while this app is closed, using an observer you run yourself.",
+        onBack = onBack,
+        showBack = false,
+    ) { padding ->
         ObserverSetupContent(
             state = state,
             onSave = viewModel::save,
@@ -94,19 +99,6 @@ fun ObserverSetupContent(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                "Continuous monitoring.",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                "Watch backups while this app is closed, using an observer you run yourself.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
         val saved = state.saved
         if (saved == null) {
             ObserverCard("Connect your server first") {

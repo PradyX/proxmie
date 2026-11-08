@@ -74,6 +74,7 @@ fun BackupsScreen(
 
     PushedPage(
         title = "Backups and recovery",
+        subtitle = "Guest snapshots, stored backups, recovery and server-owned schedules.",
         onBack = onBack,
         actions = {
             TextButton(onClick = {
@@ -119,20 +120,6 @@ fun BackupsContent(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "Backups and recovery",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    "Guest snapshots, stored backups, recovery and server-owned schedules.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
         item {
             BackupActivityPanel(
                 state = activity,

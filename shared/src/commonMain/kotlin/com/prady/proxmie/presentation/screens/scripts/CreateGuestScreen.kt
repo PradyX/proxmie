@@ -49,7 +49,7 @@ fun CreateGuestScreen(
         ?.map { it.name }
         .orEmpty()
     val storages = inventory.snapshot?.storages.orEmpty()
-    var dialog by remember { mutableStateOf(true) }
+    var dialog by remember { mutableStateOf(false) }
 
     DisposableEffect(inventoryViewModel) {
         inventoryViewModel.startMonitoring()
@@ -57,21 +57,16 @@ fun CreateGuestScreen(
     }
     LaunchedEffect(Unit) { viewModel.loadPresets() }
 
-    PushedPage(title = "New guest", onBack = onBack) { padding ->
+    PushedPage(
+        title = "A new container, step by step.",
+        subtitle = "Proxmie reviews exactly what it will send, submits once, and follows the server task separately from the guest being ready.",
+        onBack = onBack,
+    ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                "A new guest, step by step.",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                "Creates a VM or LXC on an online node. It stays stopped and does not start at boot.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
             state.failure?.let {
                 Text(
                     it,

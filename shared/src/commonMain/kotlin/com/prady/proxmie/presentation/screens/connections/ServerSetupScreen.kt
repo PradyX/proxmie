@@ -71,6 +71,7 @@ import com.prady.proxmie.presentation.components.CompanionPanel
 import com.prady.proxmie.presentation.components.DetailLine
 import com.prady.proxmie.presentation.components.MessagePanel
 import com.prady.proxmie.presentation.components.PrimaryButton
+import com.prady.proxmie.presentation.theme.BrandColors
 import com.prady.proxmie.presentation.theme.ControlShape
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import com.prady.proxmie.presentation.theme.ProxmieWordmark
@@ -197,8 +198,10 @@ fun ServerSetupContent(
 /** Flutter's rose onboarding panel: wordmark, cottage glyph and the promise. */
 @Composable
 private fun RowScope.BrandPanel(modifier: Modifier) {
-    val panel = MaterialTheme.colorScheme.primaryContainer
-    val onPanel = MaterialTheme.colorScheme.onPrimaryContainer
+    // Flutter deliberately uses the decorative rose and brand ink here, not the
+    // Material primary-container pair that colours controls.
+    val panel = BrandColors.Rose
+    val onPanel = BrandColors.Ink
     Box(modifier.background(panel), contentAlignment = Alignment.Center) {
         Column(
             Modifier.padding(56.dp).widthIn(max = 420.dp),
@@ -301,21 +304,21 @@ private fun SetupForm(
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier
-                .widthIn(max = 520.dp)
+                // Flutter pads the 480dp form by 48dp on each side; the cap
+                // applies to the content, not to the padding.
+                .widthIn(max = 576.dp)
                 .fillMaxWidth()
-                .fillMaxHeight()
-                .padding(if (wide) 40.dp else 20.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(if (wide) 48.dp else 24.dp),
         ) {
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // Flutter draws the 120dp wordmark here; 24dp keeps that width.
-                ProxmieWordmark(height = 24.dp)
+                // Flutter draws the 120dp wordmark here; the SVG ratio makes
+                // 25.5dp the matching height.
+                ProxmieWordmark(height = 25.5.dp)
                 Spacer(Modifier.weight(1f))
                 ConnectionStatus(state)
             }
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(40.dp))
             Text(
                 "YOUR HOME LAB, A LITTLE CLOSER",
                 style = MaterialTheme.typography.labelMedium,
@@ -345,7 +348,7 @@ private fun SetupForm(
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(28.dp))
 
             when (state.step) {
                 0 -> AddressStep(state, onNameChange, onAddressChange)
@@ -357,7 +360,7 @@ private fun SetupForm(
                 else -> ReviewStep(state, onEditAddresses)
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(28.dp))
             val problem = state.formError ?: if (
                 state.certificate == null &&
                 (state.step == FINAL_SETUP_STEP || state.editing)
@@ -398,24 +401,22 @@ private fun SetupForm(
                 Spacer(Modifier.height(18.dp))
             }
 
-            Text(
-                "Your credentials stay in this device’s secure storage.\nNo hosted account is needed.",
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            }
-            Spacer(Modifier.height(14.dp))
             SetupActions(
                 step = state.step,
-                editing = state.editing,
                 busy = state.busy,
                 waitingForSecondFactor = state.secondFactor != null,
                 onBack = onBack,
                 onCancel = onCancel,
                 onNext = onNext,
                 onConnect = onConnect,
+            )
+            Spacer(Modifier.height(18.dp))
+            Text(
+                "Your credentials stay in this device’s secure storage.\nNo hosted account is needed.",
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -432,7 +433,6 @@ private fun SetupForm(
 @Composable
 private fun SetupActions(
     step: Int,
-    editing: Boolean,
     busy: Boolean,
     waitingForSecondFactor: Boolean,
     onBack: () -> Unit,
@@ -440,26 +440,7 @@ private fun SetupActions(
     onNext: () -> Unit,
     onConnect: () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (step > 0) {
-            OutlinedButton(
-                onClick = onBack,
-                enabled = !busy,
-                shape = ControlShape,
-                modifier = Modifier.weight(0.38f).heightIn(min = 56.dp),
-            ) { Text("Back") }
-        } else if (!editing) {
-            OutlinedButton(
-                onClick = onCancel,
-                enabled = !busy,
-                shape = ControlShape,
-                modifier = Modifier.weight(0.38f).heightIn(min = 56.dp),
-            ) { Text("Cancel") }
-        }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         PrimaryButton(
             text = when {
                 busy && waitingForSecondFactor -> "Waiting for verification…"
@@ -470,8 +451,13 @@ private fun SetupActions(
             onClick = if (step == FINAL_SETUP_STEP) onConnect else onNext,
             loading = busy,
             leadingArrow = !busy,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
         )
+        Spacer(Modifier.height(10.dp))
+        TextButton(
+            onClick = if (step > 0) onBack else onCancel,
+            enabled = !busy,
+        ) { Text(if (step > 0) "Back" else "Cancel") }
     }
 }
 

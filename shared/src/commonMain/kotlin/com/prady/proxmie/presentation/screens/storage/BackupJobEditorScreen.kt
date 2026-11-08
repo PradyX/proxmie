@@ -100,6 +100,11 @@ fun BackupJobEditorScreen(
 
     PushedPage(
         title = state.original?.id ?: "New backup job",
+        subtitle = if (jobId == null) {
+            "Create one server-owned schedule. Proxmie reviews the exact change before it is sent."
+        } else {
+            "This is one shared, server-owned job. Editing it from here changes the schedule for every guest it covers, not only one VM or LXC."
+        },
         onBack = onBack,
         actions = {
             if (jobId != null && !state.saving && !state.deleting && !state.running) {
@@ -121,16 +126,6 @@ fun BackupJobEditorScreen(
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        if (jobId == null) "New backup schedule" else "Edit this shared schedule",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        "This is one server-owned job. Changing it affects every guest it covers, not only one VM or LXC.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     Text(
                         when {
                             snapshot == null -> "Run targets · the rack has not been read yet"
