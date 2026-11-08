@@ -48,7 +48,6 @@ sealed interface NavigationEvent {
     data class OpenConsole(val guestKey: String) : NavigationEvent
 
     /** Open one guest's editable configuration and disk growth. */
-    data class OpenGuestConfiguration(val guestKey: String) : NavigationEvent
 
     /** Open snapshots, backup, clone, provisioning and installers for one guest. */
     data class OpenScripts(val guestKey: String) : NavigationEvent

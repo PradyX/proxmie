@@ -1138,6 +1138,7 @@ internal fun ProvisionDialog(
     onDiscover: (String, List<StorageMount>) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (String, GuestKind, Map<String, Any?>, String?) -> Unit,
+    inlineForm: Boolean = false,
 ) {
     var selectedKind by remember(initialKind) { mutableStateOf(initialKind) }
     var selectedNode by remember(initialNode) { mutableStateOf(initialNode) }
@@ -1231,14 +1232,8 @@ internal fun ProvisionDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("New guest on $selectedNode") },
-        text = {
-            Column(
-                Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+    val fields: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (selectedKind == GuestKind.container) {
                         Button(onClick = {}) { Text("LXC container") }
@@ -1270,28 +1265,31 @@ internal fun ProvisionDialog(
                         }
                     },
                 )
-                OutlinedTextField(
-                    value = choices.vmid,
-                    onValueChange = { choices = choices.copy(vmid = it) },
-                    label = { Text("ID (100+)") },
-                    singleLine = true,
-                    supportingText = {
-                        val suggested = found?.nextId?.suggested
-                        Text(
-                            when {
-                                discoveryState.loading -> "Reading a suggested ID from the server…"
-                                suggested != null ->
-                                    "The server suggested $suggested. This is not a reservation."
-                                else -> "No suggestion was read. Enter the ID Proxmox should use."
-                            },
-                        )
-                    },
-                )
-                OutlinedTextField(
-                    value = name, onValueChange = { name = it },
-                    label = { Text(if (selectedKind == GuestKind.vm) "Name" else "Hostname") },
-                    singleLine = true,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    OutlinedTextField(
+                        value = choices.vmid,
+                        onValueChange = { choices = choices.copy(vmid = it) },
+                        label = { Text("ID (100+)") },
+                        singleLine = true,
+                        supportingText = {
+                            val suggested = found?.nextId?.suggested
+                            Text(
+                                when {
+                                    discoveryState.loading -> "Reading a suggested ID…"
+                                    suggested != null -> "Suggested $suggested. Not a reservation."
+                                    else -> "Enter the ID Proxmox should use."
+                                },
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = name, onValueChange = { name = it },
+                        label = { Text(if (selectedKind == GuestKind.vm) "Name" else "Hostname") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 ProvisionPicker(
                     label = if (selectedKind == GuestKind.vm) "Installer ISO" else "Template",
                     value = choices.media,
@@ -1429,17 +1427,48 @@ internal fun ProvisionDialog(
                         "and automatic start are not part of this wizard.",
                     style = MaterialTheme.typography.bodySmall,
                 )
+        }
+    }
+    if (inlineForm) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        "What should Proxmie create?",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    fields(Modifier.fillMaxWidth())
+                }
             }
-        },
-        confirmButton = {
             Button(
                 onClick = {
                     draft()?.let { onConfirm(selectedNode, selectedKind, it.payload(), presetId) }
                 },
-            ) { Text("Create") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Create this guest") }
+        }
+    } else {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("New guest on $selectedNode") },
+            text = {
+                fields(
+                    Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        draft()?.let { onConfirm(selectedNode, selectedKind, it.payload(), presetId) }
+                    },
+                ) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        )
+    }
 }
 
 @Composable

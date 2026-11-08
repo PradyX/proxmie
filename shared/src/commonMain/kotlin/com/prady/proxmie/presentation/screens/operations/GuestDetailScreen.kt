@@ -93,7 +93,6 @@ fun GuestDetailScreen(
     guestKey: String,
     onBack: () -> Unit,
     onConsoleClick: (String) -> Unit = {},
-    onConfigurationClick: (String) -> Unit = {},
     onScriptsClick: (String) -> Unit = {},
     onActivityClick: (String) -> Unit = {},
     onBackupsClick: () -> Unit = {},
@@ -112,6 +111,7 @@ fun GuestDetailScreen(
     val backups by backupsViewModel.state.collectAsStateWithLifecycle()
     val jobs by backupJobsViewModel.state.collectAsStateWithLifecycle()
     var backupsOpen by remember { mutableStateOf(false) }
+    var configurationOpen by remember { mutableStateOf(false) }
 
     DisposableEffect(inventoryViewModel) {
         inventoryViewModel.startMonitoring()
@@ -162,7 +162,7 @@ fun GuestDetailScreen(
         guestCount = snapshot?.guests?.count { it.node == guest.node } ?: 0,
         onBack = onBack,
         onConsoleClick = { onConsoleClick(guestKey) },
-        onConfigurationClick = { onConfigurationClick(guestKey) },
+        onConfigurationClick = { configurationOpen = true },
         onScriptsClick = { onScriptsClick(guestKey) },
         onActivityClick = { onActivityClick(guestKey) },
         onOpenBackups = { backupsOpen = true },
@@ -175,6 +175,13 @@ fun GuestDetailScreen(
         onDismissPreparation = actionsViewModel::dismissPreparation,
         onDismissReceipt = actionsViewModel::dismissReceipt,
     )
+    if (configurationOpen) {
+        GuestConfigurationDialog(
+            guestKey = guestKey,
+            onDismiss = { configurationOpen = false },
+            inventoryViewModel = inventoryViewModel,
+        )
+    }
     if (backupsOpen) {
         GuestBackupsDialog(
             guestId = guest.id,

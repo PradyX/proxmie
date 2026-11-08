@@ -48,10 +48,6 @@ data class GuestActivity(val guestKey: String)
 @Serializable
 data class Console(val guestKey: String)
 
-/** One guest's editable configuration and disk growth. */
-@Serializable
-data class GuestConfiguration(val guestKey: String)
-
 /** The public Community Scripts catalog, offered by the rail. */
 @Serializable
 data object ScriptsCatalog

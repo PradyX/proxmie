@@ -2,13 +2,13 @@ package com.prady.proxmie.presentation.screens.scripts
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -18,11 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.domain.companion.GuestKind
@@ -35,6 +31,9 @@ import org.koin.compose.viewmodel.koinViewModel
  * Cluster-level provisioning. Flutter offers Create guest from the roster, so a
  * cluster with no guests still has a way to make its first one; the existing
  * [ScriptsViewModel] submission path is reused unchanged, just without attach().
+ *
+ * The form is part of this page, not a dialog: its fields sit in the page body
+ * with the same review and submission states around them.
  */
 @Composable
 fun CreateGuestScreen(
@@ -49,11 +48,13 @@ fun CreateGuestScreen(
         ?.map { it.name }
         .orEmpty()
     val storages = inventory.snapshot?.storages.orEmpty()
-    var dialog by remember { mutableStateOf(false) }
 
-    DisposableEffect(inventoryViewModel) {
+    DisposableEffect(inventoryViewModel, viewModel) {
         inventoryViewModel.startMonitoring()
-        onDispose { inventoryViewModel.stopMonitoring() }
+        onDispose {
+            inventoryViewModel.stopMonitoring()
+            viewModel.dismissProvisionDiscovery()
+        }
     }
     LaunchedEffect(Unit) { viewModel.loadPresets() }
 
@@ -103,13 +104,25 @@ fun CreateGuestScreen(
                 }
             }
             if (!state.submitting && state.trackedTask == null) {
-                Button(
-                    onClick = { dialog = true },
-                    enabled = nodes.isNotEmpty(),
-                ) { Text("Review a new guest") }
-                if (inventory.snapshot == null && inventory.loading) {
+                if (nodes.isNotEmpty()) {
+                    Spacer(Modifier.height(64.dp))
+                    ProvisionDialog(
+                        initialNode = nodes.first(),
+                        nodes = nodes,
+                        initialKind = GuestKind.container,
+                        storages = storages,
+                        discoveryState = state.provisionDiscovery,
+                        presets = state.presets,
+                        onDiscover = viewModel::discoverNode,
+                        onDismiss = {},
+                        onConfirm = { node, kind, body, presetId ->
+                            viewModel.requestProvision(node, kind, body, presetId)
+                        },
+                        inlineForm = true,
+                    )
+                } else if (inventory.snapshot == null && inventory.loading) {
                     Text("Reading the cluster…", style = MaterialTheme.typography.bodySmall)
-                } else if (inventory.snapshot != null && nodes.isEmpty()) {
+                } else {
                     Text(
                         "No online node is visible. An offline node cannot accept a new guest.",
                         style = MaterialTheme.typography.bodySmall,
@@ -119,39 +132,6 @@ fun CreateGuestScreen(
             if (state.trackedTask?.state?.terminal == true) {
                 TextButton(onClick = onBack) { Text("Back to VMs & LXCs") }
             }
-        }
-    }
-
-    if (dialog) {
-        if (nodes.isNotEmpty()) {
-            ProvisionDialog(
-                initialNode = nodes.first(),
-                nodes = nodes,
-                initialKind = GuestKind.container,
-                storages = storages,
-                discoveryState = state.provisionDiscovery,
-                presets = state.presets,
-                onDiscover = viewModel::discoverNode,
-                onDismiss = {
-                    dialog = false
-                    viewModel.dismissProvisionDiscovery()
-                },
-                onConfirm = { node, kind, body, presetId ->
-                    dialog = false
-                    viewModel.requestProvision(node, kind, body, presetId)
-                },
-            )
-        } else if (!inventory.loading) {
-            AlertDialog(
-                onDismissRequest = onBack,
-                title = { Text("No online node") },
-                text = {
-                    Text(
-                        "A new guest needs an online node. Bring one online, then try again.",
-                    )
-                },
-                confirmButton = { TextButton(onClick = onBack) { Text("Back") } },
-            )
         }
     }
 }

@@ -31,7 +31,6 @@ import com.prady.proxmie.presentation.screens.journal.NodeJournalScreen
 import com.prady.proxmie.presentation.screens.nodes.NodeDetailScreen
 import com.prady.proxmie.presentation.screens.nodes.NodesScreen
 import com.prady.proxmie.presentation.screens.activity.GuestActivityScreen
-import com.prady.proxmie.presentation.screens.operations.GuestConfigurationScreen
 import com.prady.proxmie.presentation.screens.operations.GuestDetailScreen
 import com.prady.proxmie.presentation.screens.scripts.CreateGuestScreen
 import com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogScreen
@@ -141,8 +140,6 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 }
                 NavigationEvent.OpenNodes -> navController.switchSection(Nodes)
                 is NavigationEvent.OpenConsole -> navController.navigate(Console(event.guestKey))
-                is NavigationEvent.OpenGuestConfiguration ->
-                    navController.navigate(GuestConfiguration(event.guestKey))
                 is NavigationEvent.OpenScripts -> navController.navigate(Scripts(event.guestKey))
                 is NavigationEvent.OpenGuestActivity ->
                     navController.navigate(GuestActivity(event.guestKey))
@@ -294,9 +291,6 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     onConsoleClick = { guestKey ->
                         navigation.send(NavigationEvent.OpenConsole(guestKey))
                     },
-                    onConfigurationClick = { guestKey ->
-                        navigation.send(NavigationEvent.OpenGuestConfiguration(guestKey))
-                    },
                     onScriptsClick = { guestKey ->
                         navigation.send(NavigationEvent.OpenScripts(guestKey))
                     },
@@ -319,13 +313,6 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             composable<Console> { entry ->
                 val route = entry.toRoute<Console>()
                 ConsoleScreen(
-                    guestKey = route.guestKey,
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable<GuestConfiguration> { entry ->
-                val route = entry.toRoute<GuestConfiguration>()
-                GuestConfigurationScreen(
                     guestKey = route.guestKey,
                     onBack = { navController.popBackStack() },
                 )

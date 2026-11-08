@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -25,11 +28,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,9 +41,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.domain.changes.GuestChange
 import com.prady.proxmie.domain.changes.GuestChangeKind
@@ -49,7 +56,6 @@ import com.prady.proxmie.domain.changes.label
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
-import com.prady.proxmie.presentation.components.PushedPage
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -60,9 +66,9 @@ import org.koin.compose.viewmodel.koinViewModel
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GuestConfigurationScreen(
+fun GuestConfigurationDialog(
     guestKey: String,
-    onBack: () -> Unit,
+    onDismiss: () -> Unit,
     inventoryViewModel: InventoryViewModel = koinViewModel(),
     viewModel: GuestConfigurationViewModel = koinViewModel(),
 ) {
@@ -75,51 +81,82 @@ fun GuestConfigurationScreen(
             viewModel.attach(GuestTarget.fromGuest(guest), guest.name)
         }
     }
-    DisposableEffect(inventoryViewModel) {
-        inventoryViewModel.startMonitoring()
-        onDispose { inventoryViewModel.stopMonitoring() }
-    }
 
-    PushedPage(
-        title = guest?.name?.let { "$it configuration" } ?: "Configuration",
-        onBack = onBack,
-        actions = {
-            TextButton(onClick = viewModel::load, enabled = !state.busy) { Text("Refresh") }
-        },
-    ) { padding ->
-        if (guest == null) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text(
-                    if (inventory.loading) "Reading this guest…"
-                    else "This guest is no longer in the cluster. Go back and refresh.",
-                )
+    val windowHeight = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.height.toDp()
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            Modifier.fillMaxSize().padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                tonalElevation = 6.dp,
+                modifier = Modifier
+                    .widthIn(max = 760.dp)
+                    .fillMaxWidth()
+                    .height(windowHeight * 0.84f),
+            ) {
+                Column(
+                    Modifier.padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 18.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Configuration",
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = viewModel::load, enabled = !state.busy) {
+                            Text("Refresh")
+                        }
+                        TextButton(onClick = onDismiss) { Text("Close") }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        Modifier.weight(1f, fill = false).fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        when {
+                            guest == null -> Box(
+                                Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    if (inventory.loading) "Reading this guest…"
+                                    else "This guest is no longer in the cluster. Close and refresh.",
+                                )
+                            }
+                            state.configuration == null && state.loading -> Box(
+                                Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                            else -> GuestConfigurationContent(
+                                fresh = inventory.fresh,
+                                state = state,
+                                onSave = viewModel::requestEdit,
+                                onGrow = viewModel::requestGrow,
+                                onConfirm = viewModel::confirm,
+                                onDismissPending = viewModel::dismissPending,
+                                onDismissReceipt = viewModel::dismissReceipt,
+                                onRefresh = viewModel::load,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
             }
-            return@PushedPage
         }
-        if (state.configuration == null && state.loading) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-            return@PushedPage
-        }
-        GuestConfigurationContent(
-            guest = guest,
-            fresh = inventory.fresh,
-            state = state,
-            onSave = viewModel::requestEdit,
-            onGrow = viewModel::requestGrow,
-            onConfirm = viewModel::confirm,
-            onDismissPending = viewModel::dismissPending,
-            onDismissReceipt = viewModel::dismissReceipt,
-            onRefresh = viewModel::load,
-            modifier = Modifier.padding(padding),
-        )
     }
 }
 
 @Composable
 private fun GuestConfigurationContent(
-    guest: LiveGuest,
     fresh: Boolean,
     state: GuestConfigurationUiState,
     onSave: (Map<String, Any?>) -> Unit,
@@ -165,49 +202,36 @@ private fun GuestConfigurationContent(
         !state.busy
     val displayName = if (configuration?.nameKey == "hostname") "Hostname" else "Name"
 
+    val warnings = buildList {
+        if (!fresh) {
+            add("The guest list is last known, so editing is disabled until it refreshes.")
+        }
+        configuration?.let {
+            if (it.locked) {
+                add("This guest is locked. Proxmox must clear the lock before its configuration can change.")
+            }
+            if (it.template) {
+                add("Templates are read-only here. Clone the template before editing a guest.")
+            }
+            if (it.pending.isNotEmpty()) {
+                add(
+                    "The server has pending configuration changes: " +
+                        it.pending.keys.joinToString(", ") + ". Resolve them in Proxmox first.",
+                )
+            }
+        }
+    }
+
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier.fillMaxWidth().padding(vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(guest.name, style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "${guest.kind.name} ${guest.id} · ${guest.node} · ${guest.status.name}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    "Edits are checked against the configuration just read. " +
-                        "Nothing is sent until you review the exact change.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (!fresh) {
-                    Text(
-                        "The guest list is last known, so editing is disabled until it refreshes.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                configuration?.let {
-                    if (it.locked) {
+        if (warnings.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    warnings.forEach {
                         Text(
-                            "This guest is locked. Proxmox must clear the lock before its configuration can change.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    if (it.template) {
-                        Text(
-                            "Templates are read-only here. Clone the template before editing a guest.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    if (it.pending.isNotEmpty()) {
-                        Text(
-                            "The server has pending configuration changes: " +
-                                it.pending.keys.joinToString(", ") + ". Resolve them in Proxmox first.",
+                            it,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
