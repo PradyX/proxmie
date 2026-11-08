@@ -132,12 +132,27 @@ class ConsoleViewModel(
     private var lastRows = 0
     private var transcript = ConsoleTranscript()
     private var decoder = Utf8Stream()
+    private var activeVerification: ConnectionVerification? = null
+    private var activeConnectionId: String? = null
 
     init {
-        // A reconnect or a connection change must update an idle console's
-        // reason without ever touching a live session.
+        // A reconnect or a connection change updates an idle console's reason.
+        // An active session is bound to the exact verified connection it was
+        // opened with; if that identity changes, the stream is closed rather
+        // than left running against a server the app no longer owns.
         viewModelScope.launch {
-            live.state.collect { if (!_state.value.active) recompute() }
+            live.state.collect { current ->
+                if (!_state.value.active) {
+                    recompute()
+                    return@collect
+                }
+                val expected = activeVerification ?: return@collect
+                if (current.verification !== expected ||
+                    current.saved?.id != activeConnectionId
+                ) {
+                    connectionChanged()
+                }
+            }
         }
     }
 
@@ -187,6 +202,8 @@ class ConsoleViewModel(
         val target = GuestTarget.fromGuest(guest)
         opening = true
         val generation = ++this.generation
+        activeVerification = verification
+        activeConnectionId = liveState.saved?.id
         transcript = ConsoleTranscript()
         decoder = Utf8Stream()
         written = 0
@@ -447,7 +464,22 @@ class ConsoleViewModel(
         )
     }
 
+    /** A live socket belongs to one connection; a different one must not use it. */
+    private fun connectionChanged() {
+        if (!_state.value.active) return
+        generation++
+        teardown()
+        _state.value = _state.value.copy(
+            phase = ConsolePhase.ended,
+            message = "This console closed because the connection changed. " +
+                "Open it again for a new session.",
+            failure = null,
+        )
+    }
+
     private fun teardown() {
+        activeVerification = null
+        activeConnectionId = null
         reader?.cancel()
         reader = null
         keepAlive?.cancel()

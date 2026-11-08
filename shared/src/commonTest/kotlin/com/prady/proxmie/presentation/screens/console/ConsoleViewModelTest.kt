@@ -39,6 +39,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 private class MemoryStorage : SecureStorage {
     private val values = mutableMapOf<String, String>()
@@ -203,6 +204,61 @@ class ConsoleViewModelTest {
             vm.close()
             dispatcher.scheduler.runCurrent()
         }
+    }
+
+    @Test
+    fun terminalFramesAppendToTheBufferAndAdvanceTheScrollRevision() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply { consolePayload = ticketPayload() }
+        val live = connected(transport)
+        val sockets = FakeSocketFactory()
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, sockets)
+        val target = guest(live)
+        vm.sync(target, fresh = true)
+        vm.open(target)
+        dispatcher.scheduler.runCurrent()
+
+        try {
+            // The first frame carries OK plus the first output. The renderer
+            // scrolls to lines.lastIndex whenever revision advances.
+            sockets.frames.send("OKbanner line\n".encodeToByteArray())
+            dispatcher.scheduler.runCurrent()
+            val first = vm.output.value
+            assertEquals(listOf("banner line", ""), first.lines)
+            assertEquals(1, first.revision)
+
+            sockets.frames.send("second\nthird".encodeToByteArray())
+            dispatcher.scheduler.runCurrent()
+            val next = vm.output.value
+            assertEquals(listOf("banner line", "second", "third"), next.lines)
+            assertEquals(first.revision + 1, next.revision)
+            assertEquals(2, next.lines.lastIndex)
+        } finally {
+            vm.close()
+            dispatcher.scheduler.runCurrent()
+        }
+    }
+
+    @Test
+    fun anExpiredTicketIsRefusedBeforeTheSocketIsDialled() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply { consolePayload = ticketPayload() }
+        val live = connected(transport)
+        val sockets = FakeSocketFactory()
+        // The repository issued this ticket long ago; the view model must not
+        // put an already-expired bearer credential on a socket.
+        val vm = ConsoleViewModel(
+            ConsoleRepository(transport) { Instant.parse("2020-01-01T00:00:00Z") },
+            live,
+            sockets,
+        )
+        val target = guest(live)
+        vm.sync(target, fresh = true)
+        vm.open(target)
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(ConsolePhase.failed, vm.state.value.phase)
+        assertTrue(vm.state.value.failure!!.contains("expired"))
+        assertEquals(1, transport.consoleCalls)
+        assertTrue(sockets.requests.isEmpty())
     }
 
     @Test
@@ -412,6 +468,29 @@ class ConsoleViewModelTest {
         dispatcher.scheduler.runCurrent()
         assertEquals(ConsolePhase.ended, vm.state.value.phase)
         assertTrue(vm.state.value.message!!.contains("You closed"))
+        assertTrue(sockets.closes >= 1)
+        assertFalse(vm.sendText("x"))
+    }
+
+    @Test
+    fun aConnectionChangeEndsAnActiveConsole() = runTest {
+        val transport = FakeProxmoxTransport().apply { consolePayload = ticketPayload() }
+        val live = connected(transport)
+        val sockets = FakeSocketFactory()
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, sockets)
+        val target = guest(live)
+        vm.sync(target, fresh = true)
+        vm.open(target)
+        dispatcher.scheduler.runCurrent()
+        sockets.frames.send("OKready\n".encodeToByteArray())
+        dispatcher.scheduler.runCurrent()
+        assertEquals(ConsolePhase.connected, vm.state.value.phase)
+
+        assertTrue(live.disconnect())
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(ConsolePhase.ended, vm.state.value.phase)
+        assertTrue(vm.state.value.message!!.contains("connection changed"))
         assertTrue(sockets.closes >= 1)
         assertFalse(vm.sendText("x"))
     }
