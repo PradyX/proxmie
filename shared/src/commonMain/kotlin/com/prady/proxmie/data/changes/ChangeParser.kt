@@ -61,7 +61,8 @@ object ChangeParser {
         "vmid", "name", "hostname", "memory", "cores", "sockets", "ostemplate", "rootfs",
         "storage", "scsi0", "ide2", "net0", "net1", "ipconfig0", "sshkeys", "password",
         "description", "tags", "onboot", "unprivileged", "start", "features", "ostype",
-        "arch", "bios", "machine", "pool", "swap", "disk", "ciuser", "cipassword", "searchdomain",
+        "arch", "bios", "boot", "scsihw", "machine", "pool", "swap", "disk", "ciuser",
+        "cipassword", "searchdomain", "ssh-public-keys",
         "nameserver", "citype",
     )
 

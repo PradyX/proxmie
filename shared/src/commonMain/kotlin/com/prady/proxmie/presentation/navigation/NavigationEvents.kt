@@ -53,6 +53,9 @@ sealed interface NavigationEvent {
     /** Open snapshots, backup, clone, provisioning and installers for one guest. */
     data class OpenScripts(val guestKey: String) : NavigationEvent
 
+    /** Open cluster-level provisioning without choosing an existing guest. */
+    data object OpenCreateGuest : NavigationEvent
+
     /** Open one node's live status detail. */
     data class OpenNode(val node: String) : NavigationEvent
 

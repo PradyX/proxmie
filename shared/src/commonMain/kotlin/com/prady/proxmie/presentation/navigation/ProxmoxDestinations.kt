@@ -43,6 +43,9 @@ enum class ProxmoxDestination(
     /** Snapshots, backups, clone, provisioning and installers for one guest. */
     GuestScripts("guest-scripts", "Guest scripts", RailGlyph.Script, Level.Pushed, 6, "Scripts"),
 
+    /** Cluster-level provisioning, reachable without an existing guest. */
+    CreateGuest("create-guest", "New guest", RailGlyph.Script, Level.Pushed, 6, "CreateGuest"),
+
     /** One guest's bounded, read-only server task history. */
     GuestActivity("guest-activity", "Activity", RailGlyph.History, Level.Pushed, 7, "GuestActivity"),
 

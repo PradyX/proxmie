@@ -60,6 +60,10 @@ data object ScriptsCatalog
 @Serializable
 data class Scripts(val guestKey: String)
 
+/** Cluster-level provisioning, reachable without an existing guest. */
+@Serializable
+data object CreateGuest
+
 /** Storage mounts and their backup content. */
 @Serializable
 data object Storage

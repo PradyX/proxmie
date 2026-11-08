@@ -79,6 +79,9 @@ fun appModules() = module {
             get(), get<com.prady.proxmie.data.scripts.CatalogStore>(),
         )
     }
+    single<com.prady.proxmie.data.scripts.InstallRunner> {
+        com.prady.proxmie.data.scripts.CommunityScriptInstallRunner()
+    }
     single { com.prady.proxmie.data.scripts.UpstreamRunStore(get()) }
     single { com.prady.proxmie.data.scripts.ScriptFavoritesStore(get()) }
     single<com.prady.proxmie.data.preferences.PreferenceStore> {

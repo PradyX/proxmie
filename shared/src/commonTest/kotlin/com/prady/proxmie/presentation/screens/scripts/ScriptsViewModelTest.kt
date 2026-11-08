@@ -21,8 +21,10 @@ import com.prady.proxmie.data.scripts.PersistentRun
 import com.prady.proxmie.data.scripts.SavedResultOutcome
 import com.prady.proxmie.data.scripts.UpstreamRunEvidence
 import com.prady.proxmie.data.scripts.UpstreamRunStore
+import com.prady.proxmie.domain.changes.CreateGuestDraft
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestSnapshots
+import com.prady.proxmie.domain.changes.TrackedTaskKind
 import com.prady.proxmie.domain.changes.TrackedTaskState
 import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.GuestKind
@@ -590,6 +592,82 @@ class ScriptsViewModelTest {
         vm.deletePreset(vm.state.value.presets.single().id)
         advanceUntilIdle()
         assertTrue(vm.state.value.presets.isEmpty())
+    }
+
+    @Test
+    fun aGuestCanBeProvisionedWithoutAttachingToAnExistingGuest() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            createPayload = "UPID:pve1:0000ABCD:00000001:00000002:qmcreate:201:root@pam:"
+            taskStatusPayload = mapOf(
+                "upid" to createPayload,
+                "node" to "pve1",
+                "id" to 201,
+                "type" to "qmcreate",
+                "status" to "stopped",
+                "exitstatus" to "OK",
+            )
+        }
+        val vm = viewModel(transport, connected(transport))
+
+        // The cluster-level create screen never calls attach(): it is not
+        // scoped to an existing guest.
+        vm.discoverNode("pve1", emptyList())
+        advanceUntilIdle()
+        assertNull(vm.state.value.provisionDiscovery.blockedReason)
+        assertNull(vm.state.value.provisionDiscovery.failure)
+
+        val body = CreateGuestDraft(
+            kind = GuestKind.vm,
+            vmid = 201,
+            name = "fresh",
+            media = "local:iso/debian-12.iso",
+            storage = "local-lvm",
+            diskGiB = 8,
+            cores = 1,
+            memoryMiB = 1024,
+            bridge = "vmbr0",
+        ).payload()
+        vm.requestProvision("pve1", GuestKind.vm, body)
+        advanceUntilIdle()
+
+        assertEquals(1, transport.createCalls, vm.state.value.failure ?: "no create request")
+        val task = assertNotNull(vm.state.value.trackedTask)
+        assertEquals(201L, task.guestId)
+        assertEquals(TrackedTaskKind.createVm, task.kind)
+        assertNull(vm.state.value.failure)
+    }
+
+    @Test
+    fun aContainerWithAnSshKeyIsNotRejectedLocally() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            createPayload = "UPID:pve1:0000ABCD:00000001:00000002:vzcreate:202:root@pam:"
+            taskStatusPayload = mapOf(
+                "upid" to createPayload,
+                "node" to "pve1",
+                "id" to 202,
+                "type" to "vzcreate",
+                "status" to "stopped",
+                "exitstatus" to "OK",
+            )
+        }
+        val vm = viewModel(transport, connected(transport))
+        val body = CreateGuestDraft(
+            kind = GuestKind.container,
+            vmid = 202,
+            name = "fresh-lxc",
+            media = "local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst",
+            storage = "local-lvm",
+            diskGiB = 8,
+            cores = 1,
+            memoryMiB = 512,
+            bridge = "vmbr0",
+            sshKeys = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKeyOnly operator@example",
+        ).payload()
+        vm.requestProvision("pve1", GuestKind.container, body)
+        advanceUntilIdle()
+
+        assertEquals(1, transport.createCalls, vm.state.value.failure ?: "no create request")
+        assertEquals(202L, assertNotNull(vm.state.value.trackedTask).guestId)
     }
 
     @Test

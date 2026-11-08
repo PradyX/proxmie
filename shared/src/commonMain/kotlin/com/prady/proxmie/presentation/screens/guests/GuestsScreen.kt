@@ -73,6 +73,7 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun GuestsScreen(
     onGuestClick: (LiveGuest) -> Unit,
+    onCreateGuest: () -> Unit,
     viewModel: InventoryViewModel = koinViewModel(),
     filtersViewModel: GuestFiltersViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
@@ -97,6 +98,7 @@ fun GuestsScreen(
         onFilter = { filter = it },
         onRefresh = viewModel::refreshNow,
         onGuestClick = onGuestClick,
+        onCreateGuest = onCreateGuest,
         savedFilters = saved.filters,
         onApplySaved = { item ->
             filter = filter.withState(item.state).copy(kind = item.kind)
@@ -125,6 +127,7 @@ fun GuestsContent(
     onFilter: (GuestRosterFilter) -> Unit,
     onRefresh: () -> Unit,
     onGuestClick: (LiveGuest) -> Unit,
+    onCreateGuest: () -> Unit = {},
     savedFilters: List<SavedGuestFilter> = emptyList(),
     onApplySaved: (SavedGuestFilter) -> Unit = {},
     onRemoveSaved: (String) -> Unit = {},
@@ -169,6 +172,7 @@ fun GuestsContent(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
+            TextButton(onClick = onCreateGuest) { Text("New guest") }
             TextButton(onClick = onRefresh) { Text("Refresh") }
         }
         FreshnessBanner(state)

@@ -449,9 +449,9 @@ fun ScriptsContent(
     }
     if (provisionDialog) {
         ProvisionDialog(
-            node = guest.node,
+            initialNode = guest.node,
             nodes = nodes,
-            kind = guest.kind,
+            initialKind = guest.kind,
             storages = storages,
             discoveryState = state.provisionDiscovery,
             presets = presets,
@@ -1124,10 +1124,10 @@ private fun PresetDialog(
 }
 
 @Composable
-private fun ProvisionDialog(
-    node: String,
+internal fun ProvisionDialog(
+    initialNode: String,
     nodes: List<String>,
-    kind: GuestKind,
+    initialKind: GuestKind,
     storages: List<StorageMount>,
     discoveryState: ProvisionDiscoveryUiState,
     presets: List<CloudInitPreset>,
@@ -1135,8 +1135,8 @@ private fun ProvisionDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, GuestKind, Map<String, Any?>, String?) -> Unit,
 ) {
-    var selectedKind by remember { mutableStateOf(kind) }
-    var selectedNode by remember(node) { mutableStateOf(node) }
+    var selectedKind by remember(initialKind) { mutableStateOf(initialKind) }
+    var selectedNode by remember(initialNode) { mutableStateOf(initialNode) }
     var choices by remember { mutableStateOf(ProvisionPickerChoices()) }
     var name by remember { mutableStateOf("new-guest") }
     var disk by remember { mutableStateOf("8") }

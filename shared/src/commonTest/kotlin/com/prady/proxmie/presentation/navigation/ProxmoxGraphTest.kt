@@ -73,7 +73,7 @@ class ProxmoxGraphTest {
         val ids = ProxmoxDestination.entries.map { it.id }.toSet()
         listOf(
             "connections", "home", "guests", "nodes", "detail", "console", "guest-config",
-            "scripts", "guest-scripts", "notifications", "notification-preferences",
+            "scripts", "guest-scripts", "create-guest", "notifications", "notification-preferences",
             "observer-setup", "licences", "licence-detail", "node-detail", "storage", "storage-detail",
             "storage-smart", "backups", "backup-detail", "backup-create", "settings",
         ).forEach { assertTrue(it in ids, "graph is missing '$it'") }

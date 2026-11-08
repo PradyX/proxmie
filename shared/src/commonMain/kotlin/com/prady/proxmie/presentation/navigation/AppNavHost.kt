@@ -33,6 +33,7 @@ import com.prady.proxmie.presentation.screens.nodes.NodesScreen
 import com.prady.proxmie.presentation.screens.activity.GuestActivityScreen
 import com.prady.proxmie.presentation.screens.operations.GuestConfigurationScreen
 import com.prady.proxmie.presentation.screens.operations.GuestDetailScreen
+import com.prady.proxmie.presentation.screens.scripts.CreateGuestScreen
 import com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogScreen
 import com.prady.proxmie.presentation.screens.scripts.ScriptsScreen
 import com.prady.proxmie.presentation.screens.services.ServiceLinksScreen
@@ -135,6 +136,9 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 }
                 is NavigationEvent.OpenGuest -> navController.navigate(GuestDetail(event.guestKey))
                 NavigationEvent.OpenGuests -> navController.switchSection(Guests)
+                NavigationEvent.OpenCreateGuest -> navController.navigate(CreateGuest) {
+                    launchSingleTop = true
+                }
                 NavigationEvent.OpenNodes -> navController.switchSection(Nodes)
                 is NavigationEvent.OpenConsole -> navController.navigate(Console(event.guestKey))
                 is NavigationEvent.OpenGuestConfiguration ->
@@ -253,6 +257,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             composable<Guests> {
                 GuestsScreen(
                     onGuestClick = { guest -> navigation.send(NavigationEvent.OpenGuest(guest.key)) },
+                    onCreateGuest = { navigation.send(NavigationEvent.OpenCreateGuest) },
                 )
             }
             composable<Nodes> {
@@ -334,6 +339,9 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     guestKey = route.guestKey,
                     onBack = { navController.popBackStack() },
                 )
+            }
+            composable<CreateGuest> {
+                CreateGuestScreen(onBack = { navController.popBackStack() })
             }
             composable<Storage> {
                 StorageScreen(

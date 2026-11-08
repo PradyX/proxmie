@@ -3,6 +3,7 @@ package com.prady.proxmie.di
 import com.prady.proxmie.data.preferences.PreferenceStore
 import com.prady.proxmie.data.services.ServiceIconLibrary
 import com.prady.proxmie.data.services.ServiceIconSource
+import com.prady.proxmie.presentation.screens.scripts.ScriptsViewModel
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
@@ -35,16 +36,24 @@ class KoinGraphTest {
         stopKoin()
     }
 
+    private fun graph() = startKoin {
+        allowOverride(true)
+        modules(
+            appModules(),
+            module { single<PreferenceStore> { GraphPreferences() } },
+        )
+    }
+
     @Test
     fun theServiceIconLibraryResolvesFromTheAppGraph() {
-        val app = startKoin {
-            allowOverride(true)
-            modules(
-                appModules(),
-                module { single<PreferenceStore> { GraphPreferences() } },
-            )
-        }
+        val app = graph()
         assertNotNull(app.koin.get<ServiceIconSource>())
         assertNotNull(app.koin.get<ServiceIconLibrary>())
+    }
+
+    @Test
+    fun theScriptsViewModelResolvesFromTheAppGraph() {
+        val app = graph()
+        assertNotNull(app.koin.get<ScriptsViewModel>())
     }
 }
