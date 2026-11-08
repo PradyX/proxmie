@@ -127,6 +127,74 @@ class LiveConnectionController(
         }
     }
 
+    /**
+     * Setup's edit path when the saved secret is intentionally left blank.
+     * The secret is loaded inside the controller and is never put in UI state;
+     * a changed method or credential id is refused before any network call.
+     */
+    suspend fun connectAndSaveRetainingCredential(
+        name: String,
+        primary: ServerAddress,
+        kind: AddressKind,
+        localBackup: ServerAddress?,
+        authenticationMethod: AuthenticationMethod,
+        credentialId: String,
+        approvedFingerprint: String?,
+    ): Boolean {
+        val saved = _state.value.saved
+        if (saved == null) {
+            _state.update {
+                it.copy(
+                    phase = LivePhase.failed,
+                    failure = ConnectionFailure(
+                        ConnectionProblem.authentication,
+                        "The saved secret is unavailable. Enter it again to reconnect.",
+                    ),
+                )
+            }
+            return false
+        }
+        if (saved.authenticationMethod != authenticationMethod ||
+            saved.credentialId != credentialId
+        ) {
+            _state.update {
+                it.copy(
+                    phase = LivePhase.failed,
+                    failure = ConnectionFailure(
+                        ConnectionProblem.authentication,
+                        "That sign-in identity no longer matches the saved connection. Enter the secret to reconnect.",
+                    ),
+                )
+            }
+            return false
+        }
+        val credential = try {
+            store.credentialFor(saved)
+        } catch (failure: ConnectionFailure) {
+            _state.update { it.copy(phase = LivePhase.failed, failure = failure) }
+            return false
+        } catch (_: Exception) {
+            _state.update {
+                it.copy(
+                    phase = LivePhase.failed,
+                    failure = ConnectionFailure(
+                        ConnectionProblem.authentication,
+                        "The saved secret could not be read. Enter it again to reconnect.",
+                    ),
+                )
+            }
+            return false
+        }
+        return connectAndSave(
+            name = name,
+            primary = primary,
+            kind = kind,
+            localBackup = localBackup,
+            credential = credential,
+            approvedFingerprint = approvedFingerprint,
+        )
+    }
+
     private suspend fun profileFor(
         name: String,
         primary: ServerAddress,

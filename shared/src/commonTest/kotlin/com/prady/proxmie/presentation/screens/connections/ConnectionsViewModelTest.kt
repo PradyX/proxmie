@@ -9,6 +9,7 @@ import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.testing.FAKE_CERT
 import com.prady.proxmie.testing.FakeProxmoxTransport
 import com.prady.proxmie.domain.connections.ApiToken
+import com.prady.proxmie.domain.connections.AuthenticationMethod
 import com.prady.proxmie.domain.connections.CertificateDetails
 import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.connections.ConnectionProblem
@@ -107,6 +108,32 @@ class ConnectionsViewModelTest {
         )
         assertFalse(live.restore())
         return live to saved
+    }
+
+    private data class RestoredRetention(
+        val live: LiveConnectionController,
+        val saved: SavedConnection,
+        val transport: FakeProxmoxTransport,
+        val storage: FakeStorage,
+    )
+
+    /** A verified saved server whose secret is only in secure storage. */
+    private suspend fun restoredRetention(): RestoredRetention {
+        val storage = FakeStorage()
+        val store = SecureConnectionStore(storage, Json)
+        val saved = SavedConnection(
+            id = "server-" + "f".repeat(32),
+            name = "Home lab",
+            primary = ServerAddress.parse("https://pve.lab:8006"),
+            kind = AddressKind.other,
+            tokenId = "root@pve!companion",
+            primaryFingerprint = FAKE_CERT.fingerprint,
+        )
+        store.save(saved, ApiToken(saved.tokenId, "synthetic-previous-secret"))
+        val transport = FakeProxmoxTransport()
+        val live = LiveConnectionController(ProxmoxClient(transport), store)
+        assertTrue(live.restore())
+        return RestoredRetention(live, saved, transport, storage)
     }
 
     private suspend fun failedChangedCertificateRestore(): FailedChangedRestore {
@@ -301,5 +328,157 @@ class ConnectionsViewModelTest {
         assertTrue(vm.uiState.value.connected)
         val catalog = storage.values.getValue(SecureConnectionStore.CATALOG_KEY)
         assertEquals(saved.id, SecureConnectionStore.decode(catalog).id)
+    }
+
+    /**
+     * Flutter's `_canRetainCredential`: editing the saved server and leaving
+     * the secret blank must reuse the stored secret, not send an empty one.
+     */
+    @Test
+    fun aBlankSecretOnTheSavedServerReusesTheStoredToken() = runTest {
+        val restored = restoredRetention()
+        val vm = ConnectionsViewModel(restored.live)
+
+        assertEquals("", vm.uiState.value.secret)
+        assertTrue(vm.uiState.value.editing)
+        assertTrue(vm.uiState.value.canRetainCredential)
+
+        vm.next()
+        vm.next()
+        assertEquals(2, vm.uiState.value.step)
+        vm.next()
+        assertEquals(FINAL_SETUP_STEP, vm.uiState.value.step)
+
+        val readsBefore = restored.transport.readTokens.size
+        vm.connect()
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertNull(state.failure)
+        assertTrue(state.connected)
+        assertEquals("", state.secret)
+        assertEquals(readsBefore + 1, restored.transport.readTokens.size)
+        val sent = restored.transport.readTokens.last() as ApiToken
+        assertEquals("root@pve!companion", sent.id)
+        assertEquals("synthetic-previous-secret", sent.secretForStorage)
+        assertEquals(
+            "synthetic-previous-secret",
+            restored.storage.values[SecureConnectionStore.tokenKey(restored.saved.id)],
+        )
+    }
+
+    /**
+     * A self-signed server stops the save for certificate review. Approving
+     * that leaf must resume the save, not strand the user back on the form
+     * with a blank secret they were told they could leave blank.
+     */
+    @Test
+    fun approvingACertificateDuringASaveResumesTheBlankSecretConnect() = runTest {
+        val restored = restoredRetention()
+        val vm = ConnectionsViewModel(restored.live)
+        vm.next()
+        vm.next()
+        vm.next()
+        assertEquals(FINAL_SETUP_STEP, vm.uiState.value.step)
+
+        restored.transport.failEverything = ConnectionFailure(
+            ConnectionProblem.certificate,
+            "The certificate needs review.",
+            FAKE_CERT,
+        )
+        vm.connect()
+        advanceUntilIdle()
+        assertEquals(FINAL_SETUP_STEP, vm.uiState.value.step)
+        assertNotNull(vm.uiState.value.certificate)
+        assertFalse(vm.uiState.value.connected)
+
+        restored.transport.failEverything = null
+        val readsBefore = restored.transport.readTokens.size
+        vm.approveCertificate()
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertNull(state.certificate)
+        assertNull(state.formError)
+        assertNull(state.failure)
+        assertTrue(state.connected)
+        assertEquals("", state.secret)
+        assertEquals(readsBefore + 1, restored.transport.readTokens.size)
+        assertEquals(
+            "synthetic-previous-secret",
+            (restored.transport.readTokens.last() as ApiToken).secretForStorage,
+        )
+    }
+
+    @Test
+    fun aChangedTokenIdRefusesBlankSecretRetentionWithoutTouchingTheServer() = runTest {
+        val restored = restoredRetention()
+        val vm = ConnectionsViewModel(restored.live)
+        vm.next()
+        vm.next()
+
+        vm.onTokenIdChange("root@pve!other")
+        assertFalse(vm.uiState.value.canRetainCredential)
+
+        val readsBefore = restored.transport.readTokens.size
+        vm.next()
+        assertEquals(2, vm.uiState.value.step)
+        assertEquals("Enter the token secret to continue.", vm.uiState.value.formError)
+
+        vm.connect()
+        advanceUntilIdle()
+        assertEquals(readsBefore, restored.transport.readTokens.size)
+        assertFalse(vm.uiState.value.connected)
+
+        vm.onMethodChange(AuthenticationMethod.password)
+        assertFalse(vm.uiState.value.canRetainCredential)
+    }
+
+    @Test
+    fun theControllerRefusesRetentionWhenTheIdentityNoLongerMatches() = runTest {
+        val restored = restoredRetention()
+        val inspectionsBefore = restored.transport.inspectAddresses.size
+
+        assertFalse(
+            restored.live.connectAndSaveRetainingCredential(
+                name = "Home lab",
+                primary = restored.saved.primary,
+                kind = restored.saved.kind,
+                localBackup = null,
+                authenticationMethod = AuthenticationMethod.apiToken,
+                credentialId = "root@pve!other",
+                approvedFingerprint = null,
+            ),
+        )
+
+        assertEquals(ConnectionProblem.authentication, restored.live.state.value.failure?.problem)
+        assertEquals(
+            "That sign-in identity no longer matches the saved connection. Enter the secret to reconnect.",
+            restored.live.state.value.failure?.message,
+        )
+        // Refused before any certificate inspection or credential request.
+        assertEquals(inspectionsBefore, restored.transport.inspectAddresses.size)
+    }
+
+    @Test
+    fun aMissingStoredSecretFailsRetentionBeforeAnyNetworkCall() = runTest {
+        val restored = restoredRetention()
+        restored.storage.values.remove(SecureConnectionStore.tokenKey(restored.saved.id))
+        val inspectionsBefore = restored.transport.inspectAddresses.size
+
+        assertFalse(
+            restored.live.connectAndSaveRetainingCredential(
+                name = "Home lab",
+                primary = restored.saved.primary,
+                kind = restored.saved.kind,
+                localBackup = null,
+                authenticationMethod = AuthenticationMethod.apiToken,
+                credentialId = restored.saved.tokenId,
+                approvedFingerprint = null,
+            ),
+        )
+
+        assertEquals(ConnectionProblem.authentication, restored.live.state.value.failure?.problem)
+        assertEquals(inspectionsBefore, restored.transport.inspectAddresses.size)
     }
 }

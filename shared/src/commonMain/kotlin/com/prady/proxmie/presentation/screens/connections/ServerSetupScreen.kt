@@ -686,10 +686,10 @@ private fun CredentialStep(
         value = state.secret,
         onValueChange = onSecretChange,
         label = if (password) "Password" else "Token secret",
-        helper = if (password) {
-            "Stored securely on this device for reconnecting."
-        } else {
-            "Shown once when you create the token in Proxmox."
+        helper = when {
+            state.canRetainCredential -> "Leave blank to retain the saved credentials."
+            password -> "Stored securely on this device for reconnecting."
+            else -> "Shown once when you create the token in Proxmox."
         },
         secret = true,
         keyboardType = KeyboardType.Password,

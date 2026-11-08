@@ -199,6 +199,7 @@ class FakeProxmoxTransport(
     /** Overrides the fixed version/permission payload when a test needs a grant. */
     var readPayload: Any? = null
     var readCalls = 0
+    val readTokens = mutableListOf<RequestAuthentication>()
 
     override suspend fun read(
         address: ServerAddress,
@@ -206,6 +207,7 @@ class FakeProxmoxTransport(
         certificate: CertificateDetails,
     ): Map<String, Any?> {
         readCalls++
+        readTokens += token
         guard()
         return readPayload as? Map<String, Any?> ?: fixtureReadData()
     }

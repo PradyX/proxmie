@@ -51,12 +51,32 @@ data class ConnectionsUiState(
     val savedName: String? = null,
     /** A profile is already on this device, so setup updates it. */
     val editing: Boolean = false,
+    /** The saved credential identity, used only to offer secret retention. */
+    val savedCredentialId: String? = null,
+    val savedAuthenticationMethod: AuthenticationMethod? = null,
     /** Address as validated on step 0, for the review panel. */
     val normalizedAddress: String? = null,
     /** A failed saved restore presented a certificate that can be reviewed. */
     val canReviewCertificate: Boolean = false,
 ) {
     val effectiveRealm: String get() = if (realm == "custom") customRealm.trim() else realm
+
+    val effectiveCredentialId: String
+        get() = if (method == AuthenticationMethod.password) {
+            "${username.trim()}@$effectiveRealm"
+        } else {
+            tokenId.trim()
+        }
+
+    /** A password may contain spaces; a token secret may not be only spaces. */
+    val secretIsBlank: Boolean
+        get() = if (method == AuthenticationMethod.password) secret.isEmpty() else secret.isBlank()
+
+    /** Blank secret retention is valid only for the exact saved identity. */
+    val canRetainCredential: Boolean
+        get() = editing && savedCredentialId != null &&
+            savedAuthenticationMethod == method &&
+            savedCredentialId == effectiveCredentialId
 
     /** A duplicate backup address can never mean "another way home". */
     val backupProblem: String?
@@ -123,6 +143,8 @@ class ConnectionsViewModel(
                     realm = if (knownRealm) savedRealm else "custom",
                     customRealm = if (knownRealm) "" else savedRealm,
                     editing = true,
+                    savedCredentialId = saved.credentialId,
+                    savedAuthenticationMethod = saved.authenticationMethod,
                     normalizedAddress = saved.primary.url,
                     failure = live.state.value.failure,
                     canReviewCertificate = live.reviewableCertificate() != null,
@@ -139,6 +161,8 @@ class ConnectionsViewModel(
                         factorSubmitting = state.factorSubmitting,
                         factorError = state.factorError,
                         editing = state.saved != null,
+                        savedCredentialId = state.saved?.credentialId,
+                        savedAuthenticationMethod = state.saved?.authenticationMethod,
                         canReviewCertificate = live.reviewableCertificate() != null,
                     )
                 }
@@ -196,14 +220,6 @@ class ConnectionsViewModel(
         }
     }
 
-    private fun credentialId(state: ConnectionsUiState): String = if (
-        state.method == AuthenticationMethod.password
-    ) {
-        "${state.username.trim()}@${state.effectiveRealm}"
-    } else {
-        state.tokenId.trim()
-    }
-
     fun next() {
         val state = _uiState.value
         if (state.busy) return
@@ -240,7 +256,21 @@ class ConnectionsViewModel(
                 _uiState.update { it.copy(step = 2, formError = null) }
             }
 
-            else -> _uiState.update { it.copy(step = it.step + 1, formError = null) }
+            else -> {
+                if (state.secretIsBlank && !state.canRetainCredential) {
+                    _uiState.update {
+                        it.copy(
+                            formError = if (it.method == AuthenticationMethod.password) {
+                                "Enter your password to continue."
+                            } else {
+                                "Enter the token secret to continue."
+                            },
+                        )
+                    }
+                    return
+                }
+                _uiState.update { it.copy(step = it.step + 1, formError = null) }
+            }
         }
     }
 
@@ -287,26 +317,55 @@ class ConnectionsViewModel(
         val state = _uiState.value
         if (state.busy) return
         val address = parsed ?: return
-        val credential: ConnectionCredential = try {
-            if (state.method == AuthenticationMethod.password) {
-                PasswordCredential(credentialId(state), state.secret)
-            } else {
-                ApiToken(state.tokenId, state.secret)
+        if (state.secretIsBlank && !state.canRetainCredential) {
+            _uiState.update {
+                it.copy(
+                    formError = if (it.method == AuthenticationMethod.password) {
+                        "Enter your password to continue."
+                    } else {
+                        "Enter the token secret to continue."
+                    },
+                )
             }
-        } catch (failure: ConnectionFailure) {
-            _uiState.update { it.copy(formError = failure.message) }
             return
+        }
+        val retainSecret = state.secretIsBlank
+        val credential: ConnectionCredential? = if (retainSecret) {
+            null
+        } else {
+            try {
+                if (state.method == AuthenticationMethod.password) {
+                    PasswordCredential(state.effectiveCredentialId, state.secret)
+                } else {
+                    ApiToken(state.effectiveCredentialId, state.secret)
+                }
+            } catch (failure: ConnectionFailure) {
+                _uiState.update { it.copy(formError = failure.message) }
+                return
+            }
         }
         val backup = if (state.addBackup) ServerAddress.parse(state.backup) else null
         viewModelScope.launch {
-            val ok = live.connectAndSave(
-                name = state.name.trim().ifEmpty { "Home lab" },
-                primary = address,
-                kind = state.kind,
-                localBackup = backup,
-                credential = credential,
-                approvedFingerprint = approvedFingerprint,
-            )
+            val ok = if (credential == null) {
+                live.connectAndSaveRetainingCredential(
+                    name = state.name.trim().ifEmpty { "Home lab" },
+                    primary = address,
+                    kind = state.kind,
+                    localBackup = backup,
+                    authenticationMethod = state.method,
+                    credentialId = state.effectiveCredentialId,
+                    approvedFingerprint = approvedFingerprint,
+                )
+            } else {
+                live.connectAndSave(
+                    name = state.name.trim().ifEmpty { "Home lab" },
+                    primary = address,
+                    kind = state.kind,
+                    localBackup = backup,
+                    credential = credential,
+                    approvedFingerprint = approvedFingerprint,
+                )
+            }
             if (ok) {
                 _uiState.update { it.copy(secret = "", connected = true) }
                 _events.send(ConnectionsEvent.Connected)
@@ -324,9 +383,17 @@ class ConnectionsViewModel(
     fun approveCertificate() {
         val certificate = _uiState.value.certificate ?: return
         val address = parsed ?: return
+        // The user already asked to save this identity from the review step.
+        // Resume that same save with the approved leaf; a blank secret still
+        // goes through retention instead of dropping back to the form.
+        val resumingSave = _uiState.value.step == FINAL_SETUP_STEP
         approvedOrigin = address.url
         approvedFingerprint = certificate.fingerprint
         _uiState.update { it.copy(certificate = null) }
+        if (resumingSave) {
+            connect()
+            return
+        }
         // A restore failure has no secret in the form. A changed leaf must not
         // resend one automatically, so approval returns to the credentials step.
         if (_uiState.value.editing && _uiState.value.secret.isBlank()) {
