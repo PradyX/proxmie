@@ -39,9 +39,7 @@ fun ClusterActivityScreen(
     val connection by live.state.collectAsStateWithLifecycle()
     val saved = connection.saved
     val entries = history.entries
-    val visible = history.phase?.let { phase ->
-        entries.filter { it.phase == phase }
-    } ?: entries
+    val groups = groupActivity(entries, history.phase)
 
     PushedPage(
         title = "Following things through.",
@@ -117,15 +115,23 @@ fun ClusterActivityScreen(
                     )
                 }
 
-                visible.isEmpty() -> item(key = "empty filter") {
+                groups.isEmpty() -> item(key = "empty filter") {
                     Text(
                         "Nothing in this filter.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
 
-                else -> items(visible, key = { it.id }) { entry ->
-                    HistoryRow(entry)
+                else -> groups.forEach { group ->
+                    item(key = "section:${group.section.name}") {
+                        Text(
+                            group.section.label,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    items(group.entries, key = { it.id }) { entry ->
+                        HistoryRow(entry)
+                    }
                 }
             }
         }

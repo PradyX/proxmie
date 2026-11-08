@@ -33,6 +33,7 @@ import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.console.ConsoleSession
 import com.prady.proxmie.domain.history.HistoryEntry
+import com.prady.proxmie.domain.history.HistorySection
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.domain.scripts.CommunityScriptCatalog
@@ -1036,7 +1037,9 @@ class ScriptsViewModel(
                         id = "$taskId@${now().toEpochMilliseconds()}",
                         at = now(), serverName = _state.value.serverName,
                         guestName = _state.value.guestName,
-                        summary = "Delete snapshot $name", phase = ended,
+                        summary = "Delete snapshot $name",
+                        section = HistorySection.changes,
+                        phase = ended,
                         message = failure.message,
                     ),
                 )
@@ -1051,7 +1054,9 @@ class ScriptsViewModel(
                         id = "$taskId@${now().toEpochMilliseconds()}",
                         at = now(), serverName = _state.value.serverName,
                         guestName = _state.value.guestName,
-                        summary = "Delete snapshot $name", phase = phase,
+                        summary = "Delete snapshot $name",
+                        section = HistorySection.changes,
+                        phase = phase,
                     ),
                 )
                 history.persist()
@@ -1130,6 +1135,7 @@ class ScriptsViewModel(
                 HistoryEntry.custom(
                     id = task.taskId, at = now(), serverName = task.serverName,
                     guestName = task.guestName, summary = task.kind.label,
+                    section = HistorySection.copies,
                     phase = OperationPhase.accepted,
                 ),
             )
@@ -1193,6 +1199,7 @@ class ScriptsViewModel(
                 HistoryEntry.custom(
                     id = task.taskId, at = now(), serverName = task.serverName,
                     guestName = task.guestName, summary = task.kind.label,
+                    section = HistorySection.creation,
                     phase = OperationPhase.accepted,
                 ),
             )
@@ -1359,6 +1366,11 @@ class ScriptsViewModel(
             HistoryEntry.custom(
                 id = task.taskId, at = now(), serverName = task.serverName,
                 guestName = task.guestName, summary = task.kind.label,
+                section = if (task.kind == TrackedTaskKind.clone) {
+                    HistorySection.copies
+                } else {
+                    HistorySection.creation
+                },
                 phase = phase, message = task.message,
             ),
         )

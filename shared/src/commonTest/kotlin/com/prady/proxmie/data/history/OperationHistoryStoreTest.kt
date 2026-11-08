@@ -1,7 +1,9 @@
 package com.prady.proxmie.data.history
 
+import com.prady.proxmie.data.preferences.PreferenceStore
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.history.HistoryEntry
+import com.prady.proxmie.domain.history.HistorySection
 import com.prady.proxmie.domain.operations.GuestAction
 import com.prady.proxmie.domain.operations.OperationPhase
 import kotlin.test.Test
@@ -14,6 +16,19 @@ private fun change(id: String, phase: OperationPhase) = HistoryEntry.change(
     id = id, at = NOW, serverName = "Home lab", guestName = "web",
     kind = GuestChangeKind.snapshot, phase = phase,
 )
+
+private fun receipt(id: String, section: HistorySection, phase: OperationPhase) =
+    HistoryEntry.custom(
+        id = id, at = NOW, serverName = "Home lab", guestName = "web",
+        summary = "Fixture $id", section = section, phase = phase,
+    )
+
+private class MemoryPreferences(initial: Map<String, String> = emptyMap()) : PreferenceStore {
+    private val values = initial.toMutableMap()
+    override suspend fun read(key: String): String? = values[key]
+    override suspend fun write(key: String, value: String) { values[key] = value }
+    override suspend fun remove(key: String) { values.remove(key) }
+}
 
 class OperationHistoryStoreTest {
 
@@ -55,13 +70,74 @@ class OperationHistoryStoreTest {
     }
 
     @Test
+    fun receiptFactoriesCarryTheirSection() {
+        assertEquals(
+            HistorySection.power,
+            HistoryEntry.power(
+                id = "power", at = NOW, serverName = "Home lab", guestName = "web",
+                action = GuestAction.start, phase = OperationPhase.succeeded,
+            ).section,
+        )
+        assertEquals(HistorySection.changes, change("change", OperationPhase.succeeded).section)
+        assertEquals(
+            HistorySection.copies,
+            receipt("copy", HistorySection.copies, OperationPhase.succeeded).section,
+        )
+        assertEquals(
+            HistorySection.creation,
+            receipt("create", HistorySection.creation, OperationPhase.succeeded).section,
+        )
+    }
+
+    @Test
+    fun everySectionSurvivesARestart() = kotlinx.coroutines.test.runTest {
+        val memory = MemoryPreferences()
+        val first = OperationHistoryStore(store = memory)
+        first.record(change("change", OperationPhase.succeeded))
+        first.record(
+            HistoryEntry.power(
+                id = "power", at = NOW, serverName = "Home lab", guestName = "web",
+                action = GuestAction.reboot, phase = OperationPhase.failed,
+            ),
+        )
+        first.record(receipt("copy", HistorySection.copies, OperationPhase.uncertain))
+        first.record(receipt("create", HistorySection.creation, OperationPhase.succeeded))
+        first.persist()
+
+        val second = OperationHistoryStore(store = memory)
+        second.load()
+        assertEquals(4, second.entries.value.size)
+        assertEquals(
+            HistorySection.entries.toSet(),
+            second.entries.value.map { it.section }.toSet(),
+        )
+        assertEquals(
+            OperationPhase.uncertain,
+            second.entries.value.single { it.section == HistorySection.copies }.phase,
+        )
+    }
+
+    @Test
+    fun legacyReceiptsInferTheirSectionFromTheSummary() = kotlinx.coroutines.test.runTest {
+        val legacy = """
+            {"entries":[{
+              "id":"old-copy",
+              "at":"2026-11-03T12:00:00Z",
+              "serverName":"Home lab",
+              "guestName":"web",
+              "summary":"Clone guest",
+              "phase":"succeeded",
+              "message":""
+            }]}
+        """.trimIndent()
+        val store = OperationHistoryStore(store = MemoryPreferences(mapOf(OperationHistoryStore.Key to legacy)))
+        store.load()
+        assertEquals(HistorySection.copies, store.entries.value.single().section)
+    }
+
+    @Test
     fun theLedgerSurvivesARestart() = kotlinx.coroutines.test.runTest {
-        val backing = mutableMapOf<String, String>()
-        val memory = object : com.prady.proxmie.data.preferences.PreferenceStore {
-            override suspend fun read(key: String): String? = backing[key]
-            override suspend fun write(key: String, value: String) { backing[key] = value }
-            override suspend fun remove(key: String) { backing.remove(key) }
-        }
+        val memory = MemoryPreferences()
         val first = OperationHistoryStore(store = memory)
         first.record(change("a", OperationPhase.uncertain))
         first.record(change("b", OperationPhase.succeeded))
@@ -74,12 +150,9 @@ class OperationHistoryStoreTest {
 
     @Test
     fun aCorruptLedgerStartsEmpty() = kotlinx.coroutines.test.runTest {
-        val memory = object : com.prady.proxmie.data.preferences.PreferenceStore {
-            override suspend fun read(key: String): String? = "{broken"
-            override suspend fun write(key: String, value: String) = Unit
-            override suspend fun remove(key: String) = Unit
-        }
-        val store = OperationHistoryStore(store = memory)
+        val store = OperationHistoryStore(
+            store = MemoryPreferences(mapOf(OperationHistoryStore.Key to "{broken")),
+        )
         store.load()
         assertEquals(emptyList(), store.entries.value)
     }

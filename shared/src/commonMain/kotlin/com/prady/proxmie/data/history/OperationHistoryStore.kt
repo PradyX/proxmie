@@ -2,6 +2,7 @@ package com.prady.proxmie.data.history
 
 import com.prady.proxmie.data.preferences.PreferenceStore
 import com.prady.proxmie.domain.history.HistoryEntry
+import com.prady.proxmie.domain.history.HistorySection
 import com.prady.proxmie.domain.operations.OperationPhase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,12 +55,15 @@ class OperationHistoryStore(
                 val phase = row.string("phase")
                     ?.let { runCatching { OperationPhase.valueOf(it) }.getOrNull() }
                     ?: return@mapNotNull null
+                val summary = row.string("summary").orEmpty()
                 HistoryEntry(
                     id = id,
                     at = at,
                     serverName = row.string("serverName").orEmpty(),
                     guestName = row.string("guestName").orEmpty(),
-                    summary = row.string("summary").orEmpty(),
+                    summary = summary,
+                    section = HistorySection.fromStored(row.string("section"))
+                        ?: HistorySection.fromLegacySummary(summary),
                     phase = phase,
                     message = row.string("message"),
                 )
@@ -80,6 +84,7 @@ class OperationHistoryStore(
                     "serverName" to JsonPrimitive(entry.serverName),
                     "guestName" to JsonPrimitive(entry.guestName),
                     "summary" to JsonPrimitive(entry.summary),
+                    "section" to JsonPrimitive(entry.section.name),
                     "phase" to JsonPrimitive(entry.phase.name),
                     "message" to (entry.message?.let { JsonPrimitive(it) } ?: JsonPrimitive("")),
                 ),

@@ -16,6 +16,7 @@ data class HistoryEntry(
     val serverName: String,
     val guestName: String,
     val summary: String,
+    val section: HistorySection,
     val phase: OperationPhase,
     val message: String? = null,
 ) {
@@ -34,6 +35,7 @@ data class HistoryEntry(
             serverName = serverName,
             guestName = guestName,
             summary = actionLabel(action),
+            section = HistorySection.power,
             phase = phase,
             message = message,
         )
@@ -52,6 +54,7 @@ data class HistoryEntry(
             serverName = serverName,
             guestName = guestName,
             summary = changeLabel(kind),
+            section = HistorySection.changes,
             phase = phase,
             message = message,
         )
@@ -63,6 +66,7 @@ data class HistoryEntry(
             serverName: String,
             guestName: String,
             summary: String,
+            section: HistorySection,
             phase: OperationPhase,
             message: String? = null,
         ) = HistoryEntry(
@@ -71,6 +75,7 @@ data class HistoryEntry(
             serverName = serverName,
             guestName = guestName,
             summary = summary,
+            section = section,
             phase = phase,
             message = message,
         )
