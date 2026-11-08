@@ -879,6 +879,34 @@ class ScriptsViewModel(
         }
     }
 
+    /**
+     * A clone was validated but the user backed out before its POST. This is a
+     * local refusal, not a server outcome; it still belongs in Activity.
+     */
+    fun cancelPendingClone() {
+        val prepared = _state.value.pendingClone ?: return
+        if (_state.value.submitting) return
+        val guestName = _state.value.guestName.ifBlank {
+            prepared.description.ifBlank { "VM/LXC ${prepared.source.id}" }
+        }
+        _state.update {
+            it.copy(
+                pendingClone = null,
+                cloneFailure = null,
+                cloneInspecting = false,
+            )
+        }
+        history.record(
+            HistoryEntry.cancelledClone(
+                id = "local-cancel-${prepared.source.id}@${prepared.createdAt.toEpochMilliseconds()}",
+                at = now(),
+                serverName = prepared.serverName,
+                guestName = guestName,
+            ),
+        )
+        viewModelScope.launch { history.persist() }
+    }
+
     /** Clears the dialog-local clone inspection error before a fresh review. */
     fun clearCloneFailure() {
         _state.update { it.copy(cloneFailure = null) }

@@ -151,6 +151,7 @@ fun ScriptsScreen(
             onRequestClone = viewModel::requestClone,
             onClearCloneFailure = viewModel::clearCloneFailure,
             onConfirmClone = viewModel::confirmClone,
+            onCancelClone = viewModel::cancelPendingClone,
             onRequestProvision = viewModel::requestProvision,
             onCheckTask = viewModel::checkTrackedTask,
             presets = state.presets,
@@ -189,6 +190,7 @@ fun ScriptsContent(
     onRequestClone: (Map<String, Any?>, String?) -> Unit,
     onClearCloneFailure: () -> Unit = {},
     onConfirmClone: () -> Unit,
+    onCancelClone: () -> Unit,
     onRequestProvision: (String, GuestKind, Map<String, Any?>, String?) -> Unit,
     onCheckTask: () -> Unit,
     presets: List<CloudInitPreset>,
@@ -489,7 +491,7 @@ fun ScriptsContent(
     }
     state.pendingClone?.let { pending ->
         AlertDialog(
-            onDismissRequest = onDismissPending,
+            onDismissRequest = onCancelClone,
             title = { Text("Clone this guest?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -526,7 +528,7 @@ fun ScriptsContent(
                 }
             },
             confirmButton = { Button(onClick = onConfirmClone) { Text("Clone now") } },
-            dismissButton = { TextButton(onClick = onDismissPending) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = onCancelClone) { Text("Cancel") } },
         )
     }
     state.pendingDelete?.let { name ->
@@ -1658,6 +1660,7 @@ private fun ScriptsContentPreview() {
             onRequestChange = { _, _ -> }, onConfirmChange = {},
             onRequestDelete = {}, onConfirmDelete = {},
             onRequestClone = { _, _ -> }, onClearCloneFailure = {}, onConfirmClone = {},
+            onCancelClone = {},
             onRequestProvision = { _, _, _, _ -> },
             onCheckTask = {},
             presets = emptyList(), onSavePreset = { _, _, _, _, _, _, _ -> }, onDeletePreset = {},

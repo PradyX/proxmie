@@ -32,12 +32,14 @@ import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.ApiToken
 import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.console.ConsoleMode
+import com.prady.proxmie.domain.history.HistorySection
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.domain.scripts.UpstreamTerminalPhase
 import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.domain.storage.StorageStatus
 import com.prady.proxmie.domain.storage.StorageTarget
+import com.prady.proxmie.presentation.screens.activity.groupActivity
 import com.prady.proxmie.testing.FakeProxmoxTransport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -746,6 +748,101 @@ class ScriptsViewModelTest {
         assertEquals(TrackedTaskState.succeeded, vm.state.value.trackedTask?.state)
         assertEquals(1, transport.cloneCalls)
         assertEquals("Clone guest", history.entries.value.single().summary)
+    }
+
+    @Test
+    fun cancellingAValidatedCloneRecordsOneRejectedCopyAndNoClonePost() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = configurationPayload()
+        }
+        val memory = MemoryPreferences()
+        val history = OperationHistoryStore(store = memory)
+        val vm = viewModel(transport, connected(transport), history)
+        attached(vm)
+        vm.requestClone(
+            mapOf(
+                "newid" to 117L, "name" to "web-copy", "full" to 1,
+                "storage" to "local-lvm",
+            ),
+        )
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.pendingClone)
+
+        vm.cancelPendingClone()
+        advanceUntilIdle()
+
+        val receipt = history.entries.value.single()
+        assertEquals("Clone guest", receipt.summary)
+        assertEquals(HistorySection.copies, receipt.section)
+        assertEquals(OperationPhase.rejected, receipt.phase)
+        assertEquals(
+            "Cancelled locally before submission; no server request was sent.",
+            receipt.message,
+        )
+        assertEquals("web", receipt.guestName)
+        assertEquals("Home lab", receipt.serverName)
+        assertEquals(0, transport.cloneCalls)
+        assertNull(vm.state.value.pendingClone)
+        assertNotNull(memory.values[OperationHistoryStore.Key])
+
+        val all = groupActivity(history.entries.value)
+        assertEquals(listOf(HistorySection.copies), all.map { it.section })
+        assertEquals(listOf("Clone guest"), all.single().entries.map { it.summary })
+        assertTrue(groupActivity(history.entries.value, OperationPhase.uncertain).isEmpty())
+        assertTrue(groupActivity(history.entries.value, OperationPhase.failed).isEmpty())
+
+        vm.cancelPendingClone()
+        advanceUntilIdle()
+        assertEquals(1, history.entries.value.size)
+    }
+
+    @Test
+    fun aCancelledCloneSurvivesRestartAsARejectedCopy() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = configurationPayload()
+        }
+        val memory = MemoryPreferences()
+        val vm = viewModel(
+            transport,
+            connected(transport),
+            OperationHistoryStore(store = memory),
+        )
+        attached(vm)
+        vm.requestClone(
+            mapOf(
+                "newid" to 117L, "name" to "web-copy", "full" to 1,
+                "storage" to "local-lvm",
+            ),
+        )
+        advanceUntilIdle()
+        vm.cancelPendingClone()
+        advanceUntilIdle()
+
+        val reloaded = OperationHistoryStore(store = memory)
+        reloaded.load()
+        val receipt = reloaded.entries.value.single()
+        assertEquals(HistorySection.copies, receipt.section)
+        assertEquals(OperationPhase.rejected, receipt.phase)
+        assertEquals("Clone guest", receipt.summary)
+        assertEquals(
+            "Cancelled locally before submission; no server request was sent.",
+            receipt.message,
+        )
+    }
+
+    @Test
+    fun cancellingWithoutAPendingCloneWritesNothing() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport()
+        val memory = MemoryPreferences()
+        val history = OperationHistoryStore(store = memory)
+        val vm = viewModel(transport, connected(transport), history)
+
+        vm.cancelPendingClone()
+        advanceUntilIdle()
+
+        assertTrue(history.entries.value.isEmpty())
+        assertTrue(memory.values.isEmpty())
+        assertTrue(transport.cloneBodies.isEmpty())
     }
 
     @Test

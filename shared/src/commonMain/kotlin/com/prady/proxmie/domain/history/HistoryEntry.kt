@@ -80,6 +80,23 @@ data class HistoryEntry(
             message = message,
         )
 
+        /** A clone reviewed and cancelled locally, before its POST was sent. */
+        fun cancelledClone(
+            id: String,
+            at: Instant,
+            serverName: String,
+            guestName: String,
+        ) = HistoryEntry(
+            id = id,
+            at = at,
+            serverName = serverName,
+            guestName = guestName,
+            summary = "Clone guest",
+            section = HistorySection.copies,
+            phase = OperationPhase.rejected,
+            message = "Cancelled locally before submission; no server request was sent.",
+        )
+
         private fun actionLabel(action: GuestAction): String = when (action) {
             GuestAction.start -> "Start"
             GuestAction.shutdown -> "Graceful shutdown"

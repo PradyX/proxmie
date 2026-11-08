@@ -87,6 +87,16 @@ class OperationHistoryStoreTest {
             HistorySection.creation,
             receipt("create", HistorySection.creation, OperationPhase.succeeded).section,
         )
+        val cancelled = HistoryEntry.cancelledClone(
+            id = "cancel", at = NOW, serverName = "Home lab", guestName = "web",
+        )
+        assertEquals(HistorySection.copies, cancelled.section)
+        assertEquals(OperationPhase.rejected, cancelled.phase)
+        assertEquals("Clone guest", cancelled.summary)
+        assertEquals(
+            "Cancelled locally before submission; no server request was sent.",
+            cancelled.message,
+        )
     }
 
     @Test

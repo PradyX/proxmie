@@ -122,7 +122,7 @@ fun ReuseTemplateScreen(
             state.pendingClone?.let { pending ->
                 CloneReviewCard(
                     pending = pending,
-                    onCancel = viewModel::dismissPending,
+                    onCancel = viewModel::cancelPendingClone,
                     onConfirm = viewModel::confirmClone,
                 )
             }
