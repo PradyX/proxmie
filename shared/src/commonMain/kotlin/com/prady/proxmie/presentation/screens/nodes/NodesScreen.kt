@@ -1,21 +1,27 @@
 package com.prady.proxmie.presentation.screens.nodes
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,27 +29,37 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.domain.inventory.LiveNode
 import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.adaptive.LocalWindowWidthClass
+import com.prady.proxmie.presentation.adaptive.WindowWidthClass
 import com.prady.proxmie.presentation.screens.inventory.FreshnessBanner
+import com.prady.proxmie.presentation.screens.inventory.HomePanelFrame
 import com.prady.proxmie.presentation.screens.inventory.InventoryUiState
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
 import com.prady.proxmie.presentation.screens.inventory.UNAVAILABLE
-import com.prady.proxmie.presentation.screens.inventory.bytes
 import com.prady.proxmie.presentation.screens.inventory.memory
 import com.prady.proxmie.presentation.screens.inventory.percent
 import com.prady.proxmie.presentation.screens.inventory.uptime
 import com.prady.proxmie.presentation.theme.ProxmieTheme
+import com.prady.proxmie.presentation.theme.homeDesign
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
- * Nodes: every node the cluster reported, with its own readings and how many
- * guests it carries. Tapping a node opens its status detail; a node that is
- * offline says so instead of showing stale counters as live.
+ * Nodes: every node the cluster reported, framed like the reference's Bento
+ * node cards. Tapping a card or its Explore action opens the same node detail.
  */
 @Composable
 fun NodesScreen(
@@ -93,34 +109,51 @@ fun NodesContent(
         return
     }
 
+    val design = homeDesign()
+    val compact = LocalWindowWidthClass.current == WindowWidthClass.Compact
+    val horizontal = if (compact) 16.dp else 40.dp
+
     LazyColumn(
         modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(
+            start = horizontal,
+            end = horizontal,
+            top = 16.dp,
+            bottom = 28.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("The heart of your lab.", style = design.display)
                 Text(
-                    "Nodes",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
+                    "Hosts and the VMs and LXCs they look after.",
+                    style = design.body.copy(fontSize = 13.sp, color = design.inkMuted),
                 )
-                TextButton(onClick = onRefresh) { Text("Refresh") }
-            }
-        }
-        item { FreshnessBanner(state) }
-        state.failure?.let { failure ->
-            item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Refresh failed", style = MaterialTheme.typography.titleSmall)
+                Box(Modifier.fillMaxWidth()) {
+                    if (!state.fresh) FreshnessBanner(state)
+                    TextButton(
+                        onClick = onRefresh,
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    ) {
+                        Text(
+                            "Refresh",
+                            style = design.body.copy(
+                                fontSize = 12.sp,
+                                color = design.inkMuted,
+                            ),
+                        )
+                    }
+                }
+                state.failure?.let { failure ->
+                    HomePanelFrame(
+                        title = "Refresh failed",
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(14.dp),
+                    ) {
                         Text(
                             failure.message ?: "The read did not finish.",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = design.body.copy(color = design.inkMuted),
                         )
                     }
                 }
@@ -128,89 +161,144 @@ fun NodesContent(
         }
         if (snapshot.nodes.isEmpty()) {
             item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("No nodes reported", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "The cluster returned no nodes. Check the connection before acting on anything.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
+                HomePanelFrame(
+                    title = "No nodes reported",
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(16.dp),
+                ) {
+                    Text(
+                        "The cluster returned no nodes. Check the connection before acting on anything.",
+                        style = design.body.copy(color = design.inkMuted),
+                    )
                 }
             }
         }
         items(snapshot.nodes, key = { "node-${it.name}" }) { node ->
-            val guests = snapshot.guests.count { it.node == node.name && !it.template }
-            NodeCard(
-                node = node,
-                guestCount = guests,
-                storageCount = snapshot.storages.count { it.target.node == node.name },
-                onClick = { onNodeClick(node.name) },
-            )
+            NodeCard(node = node, onClick = { onNodeClick(node.name) })
         }
     }
 }
 
 @Composable
-private fun NodeCard(
-    node: LiveNode,
-    guestCount: Int,
-    storageCount: Int,
-    onClick: () -> Unit,
-) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    node.name,
-                    style = MaterialTheme.typography.titleMedium,
+private fun NodeCard(node: LiveNode, onClick: () -> Unit) {
+    val design = homeDesign()
+    HomePanelFrame(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NodeGlyph(design.inkMuted)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                node.name,
+                style = design.title.copy(
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    if (node.status == NodeStatus.online) "online" else node.status.name,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (node.status == NodeStatus.online) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
-            Text(
-                "$guestCount guests · $storageCount storage mounts",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+                modifier = Modifier.weight(1f, fill = false),
+                maxLines = 1,
             )
-            if (node.status == NodeStatus.online) {
-                NodeMetric("CPU", percent(node.metrics.cpu), node.metrics.cpu)
-                NodeMetric("Memory", memory(node.metrics), node.metrics.memoryFraction)
-                Text("Uptime ${uptime(node.metrics.uptime)}", style = MaterialTheme.typography.bodySmall)
-            } else {
-                Text(
-                    "This node is ${node.status.name}; its readings are not current.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+            Spacer(Modifier.width(10.dp))
+            NodeStatusPill(node.status)
+        }
+        Spacer(Modifier.height(10.dp))
+        if (node.status == NodeStatus.online) {
+            Text(
+                "CPU ${percent(node.metrics.cpu)} · Memory ${memory(node.metrics)}",
+                style = design.body.copy(fontSize = 13.sp),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Uptime ${uptime(node.metrics.uptime)}",
+                style = design.body.copy(fontSize = 13.sp),
+            )
+        } else {
+            Text(
+                "CPU $UNAVAILABLE · Memory $UNAVAILABLE",
+                style = design.body.copy(fontSize = 13.sp),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Uptime $UNAVAILABLE",
+                style = design.body.copy(fontSize = 13.sp),
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        OutlinedButton(
+            onClick = onClick,
+            shape = design.controlShape,
+            border = BorderStroke(1.dp, design.hairline),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Text(
+                "Explore ${node.name}",
+                style = design.body.copy(
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = design.signal,
+                ),
+            )
         }
     }
 }
 
 @Composable
-private fun NodeMetric(label: String, value: String, fraction: Double?) {
-    Column {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.bodySmall)
-            Text(
-                if (value == UNAVAILABLE) UNAVAILABLE else value,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        if (fraction != null) {
-            LinearProgressIndicator(
-                progress = { fraction.coerceIn(0.0, 1.0).toFloat() },
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            )
-        }
+private fun NodeGlyph(tint: Color) {
+    Canvas(Modifier.size(18.dp)) {
+        val stroke = 1.3.dp.toPx()
+        val radius = CornerRadius(2.dp.toPx())
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(size.width * .1f, size.height * .18f),
+            size = Size(size.width * .8f, size.height * .23f),
+            cornerRadius = radius,
+            style = Stroke(width = stroke),
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(size.width * .1f, size.height * .5f),
+            size = Size(size.width * .8f, size.height * .23f),
+            cornerRadius = radius,
+            style = Stroke(width = stroke),
+        )
+        drawLine(
+            color = tint,
+            start = Offset(size.width * .26f, size.height * .84f),
+            end = Offset(size.width * .74f, size.height * .84f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+private fun NodeStatusPill(status: NodeStatus) {
+    val design = homeDesign()
+    val tone: Color = when (status) {
+        NodeStatus.online -> design.positive
+        NodeStatus.offline -> design.negative
+        NodeStatus.unknown -> design.warning
+    }
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(tone.copy(alpha = .11f))
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(5.dp).clip(CircleShape).background(tone))
+        Spacer(Modifier.width(5.dp))
+        Text(
+            if (status == NodeStatus.online) "online" else status.name,
+            style = design.body.copy(
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = tone,
+            ),
+        )
     }
 }
 
