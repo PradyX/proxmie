@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
@@ -65,7 +66,9 @@ class OperationHistoryStore(
                     section = HistorySection.fromStored(row.string("section"))
                         ?: HistorySection.fromLegacySummary(summary),
                     phase = phase,
-                    message = row.string("message"),
+                    // Older rows wrote null messages as ""; both mean no message.
+                    message = row.string("message")?.takeIf { it.isNotEmpty() },
+                    guestId = (row["guestId"] as? JsonPrimitive)?.content?.toLongOrNull(),
                 )
             }.take(maxEntries)
         } catch (_: Exception) {
@@ -78,16 +81,17 @@ class OperationHistoryStore(
         val store = store ?: return
         val rows = _entries.value.map { entry ->
             JsonObject(
-                mapOf(
-                    "id" to JsonPrimitive(entry.id),
-                    "at" to JsonPrimitive(entry.at.toString()),
-                    "serverName" to JsonPrimitive(entry.serverName),
-                    "guestName" to JsonPrimitive(entry.guestName),
-                    "summary" to JsonPrimitive(entry.summary),
-                    "section" to JsonPrimitive(entry.section.name),
-                    "phase" to JsonPrimitive(entry.phase.name),
-                    "message" to (entry.message?.let { JsonPrimitive(it) } ?: JsonPrimitive("")),
-                ),
+                buildMap<String, JsonElement> {
+                    put("id", JsonPrimitive(entry.id))
+                    put("at", JsonPrimitive(entry.at.toString()))
+                    put("serverName", JsonPrimitive(entry.serverName))
+                    put("guestName", JsonPrimitive(entry.guestName))
+                    put("summary", JsonPrimitive(entry.summary))
+                    put("section", JsonPrimitive(entry.section.name))
+                    put("phase", JsonPrimitive(entry.phase.name))
+                    entry.message?.let { put("message", JsonPrimitive(it)) }
+                    entry.guestId?.let { put("guestId", JsonPrimitive(it)) }
+                },
             )
         }
         store.write(Key, JsonObject(mapOf("entries" to JsonArray(rows))).toString())

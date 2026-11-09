@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -502,15 +503,29 @@ private fun GuestConfigurationContent(
  * Flutter's `GuestChangeRecords` block at the bottom of the configuration
  * sheet. Flutter renders no heading and nothing at all when the filtered
  * ledger is empty, so neither does this.
+ *
+ * Flutter also renders Check and Mark reviewed controls for blocked or
+ * uncertain records. The local ledger has no live task handle for those
+ * actions, so this block leaves them out rather than shipping dead controls.
  */
 @Composable
-private fun GuestChangeHistory(records: List<HistoryEntry>) {
+fun GuestChangeHistory(records: List<HistoryEntry>) {
     if (records.isEmpty()) return
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth()) {
         records.forEach { entry ->
-            Card(Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
                 Column(Modifier.padding(12.dp)) {
-                    Text(entry.guestName, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        entry.guestId?.let { "${entry.guestName} · $it" } ?: entry.guestName,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                     Text(
                         "${historyActionLabel(entry.summary)} · ${entry.phase.name}",
                         style = MaterialTheme.typography.bodyMedium,

@@ -19,6 +19,8 @@ data class HistoryEntry(
     val section: HistorySection,
     val phase: OperationPhase,
     val message: String? = null,
+    /** The guest's numeric id, as Flutter's change card displays it. */
+    val guestId: Long? = null,
 ) {
     companion object {
         fun power(
@@ -48,6 +50,7 @@ data class HistoryEntry(
             kind: GuestChangeKind,
             phase: OperationPhase,
             message: String? = null,
+            guestId: Long? = null,
         ) = HistoryEntry(
             id = id,
             at = at,
@@ -57,6 +60,7 @@ data class HistoryEntry(
             section = HistorySection.changes,
             phase = phase,
             message = message,
+            guestId = guestId,
         )
 
         /** Clone, provisioning and other receipts without their own change kind. */

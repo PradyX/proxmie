@@ -100,6 +100,26 @@ class OperationHistoryStoreTest {
     }
 
     @Test
+    fun changeRecordsKeepTheirGuestIdAndNullMessage() = kotlinx.coroutines.test.runTest {
+        val memory = MemoryPreferences()
+        val first = OperationHistoryStore(store = memory)
+        first.record(
+            HistoryEntry.change(
+                id = "change", at = NOW, serverName = "Home lab", guestName = "web",
+                guestId = 101, kind = GuestChangeKind.edit,
+                phase = OperationPhase.succeeded,
+            ),
+        )
+        first.persist()
+
+        val second = OperationHistoryStore(store = memory)
+        second.load()
+        val entry = second.entries.value.single()
+        assertEquals(101L, entry.guestId)
+        assertEquals(null, entry.message)
+    }
+
+    @Test
     fun everySectionSurvivesARestart() = kotlinx.coroutines.test.runTest {
         val memory = MemoryPreferences()
         val first = OperationHistoryStore(store = memory)

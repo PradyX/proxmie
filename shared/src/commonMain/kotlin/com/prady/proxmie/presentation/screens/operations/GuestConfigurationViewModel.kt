@@ -302,6 +302,7 @@ class GuestConfigurationViewModel(
                 at = now(),
                 serverName = change.serverName,
                 guestName = change.guestName,
+                guestId = change.target.id,
                 kind = change.kind,
                 phase = change.phase,
                 message = change.message,

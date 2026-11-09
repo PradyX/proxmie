@@ -1013,6 +1013,7 @@ class ScriptsViewModel(
                     HistoryEntry.change(
                         id = failure.change.id, at = failure.change.submittedAt,
                         serverName = prepared.serverName, guestName = prepared.guestName,
+                        guestId = prepared.target.id,
                         kind = prepared.kind, phase = failure.change.phase,
                         message = failure.failure.message,
                     ),
@@ -1050,8 +1051,8 @@ class ScriptsViewModel(
                 history.record(
                     HistoryEntry.change(
                         id = ended.id, at = now(), serverName = change.serverName,
-                        guestName = change.guestName, kind = change.kind,
-                        phase = ended.phase, message = ended.message,
+                        guestName = change.guestName, guestId = change.target.id,
+                        kind = change.kind, phase = ended.phase, message = ended.message,
                     ),
                 )
                 history.persist()
@@ -1064,8 +1065,8 @@ class ScriptsViewModel(
                 history.record(
                     HistoryEntry.change(
                         id = current.id, at = now(), serverName = change.serverName,
-                        guestName = change.guestName, kind = change.kind,
-                        phase = phase,
+                        guestName = change.guestName, guestId = change.target.id,
+                        kind = change.kind, phase = phase,
                     ),
                 )
                 history.persist()
