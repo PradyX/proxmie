@@ -20,6 +20,7 @@ import com.prady.proxmie.testing.FakeProxmoxTransport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -123,6 +124,52 @@ class GuestConfigurationViewModelTest {
         history = history,
         now = { NOW },
     )
+
+    private suspend fun TestScope.assertTaskOnlyReadbackIsUnconfirmed(
+        kind: GuestChangeKind,
+        taskType: String,
+        expected: Map<String, Any?>,
+        historyId: String,
+    ) {
+        val taskId = "UPID:pve1:0000ABCD:00000001:00000003:$taskType:100:root@pam:"
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = payload()
+            taskStatusPayload = mapOf(
+                "upid" to taskId, "node" to "pve1", "id" to 100,
+                "type" to taskType, "status" to "stopped", "exitstatus" to "OK",
+            )
+        }
+        val live = connected(transport)
+        val history = OperationHistoryStore()
+        val running = HistoryEntry.change(
+            id = historyId,
+            at = NOW,
+            serverName = "Home lab",
+            guestName = "web",
+            guestId = 100,
+            kind = kind,
+            phase = OperationPhase.running,
+            taskId = taskId,
+            targetNode = "pve1",
+            guestKind = GuestKind.vm,
+            connectionId = live.state.value.saved!!.id,
+            expected = expected,
+        )
+        history.record(running)
+        val vm = viewModel(transport, live, history)
+        vm.attach(TARGET, "web")
+        advanceUntilIdle()
+
+        vm.checkHistory(running.id)
+        advanceUntilIdle()
+
+        val checked = history.entries.value.single()
+        assertEquals(OperationPhase.uncertain, checked.phase)
+        assertEquals(ChangeCheckVerdict.unconfirmed, checked.checkVerdict)
+        assertEquals(ChangeCheckCopy.unverifiable, checked.message)
+        assertEquals(1, transport.changeTrackCalls)
+        assertEquals(2, transport.guestConfigurationCalls)
+    }
 
     @Test
     fun aSynchronousEditIsConfirmedOnceAndHasNoTaskToFollow() = runTest(dispatcher) {
@@ -343,45 +390,37 @@ class GuestConfigurationViewModelTest {
 
     @Test
     fun aSucceededSnapshotTaskIsReadButNotClaimedApplied() = runTest(dispatcher) {
-        val snapshotTask =
-            "UPID:pve1:0000ABCD:00000001:00000003:qmsnapshot:100:root@pam:"
-        val transport = FakeProxmoxTransport().apply {
-            configurationPayload = payload()
-            taskStatusPayload = mapOf(
-                "upid" to snapshotTask, "node" to "pve1", "id" to 100,
-                "type" to "qmsnapshot", "status" to "stopped", "exitstatus" to "OK",
-            )
-        }
-        val live = connected(transport)
-        val history = OperationHistoryStore()
-        val running = HistoryEntry.change(
-            id = "history-snapshot",
-            at = NOW,
-            serverName = "Home lab",
-            guestName = "web",
-            guestId = 100,
+        assertTaskOnlyReadbackIsUnconfirmed(
             kind = GuestChangeKind.snapshot,
-            phase = OperationPhase.running,
-            taskId = snapshotTask,
-            targetNode = "pve1",
-            guestKind = GuestKind.vm,
-            connectionId = live.state.value.saved!!.id,
+            taskType = "qmsnapshot",
             expected = mapOf("snapname" to "before-upgrade"),
+            historyId = "history-snapshot",
         )
-        history.record(running)
-        val vm = viewModel(transport, live, history)
-        vm.attach(TARGET, "web")
-        advanceUntilIdle()
+    }
 
-        vm.checkHistory(running.id)
-        advanceUntilIdle()
+    @Test
+    fun aSucceededRollbackTaskIsReadButNotClaimedApplied() = runTest(dispatcher) {
+        assertTaskOnlyReadbackIsUnconfirmed(
+            kind = GuestChangeKind.rollback,
+            taskType = "qmrollback",
+            expected = mapOf("snapname" to "before-upgrade"),
+            historyId = "history-rollback",
+        )
+    }
 
-        val checked = history.entries.value.single()
-        assertEquals(OperationPhase.uncertain, checked.phase)
-        assertEquals(ChangeCheckVerdict.unconfirmed, checked.checkVerdict)
-        assertEquals(ChangeCheckCopy.unverifiable, checked.message)
-        assertEquals(1, transport.changeTrackCalls)
-        assertEquals(2, transport.guestConfigurationCalls)
+    @Test
+    fun aSucceededBackupTaskIsReadButNotClaimedApplied() = runTest(dispatcher) {
+        assertTaskOnlyReadbackIsUnconfirmed(
+            kind = GuestChangeKind.backup,
+            taskType = "vzdump",
+            expected = mapOf(
+                "vmid" to 100,
+                "storage" to "local",
+                "mode" to "snapshot",
+                "compress" to "zstd",
+            ),
+            historyId = "history-backup",
+        )
     }
 
     @Test
