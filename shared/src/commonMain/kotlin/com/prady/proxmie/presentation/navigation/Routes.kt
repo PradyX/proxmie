@@ -52,6 +52,14 @@ data class Console(val guestKey: String)
 @Serializable
 data object ScriptsCatalog
 
+/** One Community Scripts entry, reached from a catalog card. */
+@Serializable
+data class ScriptDetail(val slug: String)
+
+/** The interactive install page for one catalog entry. */
+@Serializable
+data class ScriptInstall(val slug: String)
+
 /** Snapshots, backup, clone, provisioning and installers for one guest. */
 @Serializable
 data class Scripts(val guestKey: String)
@@ -85,10 +93,6 @@ data object Backups
 @Serializable
 data class BackupDetail(val id: String)
 
-/** A new server-owned backup schedule. */
-@Serializable
-data object BackupCreate
-
 /** The receipt timeline: every guarded mutation this app submitted. */
 @Serializable
 data object Notifications
@@ -104,10 +108,6 @@ data object ObserverSetup
 /** The application and package licence browser. */
 @Serializable
 data object Licences
-
-/** One package's full licence text. */
-@Serializable
-data class LicenceDetail(val id: String)
 
 /** The connection's saved service links and guest discovery. */
 @Serializable

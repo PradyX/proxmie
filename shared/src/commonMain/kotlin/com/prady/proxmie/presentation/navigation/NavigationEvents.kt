@@ -49,6 +49,12 @@ sealed interface NavigationEvent {
 
     /** Open one guest's editable configuration and disk growth. */
 
+    /** Open one catalog entry's details. */
+    data class OpenScriptDetail(val slug: String) : NavigationEvent
+
+    /** Open one catalog entry's interactive install page. */
+    data class OpenScriptInstall(val slug: String) : NavigationEvent
+
     /** Open snapshots, backup, clone, provisioning and installers for one guest. */
     data class OpenScripts(val guestKey: String) : NavigationEvent
 
@@ -75,10 +81,9 @@ sealed interface NavigationEvent {
     data class OpenStorageDetail(val node: String, val storage: String) : NavigationEvent
     data class OpenSmart(val node: String, val storage: String) : NavigationEvent
 
-    /** Open server-owned backup schedules, one job, or a new schedule. */
+    /** Open server-owned backup schedules or one job. */
     data object OpenBackups : NavigationEvent
     data class OpenBackup(val id: String) : NavigationEvent
-    data object OpenBackupCreate : NavigationEvent
 
     /** Open the notification and receipt timeline. */
     data object OpenNotifications : NavigationEvent
@@ -91,9 +96,6 @@ sealed interface NavigationEvent {
 
     /** Open the application and package licence browser. */
     data object OpenLicences : NavigationEvent
-
-    /** Open one package's full licence text. */
-    data class OpenLicence(val id: String) : NavigationEvent
 
     /** Open the saved service links and guest discovery. */
     data object OpenServices : NavigationEvent

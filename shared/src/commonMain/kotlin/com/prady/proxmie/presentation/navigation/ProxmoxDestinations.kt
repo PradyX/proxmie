@@ -34,11 +34,14 @@ enum class ProxmoxDestination(
     /** Internal LXC terminal / VM graphical console. */
     Console("console", "Console", RailGlyph.Terminal, Level.Pushed, 5, "Console"),
 
-    /** One guest's editable configuration and disk growth. */
-    GuestConfig("guest-config", "Configuration", RailGlyph.Settings, Level.Pushed, 5, "GuestConfiguration"),
-
     /** The public Community Scripts catalog. */
     ScriptsCatalog("scripts", "Scripts", RailGlyph.SquareTerminal, Level.Rail, 6, "ScriptsCatalog"),
+
+    /** One catalog entry's details, pushed from the scripts grid. */
+    ScriptDetail("script-detail", "Script details", RailGlyph.Script, Level.Pushed, 6, "ScriptDetail"),
+
+    /** The catalog entry's interactive installer, pushed from its details. */
+    ScriptInstall("script-install", "Install script", RailGlyph.Script, Level.Pushed, 6, "ScriptInstall"),
 
     /** Snapshots, backups, clone, provisioning and installers for one guest. */
     GuestScripts("guest-scripts", "Guest scripts", RailGlyph.Script, Level.Pushed, 6, "Scripts"),
@@ -67,9 +70,6 @@ enum class ProxmoxDestination(
     /** The application and package licence browser. */
     Licences("licences", "Licences", RailGlyph.Script, Level.Pushed, 9, "Licences"),
 
-    /** One package's full licence text. */
-    LicenceDetail("licence-detail", "Licence", RailGlyph.Script, Level.Pushed, 9, "LicenceDetail"),
-
     /** One node's live status detail. */
     NodeDetail("node-detail", "Node", RailGlyph.Activity, Level.Pushed, 7, "NodeDetail"),
 
@@ -84,8 +84,6 @@ enum class ProxmoxDestination(
     /** Server-owned backup schedules. */
     Backups("backups", "Backups", RailGlyph.History, Level.Pushed, 9, "Backups"),
     BackupDetail("backup-detail", "Backup", RailGlyph.History, Level.Pushed, 9, "BackupDetail"),
-    BackupCreate("backup-create", "New backup", RailGlyph.History, Level.Pushed, 9, "BackupCreate"),
-
     /** Saved service links and guest discovery. */
     Services("services", "Services", RailGlyph.Server, Level.Pushed, 9, "Services"),
 

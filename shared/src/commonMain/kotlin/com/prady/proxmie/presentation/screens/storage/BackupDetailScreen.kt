@@ -10,9 +10,3 @@ fun BackupDetailScreen(
 ) {
     BackupJobEditorScreen(jobId = id, onBack = onBack)
 }
-
-/** Creating a new cluster backup schedule. */
-@Composable
-fun BackupCreateScreen(onBack: () -> Unit) {
-    BackupJobEditorScreen(jobId = null, onBack = onBack)
-}

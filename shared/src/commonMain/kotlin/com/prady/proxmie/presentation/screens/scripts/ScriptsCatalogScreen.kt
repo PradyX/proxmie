@@ -73,11 +73,12 @@ import kotlin.time.Instant
 
 /**
  * Scripts: the public Community Scripts catalog, composed like Flutter's
- * `/scripts` page. A script can be staged to the exact validated command, which
- * the dialog shows and can copy. Proxmie never runs it here.
+ * `/scripts` page. A card opens the script's own detail route; staging and the
+ * installer live there, not in a dialog over the grid.
  */
 @Composable
 fun ScriptsCatalogScreen(
+    onOpenScript: (String) -> Unit,
     viewModel: ScriptsCatalogViewModel = koinViewModel(),
     icons: CatalogIconRepository = koinInject(),
 ) {
@@ -90,23 +91,10 @@ fun ScriptsCatalogScreen(
         onTarget = viewModel::setTarget,
         onFavoritesOnly = viewModel::setFavoritesOnly,
         onFavorite = viewModel::toggleFavorite,
-        onScript = { viewModel.stage(it.slug) },
+        onScript = { onOpenScript(it.slug) },
         onRefresh = viewModel::refresh,
         icons = icons,
     )
-
-    state.plan?.let { plan ->
-        InstallPlanDialog(
-            plan = plan,
-            favorite = state.favorites.contains(plan.script.slug),
-            favoritesReady = state.favoritesReady,
-            favoritesSaving = state.favoritesSaving,
-            favoritesError = state.favoritesError,
-            onToggleFavorite = { viewModel.toggleFavorite(plan.script.slug) },
-            onDismiss = viewModel::dismissPlan,
-            icons = icons,
-        )
-    }
 }
 
 @Composable

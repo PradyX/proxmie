@@ -18,7 +18,6 @@ import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.inventory.ResourceRefreshController
 import com.prady.proxmie.data.notifications.AlertStream
 import com.prady.proxmie.presentation.adaptive.ProxmieScaffold
-import com.prady.proxmie.presentation.screens.about.LicenceDetailScreen
 import com.prady.proxmie.presentation.screens.about.LicenceScreen
 import com.prady.proxmie.presentation.screens.connections.ServerSetupScreen
 import com.prady.proxmie.presentation.screens.console.ConsoleScreen
@@ -36,11 +35,12 @@ import com.prady.proxmie.presentation.screens.operations.GuestDetailScreen
 import com.prady.proxmie.presentation.screens.scripts.CreateGuestScreen
 import com.prady.proxmie.presentation.screens.scripts.ReuseTemplateScreen
 import com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogScreen
+import com.prady.proxmie.presentation.screens.scripts.ScriptDetailScreen
+import com.prady.proxmie.presentation.screens.scripts.ScriptInstallScreen
 import com.prady.proxmie.presentation.screens.scripts.ScriptsScreen
 import com.prady.proxmie.presentation.screens.services.ServiceLinksScreen
 import com.prady.proxmie.presentation.screens.settings.SettingsScreen
 import com.prady.proxmie.presentation.screens.splash.SplashScreen
-import com.prady.proxmie.presentation.screens.storage.BackupCreateScreen
 import com.prady.proxmie.presentation.screens.storage.BackupDetailScreen
 import com.prady.proxmie.presentation.screens.storage.BackupsScreen
 import com.prady.proxmie.presentation.screens.storage.DiskSmartScreen
@@ -130,7 +130,6 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 NavigationEvent.OpenLicences -> navController.navigate(Licences) {
                     launchSingleTop = true
                 }
-                is NavigationEvent.OpenLicence -> navController.navigate(LicenceDetail(event.id))
                 NavigationEvent.OpenSettings -> navController.switchSection(Settings)
                 NavigationEvent.OpenServices -> navController.navigate(Services) {
                     launchSingleTop = true
@@ -149,6 +148,10 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 NavigationEvent.OpenNodes -> navController.switchSection(Nodes)
                 is NavigationEvent.OpenConsole -> navController.navigate(Console(event.guestKey))
                 is NavigationEvent.OpenScripts -> navController.navigate(Scripts(event.guestKey))
+                is NavigationEvent.OpenScriptDetail ->
+                    navController.navigate(ScriptDetail(event.slug))
+                is NavigationEvent.OpenScriptInstall ->
+                    navController.navigate(ScriptInstall(event.slug))
                 is NavigationEvent.OpenGuestActivity ->
                     navController.navigate(GuestActivity(event.guestKey))
                 is NavigationEvent.OpenNode -> navController.navigate(NodeDetail(event.node))
@@ -166,9 +169,6 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     launchSingleTop = true
                 }
                 is NavigationEvent.OpenBackup -> navController.navigate(BackupDetail(event.id))
-                NavigationEvent.OpenBackupCreate -> navController.navigate(BackupCreate) {
-                    launchSingleTop = true
-                }
             }
         }
     }
@@ -335,7 +335,28 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 )
             }
             composable<ScriptsCatalog> {
-                ScriptsCatalogScreen()
+                ScriptsCatalogScreen(
+                    onOpenScript = { slug ->
+                        navigation.send(NavigationEvent.OpenScriptDetail(slug))
+                    },
+                )
+            }
+            composable<ScriptDetail> { entry ->
+                val route = entry.toRoute<ScriptDetail>()
+                ScriptDetailScreen(
+                    slug = route.slug,
+                    onBack = { navController.popBackStack() },
+                    onInstall = {
+                        navigation.send(NavigationEvent.OpenScriptInstall(route.slug))
+                    },
+                )
+            }
+            composable<ScriptInstall> { entry ->
+                val route = entry.toRoute<ScriptInstall>()
+                ScriptInstallScreen(
+                    slug = route.slug,
+                    onBack = { navController.popBackStack() },
+                )
             }
             composable<Scripts> { entry ->
                 val route = entry.toRoute<Scripts>()
@@ -381,7 +402,6 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 BackupsScreen(
                     onBack = { navController.popBackStack() },
                     onJobClick = { id -> navigation.send(NavigationEvent.OpenBackup(id)) },
-                    onNewJob = { navigation.send(NavigationEvent.OpenBackupCreate) },
                 )
             }
             composable<BackupDetail> { entry ->
@@ -390,9 +410,6 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     id = route.id,
                     onBack = { navController.popBackStack() },
                 )
-            }
-            composable<BackupCreate> {
-                BackupCreateScreen(onBack = { navController.popBackStack() })
             }
             composable<Notifications> {
                 NotificationsScreen(
@@ -409,19 +426,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 ObserverSetupScreen(onBack = { navController.popBackStack() })
             }
             composable<Licences> {
-                LicenceScreen(
-                    onBack = { navController.popBackStack() },
-                    onOpenLicence = { id ->
-                        navigation.send(NavigationEvent.OpenLicence(id))
-                    },
-                )
-            }
-            composable<LicenceDetail> { entry ->
-                val route = entry.toRoute<LicenceDetail>()
-                LicenceDetailScreen(
-                    id = route.id,
-                    onBack = { navController.popBackStack() },
-                )
+                LicenceScreen(onBack = { navController.popBackStack() })
             }
             composable<Settings> {
                 SettingsScreen(

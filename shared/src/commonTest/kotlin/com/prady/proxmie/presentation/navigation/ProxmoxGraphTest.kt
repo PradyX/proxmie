@@ -84,10 +84,11 @@ class ProxmoxGraphTest {
     fun theGraphCarriesEverySectionTheRoadmapNames() {
         val ids = ProxmoxDestination.entries.map { it.id }.toSet()
         listOf(
-            "connections", "home", "guests", "nodes", "detail", "console", "guest-config",
-            "scripts", "guest-scripts", "create-guest", "notifications", "notification-preferences",
-            "observer-setup", "licences", "licence-detail", "node-detail", "storage", "storage-detail",
-            "storage-smart", "backups", "backup-detail", "backup-create", "settings",
+            "connections", "home", "guests", "nodes", "detail", "console",
+            "scripts", "script-detail", "script-install", "guest-scripts", "create-guest",
+            "notifications", "notification-preferences", "observer-setup", "licences",
+            "node-detail", "storage", "storage-detail", "storage-smart", "backups",
+            "backup-detail", "settings",
         ).forEach { assertTrue(it in ids, "graph is missing '$it'") }
     }
 

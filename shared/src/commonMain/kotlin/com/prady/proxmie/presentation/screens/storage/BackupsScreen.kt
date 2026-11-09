@@ -59,7 +59,6 @@ import org.koin.compose.viewmodel.koinViewModel
 fun BackupsScreen(
     onBack: () -> Unit,
     onJobClick: (String) -> Unit,
-    onNewJob: () -> Unit,
     viewModel: BackupJobsViewModel = koinViewModel(),
     activityViewModel: BackupActivityViewModel = koinViewModel(),
     taskLogViewModel: TaskLogViewModel = koinViewModel(),
@@ -89,7 +88,6 @@ fun BackupsScreen(
             onRefresh = viewModel::refresh,
             onRefreshActivity = activityViewModel::refresh,
             onJobClick = onJobClick,
-            onNewJob = onNewJob,
             onOpenTaskLog = taskLogViewModel::open,
             modifier = Modifier.padding(padding),
         )
@@ -109,7 +107,6 @@ fun BackupsContent(
     state: BackupJobsUiState,
     onRefresh: () -> Unit,
     onJobClick: (String) -> Unit,
-    onNewJob: () -> Unit,
     activity: BackupActivityUiState = BackupActivityUiState(),
     onRefreshActivity: () -> Unit = {},
     onOpenTaskLog: (String, String, String) -> Unit = { _, _, _ -> },
@@ -151,7 +148,6 @@ fun BackupsContent(
                             onClick = onRefresh,
                             enabled = state.blockedReason == null && !state.loading,
                         ) { Text("Refresh jobs") }
-                        OutlinedButton(onClick = onNewJob) { Text("New backup job") }
                     }
                     if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
@@ -517,7 +513,6 @@ private fun BackupsPreview() {
             state = BackupJobsUiState(),
             onRefresh = {},
             onJobClick = {},
-            onNewJob = {},
         )
     }
 }

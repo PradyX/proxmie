@@ -62,6 +62,8 @@ data class ScriptsUiState(
     val catalogRetryAt: Instant? = null,
     val query: String = "",
     val plan: InstallPlan? = null,
+    /** The node chosen on the standalone catalog install page. */
+    val installNode: String? = null,
     val presets: List<CloudInitPreset> = emptyList(),
     val suggestedCloneId: Long? = null,
     val clonePresetSupported: Boolean = false,
@@ -283,7 +285,7 @@ class ScriptsViewModel(
                 suggestedCloneId = null, cloneConfiguration = null,
                 cloneConfigAttempted = false, installPhase = UpstreamTerminalPhase.idle,
                 installOutput = "", installMessage = null, installExitCode = null,
-                installRunId = null, pendingRun = null, runFailure = null,
+                installRunId = null, installNode = null, pendingRun = null, runFailure = null,
                 savedResultMessage = null, checkingResult = false, reconnecting = false,
                 provisionDiscovery = ProvisionDiscoveryUiState(),
             )
@@ -375,6 +377,89 @@ class ScriptsViewModel(
 
     fun search(query: String) {
         _state.update { it.copy(query = query) }
+    }
+
+    /**
+     * Reads the public catalog and resolves [slug] for the standalone install
+     * page. This path never attaches a guest: the selected node is the target,
+     * exactly as in Flutter's upstream install route.
+     */
+    fun prepareCatalogInstall(slug: String) {
+        if (_state.value.plan?.script?.slug == slug && _state.value.target == null) return
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    catalogLoading = true,
+                    plan = null,
+                    installNode = null,
+                    runReady = false,
+                    pendingRun = null,
+                    installPhase = UpstreamTerminalPhase.idle,
+                    installOutput = "",
+                    installMessage = null,
+                    installExitCode = null,
+                    installRunId = null,
+                    savedResultMessage = null,
+                    reconnecting = false,
+                    failure = null,
+                )
+            }
+            try {
+                val read = scripts.load()
+                val catalog = read.catalog ?: _state.value.catalog
+                if (catalog == null) {
+                    _state.update {
+                        it.copy(
+                            catalogLoading = false,
+                            failure = read.failure ?: "The catalog has not been read yet.",
+                        )
+                    }
+                    return@launch
+                }
+                val plan = scripts.installPlan(catalog, slug)
+                _state.update {
+                    it.copy(
+                        catalog = catalog,
+                        catalogLoading = false,
+                        plan = plan,
+                        failure = read.failure,
+                    )
+                }
+            } catch (failure: ConnectionFailure) {
+                _state.update {
+                    it.copy(
+                        catalogLoading = false,
+                        plan = null,
+                        failure = failure.message ?: "This script is not installable from the catalog.",
+                    )
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _state.update {
+                    it.copy(
+                        catalogLoading = false,
+                        plan = null,
+                        failure = "The catalog could not be read.",
+                    )
+                }
+            }
+        }
+    }
+
+    /** Picks the node an upstream install will run on and reads its saved attempts. */
+    fun selectInstallNode(node: String) {
+        if (_state.value.target != null) return
+        if (_state.value.installNode == node && _state.value.runReady) return
+        _state.update {
+            it.copy(
+                installNode = node,
+                runReady = false,
+                pendingRun = null,
+                runFailure = null,
+            )
+        }
+        viewModelScope.launch { refreshRunState() }
     }
 
     /** Lists this connection's saved cloud-init presets. Local only, no request. */
@@ -477,7 +562,7 @@ class ScriptsViewModel(
 
     private suspend fun refreshRunState() {
         val saved = live.state.value.saved ?: return
-        val target = _state.value.target ?: return
+        val node = _state.value.target?.node ?: _state.value.installNode ?: return
         val records = try {
             runs.load()
         } catch (failure: ConnectionFailure) {
@@ -490,7 +575,7 @@ class ScriptsViewModel(
             return
         }
         val pending = records
-            .filter { !it.reviewed && it.connectionId == saved.id && it.node == target.node }
+            .filter { !it.reviewed && it.connectionId == saved.id && it.node == node }
             .maxByOrNull { it.at }
         _state.update { it.copy(runReady = true, runFailure = null, pendingRun = pending) }
     }
@@ -541,6 +626,7 @@ class ScriptsViewModel(
         installJob?.cancel()
         _state.update {
             it.copy(
+                installNode = node,
                 installPhase = UpstreamTerminalPhase.checking, installOutput = "",
                 installMessage = null, installExitCode = null, installRunId = null,
                 savedResultMessage = null, failure = null,
@@ -806,7 +892,8 @@ class ScriptsViewModel(
             _state.update {
                 it.copy(
                     pendingRun = null, savedResultMessage = null,
-                    plan = null, installPhase = UpstreamTerminalPhase.idle,
+                    plan = if (it.target == null) it.plan else null,
+                    installPhase = UpstreamTerminalPhase.idle,
                     installOutput = "", installMessage = null, installExitCode = null,
                     installRunId = null, reconnecting = false,
                 )

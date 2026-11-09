@@ -49,14 +49,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prady.proxmie.data.history.OperationHistoryStore
 import com.prady.proxmie.domain.changes.GuestChange
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestConfiguration
 import com.prady.proxmie.domain.changes.label
+import com.prady.proxmie.domain.history.HistoryEntry
+import com.prady.proxmie.domain.history.HistorySection
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
@@ -71,10 +75,17 @@ fun GuestConfigurationDialog(
     onDismiss: () -> Unit,
     inventoryViewModel: InventoryViewModel = koinViewModel(),
     viewModel: GuestConfigurationViewModel = koinViewModel(),
+    historyStore: OperationHistoryStore = koinInject(),
 ) {
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val ledger by historyStore.entries.collectAsStateWithLifecycle()
     val guest = inventory.snapshot?.guests?.firstOrNull { it.key == guestKey }
+    val changeHistory = ledger.filter { entry ->
+        entry.section == HistorySection.changes &&
+            entry.guestName == guest?.name &&
+            entry.serverName == state.serverName
+    }
 
     LaunchedEffect(guest, inventory.fresh) {
         if (guest != null && inventory.fresh) {
@@ -145,6 +156,7 @@ fun GuestConfigurationDialog(
                                 onDismissPending = viewModel::dismissPending,
                                 onDismissReceipt = viewModel::dismissReceipt,
                                 onRefresh = viewModel::load,
+                                history = changeHistory,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -165,6 +177,7 @@ private fun GuestConfigurationContent(
     onDismissPending: () -> Unit,
     onDismissReceipt: () -> Unit,
     onRefresh: () -> Unit,
+    history: List<HistoryEntry> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val configuration = state.configuration
@@ -464,6 +477,8 @@ private fun GuestConfigurationContent(
             ChangeReceipt(receipt, onDismiss = onDismissReceipt)
         }
 
+        GuestChangeHistory(records = history)
+
         Spacer(Modifier.height(8.dp))
         Text(
             "Proxmie does not change guest permissions, hookscripts or hardware this build cannot validate.",
@@ -480,6 +495,50 @@ private fun GuestConfigurationContent(
             onDismiss = onDismissPending,
             onConfirm = onConfirm,
         )
+    }
+}
+
+/**
+ * Flutter's `GuestChangeRecords` block at the bottom of the configuration
+ * sheet. The ledger is local and filtered by this guest and server; it never
+ * invents a server-side outcome it did not record.
+ */
+@Composable
+private fun GuestChangeHistory(records: List<HistoryEntry>) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Change history", style = MaterialTheme.typography.titleMedium)
+        if (records.isEmpty()) {
+            Text(
+                "No configuration changes have been recorded on this device for this guest yet.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return
+        }
+        records.forEach { entry ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        "${entry.summary} · ${entry.phase.name}",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        entry.at.toString().replace('T', ' ').take(16) + " UTC",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    entry.message?.takeIf { it.isNotBlank() }?.let { message ->
+                        Text(message, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
     }
 }
 
