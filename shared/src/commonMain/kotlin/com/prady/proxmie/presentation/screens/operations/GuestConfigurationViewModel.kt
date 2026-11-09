@@ -36,8 +36,10 @@ data class GuestConfigurationUiState(
     val pending: PreparedGuestChange? = null,
     val receipt: GuestChange? = null,
     val failure: String? = null,
+    val historyChecking: String? = null,
+    val historyFailure: String? = null,
 ) {
-    val busy: Boolean get() = loading || submitting
+    val busy: Boolean get() = loading || submitting || historyChecking != null
 }
 
 /**
@@ -290,24 +292,137 @@ class GuestConfigurationViewModel(
         }
     }
 
+    /**
+     * Re-reads a persisted change task. This is the same `track` path used by
+     * the live receipt, so the card only offers Check when that call is real.
+     */
+    fun checkHistory(entryId: String) {
+        val entry = history.entries.value.firstOrNull { it.id == entryId } ?: return
+        if (_state.value.busy || !entry.canCheck) return
+        val target = entry.target ?: return
+        val kind = entry.changeKind ?: return
+        val taskId = entry.taskId ?: return
+        val found = context()
+        if (found == null) {
+            _state.update {
+                it.copy(historyFailure = "Reconnect to this server before checking this change.")
+            }
+            return
+        }
+        _state.update { it.copy(historyChecking = entryId, historyFailure = null) }
+        viewModelScope.launch {
+            val phase = try {
+                changes.track(
+                    found.address,
+                    found.token,
+                    found.certificate,
+                    GuestChange(
+                        id = entry.id,
+                        target = target,
+                        guestName = entry.guestName,
+                        serverName = entry.serverName,
+                        kind = kind,
+                        phase = entry.phase,
+                        submittedAt = entry.at,
+                        fingerprint = "",
+                        routes = emptyList(),
+                        taskId = taskId,
+                        message = entry.message,
+                    ),
+                )
+            } catch (failure: ConnectionFailure) {
+                val uncertain = entry.copy(
+                    phase = OperationPhase.uncertain,
+                    message = "The outcome could not be confirmed. Reconnect and check again; " +
+                        "the action will not be resent.",
+                )
+                history.update(uncertain)
+                history.persist()
+                _state.update {
+                    it.copy(historyChecking = null, historyFailure = failure.message)
+                }
+                return@launch
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                val uncertain = entry.copy(
+                    phase = OperationPhase.uncertain,
+                    message = "The outcome could not be confirmed. Reconnect and check again; " +
+                        "the action will not be resent.",
+                )
+                history.update(uncertain)
+                history.persist()
+                _state.update {
+                    it.copy(
+                        historyChecking = null,
+                        historyFailure = "The task outcome could not be read. Check it again.",
+                    )
+                }
+                return@launch
+            }
+            val message = when (phase) {
+                OperationPhase.succeeded -> null
+                OperationPhase.failed -> "The server task failed. Inspect Proxmox for details."
+                OperationPhase.uncertain ->
+                    "The outcome could not be confirmed. Reconnect and check again; " +
+                        "the action will not be resent."
+                else -> entry.message
+            }
+            val checked = entry.copy(phase = phase, message = message)
+            history.update(checked)
+            history.persist()
+            _state.update { state ->
+                state.copy(
+                    historyChecking = null,
+                    receipt = state.receipt?.let { current ->
+                        if (current.id == entry.id) {
+                            current.copy(phase = phase, message = message)
+                        } else {
+                            current
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    /** Flutter's local acknowledgment: reviewed by the user, not verified. */
+    fun resolveHistory(entryId: String) {
+        val entry = history.entries.value.firstOrNull { it.id == entryId } ?: return
+        if (_state.value.busy || entry.phase != OperationPhase.uncertain) return
+        if (context() == null) {
+            _state.update {
+                it.copy(historyFailure = "Reconnect to this server before reviewing this change.")
+            }
+            return
+        }
+        val resolved = entry.copy(
+            phase = OperationPhase.resolved,
+            message = "Reviewed in Proxmox by you; success was not verified.",
+        )
+        history.update(resolved)
+        _state.update { state ->
+            state.copy(
+                historyFailure = null,
+                receipt = state.receipt?.let { current ->
+                    if (current.id == entry.id) {
+                        current.copy(phase = OperationPhase.resolved, message = resolved.message)
+                    } else {
+                        current
+                    }
+                },
+            )
+        }
+        viewModelScope.launch { history.persist() }
+    }
+
     fun dismissReceipt() {
         pollJob?.cancel()
         _state.update { it.copy(receipt = null, failure = null) }
     }
 
     private suspend fun record(change: GuestChange) {
-        history.record(
-            HistoryEntry.change(
-                id = change.id,
-                at = now(),
-                serverName = change.serverName,
-                guestName = change.guestName,
-                guestId = change.target.id,
-                kind = change.kind,
-                phase = change.phase,
-                message = change.message,
-            ),
-        )
+        history.record(HistoryEntry.fromChange(change, at = now()))
         history.persist()
     }
 

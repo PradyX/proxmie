@@ -11,6 +11,7 @@ import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.ApiToken
+import com.prady.proxmie.domain.history.HistoryEntry
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.testing.FakeProxmoxTransport
@@ -42,6 +43,22 @@ private val NOW = Instant.parse("2026-11-03T12:00:00Z")
 private val TARGET = GuestTarget("conn-1", "pve1", GuestKind.vm, 100)
 private val DIGEST = "c".repeat(40)
 private const val TASK = "UPID:pve1:0000ABCD:00000001:00000002:resize:100:root@pam:"
+
+private fun trackedHistory(
+    phase: OperationPhase = OperationPhase.running,
+) = HistoryEntry.change(
+    id = "history-task",
+    at = NOW,
+    serverName = "Home lab",
+    guestName = "web",
+    guestId = 100,
+    kind = GuestChangeKind.grow,
+    phase = phase,
+    taskId = TASK,
+    targetNode = "pve1",
+    guestKind = GuestKind.vm,
+    connectionId = "conn-1",
+)
 
 private fun payload(
     config: Map<String, Any?> = mapOf(
@@ -142,7 +159,8 @@ class GuestConfigurationViewModelTest {
                 "status" to "stopped", "exitstatus" to "OK",
             )
         }
-        val vm = viewModel(transport, connected(transport))
+        val history = OperationHistoryStore()
+        val vm = viewModel(transport, connected(transport), history)
         vm.attach(TARGET, "web")
         advanceUntilIdle()
 
@@ -160,5 +178,59 @@ class GuestConfigurationViewModelTest {
         assertEquals(1, transport.changeCalls)
         assertEquals(OperationPhase.succeeded, vm.state.value.receipt?.phase)
         assertEquals(1, transport.changeTrackCalls)
+        val recorded = history.entries.value.single()
+        assertEquals(TASK, recorded.taskId)
+        assertEquals(TARGET, recorded.target)
+        assertEquals(GuestChangeKind.grow, recorded.changeKind)
+    }
+
+    @Test
+    fun aRunningHistoryTaskCanBeCheckedToSuccess() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = payload()
+            taskStatusPayload = mapOf(
+                "upid" to TASK, "node" to "pve1", "id" to 100, "type" to "resize",
+                "status" to "stopped", "exitstatus" to "OK",
+            )
+        }
+        val history = OperationHistoryStore()
+        val running = trackedHistory()
+        history.record(running)
+        val vm = viewModel(transport, connected(transport), history)
+        vm.attach(TARGET, "web")
+        advanceUntilIdle()
+
+        vm.checkHistory(running.id)
+        advanceUntilIdle()
+
+        assertEquals(1, transport.changeTrackCalls)
+        val checked = history.entries.value.single()
+        assertEquals(OperationPhase.succeeded, checked.phase)
+        assertEquals(null, checked.message)
+        assertEquals(null, vm.state.value.historyChecking)
+    }
+
+    @Test
+    fun anUncertainHistoryTaskCanBeMarkedReviewedWithoutAResend() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply { configurationPayload = payload() }
+        val history = OperationHistoryStore()
+        val uncertain = trackedHistory(OperationPhase.uncertain)
+        history.record(uncertain)
+        val vm = viewModel(transport, connected(transport), history)
+        vm.attach(TARGET, "web")
+        advanceUntilIdle()
+
+        vm.resolveHistory(uncertain.id)
+        advanceUntilIdle()
+
+        val resolved = history.entries.value.single()
+        assertEquals(OperationPhase.resolved, resolved.phase)
+        assertEquals(
+            "Reviewed in Proxmox by you; success was not verified.",
+            resolved.message,
+        )
+        assertEquals(0, transport.changeTrackCalls)
+        assertEquals(0, transport.changeCalls)
+        assertEquals(null, vm.state.value.historyFailure)
     }
 }

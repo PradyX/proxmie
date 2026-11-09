@@ -1,7 +1,10 @@
 package com.prady.proxmie.domain.history
 
+import com.prady.proxmie.domain.changes.GuestChange
 import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.operations.GuestAction
+import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
 import kotlin.time.Instant
 
@@ -9,6 +12,10 @@ import kotlin.time.Instant
  * One line in the history timeline: a guarded mutation this app submitted,
  * with the phase it actually ended in. `uncertain` stays `uncertain` here —
  * the timeline never rewrites a receipt it did not re-read.
+ *
+ * A guest change also keeps the live Proxmox task identity while it is still
+ * blocking. That lets the history card check the task later instead of
+ * offering a button with no server call behind it.
  */
 data class HistoryEntry(
     val id: String,
@@ -21,7 +28,34 @@ data class HistoryEntry(
     val message: String? = null,
     /** The guest's numeric id, as Flutter's change card displays it. */
     val guestId: Long? = null,
+    /** The Proxmox task receipt, present only when the server returned one. */
+    val taskId: String? = null,
+    val targetNode: String? = null,
+    val guestKind: GuestKind? = null,
+    val connectionId: String? = null,
+    val changeKind: GuestChangeKind? = null,
 ) {
+    /** Flutter's `blocks`: the record still reserves the guest until reviewed. */
+    val blocks: Boolean
+        get() = phase == OperationPhase.submitting ||
+            phase == OperationPhase.accepted ||
+            phase == OperationPhase.running ||
+            phase == OperationPhase.uncertain
+
+    /** The exact target needed to ask Proxmox for the task's status. */
+    val target: GuestTarget?
+        get() {
+            val node = targetNode ?: return null
+            val connection = connectionId ?: return null
+            val kind = guestKind ?: return null
+            val id = guestId ?: return null
+            return GuestTarget(connection, node, kind, id)
+        }
+
+    /** A check is offered only when every field for a real track call exists. */
+    val canCheck: Boolean
+        get() = blocks && taskId != null && target != null && changeKind != null
+
     companion object {
         fun power(
             id: String,
@@ -51,6 +85,10 @@ data class HistoryEntry(
             phase: OperationPhase,
             message: String? = null,
             guestId: Long? = null,
+            taskId: String? = null,
+            targetNode: String? = null,
+            guestKind: GuestKind? = null,
+            connectionId: String? = null,
         ) = HistoryEntry(
             id = id,
             at = at,
@@ -61,6 +99,31 @@ data class HistoryEntry(
             phase = phase,
             message = message,
             guestId = guestId,
+            taskId = taskId,
+            targetNode = targetNode,
+            guestKind = guestKind,
+            connectionId = connectionId,
+            changeKind = kind,
+        )
+
+        /** Keep every identity field the live receipt still has. */
+        fun fromChange(
+            source: GuestChange,
+            at: Instant = source.submittedAt,
+            message: String? = source.message,
+        ) = change(
+            id = source.id,
+            at = at,
+            serverName = source.serverName,
+            guestName = source.guestName,
+            kind = source.kind,
+            phase = source.phase,
+            message = message,
+            guestId = source.target.id,
+            taskId = source.taskId,
+            targetNode = source.target.node,
+            guestKind = source.target.kind,
+            connectionId = source.target.connectionId,
         )
 
         /** Clone, provisioning and other receipts without their own change kind. */

@@ -1,6 +1,8 @@
 package com.prady.proxmie.data.history
 
 import com.prady.proxmie.data.preferences.PreferenceStore
+import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.history.HistoryEntry
 import com.prady.proxmie.domain.history.HistorySection
 import com.prady.proxmie.domain.operations.OperationPhase
@@ -39,6 +41,18 @@ class OperationHistoryStore(
         }
     }
 
+    /** Updates a receipt without changing its place in the timeline. */
+    fun update(entry: HistoryEntry) {
+        _entries.update { current ->
+            val index = current.indexOfFirst { it.id == entry.id }
+            if (index < 0) {
+                current
+            } else {
+                current.toMutableList().also { it[index] = entry }
+            }
+        }
+    }
+
     fun clear() {
         _entries.value = emptyList()
     }
@@ -69,6 +83,15 @@ class OperationHistoryStore(
                     // Older rows wrote null messages as ""; both mean no message.
                     message = row.string("message")?.takeIf { it.isNotEmpty() },
                     guestId = (row["guestId"] as? JsonPrimitive)?.content?.toLongOrNull(),
+                    taskId = row.string("taskId"),
+                    targetNode = row.string("targetNode"),
+                    guestKind = row.string("guestKind")?.let { value ->
+                        enumValues<GuestKind>().firstOrNull { it.name == value }
+                    },
+                    connectionId = row.string("connectionId"),
+                    changeKind = row.string("changeKind")?.let { value ->
+                        enumValues<GuestChangeKind>().firstOrNull { it.name == value }
+                    },
                 )
             }.take(maxEntries)
         } catch (_: Exception) {
@@ -91,6 +114,11 @@ class OperationHistoryStore(
                     put("phase", JsonPrimitive(entry.phase.name))
                     entry.message?.let { put("message", JsonPrimitive(it)) }
                     entry.guestId?.let { put("guestId", JsonPrimitive(it)) }
+                    entry.taskId?.let { put("taskId", JsonPrimitive(it)) }
+                    entry.targetNode?.let { put("targetNode", JsonPrimitive(it)) }
+                    entry.guestKind?.let { put("guestKind", JsonPrimitive(it.name)) }
+                    entry.connectionId?.let { put("connectionId", JsonPrimitive(it)) }
+                    entry.changeKind?.let { put("changeKind", JsonPrimitive(it.name)) }
                 },
             )
         }

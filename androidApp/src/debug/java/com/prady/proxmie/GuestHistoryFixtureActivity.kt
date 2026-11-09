@@ -16,10 +16,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.history.HistoryEntry
 import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.presentation.screens.operations.GuestChangeHistory
@@ -65,7 +70,31 @@ class GuestHistoryFixtureActivity : ComponentActivity() {
                                     style = MaterialTheme.typography.titleLarge,
                                 )
                                 Spacer(Modifier.height(16.dp))
-                                GuestChangeHistory(records = fixtureRecords)
+                                var records by remember { mutableStateOf(fixtureRecords) }
+                                GuestChangeHistory(
+                                    records = records,
+                                    onCheck = { entry ->
+                                        records = records.map {
+                                            if (it.id == entry.id) {
+                                                it.copy(phase = OperationPhase.succeeded, message = null)
+                                            } else {
+                                                it
+                                            }
+                                        }
+                                    },
+                                    onResolve = { entry ->
+                                        records = records.map {
+                                            if (it.id == entry.id) {
+                                                it.copy(
+                                                    phase = OperationPhase.resolved,
+                                                    message = "Reviewed in Proxmox by you; success was not verified.",
+                                                )
+                                            } else {
+                                                it
+                                            }
+                                        }
+                                    },
+                                )
                                 Spacer(Modifier.weight(1f))
                                 Text(
                                     "Proxmie does not change guest permissions, hookscripts or " +
@@ -101,5 +130,24 @@ private val fixtureRecords = listOf(
         kind = GuestChangeKind.grow,
         phase = OperationPhase.running,
         message = "Applying the new total disk size.",
+        taskId = "UPID:pve1:0000ABCD:00000001:00000002:resize:101:root@pam:",
+        targetNode = "pve1",
+        guestKind = GuestKind.vm,
+        connectionId = "fixture",
+    ),
+    HistoryEntry.change(
+        id = "fixture-uncertain",
+        at = Instant.parse("2026-11-09T10:02:00Z"),
+        serverName = "Home lab",
+        guestName = "heimdall-dashboard",
+        guestId = 101,
+        kind = GuestChangeKind.snapshot,
+        phase = OperationPhase.uncertain,
+        message = "The outcome could not be confirmed. Reconnect and check again; " +
+            "the action will not be resent.",
+        taskId = "UPID:pve1:0000ABCD:00000001:00000003:qmsnapshot:101:root@pam:",
+        targetNode = "pve1",
+        guestKind = GuestKind.vm,
+        connectionId = "fixture",
     ),
 )

@@ -157,6 +157,8 @@ fun GuestConfigurationDialog(
                                 onDismissPending = viewModel::dismissPending,
                                 onDismissReceipt = viewModel::dismissReceipt,
                                 onRefresh = viewModel::load,
+                                onCheckHistory = viewModel::checkHistory,
+                                onResolveHistory = viewModel::resolveHistory,
                                 history = changeHistory,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -178,6 +180,8 @@ private fun GuestConfigurationContent(
     onDismissPending: () -> Unit,
     onDismissReceipt: () -> Unit,
     onRefresh: () -> Unit,
+    onCheckHistory: (String) -> Unit,
+    onResolveHistory: (String) -> Unit,
     history: List<HistoryEntry> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
@@ -478,7 +482,13 @@ private fun GuestConfigurationContent(
             ChangeReceipt(receipt, onDismiss = onDismissReceipt)
         }
 
-        GuestChangeHistory(records = history)
+        GuestChangeHistory(
+            records = history,
+            failure = state.historyFailure,
+            busy = state.busy,
+            onCheck = { onCheckHistory(it.id) },
+            onResolve = { onResolveHistory(it.id) },
+        )
 
         Spacer(Modifier.height(8.dp))
         Text(
@@ -504,14 +514,22 @@ private fun GuestConfigurationContent(
  * sheet. Flutter renders no heading and nothing at all when the filtered
  * ledger is empty, so neither does this.
  *
- * Flutter also renders Check and Mark reviewed controls for blocked or
- * uncertain records. The local ledger has no live task handle for those
- * actions, so this block leaves them out rather than shipping dead controls.
+ * Check is shown only when the receipt still carries the Proxmox task
+ * identity needed by [GuestChangesRepository.track]. Mark reviewed is the
+ * local acknowledgment Flutter also performs; neither control is decorative.
  */
 @Composable
-fun GuestChangeHistory(records: List<HistoryEntry>) {
-    if (records.isEmpty()) return
+fun GuestChangeHistory(
+    records: List<HistoryEntry>,
+    failure: String? = null,
+    busy: Boolean = false,
+    onCheck: (HistoryEntry) -> Unit,
+    onResolve: (HistoryEntry) -> Unit,
+) {
+    if (records.isEmpty() && failure == null) return
+    var resolving by remember { mutableStateOf<HistoryEntry?>(null) }
     Column(Modifier.fillMaxWidth()) {
+        failure?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         records.forEach { entry ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -546,9 +564,46 @@ fun GuestChangeHistory(records: List<HistoryEntry>) {
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
+                    if (entry.canCheck) {
+                        TextButton(
+                            onClick = { onCheck(entry) },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Check outcome") }
+                    }
+                    if (entry.phase == OperationPhase.uncertain) {
+                        TextButton(
+                            onClick = { resolving = entry },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Mark reviewed in Proxmox") }
+                    }
                 }
             }
         }
+    }
+    resolving?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { resolving = null },
+            title = { Text("Mark reviewed in Proxmox") },
+            text = {
+                Text(
+                    "Only continue after checking the guest and task in Proxmox. " +
+                        "This releases the local operation reservation; it does not confirm success.",
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        resolving = null
+                        onResolve(entry)
+                    },
+                ) { Text("Mark reviewed in Proxmox") }
+            },
+            dismissButton = {
+                TextButton(onClick = { resolving = null }) { Text("Cancel") }
+            },
+        )
     }
 }
 

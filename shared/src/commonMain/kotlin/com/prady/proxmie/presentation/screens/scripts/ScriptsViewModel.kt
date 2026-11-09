@@ -1010,11 +1010,9 @@ class ScriptsViewModel(
                 changes.submit(found.address, found.token, found.certificate, prepared)
             } catch (failure: GuestChangesRepository.SubmissionFailure) {
                 history.record(
-                    HistoryEntry.change(
-                        id = failure.change.id, at = failure.change.submittedAt,
-                        serverName = prepared.serverName, guestName = prepared.guestName,
-                        guestId = prepared.target.id,
-                        kind = prepared.kind, phase = failure.change.phase,
+                    HistoryEntry.fromChange(
+                        failure.change,
+                        at = failure.change.submittedAt,
                         message = failure.failure.message,
                     ),
                 )
@@ -1048,13 +1046,7 @@ class ScriptsViewModel(
                     phase = if (uncertain) OperationPhase.uncertain else OperationPhase.failed,
                     message = failure.message,
                 )
-                history.record(
-                    HistoryEntry.change(
-                        id = ended.id, at = now(), serverName = change.serverName,
-                        guestName = change.guestName, guestId = change.target.id,
-                        kind = change.kind, phase = ended.phase, message = ended.message,
-                    ),
-                )
+                history.record(HistoryEntry.fromChange(ended, at = now(), message = ended.message))
                 history.persist()
                 _state.update { it.copy(receipt = ended, failure = failure.message) }
                 return
@@ -1062,13 +1054,7 @@ class ScriptsViewModel(
             current = current.copy(phase = phase)
             _state.update { it.copy(receipt = current) }
             if (phase != OperationPhase.running && phase != OperationPhase.accepted) {
-                history.record(
-                    HistoryEntry.change(
-                        id = current.id, at = now(), serverName = change.serverName,
-                        guestName = change.guestName, guestId = change.target.id,
-                        kind = change.kind, phase = phase,
-                    ),
-                )
+                history.record(HistoryEntry.fromChange(current, at = now(), message = null))
                 history.persist()
                 if (change.kind == GuestChangeKind.snapshot ||
                     change.kind == GuestChangeKind.rollback

@@ -2,12 +2,14 @@ package com.prady.proxmie.data.history
 
 import com.prady.proxmie.data.preferences.PreferenceStore
 import com.prady.proxmie.domain.changes.GuestChangeKind
+import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.history.HistoryEntry
 import com.prady.proxmie.domain.history.HistorySection
 import com.prady.proxmie.domain.operations.GuestAction
 import com.prady.proxmie.domain.operations.OperationPhase
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 private val NOW = Instant.parse("2026-11-03T12:00:00Z")
@@ -117,6 +119,50 @@ class OperationHistoryStoreTest {
         val entry = second.entries.value.single()
         assertEquals(101L, entry.guestId)
         assertEquals(null, entry.message)
+    }
+
+    @Test
+    fun aLiveChangeHandleSurvivesARestartAndUpdatesInPlace() = kotlinx.coroutines.test.runTest {
+        val memory = MemoryPreferences()
+        val first = OperationHistoryStore(store = memory)
+        val live = HistoryEntry.change(
+            id = "live",
+            at = NOW,
+            serverName = "Home lab",
+            guestName = "web",
+            guestId = 101,
+            guestKind = GuestKind.vm,
+            connectionId = "conn-1",
+            targetNode = "pve1",
+            taskId = "UPID:pve1:0000ABCD:00000001:00000002:resize:101:root@pam:",
+            kind = GuestChangeKind.grow,
+            phase = OperationPhase.running,
+        )
+        first.record(live)
+        first.record(change("later", OperationPhase.succeeded))
+        first.persist()
+
+        val second = OperationHistoryStore(store = memory)
+        second.load()
+        val loaded = second.entries.value.single { it.id == "live" }
+        assertEquals(live.taskId, loaded.taskId)
+        assertEquals(101L, loaded.guestId)
+        assertEquals(GuestKind.vm, loaded.guestKind)
+        assertEquals("pve1", loaded.targetNode)
+        assertEquals("conn-1", loaded.connectionId)
+        assertEquals(GuestChangeKind.grow, loaded.changeKind)
+        assertTrue(loaded.canCheck)
+
+        second.update(loaded.copy(phase = OperationPhase.succeeded, message = null))
+        assertEquals(listOf("later", "live"), second.entries.value.map { it.id })
+        second.persist()
+
+        val third = OperationHistoryStore(store = memory)
+        third.load()
+        val checked = third.entries.value.single { it.id == "live" }
+        assertEquals(OperationPhase.succeeded, checked.phase)
+        assertEquals(null, checked.message)
+        assertTrue(!checked.canCheck)
     }
 
     @Test
