@@ -700,15 +700,23 @@ void main() {
           await go(tester, route);
           expect(tester.takeException(), isNull, reason: '$brightness $route');
           if (route == '/guests') {
+            // At 200% text the three actions stack in reading order so every
+            // full label gets a full-width line.
+            final activity = find.byKey(const Key('guest-activity'));
+            final reuse = find.byKey(const Key('reuse-guest'));
             final create = find.byKey(const Key('create-guest'));
-            for (final key in ['reuse-guest', 'guest-activity']) {
+            expect(
+              tester.getTopLeft(reuse).dy,
+              greaterThan(tester.getTopLeft(activity).dy),
+            );
+            expect(
+              tester.getTopLeft(create).dy,
+              greaterThan(tester.getTopLeft(reuse).dy),
+            );
+            for (final action in [reuse, create]) {
               expect(
-                tester.getTopLeft(find.byKey(Key(key))).dy,
-                tester.getTopLeft(create).dy,
-              );
-              expect(
-                tester.getSize(find.byKey(Key(key))),
-                tester.getSize(create),
+                tester.getSize(action).width,
+                tester.getSize(activity).width,
               );
             }
             expect(find.text('Create a VM or LXC'), findsOneWidget);

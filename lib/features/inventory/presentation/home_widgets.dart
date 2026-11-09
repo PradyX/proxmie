@@ -261,12 +261,15 @@ class HomeHeading extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            _greeting(),
-            key: const Key('service-canvas-heading'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: design.display,
+          MediaQuery.withClampedTextScaling(
+            // The display greeting is already large; let it reach two readable
+            // lines on a narrow phone instead of splitting a word at 200%.
+            maxScaleFactor: 1.4,
+            child: Text(
+              _greeting(),
+              key: const Key('service-canvas-heading'),
+              style: design.display,
+            ),
           ),
           const SizedBox(height: 8),
           Wrap(

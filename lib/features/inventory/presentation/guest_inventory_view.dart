@@ -26,6 +26,7 @@ class GuestInventoryHeader extends ConsumerWidget {
         final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
         final wide = constraints.maxWidth >= 980 * scale;
         final compactTitle = constraints.maxWidth < 550 * scale;
+        final stackActions = scale > 1.3 || constraints.maxWidth < 360 * scale;
         final title = Text(
           t.guestInventory.title,
           key: const Key('guest-inventory-heading'),
@@ -57,7 +58,9 @@ class GuestInventoryHeader extends ConsumerWidget {
             ],
           ],
         );
-        final actions = data == null ? null : _GuestActionBar(compact: wide);
+        final actions = data == null
+            ? null
+            : _GuestActionBar(compact: wide, stacked: stackActions);
         return Padding(
           padding: EdgeInsets.only(bottom: design.isRack ? 18 : 16),
           child: Column(
@@ -141,9 +144,10 @@ class _GuestSummaryLine extends StatelessWidget {
 }
 
 class _GuestActionBar extends StatelessWidget {
-  const _GuestActionBar({required this.compact});
+  const _GuestActionBar({required this.compact, required this.stacked});
 
   final bool compact;
+  final bool stacked;
 
   @override
   Widget build(BuildContext context) {
@@ -197,7 +201,7 @@ class _GuestActionBar extends StatelessWidget {
         Flexible(
           child: Text(
             label,
-            maxLines: compact ? 1 : 2,
+            maxLines: compact || stacked ? 1 : 2,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
           ),
@@ -205,50 +209,61 @@ class _GuestActionBar extends StatelessWidget {
       ],
     );
 
-    Widget slot(Widget button) => compact
-        ? SizedBox(width: width, height: height, child: button)
-        : Expanded(child: button);
+    Widget slot(Widget button) {
+      if (stacked) return SizedBox(width: double.infinity, child: button);
+      if (compact) return SizedBox(width: width, height: height, child: button);
+      return Expanded(child: button);
+    }
 
+    final buttons = [
+      slot(
+        TextButton(
+          key: const Key('guest-activity'),
+          onPressed: () => context.push('/guests/activity'),
+          style: styleFor(foreground: design.inkMuted),
+          child: child(Icons.history, t.guestReuse.activity),
+        ),
+      ),
+      slot(
+        OutlinedButton(
+          key: const Key('reuse-guest'),
+          onPressed: () => context.push('/guests/clone'),
+          style: styleFor(
+            foreground: design.ink,
+            side: BorderSide(color: design.hairline),
+          ),
+          child: child(Icons.copy_all, t.guestInventory.reuseTemplate),
+        ),
+      ),
+      slot(
+        FilledButton(
+          key: const Key('create-guest'),
+          onPressed: () => context.push('/guests/create'),
+          style: styleFor(
+            foreground: rack ? design.onSignal : design.onInkTile,
+            background: rack ? design.signal : design.inkTile,
+          ),
+          child: child(
+            Icons.add,
+            t.guestInventory.createGuest,
+            iconColor: rack ? design.onSignal : design.signal,
+          ),
+        ),
+      ),
+    ];
+
+    if (stacked) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: buttons,
+      );
+    }
     return IntrinsicHeight(
       child: Row(
         spacing: 8,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          slot(
-            TextButton(
-              key: const Key('guest-activity'),
-              onPressed: () => context.push('/guests/activity'),
-              style: styleFor(foreground: design.inkMuted),
-              child: child(Icons.history, t.guestReuse.activity),
-            ),
-          ),
-          slot(
-            OutlinedButton(
-              key: const Key('reuse-guest'),
-              onPressed: () => context.push('/guests/clone'),
-              style: styleFor(
-                foreground: design.ink,
-                side: BorderSide(color: design.hairline),
-              ),
-              child: child(Icons.copy_all, t.guestInventory.reuseTemplate),
-            ),
-          ),
-          slot(
-            FilledButton(
-              key: const Key('create-guest'),
-              onPressed: () => context.push('/guests/create'),
-              style: styleFor(
-                foreground: rack ? design.onSignal : design.onInkTile,
-                background: rack ? design.signal : design.inkTile,
-              ),
-              child: child(
-                Icons.add,
-                t.guestInventory.createGuest,
-                iconColor: rack ? design.onSignal : design.signal,
-              ),
-            ),
-          ),
-        ],
+        children: buttons,
       ),
     );
   }
