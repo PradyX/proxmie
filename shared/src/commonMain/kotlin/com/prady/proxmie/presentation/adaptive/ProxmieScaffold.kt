@@ -28,12 +28,17 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.min
 import com.prady.proxmie.domain.connections.LiveConnectionState
 import com.prady.proxmie.domain.inventory.ResourceRefreshState
 import com.prady.proxmie.presentation.navigation.ProxmoxDestination
@@ -129,7 +134,33 @@ private fun ShellFrame(
                         selected = destination == selected,
                         onClick = { onSelect(destination) },
                         icon = { RailIcon(destination.glyph, size = 22.dp) },
-                        label = { Text(destination.label) },
+                        label = {
+                            val density = LocalDensity.current
+                            CompositionLocalProvider(
+                                // Keep all five navigation labels whole at large
+                                // text sizes; the page content still scales fully.
+                                LocalDensity provides Density(
+                                    density = density.density,
+                                    fontScale = min(density.fontScale, 1.5f),
+                                ),
+                            ) {
+                                Text(
+                                    // The full roster name only fits the labelled rail;
+                                    // the phone bar keeps every destination on one line.
+                                    if (destination == ProxmoxDestination.Guests) {
+                                        "Guests"
+                                    } else {
+                                        destination.label
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
                     )
                 }
             }

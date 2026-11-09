@@ -244,14 +244,16 @@ fun GuestsContent(
                         icon = GuestActionGlyph.Activity,
                     )
                     GuestBandAction(
-                        label = "Reuse Template",
+                        label = if (compact) "Reuse" else "Reuse Template",
+                        contentDescription = "Reuse Template",
                         onClick = onReuseTemplate,
                         modifier = Modifier.weight(1f),
                         outlined = true,
                         icon = GuestActionGlyph.Reuse,
                     )
                     GuestBandAction(
-                        label = "+ Create a VM or LXC",
+                        label = if (compact) "Create" else "+ Create a VM or LXC",
+                        contentDescription = "Create a VM or LXC",
                         onClick = onCreateGuest,
                         modifier = Modifier.weight(1f),
                         filled = true,
@@ -477,12 +479,16 @@ private fun GuestBandAction(
     outlined: Boolean = false,
     filled: Boolean = false,
     icon: GuestActionGlyph? = null,
+    contentDescription: String? = null,
 ) {
     val design = homeDesign()
     val shape = RoundedCornerShape(3.dp)
     var control = modifier.height(40.dp).clip(shape)
     if (filled) control = control.background(design.signal)
     if (outlined) control = control.border(1.dp, design.hairline, shape)
+    if (contentDescription != null) {
+        control = control.semantics { this.contentDescription = contentDescription }
+    }
     Box(
         control.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
