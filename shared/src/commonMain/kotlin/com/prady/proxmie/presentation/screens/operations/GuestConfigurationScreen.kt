@@ -500,46 +500,50 @@ private fun GuestConfigurationContent(
 
 /**
  * Flutter's `GuestChangeRecords` block at the bottom of the configuration
- * sheet. The ledger is local and filtered by this guest and server; it never
- * invents a server-side outcome it did not record.
+ * sheet. Flutter renders no heading and nothing at all when the filtered
+ * ledger is empty, so neither does this.
  */
 @Composable
 private fun GuestChangeHistory(records: List<HistoryEntry>) {
-    Column(
-        Modifier.fillMaxWidth().padding(top = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("Change history", style = MaterialTheme.typography.titleMedium)
-        if (records.isEmpty()) {
-            Text(
-                "No configuration changes have been recorded on this device for this guest yet.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            return
-        }
+    if (records.isEmpty()) return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         records.forEach { entry ->
             Card(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(entry.guestName, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "${entry.summary} · ${entry.phase.name}",
-                        style = MaterialTheme.typography.titleSmall,
+                        "${historyActionLabel(entry.summary)} · ${entry.phase.name}",
+                        style = MaterialTheme.typography.bodyMedium,
                     )
-                    Text(
-                        entry.at.toString().replace('T', ' ').take(16) + " UTC",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    entry.message?.takeIf { it.isNotBlank() }?.let { message ->
-                        Text(message, style = MaterialTheme.typography.bodySmall)
+                    entry.message?.let { message ->
+                        Text(message, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (entry.phase == OperationPhase.accepted || entry.phase == OperationPhase.running) {
+                        Text(
+                            "Accepted by the server. Waiting for the verified result.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    if (entry.phase == OperationPhase.succeeded && entry.message == null) {
+                        Text(
+                            "Verified by server readback.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                 }
             }
         }
     }
+}
+
+/** Flutter's `changeLabel` copy for the action line in a change record. */
+private fun historyActionLabel(summary: String): String = when (summary) {
+    "Edit configuration" -> "Save configuration"
+    "Grow disk" -> "Grow guest disk"
+    "Take snapshot" -> "Create snapshot"
+    "Roll back" -> "Roll back to snapshot"
+    else -> summary
 }
 
 @Composable
