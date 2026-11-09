@@ -426,12 +426,10 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 SettingsScreen(
                     onEditServer = { navigation.send(NavigationEvent.OpenConnections) },
                     onDisconnect = { navigation.send(NavigationEvent.ResetToConnections) },
-                    onNotifications = { navigation.send(NavigationEvent.OpenNotifications) },
                     onAlertPreferences = {
                         navigation.send(NavigationEvent.OpenNotificationPreferences)
                     },
                     onObserverSetup = { navigation.send(NavigationEvent.OpenObserverSetup) },
-                    onServices = { navigation.send(NavigationEvent.OpenServices) },
                     onLicences = { navigation.send(NavigationEvent.OpenLicences) },
                 )
             }
