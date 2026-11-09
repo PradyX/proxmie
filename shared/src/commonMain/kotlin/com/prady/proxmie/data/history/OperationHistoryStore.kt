@@ -3,6 +3,7 @@ package com.prady.proxmie.data.history
 import com.prady.proxmie.data.preferences.PreferenceStore
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.companion.GuestKind
+import com.prady.proxmie.domain.history.ChangeCheckVerdict
 import com.prady.proxmie.domain.history.HistoryEntry
 import com.prady.proxmie.domain.history.HistorySection
 import com.prady.proxmie.domain.operations.OperationPhase
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
@@ -92,6 +94,11 @@ class OperationHistoryStore(
                     changeKind = row.string("changeKind")?.let { value ->
                         enumValues<GuestChangeKind>().firstOrNull { it.name == value }
                     },
+                    expected = (row["expected"] as? JsonObject)
+                        ?.entries?.associate { it.key to it.value.toAny() }.orEmpty(),
+                    checkVerdict = row.string("checkVerdict")?.let { value ->
+                        enumValues<ChangeCheckVerdict>().firstOrNull { it.name == value }
+                    },
                 )
             }.take(maxEntries)
         } catch (_: Exception) {
@@ -119,6 +126,10 @@ class OperationHistoryStore(
                     entry.guestKind?.let { put("guestKind", JsonPrimitive(it.name)) }
                     entry.connectionId?.let { put("connectionId", JsonPrimitive(it)) }
                     entry.changeKind?.let { put("changeKind", JsonPrimitive(it.name)) }
+                    if (entry.expected.isNotEmpty()) {
+                        put("expected", expectedJson(entry.expected))
+                    }
+                    entry.checkVerdict?.let { put("checkVerdict", JsonPrimitive(it.name)) }
                 },
             )
         }
@@ -127,6 +138,31 @@ class OperationHistoryStore(
 
     private fun JsonObject.string(key: String): String? =
         (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+    private fun expectedJson(values: Map<String, Any?>): JsonObject =
+        JsonObject(values.mapValues { (_, value) -> anyJson(value) })
+
+    private fun anyJson(value: Any?): JsonElement = when (value) {
+        null -> JsonNull
+        is Boolean -> JsonPrimitive(value)
+        is Number -> JsonPrimitive(value)
+        is String -> JsonPrimitive(value)
+        is Map<*, *> -> JsonObject(
+            value.entries.associate { (key, nested) -> key.toString() to anyJson(nested) },
+        )
+        is List<*> -> JsonArray(value.map { anyJson(it) })
+        else -> JsonPrimitive(value.toString())
+    }
+
+    private fun JsonElement.toAny(): Any? = when (this) {
+        is JsonNull -> null
+        is JsonObject -> entries.associate { it.key to it.value.toAny() }
+        is JsonArray -> map { it.toAny() }
+        is JsonPrimitive -> if (isString) content else content.toLongOrNull()
+            ?: content.toDoubleOrNull()
+            ?: content.toBooleanStrictOrNull()
+            ?: content
+    }
 
     companion object {
         const val Key = "history.v1"

@@ -11,6 +11,8 @@ import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.ApiToken
+import com.prady.proxmie.domain.history.ChangeCheckCopy
+import com.prady.proxmie.domain.history.ChangeCheckVerdict
 import com.prady.proxmie.domain.history.HistoryEntry
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
@@ -46,6 +48,8 @@ private const val TASK = "UPID:pve1:0000ABCD:00000001:00000002:resize:100:root@p
 
 private fun trackedHistory(
     phase: OperationPhase = OperationPhase.running,
+    expected: Map<String, Any?> = mapOf("disk" to "scsi0", "size" to "32G"),
+    connectionId: String = "conn-1",
 ) = HistoryEntry.change(
     id = "history-task",
     at = NOW,
@@ -57,7 +61,8 @@ private fun trackedHistory(
     taskId = TASK,
     targetNode = "pve1",
     guestKind = GuestKind.vm,
-    connectionId = "conn-1",
+    connectionId = connectionId,
+    expected = expected,
 )
 
 private fun payload(
@@ -182,10 +187,11 @@ class GuestConfigurationViewModelTest {
         assertEquals(TASK, recorded.taskId)
         assertEquals(TARGET, recorded.target)
         assertEquals(GuestChangeKind.grow, recorded.changeKind)
+        assertEquals(mapOf("disk" to "scsi0", "size" to "64G"), recorded.expected)
     }
 
     @Test
-    fun aRunningHistoryTaskCanBeCheckedToSuccess() = runTest(dispatcher) {
+    fun aRunningHistoryTaskIsAppliedOnlyAfterTheReadbackMatches() = runTest(dispatcher) {
         val transport = FakeProxmoxTransport().apply {
             configurationPayload = payload()
             taskStatusPayload = mapOf(
@@ -193,10 +199,11 @@ class GuestConfigurationViewModelTest {
                 "status" to "stopped", "exitstatus" to "OK",
             )
         }
+        val live = connected(transport)
         val history = OperationHistoryStore()
-        val running = trackedHistory()
+        val running = trackedHistory(connectionId = live.state.value.saved!!.id)
         history.record(running)
-        val vm = viewModel(transport, connected(transport), history)
+        val vm = viewModel(transport, live, history)
         vm.attach(TARGET, "web")
         advanceUntilIdle()
 
@@ -204,10 +211,197 @@ class GuestConfigurationViewModelTest {
         advanceUntilIdle()
 
         assertEquals(1, transport.changeTrackCalls)
+        assertEquals(2, transport.guestConfigurationCalls)
         val checked = history.entries.value.single()
         assertEquals(OperationPhase.succeeded, checked.phase)
-        assertEquals(null, checked.message)
+        assertEquals(ChangeCheckVerdict.applied, checked.checkVerdict)
+        assertEquals(ChangeCheckCopy.applied, checked.message)
         assertEquals(null, vm.state.value.historyChecking)
+        assertEquals(null, vm.state.value.historyFailure)
+    }
+
+    @Test
+    fun aSucceededTaskWithADifferentBodyIsNotApplied() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = payload()
+            taskStatusPayload = mapOf(
+                "upid" to TASK, "node" to "pve1", "id" to 100, "type" to "resize",
+                "status" to "stopped", "exitstatus" to "OK",
+            )
+        }
+        val live = connected(transport)
+        val history = OperationHistoryStore()
+        val running = trackedHistory(
+            expected = mapOf("disk" to "scsi0", "size" to "64G"),
+            connectionId = live.state.value.saved!!.id,
+        )
+        history.record(running)
+        val vm = viewModel(transport, live, history)
+        vm.attach(TARGET, "web")
+        advanceUntilIdle()
+
+        vm.checkHistory(running.id)
+        advanceUntilIdle()
+
+        val checked = history.entries.value.single()
+        assertEquals(OperationPhase.uncertain, checked.phase)
+        assertEquals(ChangeCheckVerdict.mismatch, checked.checkVerdict)
+        assertEquals(ChangeCheckCopy.mismatch, checked.message)
+        assertEquals(null, vm.state.value.historyChecking)
+    }
+
+    @Test
+    fun aSucceededTaskForAnotherGuestIsNotApplied() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = payload()
+            taskStatusPayload = mapOf(
+                "upid" to TASK, "node" to "pve1", "id" to 100, "type" to "resize",
+                "status" to "stopped", "exitstatus" to "OK",
+            )
+        }
+        val live = connected(transport)
+        val history = OperationHistoryStore()
+        val running = trackedHistory(connectionId = live.state.value.saved!!.id)
+        history.record(running)
+        val vm = viewModel(transport, live, history)
+        vm.attach(TARGET, "web")
+        advanceUntilIdle()
+        transport.configurationPayload = payload().toMutableMap().apply {
+            put(
+                "current",
+                mapOf("vmid" to 999, "status" to "stopped", "name" to "web"),
+            )
+        }
+
+        vm.checkHistory(running.id)
+        advanceUntilIdle()
+
+        val checked = history.entries.value.single()
+        assertEquals(OperationPhase.uncertain, checked.phase)
+        assertEquals(ChangeCheckVerdict.mismatch, checked.checkVerdict)
+        assertEquals(ChangeCheckCopy.mismatch, checked.message)
+        assertEquals(null, vm.state.value.historyChecking)
+    }
+
+    @Test
+    fun aSucceededTaskWithAnUnreadableBodyIsNotApplied() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = null
+            taskStatusPayload = mapOf(
+                "upid" to TASK, "node" to "pve1", "id" to 100, "type" to "resize",
+                "status" to "stopped", "exitstatus" to "OK",
+            )
+        }
+        val live = connected(transport)
+        val history = OperationHistoryStore()
+        val running = trackedHistory(connectionId = live.state.value.saved!!.id)
+        history.record(running)
+        val vm = viewModel(transport, live, history)
+        vm.attach(TARGET, "web")
+        advanceUntilIdle()
+
+        vm.checkHistory(running.id)
+        advanceUntilIdle()
+
+        val checked = history.entries.value.single()
+        assertEquals(OperationPhase.uncertain, checked.phase)
+        assertEquals(ChangeCheckVerdict.unconfirmed, checked.checkVerdict)
+        assertEquals(ChangeCheckCopy.unreadable, checked.message)
+        assertEquals(null, vm.state.value.historyChecking)
+    }
+
+    @Test
+    fun aSucceededTaskWithoutAStoredBodyIsUnconfirmed() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = payload()
+            taskStatusPayload = mapOf(
+                "upid" to TASK, "node" to "pve1", "id" to 100, "type" to "resize",
+                "status" to "stopped", "exitstatus" to "OK",
+            )
+        }
+        val live = connected(transport)
+        val history = OperationHistoryStore()
+        val running = trackedHistory(
+            expected = emptyMap(),
+            connectionId = live.state.value.saved!!.id,
+        )
+        history.record(running)
+        val vm = viewModel(transport, live, history)
+        vm.attach(TARGET, "web")
+        advanceUntilIdle()
+
+        vm.checkHistory(running.id)
+        advanceUntilIdle()
+
+        val checked = history.entries.value.single()
+        assertEquals(OperationPhase.uncertain, checked.phase)
+        assertEquals(ChangeCheckVerdict.unconfirmed, checked.checkVerdict)
+        assertEquals(ChangeCheckCopy.noExpected, checked.message)
+        assertEquals(1, transport.changeTrackCalls)
+        assertEquals(1, transport.guestConfigurationCalls)
+    }
+
+    @Test
+    fun aTasklessRecordHasNoCheckControl() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply { configurationPayload = payload() }
+        val live = connected(transport)
+        val history = OperationHistoryStore()
+        val taskless = HistoryEntry.change(
+            id = "history-taskless",
+            at = NOW,
+            serverName = "Home lab",
+            guestName = "web",
+            guestId = 100,
+            kind = GuestChangeKind.edit,
+            phase = OperationPhase.uncertain,
+            targetNode = "pve1",
+            guestKind = GuestKind.vm,
+            connectionId = live.state.value.saved!!.id,
+            expected = mapOf("tags" to "prod"),
+        )
+        history.record(taskless)
+        val vm = viewModel(transport, live, history)
+        vm.attach(TARGET, "web")
+        advanceUntilIdle()
+
+        assertEquals(false, taskless.canCheck)
+        vm.checkHistory(taskless.id)
+        advanceUntilIdle()
+
+        assertEquals(0, transport.changeTrackCalls)
+        assertEquals(OperationPhase.uncertain, history.entries.value.single().phase)
+        assertEquals(null, history.entries.value.single().checkVerdict)
+    }
+
+    @Test
+    fun anInactiveSavedConnectionIsNotCheckedAgainstTheCurrentServer() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = payload()
+            taskStatusPayload = mapOf(
+                "upid" to TASK, "node" to "pve1", "id" to 100, "type" to "resize",
+                "status" to "stopped", "exitstatus" to "OK",
+            )
+        }
+        val live = connected(transport)
+        val history = OperationHistoryStore()
+        val running = trackedHistory(connectionId = "server-00000000000000000000000000000000")
+        history.record(running)
+        val vm = viewModel(transport, live, history)
+        vm.attach(TARGET, "web")
+        advanceUntilIdle()
+
+        vm.checkHistory(running.id)
+        advanceUntilIdle()
+
+        assertEquals(0, transport.changeTrackCalls)
+        val checked = history.entries.value.single()
+        assertEquals(OperationPhase.uncertain, checked.phase)
+        assertEquals(ChangeCheckVerdict.unconfirmed, checked.checkVerdict)
+        assertEquals(ChangeCheckCopy.connectionMismatch, checked.message)
+        assertEquals(
+            "Reconnect the saved connection before checking this change.",
+            vm.state.value.historyFailure,
+        )
     }
 
     @Test

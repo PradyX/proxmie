@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.companion.GuestKind
+import com.prady.proxmie.domain.history.ChangeCheckCopy
+import com.prady.proxmie.domain.history.ChangeCheckVerdict
 import com.prady.proxmie.domain.history.HistoryEntry
 import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.presentation.screens.operations.GuestChangeHistory
@@ -58,12 +62,14 @@ class GuestHistoryFixtureActivity : ComponentActivity() {
                             tonalElevation = 6.dp,
                         ) {
                             Column(
-                                Modifier.padding(
-                                    start = 20.dp,
-                                    top = 8.dp,
-                                    end = 20.dp,
-                                    bottom = 18.dp,
-                                ),
+                                Modifier
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(
+                                        start = 20.dp,
+                                        top = 8.dp,
+                                        end = 20.dp,
+                                        bottom = 18.dp,
+                                    ),
                             ) {
                                 Text(
                                     "Configuration",
@@ -75,10 +81,23 @@ class GuestHistoryFixtureActivity : ComponentActivity() {
                                     records = records,
                                     onCheck = { entry ->
                                         records = records.map {
-                                            if (it.id == entry.id) {
-                                                it.copy(phase = OperationPhase.succeeded, message = null)
-                                            } else {
-                                                it
+                                            if (it.id != entry.id) return@map it
+                                            when (entry.id) {
+                                                "fixture-readback-mismatch" -> it.copy(
+                                                    phase = OperationPhase.uncertain,
+                                                    message = ChangeCheckCopy.mismatch,
+                                                    checkVerdict = ChangeCheckVerdict.mismatch,
+                                                )
+                                                "fixture-readback-unreadable" -> it.copy(
+                                                    phase = OperationPhase.uncertain,
+                                                    message = ChangeCheckCopy.unreadable,
+                                                    checkVerdict = ChangeCheckVerdict.unconfirmed,
+                                                )
+                                                else -> it.copy(
+                                                    phase = OperationPhase.succeeded,
+                                                    message = ChangeCheckCopy.applied,
+                                                    checkVerdict = ChangeCheckVerdict.applied,
+                                                )
                                             }
                                         }
                                     },
@@ -95,7 +114,7 @@ class GuestHistoryFixtureActivity : ComponentActivity() {
                                         }
                                     },
                                 )
-                                Spacer(Modifier.weight(1f))
+                                Spacer(Modifier.height(16.dp))
                                 Text(
                                     "Proxmie does not change guest permissions, hookscripts or " +
                                         "hardware this build cannot validate.",
@@ -134,6 +153,7 @@ private val fixtureRecords = listOf(
         targetNode = "pve1",
         guestKind = GuestKind.vm,
         connectionId = "fixture",
+        expected = mapOf("disk" to "scsi0", "size" to "64G"),
     ),
     HistoryEntry.change(
         id = "fixture-uncertain",
@@ -149,5 +169,36 @@ private val fixtureRecords = listOf(
         targetNode = "pve1",
         guestKind = GuestKind.vm,
         connectionId = "fixture",
+        expected = mapOf("snapname" to "before-upgrade"),
+    ),
+    HistoryEntry.change(
+        id = "fixture-readback-mismatch",
+        at = Instant.parse("2026-11-09T10:03:00Z"),
+        serverName = "Home lab",
+        guestName = "heimdall-dashboard",
+        guestId = 101,
+        kind = GuestChangeKind.grow,
+        phase = OperationPhase.running,
+        message = "Applying the new total disk size.",
+        taskId = "UPID:pve1:0000ABCD:00000001:00000004:resize:101:root@pam:",
+        targetNode = "pve1",
+        guestKind = GuestKind.vm,
+        connectionId = "fixture",
+        expected = mapOf("disk" to "scsi0", "size" to "64G"),
+    ),
+    HistoryEntry.change(
+        id = "fixture-readback-unreadable",
+        at = Instant.parse("2026-11-09T10:04:00Z"),
+        serverName = "Home lab",
+        guestName = "heimdall-dashboard",
+        guestId = 101,
+        kind = GuestChangeKind.edit,
+        phase = OperationPhase.running,
+        message = "Applying the new configuration.",
+        taskId = "UPID:pve1:0000ABCD:00000001:00000005:config:101:root@pam:",
+        targetNode = "pve1",
+        guestKind = GuestKind.vm,
+        connectionId = "fixture",
+        expected = mapOf("tags" to "prod"),
     ),
 )

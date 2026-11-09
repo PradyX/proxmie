@@ -34,6 +34,10 @@ data class HistoryEntry(
     val guestKind: GuestKind? = null,
     val connectionId: String? = null,
     val changeKind: GuestChangeKind? = null,
+    /** The reviewed request body, without its digest, for a fresh readback. */
+    val expected: Map<String, Any?> = emptyMap(),
+    /** The last readback verdict; null until a check has produced one. */
+    val checkVerdict: ChangeCheckVerdict? = null,
 ) {
     /** Flutter's `blocks`: the record still reserves the guest until reviewed. */
     val blocks: Boolean
@@ -52,7 +56,11 @@ data class HistoryEntry(
             return GuestTarget(connection, node, kind, id)
         }
 
-    /** A check is offered only when every field for a real track call exists. */
+    /**
+     * A check is offered only when every field for a real track call exists.
+     * A missing reviewed body still allows the task check, but its verdict is
+     * deliberately unconfirmed rather than applied.
+     */
     val canCheck: Boolean
         get() = blocks && taskId != null && target != null && changeKind != null
 
@@ -89,6 +97,8 @@ data class HistoryEntry(
             targetNode: String? = null,
             guestKind: GuestKind? = null,
             connectionId: String? = null,
+            expected: Map<String, Any?> = emptyMap(),
+            checkVerdict: ChangeCheckVerdict? = null,
         ) = HistoryEntry(
             id = id,
             at = at,
@@ -104,6 +114,8 @@ data class HistoryEntry(
             guestKind = guestKind,
             connectionId = connectionId,
             changeKind = kind,
+            expected = expected,
+            checkVerdict = checkVerdict,
         )
 
         /** Keep every identity field the live receipt still has. */
@@ -124,6 +136,7 @@ data class HistoryEntry(
             targetNode = source.target.node,
             guestKind = source.target.kind,
             connectionId = source.target.connectionId,
+            expected = source.expected,
         )
 
         /** Clone, provisioning and other receipts without their own change kind. */

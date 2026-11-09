@@ -13,7 +13,10 @@ import com.prady.proxmie.domain.changes.PreparedGuestChange
 import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.connections.ConnectionProblem
 import com.prady.proxmie.domain.connections.ConnectionVerification
+import com.prady.proxmie.domain.history.ChangeCheckCopy
+import com.prady.proxmie.domain.history.ChangeCheckVerdict
 import com.prady.proxmie.domain.history.HistoryEntry
+import com.prady.proxmie.domain.history.readbackVerdict
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
 import kotlinx.coroutines.CancellationException
@@ -293,8 +296,9 @@ class GuestConfigurationViewModel(
     }
 
     /**
-     * Re-reads a persisted change task. This is the same `track` path used by
-     * the live receipt, so the card only offers Check when that call is real.
+     * Re-reads a persisted change task, then reads the guest back and compares
+     * the reviewed body. A successful task alone is never reported as applied.
+     * The persisted connection, node and guest kind are used for both reads.
      */
     fun checkHistory(entryId: String) {
         val entry = history.entries.value.firstOrNull { it.id == entryId } ?: return
@@ -303,9 +307,15 @@ class GuestConfigurationViewModel(
         val kind = entry.changeKind ?: return
         val taskId = entry.taskId ?: return
         val found = context()
-        if (found == null) {
-            _state.update {
-                it.copy(historyFailure = "Reconnect to this server before checking this change.")
+        if (found == null || found.saved.id != entry.connectionId) {
+            viewModelScope.launch {
+                completeCheck(
+                    entry = entry,
+                    phase = OperationPhase.uncertain,
+                    message = ChangeCheckCopy.connectionMismatch,
+                    verdict = ChangeCheckVerdict.unconfirmed,
+                    failure = "Reconnect the saved connection before checking this change.",
+                )
             }
             return
         }
@@ -326,63 +336,123 @@ class GuestConfigurationViewModel(
                         submittedAt = entry.at,
                         fingerprint = "",
                         routes = emptyList(),
+                        expected = entry.expected,
                         taskId = taskId,
                         message = entry.message,
                     ),
                 )
             } catch (failure: ConnectionFailure) {
-                val uncertain = entry.copy(
+                completeCheck(
+                    entry = entry,
                     phase = OperationPhase.uncertain,
                     message = "The outcome could not be confirmed. Reconnect and check again; " +
                         "the action will not be resent.",
+                    verdict = ChangeCheckVerdict.unconfirmed,
+                    failure = failure.message,
                 )
-                history.update(uncertain)
-                history.persist()
-                _state.update {
-                    it.copy(historyChecking = null, historyFailure = failure.message)
-                }
                 return@launch
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                val uncertain = entry.copy(
+                completeCheck(
+                    entry = entry,
                     phase = OperationPhase.uncertain,
                     message = "The outcome could not be confirmed. Reconnect and check again; " +
                         "the action will not be resent.",
+                    verdict = ChangeCheckVerdict.unconfirmed,
+                    failure = "The task outcome could not be read. Check it again.",
                 )
-                history.update(uncertain)
-                history.persist()
-                _state.update {
-                    it.copy(
-                        historyChecking = null,
-                        historyFailure = "The task outcome could not be read. Check it again.",
-                    )
-                }
                 return@launch
             }
-            val message = when (phase) {
-                OperationPhase.succeeded -> null
-                OperationPhase.failed -> "The server task failed. Inspect Proxmox for details."
-                OperationPhase.uncertain ->
-                    "The outcome could not be confirmed. Reconnect and check again; " +
-                        "the action will not be resent."
-                else -> entry.message
-            }
-            val checked = entry.copy(phase = phase, message = message)
-            history.update(checked)
-            history.persist()
-            _state.update { state ->
-                state.copy(
-                    historyChecking = null,
-                    receipt = state.receipt?.let { current ->
-                        if (current.id == entry.id) {
-                            current.copy(phase = phase, message = message)
-                        } else {
-                            current
-                        }
+            if (phase != OperationPhase.succeeded) {
+                completeCheck(
+                    entry = entry,
+                    phase = phase,
+                    message = when (phase) {
+                        OperationPhase.failed ->
+                            "The server task failed. Inspect Proxmox for details."
+                        OperationPhase.uncertain ->
+                            "The outcome could not be confirmed. Reconnect and check again; " +
+                                "the action will not be resent."
+                        else -> entry.message
+                    },
+                    verdict = if (phase == OperationPhase.uncertain) {
+                        ChangeCheckVerdict.unconfirmed
+                    } else {
+                        null
                     },
                 )
+                return@launch
             }
+
+            var readSucceeded = false
+            val verdict = try {
+                if (entry.expected.isEmpty()) {
+                    ChangeCheckVerdict.unconfirmed
+                } else {
+                    val configuration = changes.configuration(
+                        found.address,
+                        found.token,
+                        found.certificate,
+                        target,
+                    )
+                    readSucceeded = true
+                    readbackVerdict(kind, entry.expected, configuration)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: ConnectionFailure) {
+                if (failure === GuestConfiguration.targetMismatch) {
+                    ChangeCheckVerdict.mismatch
+                } else {
+                    ChangeCheckVerdict.unconfirmed
+                }
+            } catch (_: Exception) {
+                ChangeCheckVerdict.unconfirmed
+            }
+
+            val message = when {
+                verdict == ChangeCheckVerdict.applied -> ChangeCheckCopy.applied
+                verdict == ChangeCheckVerdict.mismatch -> ChangeCheckCopy.mismatch
+                entry.expected.isEmpty() -> ChangeCheckCopy.noExpected
+                !readSucceeded -> ChangeCheckCopy.unreadable
+                else -> ChangeCheckCopy.unverifiable
+            }
+            completeCheck(
+                entry = entry,
+                phase = if (verdict == ChangeCheckVerdict.applied) {
+                    OperationPhase.succeeded
+                } else {
+                    OperationPhase.uncertain
+                },
+                message = message,
+                verdict = verdict,
+            )
+        }
+    }
+
+    private suspend fun completeCheck(
+        entry: HistoryEntry,
+        phase: OperationPhase,
+        message: String?,
+        verdict: ChangeCheckVerdict?,
+        failure: String? = null,
+    ) {
+        val checked = entry.copy(phase = phase, message = message, checkVerdict = verdict)
+        history.update(checked)
+        history.persist()
+        _state.update { state ->
+            state.copy(
+                historyChecking = null,
+                historyFailure = failure,
+                receipt = state.receipt?.let { current ->
+                    if (current.id == entry.id) {
+                        current.copy(phase = phase, message = message)
+                    } else {
+                        current
+                    }
+                },
+            )
         }
     }
 

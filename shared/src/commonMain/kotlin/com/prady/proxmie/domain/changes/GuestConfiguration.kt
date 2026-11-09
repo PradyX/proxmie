@@ -191,6 +191,12 @@ class GuestConfiguration private constructor(
             "Guest information changed or is incomplete. Refresh and review the guest again.",
         )
 
+        /** A readable body that belongs to a different guest id is a mismatch, not an unreadable read. */
+        val targetMismatch = ConnectionFailure(
+            ConnectionProblem.response,
+            "Guest information changed or is incomplete. Refresh and review the guest again.",
+        )
+
         private val DIGEST = Regex("^[a-fA-F0-9]{40}$")
         private val VM_DISK = Regex("""^(scsi|virtio|sata|ide)\d+$""")
         private val CLOUD_DISK = Regex("""^(ide|scsi|sata)\d+$""")
@@ -222,7 +228,7 @@ class GuestConfiguration private constructor(
             val current = stringMap(rawCurrent)
             val digest = config["digest"] as? String ?: throw invalid
             if (!DIGEST.matches(digest)) throw invalid
-            if ((current["vmid"] as? Number)?.toLong() != target.id) throw invalid
+            if ((current["vmid"] as? Number)?.toLong() != target.id) throw targetMismatch
             if (current["status"] !in setOf("running", "stopped")) throw invalid
 
             val granted = rawPermissions["/vms/${target.id}"] as? Map<*, *> ?: throw invalid

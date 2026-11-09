@@ -3,6 +3,7 @@ package com.prady.proxmie.data.history
 import com.prady.proxmie.data.preferences.PreferenceStore
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.companion.GuestKind
+import com.prady.proxmie.domain.history.ChangeCheckVerdict
 import com.prady.proxmie.domain.history.HistoryEntry
 import com.prady.proxmie.domain.history.HistorySection
 import com.prady.proxmie.domain.operations.GuestAction
@@ -137,6 +138,7 @@ class OperationHistoryStoreTest {
             taskId = "UPID:pve1:0000ABCD:00000001:00000002:resize:101:root@pam:",
             kind = GuestChangeKind.grow,
             phase = OperationPhase.running,
+            expected = mapOf("disk" to "scsi0", "size" to "64G"),
         )
         first.record(live)
         first.record(change("later", OperationPhase.succeeded))
@@ -151,9 +153,16 @@ class OperationHistoryStoreTest {
         assertEquals("pve1", loaded.targetNode)
         assertEquals("conn-1", loaded.connectionId)
         assertEquals(GuestChangeKind.grow, loaded.changeKind)
+        assertEquals(mapOf("disk" to "scsi0", "size" to "64G"), loaded.expected)
         assertTrue(loaded.canCheck)
 
-        second.update(loaded.copy(phase = OperationPhase.succeeded, message = null))
+        second.update(
+            loaded.copy(
+                phase = OperationPhase.succeeded,
+                message = null,
+                checkVerdict = ChangeCheckVerdict.applied,
+            ),
+        )
         assertEquals(listOf("later", "live"), second.entries.value.map { it.id })
         second.persist()
 
@@ -162,6 +171,8 @@ class OperationHistoryStoreTest {
         val checked = third.entries.value.single { it.id == "live" }
         assertEquals(OperationPhase.succeeded, checked.phase)
         assertEquals(null, checked.message)
+        assertEquals(ChangeCheckVerdict.applied, checked.checkVerdict)
+        assertEquals(mapOf("disk" to "scsi0", "size" to "64G"), checked.expected)
         assertTrue(!checked.canCheck)
     }
 

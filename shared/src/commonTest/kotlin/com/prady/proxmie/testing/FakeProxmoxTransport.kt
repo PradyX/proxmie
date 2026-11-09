@@ -71,6 +71,7 @@ class FakeProxmoxTransport(
     val guestInterfaceTargets = mutableListOf<GuestTarget>()
     var snapshotsPayload: Any? = null
     var configurationPayload: Any? = null
+    var guestConfigurationCalls = 0
     var configurationPayloadAfterClone: Any? = null
     var configurationPayloadAfterConfigure: Any? = null
     var nodePermissionsPayload: Any? = null
@@ -507,6 +508,7 @@ class FakeProxmoxTransport(
         certificate: CertificateDetails,
         target: GuestTarget,
     ): Any? {
+        guestConfigurationCalls++
         guard()
         return when {
             configureCloneCalls > 0 && configurationPayloadAfterConfigure != null ->

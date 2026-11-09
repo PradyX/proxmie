@@ -205,6 +205,7 @@ class GuestChangesRepository(
             submittedAt = now(),
             fingerprint = prepared.verification.certificate.fingerprint,
             routes = listOf(prepared.verification.activeUrl),
+            expected = prepared.body.filterKeys { it != "digest" },
         )
         val raw = try {
             transport.submitGuestChange(

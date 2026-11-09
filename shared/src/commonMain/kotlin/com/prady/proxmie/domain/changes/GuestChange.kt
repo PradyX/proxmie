@@ -55,6 +55,8 @@ data class GuestChange(
     val submittedAt: Instant,
     val fingerprint: String,
     val routes: List<String>,
+    /** The reviewed request body without its digest, for a fresh readback. */
+    val expected: Map<String, Any?> = emptyMap(),
     val taskId: String? = null,
     val message: String? = null,
 ) {
