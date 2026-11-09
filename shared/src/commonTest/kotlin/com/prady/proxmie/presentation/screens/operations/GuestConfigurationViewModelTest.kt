@@ -342,6 +342,49 @@ class GuestConfigurationViewModelTest {
     }
 
     @Test
+    fun aSucceededSnapshotTaskIsReadButNotClaimedApplied() = runTest(dispatcher) {
+        val snapshotTask =
+            "UPID:pve1:0000ABCD:00000001:00000003:qmsnapshot:100:root@pam:"
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = payload()
+            taskStatusPayload = mapOf(
+                "upid" to snapshotTask, "node" to "pve1", "id" to 100,
+                "type" to "qmsnapshot", "status" to "stopped", "exitstatus" to "OK",
+            )
+        }
+        val live = connected(transport)
+        val history = OperationHistoryStore()
+        val running = HistoryEntry.change(
+            id = "history-snapshot",
+            at = NOW,
+            serverName = "Home lab",
+            guestName = "web",
+            guestId = 100,
+            kind = GuestChangeKind.snapshot,
+            phase = OperationPhase.running,
+            taskId = snapshotTask,
+            targetNode = "pve1",
+            guestKind = GuestKind.vm,
+            connectionId = live.state.value.saved!!.id,
+            expected = mapOf("snapname" to "before-upgrade"),
+        )
+        history.record(running)
+        val vm = viewModel(transport, live, history)
+        vm.attach(TARGET, "web")
+        advanceUntilIdle()
+
+        vm.checkHistory(running.id)
+        advanceUntilIdle()
+
+        val checked = history.entries.value.single()
+        assertEquals(OperationPhase.uncertain, checked.phase)
+        assertEquals(ChangeCheckVerdict.unconfirmed, checked.checkVerdict)
+        assertEquals(ChangeCheckCopy.unverifiable, checked.message)
+        assertEquals(1, transport.changeTrackCalls)
+        assertEquals(2, transport.guestConfigurationCalls)
+    }
+
+    @Test
     fun aTasklessRecordHasNoCheckControl() = runTest(dispatcher) {
         val transport = FakeProxmoxTransport().apply { configurationPayload = payload() }
         val live = connected(transport)
@@ -366,6 +409,39 @@ class GuestConfigurationViewModelTest {
 
         assertEquals(false, taskless.canCheck)
         vm.checkHistory(taskless.id)
+        advanceUntilIdle()
+
+        assertEquals(0, transport.changeTrackCalls)
+        assertEquals(OperationPhase.uncertain, history.entries.value.single().phase)
+        assertEquals(null, history.entries.value.single().checkVerdict)
+    }
+
+    @Test
+    fun aRecordWithoutACompleteHandleHasNoCheckControl() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply { configurationPayload = payload() }
+        val live = connected(transport)
+        val history = OperationHistoryStore()
+        val incomplete = HistoryEntry.change(
+            id = "history-incomplete",
+            at = NOW,
+            serverName = "Home lab",
+            guestName = "web",
+            guestId = 100,
+            kind = GuestChangeKind.edit,
+            phase = OperationPhase.uncertain,
+            taskId = TASK,
+            targetNode = null,
+            guestKind = GuestKind.vm,
+            connectionId = live.state.value.saved!!.id,
+            expected = mapOf("tags" to "prod"),
+        )
+        history.record(incomplete)
+        val vm = viewModel(transport, live, history)
+        vm.attach(TARGET, "web")
+        advanceUntilIdle()
+
+        assertEquals(false, incomplete.canCheck)
+        vm.checkHistory(incomplete.id)
         advanceUntilIdle()
 
         assertEquals(0, transport.changeTrackCalls)
