@@ -198,9 +198,11 @@ class NodeJournalViewModel(
 
     /** Publish each settled state so Home's brief sees the same journal read. */
     private fun commit(next: NodeJournalUiState) {
-        _state.value = next
         // A loading state carries neither new findings nor a read timestamp.
-        if (next.loading) return
+        if (next.loading) {
+            _state.value = next
+            return
+        }
         val prior = journalEvidence.state.value
         val failedWithPrior = next.failure != null &&
             next.failure != JournalFailure.permission &&
@@ -210,17 +212,21 @@ class NodeJournalViewModel(
             prior.node == next.node
         // A failed refresh is not proof that the last good read disappeared;
         // keep that observation for Home instead of publishing "not monitored".
-        if (failedWithPrior) return
-        journalEvidence.record(
-            journalEvidenceOf(
-                connectionId = next.connectionId,
-                node = next.node,
-                monitored = next.monitored,
-                permissionChecked = next.permissionChecked,
-                findings = next.findings.size,
-                checkedAt = next.checkedAt,
-            ),
-        )
+        if (!failedWithPrior) {
+            // Record before settling so an observer that sees a completed read
+            // can always read the evidence for that same read.
+            journalEvidence.record(
+                journalEvidenceOf(
+                    connectionId = next.connectionId,
+                    node = next.node,
+                    monitored = next.monitored,
+                    permissionChecked = next.permissionChecked,
+                    findings = next.findings.size,
+                    checkedAt = next.checkedAt,
+                ),
+            )
+        }
+        _state.value = next
     }
 
     fun refresh() {

@@ -172,7 +172,7 @@ fun SettingsContent(
         modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 36.dp, vertical = 16.dp),
+            .padding(horizontal = 36.dp, vertical = 36.dp),
     ) {
         SettingsPageHeading()
 
@@ -248,8 +248,8 @@ fun SettingsContent(
 @Composable
 private fun SettingsPageHeading() {
     Column(
-        Modifier.padding(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.padding(bottom = 36.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         Text(
             "Make yourself at home.",
@@ -319,7 +319,7 @@ private fun SettingsServerCard(
             Text(it, style = MaterialTheme.typography.bodyMedium)
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(25.dp))
         val facts = buildList {
             add(
                 ServerFact(
@@ -356,7 +356,7 @@ private fun SettingsServerCard(
         ServerFactGrid(facts)
 
         if (verification != null && connected) {
-            Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
             Text(
                 if (verification.privilegeCount == 0) {
                     "Signed in, but no resource privileges were reported. Review permissions in Proxmox."
@@ -382,7 +382,7 @@ private fun SettingsServerCard(
             Text(it, style = MaterialTheme.typography.bodyMedium)
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(38.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -412,15 +412,14 @@ private fun SettingsServerCard(
                     onClick = onDisconnect,
                 )
             }
+            SettingsTextAction(
+                label = if (removing) "Removing…" else "Remove connection",
+                glyph = SettingsGlyph.Delete,
+                onClick = onRemoveRequest,
+                enabled = !removing && !busy,
+                danger = true,
+            )
         }
-        Spacer(Modifier.height(10.dp))
-        SettingsTextAction(
-            label = if (removing) "Removing…" else "Remove connection",
-            glyph = SettingsGlyph.Delete,
-            onClick = onRemoveRequest,
-            enabled = !removing && !busy,
-            danger = true,
-        )
         (failure ?: removalError)?.let { message ->
             Spacer(Modifier.height(12.dp))
             Text(
@@ -648,7 +647,7 @@ private fun SettingsChoice(
     glyph: SettingsGlyph,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(10.dp)
     val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier
@@ -682,7 +681,7 @@ private fun SettingsChoice(
         SettingsGlyphIcon(glyph, tint = tint, size = 18.dp)
         Text(
             label,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
     }
@@ -924,7 +923,7 @@ private fun ServerFactGrid(facts: List<ServerFact>) {
 @Composable
 private fun ServerFactCell(fact: ServerFact, modifier: Modifier, align: TextAlign) {
     Column(
-        modifier.padding(vertical = 10.dp),
+        modifier.padding(top = 4.dp, bottom = 10.dp),
         horizontalAlignment = if (align == TextAlign.End) Alignment.End else Alignment.Start,
     ) {
         Text(
@@ -933,7 +932,7 @@ private fun ServerFactCell(fact: ServerFact, modifier: Modifier, align: TextAlig
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = align,
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             fact.value,
             style = MaterialTheme.typography.bodyLarge,
@@ -944,19 +943,18 @@ private fun ServerFactCell(fact: ServerFact, modifier: Modifier, align: TextAlig
 
 @Composable
 private fun SettingsStatusPill(label: String, connected: Boolean) {
-    val design = homeDesign()
     Row(
         Modifier
+            .padding(top = 4.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(MaterialTheme.colorScheme.secondaryContainer)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(if (connected) design.positive else MaterialTheme.colorScheme.error),
+        SettingsGlyphIcon(
+            if (connected) SettingsGlyph.Link else SettingsGlyph.Info,
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            size = 14.dp,
         )
         Spacer(Modifier.width(6.dp))
         Text(
@@ -977,8 +975,9 @@ private fun SettingsFilledAction(
     Button(
         onClick = onClick,
         enabled = enabled,
+        modifier = Modifier.heightIn(min = 52.dp),
         shape = RoundedCornerShape(8.dp),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
     ) {
         ActionContent(label, glyph)
     }
@@ -994,8 +993,9 @@ private fun SettingsOutlinedAction(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
+        modifier = Modifier.heightIn(min = 52.dp),
         shape = RoundedCornerShape(8.dp),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
     ) {
         ActionContent(label, glyph)
     }
@@ -1012,13 +1012,14 @@ private fun SettingsTextAction(
     TextButton(
         onClick = onClick,
         enabled = enabled,
+        modifier = Modifier.heightIn(min = 48.dp),
         shape = RoundedCornerShape(8.dp),
         colors = if (danger) {
             ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
         } else {
             ButtonDefaults.textButtonColors()
         },
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
     ) {
         ActionContent(label, glyph)
     }
@@ -1048,6 +1049,8 @@ private enum class SettingsGlyph {
     Bell,
     Pulse,
     Check,
+    Link,
+    Info,
 }
 
 /**
@@ -1217,6 +1220,28 @@ private fun SettingsGlyphIcon(
             SettingsGlyph.Check -> {
                 drawLine(tint, p(5f, 12.5f), p(10f, 17.5f), stroke.width, StrokeCap.Round)
                 drawLine(tint, p(10f, 17.5f), p(19f, 6.5f), stroke.width, StrokeCap.Round)
+            }
+            SettingsGlyph.Link -> {
+                val radius = androidx.compose.ui.geometry.CornerRadius(3f * u)
+                drawRoundRect(
+                    tint,
+                    p(5.5f, 2.5f),
+                    Size(7f * u, 11f * u),
+                    radius,
+                    style = stroke,
+                )
+                drawRoundRect(
+                    tint,
+                    p(11.5f, 10.5f),
+                    Size(7f * u, 11f * u),
+                    radius,
+                    style = stroke,
+                )
+            }
+            SettingsGlyph.Info -> {
+                drawCircle(tint, 9f * u, p(12f, 12f), style = stroke)
+                drawLine(tint, p(12f, 11f), p(12f, 16.5f), stroke.width, StrokeCap.Round)
+                drawCircle(tint, 1.1f * u, p(12f, 7.5f))
             }
         }
     }

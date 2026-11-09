@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -225,22 +226,6 @@ fun GuestsContent(
                         Spacer(Modifier.height(9.dp))
                         Text(countLine, style = design.mono.copy(fontSize = 10.5.sp))
                     }
-                    Box(
-                        Modifier
-                            .height(28.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .clickable(
-                                role = androidx.compose.ui.semantics.Role.Button,
-                                onClick = onRefresh,
-                            )
-                            .padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "Refresh",
-                            style = design.body.copy(fontSize = 11.sp, color = design.inkMuted),
-                        )
-                    }
                 }
                 if (!state.fresh) {
                     Spacer(Modifier.height(8.dp))
@@ -256,18 +241,21 @@ fun GuestsContent(
                         onClick = onActivity,
                         modifier = Modifier.weight(1f),
                         tone = design.inkMuted,
+                        icon = GuestActionGlyph.Activity,
                     )
                     GuestBandAction(
                         label = "Reuse Template",
                         onClick = onReuseTemplate,
                         modifier = Modifier.weight(1f),
                         outlined = true,
+                        icon = GuestActionGlyph.Reuse,
                     )
                     GuestBandAction(
                         label = "+ Create a VM or LXC",
                         onClick = onCreateGuest,
                         modifier = Modifier.weight(1f),
                         filled = true,
+                        icon = GuestActionGlyph.Create,
                     )
                 }
                 Spacer(Modifier.height(16.dp))
@@ -331,7 +319,11 @@ fun GuestsContent(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("TYPE", style = design.label.copy(fontSize = 9.sp))
+                    Text(
+                        "TYPE",
+                        style = design.label.copy(fontSize = 9.sp),
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
                     CompactFilterChip(
                         label = "All types",
                         selected = filter.kind == null,
@@ -484,6 +476,7 @@ private fun GuestBandAction(
     tone: Color? = null,
     outlined: Boolean = false,
     filled: Boolean = false,
+    icon: GuestActionGlyph? = null,
 ) {
     val design = homeDesign()
     val shape = RoundedCornerShape(3.dp)
@@ -494,16 +487,67 @@ private fun GuestBandAction(
         control.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            label,
-            style = design.body.copy(
-                fontSize = 11.5.sp,
-                fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (filled) design.onSignal else tone ?: design.ink,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            icon?.let {
+                GuestActionGlyphIcon(
+                    glyph = it,
+                    tint = if (filled) design.onSignal else tone ?: design.ink,
+                )
+                Spacer(Modifier.width(7.dp))
+            }
+            Text(
+                label,
+                style = design.body.copy(
+                    fontSize = 11.5.sp,
+                    fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (filled) design.onSignal else tone ?: design.ink,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private enum class GuestActionGlyph { Activity, Reuse, Create }
+
+@Composable
+private fun GuestActionGlyphIcon(glyph: GuestActionGlyph, tint: Color) {
+    Canvas(Modifier.size(14.dp)) {
+        val stroke = 1.35.dp.toPx()
+        val cap = StrokeCap.Round
+        when (glyph) {
+            GuestActionGlyph.Activity -> {
+                drawCircle(
+                    color = tint,
+                    radius = size.minDimension * .36f,
+                    center = center,
+                    style = Stroke(width = stroke),
+                )
+                drawLine(tint, Offset(size.width * .5f, size.height * .29f), Offset(size.width * .5f, size.height * .51f), stroke, cap)
+                drawLine(tint, Offset(size.width * .5f, size.height * .51f), Offset(size.width * .66f, size.height * .6f), stroke, cap)
+            }
+            GuestActionGlyph.Reuse -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(size.width * .22f, size.height * .22f),
+                    size = Size(size.width * .48f, size.height * .48f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx()),
+                    style = Stroke(width = stroke),
+                )
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(size.width * .38f, size.height * .38f),
+                    size = Size(size.width * .48f, size.height * .48f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx()),
+                    style = Stroke(width = stroke),
+                )
+            }
+            GuestActionGlyph.Create -> {
+                drawLine(tint, Offset(size.width * .5f, size.height * .2f), Offset(size.width * .5f, size.height * .8f), stroke, cap)
+                drawLine(tint, Offset(size.width * .2f, size.height * .5f), Offset(size.width * .8f, size.height * .5f), stroke, cap)
+            }
+        }
     }
 }
 
@@ -633,6 +677,7 @@ private fun SaveGuestFilterDialog(
 @Composable
 private fun GuestRosterRow(guest: LiveGuest, fresh: Boolean, onClick: () -> Unit) {
     val design = homeDesign()
+    val rack = design.isRack
     val active = !guest.template && guest.status == GuestStatus.running
     val cpu = if (active) percent(guest.metrics.cpu) else "—"
     val memoryValue = when {
@@ -653,22 +698,26 @@ private fun GuestRosterRow(guest: LiveGuest, fresh: Boolean, onClick: () -> Unit
     }
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = if (rack) 14.dp else 20.dp, vertical = if (rack) 14.dp else 16.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Box(
             Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(design.tileMuted),
+                .size(if (rack) 34.dp else 38.dp)
+                .clip(RoundedCornerShape(if (rack) 3.dp else 12.dp))
+                .background(design.tileMuted)
+                .then(
+                    if (rack) {
+                        Modifier.border(1.dp, design.hairline, RoundedCornerShape(3.dp))
+                    } else {
+                        Modifier
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                guest.kind.shortLabel,
-                style = design.label.copy(fontSize = 9.5.sp, color = design.inkMuted),
-            )
+            GuestPlatformGlyph(guest.kind, tint = design.inkMuted)
         }
-        Spacer(Modifier.width(11.dp))
+        Spacer(Modifier.width(if (rack) 11.dp else 12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 guest.name,
@@ -696,6 +745,37 @@ private fun GuestRosterRow(guest: LiveGuest, fresh: Boolean, onClick: () -> Unit
             "›",
             style = design.title.copy(fontSize = 16.sp, color = design.inkMuted),
         )
+    }
+}
+
+@Composable
+private fun GuestPlatformGlyph(kind: GuestKind, tint: Color) {
+    Canvas(Modifier.size(17.dp)) {
+        val stroke = 1.25.dp.toPx()
+        if (kind == GuestKind.vm) {
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(size.width * .12f, size.height * .22f),
+                size = Size(size.width * .76f, size.height * .48f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.2.dp.toPx()),
+                style = Stroke(width = stroke),
+            )
+            drawLine(tint, Offset(size.width * .38f, size.height * .82f), Offset(size.width * .62f, size.height * .82f), stroke, StrokeCap.Round)
+            drawLine(tint, Offset(size.width * .5f, size.height * .7f), Offset(size.width * .5f, size.height * .82f), stroke, StrokeCap.Round)
+        } else {
+            val cx = size.width * .5f
+            val cy = size.height * .5f
+            val r = size.minDimension * .36f
+            drawLine(tint, Offset(cx, cy - r), Offset(cx + r, cy - r * .5f), stroke, StrokeCap.Round)
+            drawLine(tint, Offset(cx + r, cy - r * .5f), Offset(cx + r, cy + r * .5f), stroke, StrokeCap.Round)
+            drawLine(tint, Offset(cx + r, cy + r * .5f), Offset(cx, cy + r), stroke, StrokeCap.Round)
+            drawLine(tint, Offset(cx, cy + r), Offset(cx - r, cy + r * .5f), stroke, StrokeCap.Round)
+            drawLine(tint, Offset(cx - r, cy + r * .5f), Offset(cx - r, cy - r * .5f), stroke, StrokeCap.Round)
+            drawLine(tint, Offset(cx - r, cy - r * .5f), Offset(cx, cy - r), stroke, StrokeCap.Round)
+            drawLine(tint, Offset(cx, cy - r), Offset(cx, cy + r), stroke, StrokeCap.Round)
+            drawLine(tint, Offset(cx - r, cy - r * .5f), Offset(cx, cy), stroke, StrokeCap.Round)
+            drawLine(tint, Offset(cx + r, cy - r * .5f), Offset(cx, cy), stroke, StrokeCap.Round)
+        }
     }
 }
 

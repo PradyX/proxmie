@@ -11,6 +11,7 @@ import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.scripts.CommunityScript
 import com.prady.proxmie.domain.scripts.CommunityScriptCatalog
 import com.prady.proxmie.domain.scripts.InstallPlan
+import com.prady.proxmie.domain.scripts.ScriptTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +26,7 @@ data class ScriptsCatalogUiState(
     val failure: String? = null,
     val query: String = "",
     val category: String? = null,
+    val target: ScriptTarget? = null,
     val cacheWarning: String? = null,
     val retryAt: Instant? = null,
     val plan: InstallPlan? = null,
@@ -39,6 +41,7 @@ data class ScriptsCatalogUiState(
         get() = (catalog?.scripts ?: emptyList()).filter { script ->
             (!favoritesOnly || favorites.contains(script.slug)) &&
                 (category == null || script.categories.contains(category)) &&
+                (target == null || script.target == target) &&
                 (
                     query.isBlank() ||
                         script.name.contains(query, ignoreCase = true) ||
@@ -99,6 +102,10 @@ class ScriptsCatalogViewModel(
 
     fun setCategory(category: String?) {
         _state.update { it.copy(category = category) }
+    }
+
+    fun setTarget(target: ScriptTarget?) {
+        _state.update { it.copy(target = target) }
     }
 
     fun setFavoritesOnly(favoritesOnly: Boolean) {

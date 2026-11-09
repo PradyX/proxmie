@@ -23,10 +23,10 @@ enum class ProxmoxDestination(
     Home("home", "Home", RailGlyph.Home, Level.Rail, 4, "Rack"),
 
     /** The full VM and LXC roster. */
-    Guests("guests", "VMs & LXCs", RailGlyph.Server, Level.Rail, 4, "Guests"),
+    Guests("guests", "VMs & LXCs", RailGlyph.Guests, Level.Rail, 4, "Guests"),
 
     /** Every node, with its own readings. */
-    Nodes("nodes", "Nodes", RailGlyph.Activity, Level.Rail, 4, "Nodes"),
+    Nodes("nodes", "Nodes", RailGlyph.Server, Level.Rail, 4, "Nodes"),
 
     /** One guest, pushed from home, the roster or nodes. */
     Detail("detail", "Guest", RailGlyph.Server, Level.Pushed, 4, "GuestDetail"),
@@ -38,7 +38,7 @@ enum class ProxmoxDestination(
     GuestConfig("guest-config", "Configuration", RailGlyph.Settings, Level.Pushed, 5, "GuestConfiguration"),
 
     /** The public Community Scripts catalog. */
-    ScriptsCatalog("scripts", "Scripts", RailGlyph.Script, Level.Rail, 6, "ScriptsCatalog"),
+    ScriptsCatalog("scripts", "Scripts", RailGlyph.SquareTerminal, Level.Rail, 6, "ScriptsCatalog"),
 
     /** Snapshots, backups, clone, provisioning and installers for one guest. */
     GuestScripts("guest-scripts", "Guest scripts", RailGlyph.Script, Level.Pushed, 6, "Scripts"),

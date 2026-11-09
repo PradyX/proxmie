@@ -208,7 +208,8 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     ProxmieScaffold(
         selected = current,
         connection = connection,
-        activeAlertCount = alerts.alerts.count { it.active },
+        activeAlertCount = alerts.alerts.count { it.active }.takeIf { it > 0 }
+            ?: (alerts.alerts.count { !it.active } + alerts.receipts.size),
         onNotifications = { navigation.send(NavigationEvent.OpenNotifications) },
         onServerSettings = { navigation.send(NavigationEvent.OpenSettings) },
         onRecheckConnection = { live.recheckSaved() },

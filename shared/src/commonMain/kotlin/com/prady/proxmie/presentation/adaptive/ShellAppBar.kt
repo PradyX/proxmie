@@ -130,7 +130,7 @@ private fun NotificationAction(
     val label = if (count <= 0) {
         "Notifications"
     } else {
-        "Notifications, $count ${if (count == 1) "alert" else "alerts"} need attention"
+        "Notifications, $count ${if (count == 1) "item" else "items"} need attention"
     }
     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
         IconButton(
