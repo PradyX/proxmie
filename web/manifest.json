@@ -3,7 +3,7 @@
     "short_name": "Proxmie",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#CC768F",
+    "background_color": "#3568C0",
     "theme_color": "#BB3A29",
     "description": "A modern Proxmox companion app.",
     "orientation": "portrait-primary",

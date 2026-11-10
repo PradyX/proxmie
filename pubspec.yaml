@@ -1,7 +1,7 @@
 name: proxmie
 description: "A modern Proxmox companion app."
 publish_to: 'none'
-version: 0.22.20+68
+version: 0.22.21+69
 
 environment:
   sdk: ^3.10.8
@@ -106,13 +106,13 @@ flutter_launcher_icons:
   android: true
   ios: true
   image_path: "assets/branding/app-icon.png"
-  adaptive_icon_background: "#CC768F"
-  adaptive_icon_foreground: "assets/branding/mark.png"
+  adaptive_icon_background: "#3568C0"
+  adaptive_icon_foreground: "assets/branding/mark-on-blue.png"
   remove_alpha_ios: true
   web:
     generate: true
     image_path: "assets/branding/app-icon-web.png"
-    background_color: "#CC768F"
+    background_color: "#3568C0"
     theme_color: "#BB3A29"
   windows:
     generate: true

@@ -96,30 +96,36 @@ void main() {
     await exportSvg('$dir/wordmark.svg', '$dir/wordmark.png', 932, 189);
     await exportSvg('$dir/mark.svg', '$dir/mark.png', 1024, 1024);
     await exportSvg(
-      '$dir/mark.svg',
+      '$dir/mark-on-blue.svg',
+      '$dir/mark-on-blue.png',
+      1024,
+      1024,
+    );
+    await exportSvg(
+      '$dir/mark-on-blue.svg',
       '$dir/app-icon.png',
       1024,
       1024,
-      background: const ui.Color(0xFFCC768F),
+      background: const ui.Color(0xFF3568C0),
     );
     // macOS does not mask legacy AppIcon PNGs; include the tile shape/margins.
     await exportSvg(
-      '$dir/mark.svg',
+      '$dir/mark-on-blue.svg',
       '$dir/app-icon-macos.png',
       1024,
       1024,
-      background: const ui.Color(0xFFCC768F),
+      background: const ui.Color(0xFF3568C0),
       inset: 0.1,
       roundedBackground: true,
     );
     exportNotificationVector();
     // Web maskable icons need more clearance than ordinary launcher icons.
     await exportSvg(
-      '$dir/mark.svg',
+      '$dir/mark-on-blue.svg',
       '$dir/app-icon-web.png',
       1024,
       1024,
-      background: const ui.Color(0xFFCC768F),
+      background: const ui.Color(0xFF3568C0),
       inset: 0.12,
     );
     // Keep all visible artwork inside Android 12's circular splash mask.
