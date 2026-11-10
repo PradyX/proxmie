@@ -286,7 +286,10 @@ private fun ScriptsPageHeading(state: ScriptsCatalogUiState, onRefresh: () -> Un
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             OutlinedButton(
                 onClick = onRefresh,
                 enabled = !state.loading,
@@ -301,7 +304,6 @@ private fun ScriptsPageHeading(state: ScriptsCatalogUiState, onRefresh: () -> Un
                 Text(if (state.loading) "Refreshing" else "Refresh catalog")
             }
             state.catalog?.let { catalog ->
-                Spacer(Modifier.width(12.dp))
                 Text(
                     "${catalog.scripts.size} scripts · Checked ${catalogCheckedAt(catalog.fetchedAt)}",
                     style = MaterialTheme.typography.bodySmall,

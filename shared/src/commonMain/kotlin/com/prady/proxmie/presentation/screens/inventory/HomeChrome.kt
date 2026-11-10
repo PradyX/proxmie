@@ -79,7 +79,6 @@ fun HomeStatusLine(model: HomeModel, modifier: Modifier = Modifier) {
             style = design.label.copy(
                 color = if (model.failure != null) design.warning else design.inkMuted,
             ),
-            maxLines = 1,
         )
         if (model.loading) {
             Spacer(Modifier.width(8.dp))
@@ -95,8 +94,6 @@ fun HomeAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier
     Text(
         label.uppercase(),
         style = design.label.copy(color = design.signal),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .clip(design.controlShape)
             .clickable(onClick = onClick)
@@ -137,15 +134,13 @@ fun HomePanelFrame(
                     Text(
                         if (design.isRack) title.uppercase() else title,
                         style = if (design.isRack) design.label else design.title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
                 if (meta != null) {
-                    Text(meta.uppercase(), style = design.label, maxLines = 1)
+                    Text(meta.uppercase(), style = design.label)
                 }
                 action?.invoke()
             }
@@ -221,8 +216,6 @@ fun HomeMetric(
                 detail,
                 style = design.mono.copy(fontSize = 10.sp, lineHeight = 13.sp),
                 minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.height(if (design.isRack) 10.dp else 10.dp))

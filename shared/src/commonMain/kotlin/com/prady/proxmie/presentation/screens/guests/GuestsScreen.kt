@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,12 +15,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -143,6 +142,7 @@ fun GuestsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GuestsContent(
     state: InventoryUiState,
@@ -233,7 +233,7 @@ fun GuestsContent(
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(
-                    Modifier.fillMaxWidth().height(40.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 40.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     GuestBandAction(
@@ -316,10 +316,10 @@ fun GuestsContent(
                     },
                 )
                 Spacer(Modifier.height(10.dp))
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                FlowRow(
+                    Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
                         "TYPE",
@@ -357,10 +357,10 @@ fun GuestsContent(
                     )
                 }
                 HomeHairline(Modifier.padding(vertical = 10.dp))
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                FlowRow(
+                    Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text("STATE", style = design.label.copy(fontSize = 9.sp))
                     GuestStateFilter.entries.forEach { item ->
@@ -380,10 +380,10 @@ fun GuestsContent(
                 }
                 if (savedFilters.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    FlowRow(
+                        Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         savedFilters.forEach { item ->
                             InputChip(
@@ -483,7 +483,7 @@ private fun GuestBandAction(
 ) {
     val design = homeDesign()
     val shape = RoundedCornerShape(3.dp)
-    var control = modifier.height(40.dp).clip(shape)
+    var control = modifier.heightIn(min = 40.dp).clip(shape)
     if (filled) control = control.background(design.signal)
     if (outlined) control = control.border(1.dp, design.hairline, shape)
     if (contentDescription != null) {
@@ -508,8 +508,6 @@ private fun GuestBandAction(
                     fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (filled) design.onSignal else tone ?: design.ink,
                 ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -568,7 +566,7 @@ private fun CompactFilterChip(
     val shape = RoundedCornerShape(3.dp)
     Box(
         Modifier
-            .height(30.dp)
+            .heightIn(min = 30.dp)
             .clip(shape)
             .background(if (selected) design.tileMuted else Color.Transparent)
             .border(
@@ -577,7 +575,7 @@ private fun CompactFilterChip(
                 shape,
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -728,12 +726,10 @@ private fun GuestRosterRow(guest: LiveGuest, fresh: Boolean, onClick: () -> Unit
             Text(
                 guest.name,
                 style = design.title.copy(fontSize = 14.sp),
-                maxLines = 1,
             )
             Text(
                 subtitle,
                 style = design.mono.copy(fontSize = 9.5.sp, color = design.inkMuted),
-                maxLines = 1,
             )
             Spacer(Modifier.height(6.dp))
             FlowRow(
@@ -817,7 +813,6 @@ private fun GuestStatusPill(guest: LiveGuest, fresh: Boolean) {
                 fontWeight = FontWeight.SemiBold,
                 color = tone,
             ),
-            maxLines = 1,
         )
     }
 }
@@ -828,7 +823,6 @@ private fun GuestInlineMetric(label: String, value: String) {
     Text(
         "$label $value",
         style = design.unit.copy(fontSize = 10.5.sp, color = design.inkMuted),
-        maxLines = 1,
     )
 }
 

@@ -141,7 +141,7 @@ private fun ShellFrame(
                                 // text sizes; the page content still scales fully.
                                 LocalDensity provides Density(
                                     density = density.density,
-                                    fontScale = min(density.fontScale, 1.5f),
+                                    fontScale = min(density.fontScale, 1.3f),
                                 ),
                             ) {
                                 Text(

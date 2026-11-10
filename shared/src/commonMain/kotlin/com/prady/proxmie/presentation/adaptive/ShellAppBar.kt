@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -185,6 +186,7 @@ private fun ConnectionAction(
     var recheck by remember { mutableStateOf<ConnectionCheckUi?>(null) }
     val scope = rememberCoroutineScope()
     val design = homeDesign()
+    val largeText = LocalDensity.current.fontScale >= 1.5f
     val activeUrl = connection.verification?.activeUrl
     val localRoute = activeUrl != null && activeUrl == connection.saved?.localBackup?.url
     val shownUrl = activeUrl ?: connection.saved?.primary?.url
@@ -206,7 +208,17 @@ private fun ConnectionAction(
             Box(Modifier.size(8.dp).background(dot, CircleShape))
             Spacer(Modifier.width(8.dp))
             Text(
-                connection.label,
+                // The compact bar keeps the full state in its content description;
+                // a short visible word avoids an ellipsis at 200% system text.
+                if (largeText) {
+                    when {
+                        connection.connected -> "Linked"
+                        connection.busy -> "Busy"
+                        else -> "Server"
+                    }
+                } else {
+                    connection.label
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = design.body.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),

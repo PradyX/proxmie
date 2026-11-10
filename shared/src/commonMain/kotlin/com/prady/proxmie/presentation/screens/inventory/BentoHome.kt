@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -336,7 +337,6 @@ private fun NeedsYouPanel(
             Text(
                 issue?.action ?: "Open guests",
                 style = design.body.copy(color = design.onInkTile),
-                maxLines = 1,
             )
             Spacer(Modifier.width(6.dp))
             Text(
@@ -350,6 +350,7 @@ private fun NeedsYouPanel(
 @Composable
 private fun RightNowPanel(model: HomeModel, modifier: Modifier = Modifier) {
     val design = homeDesign()
+    val largeText = LocalDensity.current.fontScale >= 1.5f
     val vitals = model.vitals
     val nodeName = when {
         vitals.nodesTotal == 0 -> "No nodes"
@@ -398,6 +399,15 @@ private fun RightNowPanel(model: HomeModel, modifier: Modifier = Modifier) {
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     metrics.forEach { metric ->
                         BentoMetric(metric, Modifier.weight(1f))
+                    }
+                }
+            } else if (largeText) {
+                // At 200% text the two-column readout turns each label into an
+                // ellipsis. Keep one full-width metric per row so the value,
+                // unit and detail all remain readable.
+                Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                    metrics.forEach { metric ->
+                        BentoMetric(metric, Modifier.fillMaxWidth())
                     }
                 }
             } else {
@@ -504,15 +514,12 @@ private fun BentoGuestRow(guest: LiveGuest, onClick: () -> Unit) {
             guest.name,
             style = design.body,
             fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(8.dp))
         Text(
             "${guest.kind.shortLabel} ${guest.id}",
             style = design.mono,
-            maxLines = 1,
         )
     }
 }
