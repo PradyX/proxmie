@@ -161,8 +161,6 @@ class ServiceCanvasMetric extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       detail,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: design.mono.copyWith(
                         fontSize: 10,
                         color: design.inkMuted,

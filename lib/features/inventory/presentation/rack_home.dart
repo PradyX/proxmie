@@ -75,10 +75,29 @@ class _GuestRack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = HomeDesign.of(context);
+    final largeText = MediaQuery.textScalerOf(context).scale(16) / 16 > 1.3;
     final guests = data.guests.where((guest) => !guest.template).toList()
       ..sort((a, b) => a.id.compareTo(b.id));
     final shown = guests.take(maxRows).toList();
     final hidden = guests.length - shown.length;
+    final allLabel = hidden > 0
+        ? 'ALL ${guests.length} GUESTS'
+        : 'ALL GUESTS';
+    final allButton = TextButton(
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        minimumSize: const Size(0, 32),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: () => context.go('/guests'),
+      child: Text(
+        allLabel,
+        maxLines: largeText ? null : 1,
+        softWrap: largeText,
+        overflow: largeText ? TextOverflow.visible : TextOverflow.ellipsis,
+        style: design.label.copyWith(fontSize: 9, color: design.signal),
+      ),
+    );
     return HomePanel(
       title: 'Guests',
       meta: '${guests.length} units',
@@ -117,18 +136,34 @@ class _GuestRack extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        guest.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: design.body.copyWith(fontSize: 12.5),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            guest.name,
+                            maxLines: largeText ? null : 1,
+                            overflow: largeText
+                                ? TextOverflow.visible
+                                : TextOverflow.ellipsis,
+                            style: design.body.copyWith(fontSize: 12.5),
+                          ),
+                          if (largeText) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              '${guest.kind.shortLabel} ${guest.id}',
+                              style: design.mono.copyWith(fontSize: 10),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${guest.kind.shortLabel} ${guest.id}',
-                      style: design.mono.copyWith(fontSize: 10),
-                    ),
+                    if (!largeText) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        '${guest.kind.shortLabel} ${guest.id}',
+                        style: design.mono.copyWith(fontSize: 10),
+                      ),
+                    ],
                     const SizedBox(width: 10),
                     Tooltip(
                       message: _statusWord(guest.status),
@@ -143,37 +178,32 @@ class _GuestRack extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
+          if (largeText)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
                   '${data.running} RUN · ${data.stopped} STOP',
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
                   style: design.label.copyWith(fontSize: 9),
                 ),
-              ),
-              TextButton(
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  minimumSize: const Size(0, 32),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                onPressed: () => context.go('/guests'),
-                child: Text(
-                  hidden > 0 ? 'ALL ${guests.length} GUESTS' : 'ALL GUESTS',
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: design.label.copyWith(
-                    fontSize: 9,
-                    color: design.signal,
+                Align(alignment: Alignment.centerRight, child: allButton),
+              ],
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${data.running} RUN · ${data.stopped} STOP',
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: design.label.copyWith(fontSize: 9),
                   ),
                 ),
-              ),
-            ],
-          ),
+                allButton,
+              ],
+            ),
         ],
       ),
     );

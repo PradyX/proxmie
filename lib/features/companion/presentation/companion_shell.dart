@@ -319,6 +319,8 @@ class _BottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rack = design.isRack;
+    final largeText =
+        MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.5;
     Color ink(Set<WidgetState> states) => states.contains(WidgetState.selected)
         ? design.signal
         : design.chromeMuted;
@@ -350,7 +352,9 @@ class _BottomBar extends StatelessWidget {
             ),
           ),
         ),
-        child: NavigationBar(
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.4,
+          child: NavigationBar(
           backgroundColor: design.isRack ? design.chrome : design.tile,
           selectedIndex: index,
           onDestinationSelected: (i) =>
@@ -359,9 +363,12 @@ class _BottomBar extends StatelessWidget {
             for (final item in CompanionShell._items)
               NavigationDestination(
                 icon: _NavIcon(asset: item.asset),
-                label: item.label,
+                label: largeText && item.label == 'VMs & LXCs'
+                    ? 'Guests'
+                    : item.label,
               ),
           ],
+          ),
         ),
       ),
     );

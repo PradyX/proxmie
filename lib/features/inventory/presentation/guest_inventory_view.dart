@@ -201,8 +201,8 @@ class _GuestActionBar extends StatelessWidget {
         Flexible(
           child: Text(
             label,
-            maxLines: compact || stacked ? 1 : 2,
-            overflow: TextOverflow.ellipsis,
+            maxLines: stacked ? null : (compact ? 1 : 2),
+            overflow: stacked ? TextOverflow.visible : TextOverflow.ellipsis,
             textAlign: TextAlign.center,
           ),
         ),
@@ -1191,6 +1191,7 @@ class _GuestIdentity extends StatelessWidget {
   Widget build(BuildContext context) {
     final design = HomeDesign.of(context);
     final rack = design.isRack;
+    final largeText = MediaQuery.textScalerOf(context).scale(16) / 16 > 1.3;
     final tags = guest.tags.take(2).toList();
     final remaining = guest.tags.length - tags.length;
     final pool = wide && guest.pool != null ? ' · pool ${guest.pool}' : '';
@@ -1203,8 +1204,10 @@ class _GuestIdentity extends StatelessWidget {
             Flexible(
               child: Text(
                 guest.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                maxLines: largeText ? null : 1,
+                overflow: largeText
+                    ? TextOverflow.visible
+                    : TextOverflow.ellipsis,
                 style: rack
                     ? design.title.copyWith(fontSize: 14)
                     : design.body.copyWith(
@@ -1227,8 +1230,10 @@ class _GuestIdentity extends StatelessWidget {
         const SizedBox(height: 3),
         Text(
           '${guest.kind.shortLabel} ${guest.id} · ${guest.node}$pool',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          maxLines: largeText ? null : 1,
+          overflow: largeText
+              ? TextOverflow.visible
+              : TextOverflow.ellipsis,
           style: rack
               ? design.mono.copyWith(fontSize: 9.5, color: design.inkMuted)
               : design.body.copyWith(fontSize: 10.5, color: design.inkMuted),

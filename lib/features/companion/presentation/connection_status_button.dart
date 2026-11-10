@@ -23,6 +23,15 @@ class ConnectionStatusButton extends ConsumerWidget {
         live.verification?.activeUrl == profile?.localBackup?.url;
     final busy = live.busy;
     final label = profile == null ? 'Not connected' : live.label;
+    final largeText =
+        MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.5;
+    final displayLabel = !largeText
+        ? label
+        : connected
+        ? 'Linked'
+        : busy
+        ? 'Busy'
+        : 'Server';
     final url = profile == null
         ? null
         : local
@@ -111,7 +120,7 @@ class ConnectionStatusButton extends ConsumerWidget {
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
-                    label,
+                    displayLabel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
