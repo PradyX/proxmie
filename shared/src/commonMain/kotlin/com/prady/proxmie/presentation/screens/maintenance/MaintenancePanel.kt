@@ -1,23 +1,27 @@
 package com.prady.proxmie.presentation.screens.maintenance
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,16 +32,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.domain.companion.MaintenanceStatus
 import com.prady.proxmie.domain.companion.MaintenanceWindow
-import com.prady.proxmie.domain.companion.maintenanceExpiryLabel
-import com.prady.proxmie.presentation.theme.HomeDesign
 import com.prady.proxmie.presentation.theme.homeDesign
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -45,9 +52,9 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
 /**
- * Home's maintenance module, shared by Bento and Rack. Everything is
- * user-authored and lives on this device: an expired window is never hidden —
- * it says it expired and keeps its recovery checklist.
+ * Home's compact maintenance module, matching Flutter's `HomeMaintenance`:
+ * one next window, its expiry sentence and a plan/add action. Authoring and
+ * storage stay local to this connection; an expired window is never hidden.
  */
 @Composable
 fun HomeMaintenancePanel(
@@ -60,73 +67,100 @@ fun HomeMaintenancePanel(
 ) {
     val design = homeDesign()
     var planning by remember { mutableStateOf(false) }
-    val surface = if (design.isRack) {
-        Modifier.border(1.dp, design.hairline, design.tileShape)
-    } else {
-        Modifier
-    }
+    val next = state.windows.firstOrNull()
+    val shape = if (design.isRack) design.tileShape else design.panelShape
+
     Column(
         modifier
             .fillMaxWidth()
-            .then(surface)
-            .background(
-                if (design.isRack) design.field else design.tileMuted,
-                if (design.isRack) design.tileShape else design.panelShape,
-            )
-            .padding(16.dp),
+            .background(if (design.isRack) design.tile else design.tileMuted, shape)
+            .border(1.dp, design.hairline, shape)
+            .padding(
+                horizontal = 14.dp,
+                vertical = if (design.isRack) 12.dp else 16.dp,
+            ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Maintenance", style = design.title)
-            Spacer(Modifier.weight(1f))
+            Text(
+                if (design.isRack) "MAINTENANCE" else "Maintenance",
+                style = if (design.isRack) design.label else design.title,
+                modifier = Modifier.weight(1f),
+            )
             Text(
                 when {
                     state.loading -> "Reading…"
                     state.windows.isEmpty() -> "None planned"
                     state.windows.size == 1 -> "1 window"
                     else -> "${state.windows.size} windows"
-                },
-                style = design.mono.copy(fontSize = 10.sp),
+                }.uppercase(),
+                style = design.label,
             )
         }
+        Spacer(Modifier.height(if (design.isRack) 10.dp else 16.dp))
+
+        if (next == null) {
+            Text(
+                "The next window is empty. A window carries its own expiry and lives on this device.",
+                style = design.body,
+                color = design.inkMuted,
+            )
+        } else {
+            Text(
+                next.title,
+                style = design.title.copy(fontSize = 15.sp),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                describeWindow(next, now),
+                style = design.body,
+                color = if (next.statusAt(now) == MaintenanceStatus.Expired) {
+                    design.negative
+                } else {
+                    design.inkMuted
+                },
+            )
+            if (next.steps.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${next.steps.size} recovery step" +
+                        (if (next.steps.size == 1) "" else "s"),
+                    style = design.mono.copy(fontSize = 10.sp),
+                )
+            }
+        }
         state.problem?.let { problem ->
+            Spacer(Modifier.height(8.dp))
             Text(
                 problem,
                 style = design.body.copy(fontSize = 12.sp),
                 color = design.negative,
-                modifier = Modifier.padding(top = 8.dp),
             )
         }
-        if (!state.loading && state.windows.isEmpty() && state.problem == null) {
-            Text(
-                "No maintenance window is planned or running. A window carries " +
-                    "its own expiry and a small recovery checklist, and lives on " +
-                    "this device, for this connection only.",
-                style = design.body,
-                color = design.inkMuted,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-        }
-        for (window in state.windows) {
-            WindowRow(
-                window = window,
-                now = now,
-                design = design,
-                onRemove = { onRemove(window.id) },
-                onToggleStep = { stepId -> onToggleStep(window.id, stepId) },
-            )
-        }
-        HorizontalDivider(
-            color = design.hairline,
-            modifier = Modifier.padding(top = 12.dp, bottom = 12.dp),
-        )
-        OutlinedButton(
+
+        Spacer(Modifier.height(14.dp))
+        Button(
             onClick = { planning = true },
-            shape = design.controlShape,
+            shape = RoundedCornerShape(if (design.isRack) 4.dp else 28.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = design.signal,
+                contentColor = design.onSignal,
+            ),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+            modifier = Modifier.heightIn(min = 40.dp),
         ) {
-            Text(
-                if (state.windows.isEmpty()) "Plan a window" else "Add another",
-                style = design.label,
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MaintenanceBuildGlyph(
+                    tint = LocalContentColor.current,
+                    size = 16.dp,
+                )
+                Text(
+                    if (state.windows.isEmpty()) "Plan a window" else "Add another",
+                    style = design.body.copy(fontSize = 13.sp),
+                )
+            }
         }
     }
     if (planning) {
@@ -141,90 +175,46 @@ fun HomeMaintenancePanel(
     }
 }
 
-@Composable
-private fun WindowRow(
-    window: MaintenanceWindow,
-    now: Instant,
-    design: HomeDesign,
-    onRemove: () -> Unit,
-    onToggleStep: (String) -> Unit,
-) {
-    val status = window.statusAt(now)
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                window.title,
-                style = design.title.copy(fontSize = 15.sp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                when (status) {
-                    MaintenanceStatus.Active -> "ACTIVE NOW"
-                    MaintenanceStatus.Scheduled -> "SCHEDULED"
-                    MaintenanceStatus.Expired -> "EXPIRED"
-                },
-                style = design.mono.copy(fontSize = 9.sp),
-                color = statusColor(status, design),
-            )
-        }
-        Text(
-            maintenanceExpiryLabel(window, now),
-            style = design.body.copy(fontSize = 12.sp),
-            color = if (status == MaintenanceStatus.Expired) {
-                design.negative
-            } else {
-                design.inkMuted
-            },
-            modifier = Modifier.padding(top = 3.dp),
-        )
-        window.note?.let { note ->
-            Text(
-                note,
-                style = design.body.copy(fontSize = 12.5.sp),
-                modifier = Modifier.padding(top = 6.dp),
-            )
-        }
-        if (window.steps.isNotEmpty()) {
-            Text(
-                "Recovery checklist · ${window.doneSteps} of ${window.steps.size} done",
-                style = design.mono.copy(fontSize = 10.sp),
-                modifier = Modifier.padding(top = 10.dp),
-            )
-            for (step in window.steps) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { onToggleStep(step.id) }
-                        .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        if (step.done) "[x]" else "[ ]",
-                        style = design.mono.copy(fontSize = 11.sp),
-                        color = if (step.done) design.inkMuted else design.signal,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        step.text,
-                        style = design.body.copy(fontSize = 12.5.sp),
-                        color = if (step.done) design.inkMuted else design.ink,
-                        textDecoration = if (step.done) TextDecoration.LineThrough else null,
-                    )
-                }
-            }
-        }
-        TextButton(onClick = onRemove, modifier = Modifier.padding(top = 2.dp)) {
-            Text("Remove", style = design.label, color = design.inkMuted)
-        }
-    }
+/** Flutter's `_describeWindow`, with UTC made explicit in the shared layer. */
+private fun describeWindow(window: MaintenanceWindow, now: Instant): String = when (window.statusAt(now)) {
+    MaintenanceStatus.Active ->
+        "Active now, expires ${stamp(window.expiresAt)}."
+    MaintenanceStatus.Scheduled ->
+        "Scheduled ${stamp(window.startsAt ?: window.expiresAt)}, " +
+            "expires ${stamp(window.expiresAt)}."
+    MaintenanceStatus.Expired ->
+        "Expired ${stamp(window.expiresAt)}; kept for the record."
 }
 
-private fun statusColor(status: MaintenanceStatus, design: HomeDesign): Color = when (status) {
-    MaintenanceStatus.Active -> design.positive
-    MaintenanceStatus.Scheduled -> design.signal
-    MaintenanceStatus.Expired -> design.negative
+private fun stamp(instant: Instant): String {
+    val text = instant.toString()
+    val date = text.take(10)
+    val day = date.substring(8, 10)
+    val month = date.substring(5, 7)
+    val time = text.substringAfter('T').take(5)
+    return "$day/$month $time UTC"
+}
+
+@Composable
+private fun MaintenanceBuildGlyph(tint: Color, size: Dp) {
+    val path = remember {
+        PathParser().parsePathString(
+            "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77" +
+                "a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91" +
+                "a6 6 0 0 1 7.94-7.94l-3.76 3.76z",
+        ).toPath()
+    }
+    Canvas(Modifier.size(size)) {
+        val factor = this.size.minDimension / 24f
+        val stroke = Stroke(
+            width = 2f,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
+        scale(factor, factor, pivot = Offset.Zero) {
+            drawPath(path, tint, style = stroke)
+        }
+    }
 }
 
 private enum class ExpiryPreset(val label: String, val duration: Duration) {
@@ -298,7 +288,7 @@ private fun PlanMaintenanceDialog(
                     value = steps,
                     onValueChange = { steps = it },
                     label = { Text("Recovery checklist (optional)") },
-                    placeholder = { Text("One step per line\ne.g. Confirm backups ran") },
+                    placeholder = { Text("One step per line\\ne.g. Confirm backups ran") },
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth(),
                 )

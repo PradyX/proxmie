@@ -8,6 +8,7 @@ import com.prady.proxmie.data.storage.BackupActivityParser
 import com.prady.proxmie.domain.companion.BackupEvidence
 import com.prady.proxmie.domain.companion.toBackupEvidence
 import com.prady.proxmie.domain.inventory.LiveInventory
+import com.prady.proxmie.domain.storage.BackupActivity
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
@@ -44,17 +45,29 @@ class BackupEvidenceRepository(
         val raw = transport.backupTasks(saved.primary, token, certificate)
         val plain = if (raw is JsonElement) raw.toPlain() else raw
         val checkedAt = nowInstant()
-        val evidence = parser.parse(plain).toBackupEvidence(connectionId, checkedAt)
+        val report = parser.parse(plain)
         val inventory = currentInventory()?.takeIf { it.connectionId == connectionId }
-        evidence.copy(
-            coverage = coverageAuditor.audit(
-                connectionId = connectionId,
-                address = saved.primary,
-                token = token,
-                certificate = certificate,
-                inventory = inventory,
-                checkedAt = checkedAt,
-            ),
+        val audit = coverageAuditor.audit(
+            connectionId = connectionId,
+            address = saved.primary,
+            token = token,
+            certificate = certificate,
+            inventory = inventory,
+            checkedAt = checkedAt,
         )
+        // Flutter's observer keeps tasks discovered while paging each node.
+        // Merge those with the cluster cache before reducing to brief evidence.
+        val tasksById = linkedMapOf<String, BackupActivity>()
+        report.activities.forEach { tasksById[it.taskId] = it }
+        audit.tasks.forEach { tasksById[it.taskId] = it }
+        report.copy(
+            activities = tasksById.values
+                .sortedWith(
+                    compareByDescending<BackupActivity> {
+                        it.startedAt?.toEpochMilliseconds() ?: -1L
+                    }.thenBy { it.taskId },
+                )
+                .take(128),
+        ).toBackupEvidence(connectionId, checkedAt).copy(coverage = audit.coverage)
     }
 }

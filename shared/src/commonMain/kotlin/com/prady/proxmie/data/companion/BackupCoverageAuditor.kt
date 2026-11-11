@@ -10,8 +10,15 @@ import com.prady.proxmie.domain.connections.ConnectionProblem
 import com.prady.proxmie.domain.connections.RequestAuthentication
 import com.prady.proxmie.domain.inventory.LiveInventory
 import com.prady.proxmie.domain.inventory.NodeStatus
+import com.prady.proxmie.domain.storage.BackupActivity
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
+
+/** Coverage plus the page tasks retained for Home's task ledger. */
+data class BackupAudit(
+    val coverage: List<BriefBackupCoverage>,
+    val tasks: List<BackupActivity>,
+)
 
 /**
  * The per-node half of Flutter's backup observer. It reads bounded task pages
@@ -22,6 +29,9 @@ import kotlin.time.Instant
  * budget; the rest stay explicitly incomplete so a later read can fill them in
  * without ever claiming full coverage early. A missing inventory or an empty
  * node list is unknown, not proof that there are no backups.
+ *
+ * Page tasks are retained across reads, as Flutter's observer does, so Home's
+ * recent-task ledger can show the same evidence as the brief.
  */
 class BackupCoverageAuditor(
     private val transport: ProxmoxTransport,
@@ -39,6 +49,7 @@ class BackupCoverageAuditor(
     private var nodeOffset = 0
     private var connectionId: String? = null
     private val catchup = mutableMapOf<String, Catchup>()
+    private val tasks = mutableMapOf<String, BackupActivity>()
 
     suspend fun audit(
         connectionId: String,
@@ -47,11 +58,12 @@ class BackupCoverageAuditor(
         certificate: CertificateDetails,
         inventory: LiveInventory?,
         checkedAt: Instant,
-    ): List<BriefBackupCoverage> {
+    ): BackupAudit {
         if (this.connectionId != connectionId) {
             this.connectionId = connectionId
             nodeOffset = 0
             catchup.clear()
+            tasks.clear()
         }
         val nodes = inventory?.nodes
             ?.asSequence()
@@ -62,12 +74,18 @@ class BackupCoverageAuditor(
             ?.toList()
             .orEmpty()
         if (nodes.isEmpty()) {
-            return listOf(BriefBackupCoverage(complete = false, through = checkedAt))
+            return BackupAudit(
+                coverage = listOf(BriefBackupCoverage(complete = false, through = checkedAt)),
+                tasks = tasksSnapshot(),
+            )
         }
 
         val selectedCount = minOf(maxNodes.coerceAtLeast(0), nodes.size)
         if (selectedCount == 0) {
-            return nodes.map { BriefBackupCoverage(false, it, checkedAt, checkedAt) }
+            return BackupAudit(
+                coverage = nodes.map { BriefBackupCoverage(false, it, checkedAt, checkedAt) },
+                tasks = tasksSnapshot(),
+            )
         }
         val selected = List(selectedCount) {
             nodes[(nodeOffset + it) % nodes.size]
@@ -75,7 +93,7 @@ class BackupCoverageAuditor(
         nodeOffset = (nodeOffset + selectedCount) % nodes.size
 
         val from = checkedAt - WINDOW
-        return nodes.map { node ->
+        val coverage = nodes.map { node ->
             if (node in selected) {
                 auditNode(
                     address = address,
@@ -91,6 +109,7 @@ class BackupCoverageAuditor(
                 BriefBackupCoverage(false, node, checkedAt, checkedAt)
             }
         }
+        return BackupAudit(coverage = coverage, tasks = tasksSnapshot())
     }
 
     private suspend fun auditNode(
@@ -117,6 +136,7 @@ class BackupCoverageAuditor(
                 until - ACTIVE_WINDOW,
                 until,
             )
+            retain(active.tasks)
             window.partial = window.partial || active.partial || active.rowCount >= PAGE_LIMIT
             var pages = 0
             var drained = false
@@ -131,6 +151,7 @@ class BackupCoverageAuditor(
                     window.from,
                     window.until,
                 )
+                retain(page.tasks)
                 for (task in page.tasks) {
                     val started = task.startedAt ?: continue
                     val oldest = window.oldest
@@ -194,6 +215,25 @@ class BackupCoverageAuditor(
         node,
     )
 
+    private fun retain(pageTasks: List<BackupActivity>) {
+        for (task in pageTasks) {
+            tasks[task.taskId] = task
+        }
+    }
+
+    private fun tasksSnapshot(): List<BackupActivity> {
+        val kept = tasks.values
+            .sortedWith(
+                compareByDescending<BackupActivity> {
+                    it.startedAt?.toEpochMilliseconds() ?: -1L
+                }.thenBy { it.taskId },
+            )
+            .take(MAX_TASKS)
+        tasks.clear()
+        for (task in kept) tasks[task.taskId] = task
+        return kept
+    }
+
     private suspend fun hasAuditPermission(
         address: ServerAddress,
         token: RequestAuthentication,
@@ -218,6 +258,7 @@ class BackupCoverageAuditor(
         const val PAGE_LIMIT = 50
         const val MAX_PAGES = 3
         const val MAX_OFFSET = 10_000
+        const val MAX_TASKS = 128
         val WINDOW = 8.days
         val ACTIVE_WINDOW = 30.days
     }

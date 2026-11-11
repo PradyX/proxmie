@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prady.proxmie.core.common.localMinuteOfDay
+import com.prady.proxmie.domain.companion.BriefBackupTask
 import com.prady.proxmie.domain.companion.BriefTarget
 import com.prady.proxmie.domain.companion.shortLabel
 import com.prady.proxmie.domain.inventory.GuestStatus
@@ -44,7 +45,7 @@ import com.prady.proxmie.domain.storage.StorageStatus
 import com.prady.proxmie.presentation.adaptive.LocalWindowWidthClass
 import com.prady.proxmie.presentation.adaptive.WindowWidthClass
 import com.prady.proxmie.presentation.components.ServiceIconBadge
-import com.prady.proxmie.presentation.screens.brief.HomeLabBriefPanel
+import com.prady.proxmie.presentation.screens.brief.HomeBriefActivityRows
 import com.prady.proxmie.presentation.screens.brief.LabBriefUiState
 import com.prady.proxmie.presentation.screens.maintenance.HomeMaintenancePanel
 import com.prady.proxmie.presentation.screens.maintenance.MaintenanceUiState
@@ -88,7 +89,10 @@ fun RackHomeDashboard(
                 .fillMaxSize()
                 .widthIn(max = 1240.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = horizontal, vertical = 36.dp),
+                .padding(
+                    horizontal = horizontal,
+                    vertical = if (compact) 20.dp else 36.dp,
+                ),
         ) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val wide = maxWidth >= 1020.dp
@@ -193,7 +197,7 @@ private fun RackMain(
             onManage = onServices,
             onOpen = onOpenService,
         )
-        RecentTasksPanel()
+        RecentTasksPanel(tasks = brief.backupTasks)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val two = maxWidth >= 640.dp
             if (two) {
@@ -224,14 +228,10 @@ private fun RackMain(
             }
         }
         HomePanelFrame(title = "Recent activity", meta = "This visit") {
-            HomeLabBriefPanel(
+            HomeBriefActivityRows(
                 state = brief,
-                inventory = inventory,
                 connectionName = connectionName,
-                onTogglePin = onTogglePin,
-                onClearVisit = onClearVisit,
                 onOpenTarget = onOpenBriefTarget,
-                onOpenGuest = onGuestClick,
             )
         }
         model.failure?.let { message -> RackNotice(message) }
@@ -473,13 +473,57 @@ private fun ServicesPanel(
 }
 
 @Composable
-private fun RecentTasksPanel() {
+private fun RecentTasksPanel(tasks: List<BriefBackupTask>) {
     val design = homeDesign()
-    HomePanelFrame(title = "Recent tasks", meta = "0 tracked") {
-        Text(
-            "No backup tasks have been observed for this connection yet.",
-            style = design.body.copy(color = design.inkMuted),
-        )
+    val shown = tasks.sortedByDescending { it.startedAt }.take(4)
+    HomePanelFrame(title = "Recent tasks", meta = "${tasks.size} tracked") {
+        if (shown.isEmpty()) {
+            Text(
+                "No backup tasks have been observed for this connection yet.",
+                style = design.body.copy(color = design.inkMuted),
+            )
+            return@HomePanelFrame
+        }
+        Column {
+            shown.forEachIndexed { index, task ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        rackClock(localMinuteOfDay(task.startedAt)),
+                        style = design.mono.copy(fontSize = 10.sp),
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        "vzdump · ${task.guestId?.toString() ?: "node"} on ${task.node}",
+                        style = design.body.copy(fontSize = 12.5.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    task.durationSeconds?.takeIf { it >= 0 }?.let { seconds ->
+                        Text(
+                            if (seconds < 90) "${seconds}s" else "${(seconds + 59) / 60}m",
+                            style = design.mono.copy(fontSize = 10.sp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    val (label, color) = when (task.result) {
+                        "succeeded" -> "OK" to design.positive
+                        "warning" -> "WARN" to design.warning
+                        "failed" -> "FAILED" to design.negative
+                        "running" -> "RUN" to design.signal
+                        else -> "?" to design.inkMuted
+                    }
+                    Text(
+                        label,
+                        style = design.label.copy(fontSize = 9.5.sp, color = color),
+                    )
+                }
+                if (index < shown.lastIndex) HomeHairline()
+            }
+        }
     }
 }
 

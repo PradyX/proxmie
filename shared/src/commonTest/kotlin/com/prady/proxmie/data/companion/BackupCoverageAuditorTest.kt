@@ -58,7 +58,7 @@ class BackupCoverageAuditorTest {
         val auditor = BackupCoverageAuditor(transport, BackupActivityParser())
         val snapshot = inventory("pve1", "pve2", "pve3")
 
-        val first = auditor.audit("lab", ADDRESS, TOKEN, FAKE_CERT, snapshot, NOW)
+        val first = auditor.audit("lab", ADDRESS, TOKEN, FAKE_CERT, snapshot, NOW).coverage
 
         assertEquals(listOf("pve1", "pve2", "pve3"), first.map { it.node })
         assertTrue(first[0].complete)
@@ -67,7 +67,7 @@ class BackupCoverageAuditorTest {
         assertEquals(4, transport.nodeBackupTasksCalls)
         assertEquals(2, transport.nodePermissionCalls)
 
-        val second = auditor.audit("lab", ADDRESS, TOKEN, FAKE_CERT, snapshot, NOW)
+        val second = auditor.audit("lab", ADDRESS, TOKEN, FAKE_CERT, snapshot, NOW).coverage
         assertTrue(second[0].complete, "rotation starts with the next node")
         assertFalse(second[1].complete, "the previous read is not assumed current")
         assertTrue(second[2].complete)
@@ -81,7 +81,9 @@ class BackupCoverageAuditorTest {
         }
         val auditor = BackupCoverageAuditor(transport, BackupActivityParser())
 
-        val coverage = auditor.audit("lab", ADDRESS, TOKEN, FAKE_CERT, inventory("pve1"), NOW).single()
+        val coverage = auditor.audit("lab", ADDRESS, TOKEN, FAKE_CERT, inventory("pve1"), NOW)
+            .coverage
+            .single()
 
         assertFalse(coverage.complete)
         assertEquals(4, transport.nodeBackupTasksCalls, "active plus three archive pages")
@@ -96,7 +98,10 @@ class BackupCoverageAuditorTest {
         }
         val auditor = BackupCoverageAuditor(transport, BackupActivityParser())
         assertFalse(
-            auditor.audit("lab", ADDRESS, TOKEN, FAKE_CERT, inventory("pve1"), NOW).single().complete,
+            auditor.audit("lab", ADDRESS, TOKEN, FAKE_CERT, inventory("pve1"), NOW)
+                .coverage
+                .single()
+                .complete,
         )
 
         val malformed = FakeProxmoxTransport().apply {
@@ -106,6 +111,7 @@ class BackupCoverageAuditorTest {
         assertFalse(
             BackupCoverageAuditor(malformed, BackupActivityParser())
                 .audit("lab", ADDRESS, TOKEN, FAKE_CERT, inventory("pve1"), NOW)
+                .coverage
                 .single()
                 .complete,
         )
@@ -127,9 +133,14 @@ class BackupCoverageAuditorTest {
                 FAKE_CERT,
                 inventory("pve1", partial = true),
                 NOW,
-            ).single().complete,
+            ).coverage.single().complete,
         )
-        assertFalse(auditor.audit("lab", ADDRESS, TOKEN, FAKE_CERT, null, NOW).single().complete)
+        assertFalse(
+            auditor.audit("lab", ADDRESS, TOKEN, FAKE_CERT, null, NOW)
+                .coverage
+                .single()
+                .complete,
+        )
     }
 
     @Test
@@ -145,12 +156,31 @@ class BackupCoverageAuditorTest {
         }
         val auditor = BackupCoverageAuditor(transport, BackupActivityParser())
 
-        val first = auditor.audit("lab", ADDRESS, TOKEN, FAKE_CERT, inventory("pve1"), NOW).single()
+        val first = auditor.audit("lab", ADDRESS, TOKEN, FAKE_CERT, inventory("pve1"), NOW)
+            .coverage
+            .single()
         assertFalse(first.complete, "three full pages do not yet prove a drained window")
 
-        val second = auditor.audit("lab", ADDRESS, TOKEN, FAKE_CERT, inventory("pve1"), NOW).single()
+        val second = auditor.audit("lab", ADDRESS, TOKEN, FAKE_CERT, inventory("pve1"), NOW)
+            .coverage
+            .single()
         assertTrue(second.complete, "the fourth page drains the resumed window")
         assertEquals(6, transport.nodeBackupTasksCalls)
+    }
+
+    @Test
+    fun pageTasksAreRetainedForTheTaskLedger() = runTest {
+        val transport = FakeProxmoxTransport().apply {
+            nodeBackupTasksPayload = listOf(taskRow(0))
+            nodePermissionsPayload = permissions("pve1")
+        }
+        val auditor = BackupCoverageAuditor(transport, BackupActivityParser())
+
+        val audit = auditor.audit("lab", ADDRESS, TOKEN, FAKE_CERT, inventory("pve1"), NOW)
+
+        assertEquals(1, audit.tasks.size)
+        assertEquals("UPID:pve1:0000ABCD:00000001:00000000:vzdump:100:root@pam:", audit.tasks.single().taskId)
+        assertEquals(100L, audit.tasks.single().guestId)
     }
 
 }

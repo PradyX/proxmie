@@ -8,8 +8,10 @@ import com.prady.proxmie.data.companion.GuestPinStore
 import com.prady.proxmie.data.companion.JournalEvidenceStore
 import com.prady.proxmie.data.companion.VisitMarkerStore
 import com.prady.proxmie.domain.companion.BackupEvidence
+import com.prady.proxmie.domain.companion.BriefBackupTask
 import com.prady.proxmie.domain.companion.BriefJournalSource
 import com.prady.proxmie.domain.companion.GuestPinKey
+import com.prady.proxmie.domain.companion.JournalEvidence
 import com.prady.proxmie.domain.companion.LabBrief
 import com.prady.proxmie.domain.companion.VisitSnapshot
 import com.prady.proxmie.domain.companion.buildLabBrief
@@ -30,6 +32,8 @@ data class LabBriefUiState(
     val pins: Set<String> = emptySet(),
     val previousVisit: VisitSnapshot? = null,
     val brief: LabBrief? = null,
+    /** The same cluster-task evidence the brief reads, for Rack's task ledger. */
+    val backupTasks: List<BriefBackupTask> = emptyList(),
     val loading: Boolean = false,
     val ready: Boolean = false,
     val problem: String? = null,
@@ -142,7 +146,6 @@ class LabBriefViewModel(
         recompute()
         if (snapshot != null && snapshot.connectionId == connectionId) {
             refreshBackup(snapshot, fresh)
-            recordVisit(snapshot)
         }
     }
 
@@ -221,13 +224,15 @@ class LabBriefViewModel(
         if (!fresh) {
             val stale = backup?.takeIf { it.connectionId == id && it.fresh }
                 ?.copy(fresh = false)
-            if (stale != null) {
-                backup = stale
-                recompute()
-            }
+            if (stale != null) backup = stale
+            recompute()
+            recordVisit()
             return
         }
-        if (backupLoading || backupInventory == snapshot.checkedAt) return
+        if (backupLoading || backupInventory == snapshot.checkedAt) {
+            if (!backupLoading) recordVisit()
+            return
+        }
         backupInventory = snapshot.checkedAt
         backupLoading = true
         viewModelScope.launch {
@@ -244,14 +249,19 @@ class LabBriefViewModel(
                 else -> backup
             }
             recompute()
+            recordVisit()
         }
     }
 
-    private fun recordVisit(snapshot: LiveInventory) {
+    private fun recordVisit() {
         if (recordedVisit) return
         val id = connectionId ?: return
+        val snapshot = inventory ?: return
         recordedVisit = true
-        val visit = snapshot.toVisit()
+        val visit = snapshot.toVisit(
+            backup = backup?.takeIf { it.connectionId == id },
+            journal = journalFeed.state.value?.takeIf { it.connectionId == id },
+        )
         val token = generation
         viewModelScope.launch {
             writes.withLock {
@@ -279,11 +289,12 @@ class LabBriefViewModel(
         val id = state.connectionId
         val snapshot = inventory
         val now = nowInstant()
-        val current = snapshot?.toVisit()
         val backup = backup?.takeIf { it.connectionId == id }
         val journal = journalFeed.state.value?.takeIf { it.connectionId == id }
+        val current = snapshot?.toVisit(backup, journal)
         _state.update {
             it.copy(
+                backupTasks = backup?.tasks.orEmpty(),
                 brief = buildLabBrief(
                     inventory = snapshot,
                     inventoryFresh = fresh,
@@ -311,9 +322,22 @@ class LabBriefViewModel(
     }
 }
 
-private fun LiveInventory.toVisit(): VisitSnapshot = VisitSnapshot(
-    checkedAt = checkedAt,
-    running = running,
-    stopped = stopped,
-    offlineNodes = nodes.count { it.status != NodeStatus.online },
-)
+private fun LiveInventory.toVisit(
+    backup: BackupEvidence? = null,
+    journal: JournalEvidence? = null,
+): VisitSnapshot {
+    val latest = backup?.tasks?.maxByOrNull { it.startedAt }
+    val monitoredJournal = journal?.takeIf { it.monitored }
+    return VisitSnapshot(
+        checkedAt = checkedAt,
+        running = running,
+        stopped = stopped,
+        offlineNodes = nodes.count { it.status != NodeStatus.online },
+        backupOutcome = latest?.let { task ->
+            task.result.takeIf { it in VisitSnapshot.BackupOutcomes } ?: "unknown"
+        },
+        backupAt = latest?.startedAt,
+        monitoredNodes = if (monitoredJournal != null) 1 else 0,
+        journalFindings = monitoredJournal?.findings ?: 0,
+    )
+}

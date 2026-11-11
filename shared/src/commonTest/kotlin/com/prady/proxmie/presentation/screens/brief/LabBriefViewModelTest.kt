@@ -193,6 +193,35 @@ class LabBriefViewModelTest {
     }
 
     @Test
+    fun theFirstBackupAppearsInTheNextVisitChangeLine() = runTest(dispatcher) {
+        val memory = BriefMemoryPreferences()
+        VisitMarkerStore(memory).save(CONNECTION, visit().copy(running = 0, stopped = 0))
+        val now = nowInstant()
+        val startedAt = now - 1.hours
+        val backup = FakeBackupSource().apply {
+            evidence = BackupEvidence(
+                connectionId = CONNECTION,
+                checkedAt = now,
+                tasks = listOf(BriefBackupTask(startedAt, "pve1", "succeeded", 95)),
+                coverage = listOf(BriefBackupCoverage(complete = true)),
+            )
+        }
+        val model = model(memory, backup = backup)
+        model.bind(FIRST)
+        advanceUntilIdle()
+        model.updateInventory(inventory(checkedAt = now), fresh = true)
+        advanceUntilIdle()
+
+        val changes = assertNotNull(
+            model.state.value.brief?.entries?.firstOrNull { it.kind == BriefKind.changes },
+        )
+        assertEquals("First backup evidence appeared (finished OK)", changes.detail)
+        val recorded = assertNotNull(VisitMarkerStore(memory).load(CONNECTION))
+        assertEquals("succeeded", recorded.backupOutcome)
+        assertEquals(startedAt, recorded.backupAt)
+    }
+
+    @Test
     fun aChangeMadeDuringTheInitialReadWins() = runTest(dispatcher) {
         val memory = BriefGatedPreferences()
         val model = model(memory)
@@ -378,11 +407,12 @@ class LabBriefViewModelTest {
     fun aRealBackupReadDrivesTheBriefBackupLine() = runTest(dispatcher) {
         val memory = BriefMemoryPreferences()
         val now = nowInstant()
+        val task = BriefBackupTask(now - 1.hours, "pve1", "succeeded", 95)
         val backup = FakeBackupSource().apply {
             evidence = BackupEvidence(
                 connectionId = CONNECTION,
                 checkedAt = now,
-                tasks = listOf(BriefBackupTask(now - 1.hours, "pve1", "succeeded", 95)),
+                tasks = listOf(task),
                 coverage = listOf(BriefBackupCoverage(complete = true)),
             )
         }
@@ -399,6 +429,7 @@ class LabBriefViewModelTest {
         assertEquals("Backup finished OK", entry.headline)
         assertEquals("node pve1 · 1m35s", entry.detail)
         assertFalse(entry.lastKnown)
+        assertEquals(listOf(task), model.state.value.backupTasks)
     }
 
     @Test
@@ -436,6 +467,7 @@ class LabBriefViewModelTest {
         assertNull(
             model.state.value.brief?.entries?.firstOrNull { it.kind == BriefKind.backup },
         )
+        assertTrue(model.state.value.backupTasks.isEmpty())
     }
 
     @Test
