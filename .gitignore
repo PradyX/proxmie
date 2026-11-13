@@ -17,3 +17,7 @@ build/
 DerivedData/
 *.hmap
 .env
+# Android upload signing credentials
+androidApp/key.properties
+androidApp/*.jks
+androidApp/*.keystore

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 // AGP 9 ships built-in Kotlin: no kotlin-android plugin. The compose
 // compiler plugin hooks AGP's built-in Kotlin compilation.
 plugins {
@@ -8,6 +10,14 @@ plugins {
 val appVersionName = providers.gradleProperty("proxmie.versionName").get()
 val appVersionCode = providers.gradleProperty("proxmie.versionCode").get().toInt()
 
+// Release signing is supplied locally. key.properties and the keystore are
+// ignored by Git because they are upload credentials, not source code.
+val signingPropertiesFile = rootProject.file("androidApp/key.properties")
+val signingProperties: Properties = Properties()
+if (signingPropertiesFile.exists()) {
+    signingPropertiesFile.inputStream().use { signingProperties.load(it) }
+}
+
 android {
     namespace = "com.prady.proxmie"
     compileSdk = 37
@@ -15,13 +25,25 @@ android {
     defaultConfig {
         applicationId = "com.prady.proxmie"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersionName
     }
 
+    signingConfigs {
+        if (signingPropertiesFile.exists()) {
+            create("release") {
+                storeFile = file(signingProperties.getProperty("storeFile"))
+                storePassword = signingProperties.getProperty("storePassword")
+                keyAlias = signingProperties.getProperty("keyAlias")
+                keyPassword = signingProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
