@@ -40,14 +40,14 @@ class AppearanceRepositoryTest {
         val first = AppearanceRepository(memory)
         first.setMode(ThemeMode.dark)
         first.setAccent(Accent.omarchyGruvbox)
-        first.setHomeStyle(HomeStyle.rack)
+        first.setHomeStyle(HomeStyle.bento)
         first.setContrast(1.5f)
         first.persist()
         val second = AppearanceRepository(memory)
         second.load()
         assertEquals(ThemeMode.dark, second.state.value.mode)
         assertEquals(Accent.omarchyGruvbox, second.state.value.accent)
-        assertEquals(HomeStyle.rack, second.state.value.homeStyle)
+        assertEquals(HomeStyle.bento, second.state.value.homeStyle)
         assertEquals(1.5f, second.state.value.contrast)
     }
 
@@ -77,11 +77,11 @@ class AppearanceRepositoryTest {
         repository.load()
         assertEquals(ThemeMode.system, repository.state.value.mode)
         assertEquals(Accent.proxmie, repository.state.value.accent)
-        assertEquals(HomeStyle.bento, repository.state.value.homeStyle)
+        assertEquals(HomeStyle.rack, repository.state.value.homeStyle)
     }
 
     @Test
-    fun anUnknownHomeStyleFallsBackToBento() = runTest {
+    fun anUnknownHomeStyleFallsBackToRack() = runTest {
         val memory = object : com.prady.proxmie.data.preferences.PreferenceStore {
             override suspend fun read(key: String): String? =
                 "{\"mode\":\"system\",\"accent\":\"proxmie\",\"surface\":\"solid\"," +
@@ -91,7 +91,7 @@ class AppearanceRepositoryTest {
         }
         val repository = AppearanceRepository(memory)
         repository.load()
-        assertEquals(HomeStyle.bento, repository.state.value.homeStyle)
+        assertEquals(HomeStyle.rack, repository.state.value.homeStyle)
     }
 
     @Test

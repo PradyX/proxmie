@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +77,8 @@ import com.prady.proxmie.domain.connections.AuthenticationMethod
 import com.prady.proxmie.domain.connections.ConnectionVerification
 import com.prady.proxmie.domain.connections.SavedConnection
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.adaptive.LocalWindowWidthClass
+import com.prady.proxmie.presentation.adaptive.WindowWidthClass
 import com.prady.proxmie.presentation.components.CompanionPanel
 import com.prady.proxmie.presentation.theme.AccentScheme
 import com.prady.proxmie.presentation.theme.Brightness
@@ -168,11 +171,13 @@ fun SettingsContent(
     modifier: Modifier = Modifier,
 ) {
     var confirmRemove by remember { mutableStateOf(false) }
+    val compact = LocalWindowWidthClass.current == WindowWidthClass.Compact
+    val horizontal = if (compact) 20.dp else 36.dp
     Column(
         modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 36.dp, vertical = 36.dp),
+            .padding(horizontal = horizontal, vertical = 24.dp),
     ) {
         SettingsPageHeading()
 
@@ -248,7 +253,7 @@ fun SettingsContent(
 @Composable
 private fun SettingsPageHeading() {
     Column(
-        Modifier.padding(bottom = 36.dp),
+        Modifier.padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         Text(
@@ -449,46 +454,25 @@ private fun SettingsAppearancePanel(
     onGlass: (Float) -> Unit,
 ) {
     CompanionPanel(title = "Appearance") {
-        SettingsGroup("Theme mode") {
-            ChoiceRow {
-                ThemeMode.entries.forEach { mode ->
-                    val (label, glyph) = when (mode) {
-                        ThemeMode.system -> "System" to SettingsGlyph.System
-                        ThemeMode.light -> "Light" to SettingsGlyph.Light
-                        ThemeMode.dark -> "Dark" to SettingsGlyph.Dark
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val twoColumns = maxWidth >= 560.dp && LocalDensity.current.fontScale <= 1.3f
+            if (twoColumns) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        ThemeModeGroup(state = state, onMode = onMode)
                     }
-                    SettingsChoice(
-                        selected = state.mode == mode,
-                        label = label,
-                        glyph = glyph,
-                        onClick = { onMode(mode) },
-                    )
+                    Column(Modifier.weight(1f)) {
+                        SurfaceStyleGroup(state = state, onSurface = onSurface, alignEnd = true)
+                    }
                 }
+            } else {
+                ThemeModeGroup(state = state, onMode = onMode)
+                SettingsDivider()
+                SurfaceStyleGroup(state = state, onSurface = onSurface, alignEnd = false)
             }
-        }
-
-        SettingsDivider()
-        SettingsGroup("Surface style") {
-            ChoiceRow {
-                SurfaceStyle.entries.forEach { surface ->
-                    SettingsChoice(
-                        selected = state.surface == surface,
-                        label = if (surface == SurfaceStyle.solid) "Solid" else "Frosted",
-                        glyph = if (surface == SurfaceStyle.solid) {
-                            SettingsGlyph.Solid
-                        } else {
-                            SettingsGlyph.Frosted
-                        },
-                        onClick = { onSurface(surface) },
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Solid draws flat opaque panels. Frosted lets the field and accent " +
-                    "show through every panel.",
-                style = MaterialTheme.typography.bodySmall,
-            )
         }
 
         SettingsDivider()
@@ -503,20 +487,10 @@ private fun SettingsAppearancePanel(
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Bento is a soft editorial grid; Rack is a graphite instrument panel. " +
-                    "Both follow light/dark, your accent and the surface setting.",
-                style = MaterialTheme.typography.bodySmall,
-            )
         }
 
         SettingsDivider()
         SettingsGroup("Accent colour") {
-            Text(
-                "Selected: ${settingsAccentLabel(state.accent)}",
-                style = MaterialTheme.typography.bodySmall,
-            )
             Spacer(Modifier.height(12.dp))
             AccentPaletteGrid(
                 selected = state.accent,
@@ -555,6 +529,66 @@ private fun SettingsAppearancePanel(
                 enabled = frosted,
                 onCommit = onGlass,
             )
+        }
+    }
+}
+
+@Composable
+private fun ThemeModeGroup(
+    state: AppearancePreferences,
+    onMode: (ThemeMode) -> Unit,
+) {
+    SettingsGroup("Theme mode") {
+        ChoiceRow {
+            ThemeMode.entries.forEach { mode ->
+                val (label, glyph) = when (mode) {
+                    ThemeMode.system -> "System" to SettingsGlyph.System
+                    ThemeMode.light -> "Light" to SettingsGlyph.Light
+                    ThemeMode.dark -> "Dark" to SettingsGlyph.Dark
+                }
+                SettingsChoice(
+                    selected = state.mode == mode,
+                    label = label,
+                    glyph = glyph,
+                    onClick = { onMode(mode) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SurfaceStyleGroup(
+    state: AppearancePreferences,
+    onSurface: (SurfaceStyle) -> Unit,
+    alignEnd: Boolean,
+) {
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+    ) {
+        Text("Surface style", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(12.dp))
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(
+                8.dp,
+                if (alignEnd) Alignment.End else Alignment.Start,
+            ),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SurfaceStyle.entries.forEach { surface ->
+                SettingsChoice(
+                    selected = state.surface == surface,
+                    label = if (surface == SurfaceStyle.solid) "Solid" else "Frosted",
+                    glyph = if (surface == SurfaceStyle.solid) {
+                        SettingsGlyph.Solid
+                    } else {
+                        SettingsGlyph.Frosted
+                    },
+                    onClick = { onSurface(surface) },
+                )
+            }
         }
     }
 }

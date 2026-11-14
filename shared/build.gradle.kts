@@ -151,6 +151,10 @@ kotlin {
             implementation(libs.kotlinx.coroutines.swing)
             implementation(libs.sqldelight.jvm.driver)
         }
+        jvmTest.dependencies {
+            // The icon renderer needs Skiko's natives to rasterise in a plain test JVM.
+            implementation(compose.desktop.currentOs)
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)

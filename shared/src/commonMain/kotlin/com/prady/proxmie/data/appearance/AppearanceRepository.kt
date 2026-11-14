@@ -63,7 +63,7 @@ class AppearanceRepository(
                     ?: AppearancePreferences.Default.surface,
                 homeStyle = row.string("homeStyle")?.let { name ->
                     HomeStyle.entries.firstOrNull { it.name == name }
-                } ?: HomeStyle.bento,
+                } ?: HomeStyle.rack,
                 contrast = row.float("contrast") ?: AppearancePreferences.DefaultContrast,
                 glassOpacity = row.float("glassOpacity") ?: AppearancePreferences.DefaultGlassOpacity,
                 textScale = row.float("textScale") ?: 1f,

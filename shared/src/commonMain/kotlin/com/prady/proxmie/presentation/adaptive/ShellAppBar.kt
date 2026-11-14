@@ -55,6 +55,7 @@ import com.prady.proxmie.domain.connections.LiveConnectionState
 import com.prady.proxmie.domain.inventory.ResourceRefreshState
 import com.prady.proxmie.domain.inventory.needsResourceAccessRecheck
 import com.prady.proxmie.presentation.screens.inventory.relative
+import com.prady.proxmie.presentation.theme.BentoRackMark
 import com.prady.proxmie.presentation.theme.ProxmieWordmark
 import com.prady.proxmie.presentation.theme.homeDesign
 import kotlinx.coroutines.launch
@@ -93,6 +94,14 @@ internal fun ShellAppBar(
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            BentoRackMark(
+                size = when {
+                    compact -> 23.dp
+                    design.isRack -> 26.dp
+                    else -> 29.dp
+                },
+            )
+            Spacer(Modifier.width(8.dp))
             ProxmieWordmark(
                 height = when {
                     compact -> 16.dp

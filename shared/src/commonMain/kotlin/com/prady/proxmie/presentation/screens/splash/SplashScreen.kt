@@ -44,7 +44,7 @@ fun SplashContent(modifier: Modifier = Modifier) {
     ) {
         ProxmieWordmark(height = 48.dp, modifier = Modifier.width(238.dp))
         Text(
-            text = "Your home lab, in hand",
+            text = "Proxmox companion",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

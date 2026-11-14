@@ -9,7 +9,7 @@ enum class ThemeMode { system, light, dark }
 enum class SurfaceStyle { solid, frosted }
 
 /** Home's two visual languages, as the Flutter appearance record stores them. */
-enum class HomeStyle { bento, rack }
+enum class HomeStyle { rack, bento }
 
 /**
  * The accent collection, 1:1 with Flutter's `AccentColor`: nine plain seeds plus
@@ -68,7 +68,7 @@ data class AppearancePreferences(
     val mode: ThemeMode = ThemeMode.system,
     val accent: Accent = Accent.proxmie,
     val surface: SurfaceStyle = SurfaceStyle.solid,
-    val homeStyle: HomeStyle = HomeStyle.bento,
+    val homeStyle: HomeStyle = HomeStyle.rack,
     val contrast: Float = DefaultContrast,
     val glassOpacity: Float = DefaultGlassOpacity,
     val textScale: Float = 1f,

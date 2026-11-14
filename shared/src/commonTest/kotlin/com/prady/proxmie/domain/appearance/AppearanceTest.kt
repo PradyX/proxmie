@@ -26,8 +26,8 @@ class AppearancePreferencesTest {
 
     @Test
     fun bentoIsTheDefaultHomeStyle() {
-        assertEquals(HomeStyle.bento, AppearancePreferences.Default.homeStyle)
-        assertEquals(HomeStyle.bento, AppearancePreferences().normalised().homeStyle)
+        assertEquals(HomeStyle.rack, AppearancePreferences.Default.homeStyle)
+        assertEquals(HomeStyle.rack, AppearancePreferences().normalised().homeStyle)
     }
 
     @Test

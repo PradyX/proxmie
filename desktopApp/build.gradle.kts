@@ -37,6 +37,9 @@ compose.desktop {
             vendor = "prady"
             macOS {
                 bundleID = "com.prady.proxmie.desktop"
+                // Brand icon for Finder, Notification settings and the dock at rest;
+                // generated from the same vector tile the app draws at runtime.
+                iconFile.set(project.file("icons/proxmie.icns"))
             }
             windows {
                 // Requires WiX Toolset 3.x on the Windows build machine.
