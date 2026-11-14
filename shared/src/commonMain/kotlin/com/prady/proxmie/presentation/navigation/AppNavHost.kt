@@ -305,6 +305,9 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 GuestDetailScreen(
                     guestKey = route.guestKey,
                     onBack = { navController.popBackStack() },
+                    onNodeClick = { node ->
+                        navigation.send(NavigationEvent.OpenNode(node))
+                    },
                     onConsoleClick = { guestKey ->
                         navigation.send(NavigationEvent.OpenConsole(guestKey))
                     },

@@ -6,6 +6,7 @@ import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.core.database.ApiCache
 import com.prady.proxmie.data.connections.ProxmoxTransport
 import com.prady.proxmie.data.connections.toPlain
+import com.prady.proxmie.data.demo.DemoMode
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.CertificateDetails
 import com.prady.proxmie.domain.connections.RequestAuthentication
@@ -53,6 +54,16 @@ class InventoryRepository(
         certificate: CertificateDetails,
         ttl: Duration,
     ): Result<InventorySnapshot> {
+        if (DemoMode.isDemoConnection(connectionId)) {
+            val now = clock()
+            return Result.Success(
+                InventorySnapshot(
+                    inventory = DemoMode.inventory(connectionId, address.url, now),
+                    stale = false,
+                    cachedAtMillis = now.toEpochMilliseconds(),
+                ),
+            )
+        }
         val result = cache.getOrFetchTracked(
             key = cacheKey(connectionId),
             serializer = JsonElement.serializer(),

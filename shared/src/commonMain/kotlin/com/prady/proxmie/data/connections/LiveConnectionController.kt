@@ -1,6 +1,7 @@
 package com.prady.proxmie.data.connections
 
 import com.prady.proxmie.core.common.nowInstant
+import com.prady.proxmie.data.demo.DemoMode
 import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.AuthenticationMethod
@@ -73,12 +74,62 @@ class LiveConnectionController(
             _state.value = LiveConnectionState()
             return false
         }
+        if (DemoMode.isDemo(saved)) {
+            _state.value = LiveConnectionState(
+                saved = saved,
+                phase = if (saved.autoConnect) LivePhase.restoring else LivePhase.disconnected,
+            )
+            if (!saved.autoConnect) return false
+            activateDemo(saved)
+            return true
+        }
         _state.value = LiveConnectionState(
             saved = saved,
             phase = if (saved.autoConnect) LivePhase.restoring else LivePhase.disconnected,
         )
         if (!saved.autoConnect) return false
         return reconnect()
+    }
+
+    /**
+     * Opens the bundled, read-only store-review profile. Nothing in this path
+     * reaches [client], secure credentials or the real connection store.
+     */
+    suspend fun connectDemo(): Boolean {
+        forgetSession()
+        val profile = DemoMode.profile
+        _state.value = LiveConnectionState(saved = profile, phase = LivePhase.connecting)
+        try {
+            // Persist only when this is the sole profile. A reviewer's demo must
+            // never replace a real saved server, and a failed keychain write must
+            // not prevent the in-memory demo from opening.
+            val existing = try {
+                store.load()
+            } catch (_: Exception) {
+                null
+            }
+            if (existing == null || DemoMode.isDemo(existing)) {
+                runCatching { store.save(profile, DemoMode.credential()) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The demo remains usable for this process even if it cannot be saved.
+        }
+        activateDemo(profile)
+        return true
+    }
+
+    private fun activateDemo(saved: SavedConnection) {
+        val now = nowInstant()
+        session = DemoMode.session()
+        certificate = DemoMode.certificate(now)
+        sessionOwner = ownerFor(saved)
+        _state.value = LiveConnectionState(
+            saved = saved,
+            phase = LivePhase.connected,
+            verification = DemoMode.verification(now),
+        )
     }
 
     /**
@@ -280,6 +331,13 @@ class LiveConnectionController(
      */
     suspend fun reconnect(): Boolean {
         val saved = _state.value.saved ?: return false
+        if (DemoMode.isDemo(saved)) {
+            _state.value = LiveConnectionState(saved = saved, phase = LivePhase.connecting)
+            val updated = saved.copy(autoConnect = true)
+            runCatching { store.saveMetadata(updated) }
+            activateDemo(updated)
+            return true
+        }
         val reusable = reusableSession(saved)
         _state.value = LiveConnectionState(saved = saved, phase = LivePhase.connecting)
         return try {
@@ -420,6 +478,9 @@ class LiveConnectionController(
      */
     suspend fun recheckSaved(): ConnectionRecheckResult? {
         val saved = _state.value.saved ?: return null
+        if (DemoMode.isDemo(saved)) {
+            return ConnectionRecheckResult(route = ConnectionRoute.primary, success = true)
+        }
         return reconnectSaved(saved)
     }
 
@@ -642,6 +703,13 @@ class LiveConnectionController(
     /** Clears the session and disables auto-connect, keeping the saved profile. */
     suspend fun disconnect(): Boolean {
         val saved = _state.value.saved ?: return false
+        if (DemoMode.isDemo(saved)) {
+            forgetSession()
+            val updated = saved.copy(autoConnect = false)
+            runCatching { store.saveMetadata(updated) }
+            _state.value = LiveConnectionState(saved = updated, phase = LivePhase.disconnected)
+            return true
+        }
         forgetSession()
         _state.update {
             it.copy(
@@ -667,6 +735,12 @@ class LiveConnectionController(
     /** Deletes the saved profile and credentials after clearing the session. */
     suspend fun remove(): Boolean {
         val saved = _state.value.saved ?: return false
+        if (DemoMode.isDemo(saved)) {
+            forgetSession()
+            runCatching { store.remove(saved.id) }
+            _state.value = LiveConnectionState()
+            return true
+        }
         forgetSession()
         _state.update {
             it.copy(

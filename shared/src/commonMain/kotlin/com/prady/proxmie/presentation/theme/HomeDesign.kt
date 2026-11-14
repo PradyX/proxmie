@@ -43,11 +43,11 @@ data class HomeDesign(
     val chrome: Color,
     val chromeInk: Color,
     val chromeMuted: Color,
-    /** 14dp controls, as Flutter's Bento theme pins them. */
+    /** Rack 6dp / Bento 14dp controls, as Flutter's themes pin them. */
     val controlRadius: Dp,
-    /** 24dp panels, as Flutter's Bento theme pins them. */
+    /** Bento's 24dp panel corner. */
     val panelCorner: Dp,
-    /** Style geometry: Rack squares off, Bento rounds. */
+    /** Style geometry: Rack squares off (4dp tile, 2dp panel), Bento rounds. */
     val tileRadius: Dp,
     val panelRadius: Dp,
     val gap: Dp,
@@ -147,7 +147,7 @@ fun homeDesignFor(
         } else {
             colors.onSurfaceVariant
         },
-        controlRadius = 14.dp,
+        controlRadius = if (rack) 6.dp else 14.dp,
         panelCorner = 24.dp,
         tileRadius = if (rack) 4.dp else 18.dp,
         panelRadius = if (rack) 2.dp else 26.dp,

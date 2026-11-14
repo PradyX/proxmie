@@ -120,15 +120,15 @@ fun NodesContent(
         contentPadding = PaddingValues(
             start = horizontal,
             end = horizontal,
-            top = 36.dp,
+            top = 24.dp,
             bottom = 36.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         item {
-            Column(Modifier.padding(bottom = 30.dp)) {
+            Column(Modifier.padding(bottom = 50.dp)) {
                 Text("The heart of your lab.", style = MaterialTheme.typography.headlineMedium)
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
                     "Hosts and the VMs and LXCs they look after.",
                     style = MaterialTheme.typography.bodyLarge,
@@ -210,7 +210,7 @@ private fun NodeCard(node: LiveNode, onClick: () -> Unit, modifier: Modifier = M
             Spacer(Modifier.width(10.dp))
             NodeStatusPill(node.status)
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(27.dp))
         if (node.status == NodeStatus.online) {
             Text(
                 "CPU ${percent(node.metrics.cpu)} · Memory ${memory(node.metrics)}",
@@ -246,11 +246,12 @@ private fun NodeCard(node: LiveNode, onClick: () -> Unit, modifier: Modifier = M
                 color = design.signal,
             )
         }
+        Spacer(Modifier.height(20.dp))
     }
 }
 
 @Composable
-private fun NodeGlyph(tint: Color, glyphSize: androidx.compose.ui.unit.Dp = 18.dp) {
+internal fun NodeGlyph(tint: Color, glyphSize: androidx.compose.ui.unit.Dp = 18.dp) {
     Canvas(Modifier.size(glyphSize)) {
         val stroke = 1.3.dp.toPx()
         val radius = CornerRadius(2.dp.toPx())
@@ -279,7 +280,7 @@ private fun NodeGlyph(tint: Color, glyphSize: androidx.compose.ui.unit.Dp = 18.d
 }
 
 @Composable
-private fun NodeStatusPill(status: NodeStatus) {
+internal fun NodeStatusPill(status: NodeStatus) {
     val design = homeDesign()
     val tone: Color = when (status) {
         NodeStatus.online -> design.positive
@@ -289,7 +290,13 @@ private fun NodeStatusPill(status: NodeStatus) {
     Row(
         Modifier
             .clip(CircleShape)
-            .background(tone.copy(alpha = .11f))
+            .background(
+                when (status) {
+                    NodeStatus.online -> MaterialTheme.colorScheme.primaryContainer
+                    NodeStatus.offline -> MaterialTheme.colorScheme.errorContainer
+                    NodeStatus.unknown -> MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+            )
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -300,6 +307,8 @@ private fun NodeStatusPill(status: NodeStatus) {
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = tone,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

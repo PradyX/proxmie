@@ -267,7 +267,7 @@ private fun GuestRack(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .height(31.dp)
+                            .height(27.dp)
                             .clip(RoundedCornerShape(2.dp))
                             .clickable { onGuestClick(guest) }
                             .padding(vertical = 6.dp),
@@ -313,7 +313,7 @@ private fun GuestRack(
             Spacer(Modifier.height(10.dp))
         }
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 32.dp),
+            Modifier.fillMaxWidth().heightIn(min = 40.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -336,6 +336,7 @@ private fun GuestRack(
                     .padding(horizontal = 6.dp, vertical = 8.dp),
             )
         }
+        Spacer(Modifier.height(6.dp))
     }
 }
 

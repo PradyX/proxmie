@@ -75,9 +75,9 @@ fun proxmieTypography(rack: Boolean = false): Typography {
         titleLarge = TextStyle(
             fontFamily = display,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 22.sp,
-            lineHeight = 28.sp,
-            letterSpacing = (-0.3).sp,
+            fontSize = 20.sp,
+            lineHeight = 26.sp,
+            letterSpacing = (-0.2).sp,
         ),
         titleMedium = TextStyle(
             fontFamily = display,

@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -24,11 +25,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -59,7 +60,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.companion.GuestKind
-import com.prady.proxmie.domain.companion.pluralLabel
 import com.prady.proxmie.domain.companion.shortLabel
 import com.prady.proxmie.domain.inventory.GuestRosterFilter
 import com.prady.proxmie.domain.inventory.GuestStateFilter
@@ -67,17 +67,27 @@ import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.inventory.SavedGuestFilter
 import com.prady.proxmie.domain.inventory.applyRosterFilter
+import com.prady.proxmie.domain.operations.GuestAction
+import com.prady.proxmie.domain.operations.GuestActionRules
+import com.prady.proxmie.domain.operations.GuestTarget
+import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.adaptive.LocalWindowWidthClass
 import com.prady.proxmie.presentation.adaptive.WindowWidthClass
 import com.prady.proxmie.presentation.screens.inventory.FreshnessBanner
 import com.prady.proxmie.presentation.screens.inventory.HomeHairline
 import com.prady.proxmie.presentation.screens.inventory.HomePanelFrame
+import com.prady.proxmie.presentation.screens.inventory.HomeTrack
 import com.prady.proxmie.presentation.screens.inventory.InventoryUiState
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
 import com.prady.proxmie.presentation.screens.inventory.bytes
 import com.prady.proxmie.presentation.screens.inventory.memory
 import com.prady.proxmie.presentation.screens.inventory.percent
+import com.prady.proxmie.presentation.screens.inventory.uptime
+import com.prady.proxmie.presentation.screens.operations.GuestActionConfirmationDialog
+import com.prady.proxmie.presentation.screens.operations.GuestActionsUiState
+import com.prady.proxmie.presentation.screens.operations.GuestActionsViewModel
+import com.prady.proxmie.presentation.screens.operations.GuestOperationReceipt
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import com.prady.proxmie.presentation.theme.homeDesign
 import org.koin.compose.koinInject
@@ -96,20 +106,29 @@ fun GuestsScreen(
     onReuseTemplate: () -> Unit,
     viewModel: InventoryViewModel = koinViewModel(),
     filtersViewModel: GuestFiltersViewModel = koinViewModel(),
+    actionsViewModel: GuestActionsViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val saved by filtersViewModel.state.collectAsStateWithLifecycle()
+    val actions by actionsViewModel.uiState.collectAsStateWithLifecycle()
     val connection by live.state.collectAsStateWithLifecycle()
     DisposableEffect(viewModel) {
         viewModel.startMonitoring()
         onDispose { viewModel.stopMonitoring() }
     }
     var filter by remember { mutableStateOf(GuestRosterFilter()) }
-    var saveDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(connection.saved?.id) {
         filtersViewModel.bind(connection.saved?.id)
+    }
+    // A followed power task changes the database state the roster reports.
+    LaunchedEffect(actions.operation?.phase) {
+        if (actions.operation?.phase == OperationPhase.succeeded ||
+            actions.operation?.phase == OperationPhase.failed
+        ) {
+            viewModel.refreshNow()
+        }
     }
 
     GuestsContent(
@@ -126,18 +145,22 @@ fun GuestsScreen(
             filter = filter.withState(item.state).copy(kind = item.kind)
         },
         onRemoveSaved = filtersViewModel::remove,
-        onSaveFilter = { saveDialog = true },
+        actions = actions,
+        hasPowerFor = { guestId ->
+            GuestActionRules.powerGranted(connection.verification, guestId)
+        },
+        onAction = { guest, action ->
+            actionsViewModel.requestAction(guest, action, state.fresh)
+        },
+        onDismissPreparation = actionsViewModel::dismissPreparation,
+        onDismissReceipt = actionsViewModel::dismissReceipt,
     )
 
-    if (saveDialog) {
-        SaveGuestFilterDialog(
-            kind = filter.kind,
-            state = filter.state,
-            onDismiss = { saveDialog = false },
-            onSave = { name ->
-                filtersViewModel.add(name, filter.kind, filter.state)
-                saveDialog = false
-            },
+    actions.prepared?.let { prepared ->
+        GuestActionConfirmationDialog(
+            prepared = prepared,
+            onConfirm = actionsViewModel::confirm,
+            onDismiss = actionsViewModel::dismissPreparation,
         )
     }
 }
@@ -156,7 +179,11 @@ fun GuestsContent(
     savedFilters: List<SavedGuestFilter> = emptyList(),
     onApplySaved: (SavedGuestFilter) -> Unit = {},
     onRemoveSaved: (String) -> Unit = {},
-    onSaveFilter: () -> Unit = {},
+    actions: GuestActionsUiState = GuestActionsUiState(),
+    hasPowerFor: (Long) -> Boolean = { false },
+    onAction: (LiveGuest, GuestAction) -> Unit = { _, _ -> },
+    onDismissPreparation: () -> Unit = {},
+    onDismissReceipt: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val snapshot = state.snapshot
@@ -183,9 +210,11 @@ fun GuestsContent(
     }
 
     val design = homeDesign()
+    val searchShape = RoundedCornerShape(if (design.isRack) 3.dp else 8.dp)
     val compact = LocalWindowWidthClass.current == WindowWidthClass.Compact
     val horizontal = if (compact) 20.dp else 36.dp
     val visible = snapshot.guests.applyRosterFilter(filter)
+    var expandedGuestKey by remember { mutableStateOf<String?>(null) }
     val templateCount = snapshot.guests.count { it.template }
     val unknownCount = snapshot.unknown
     val countLine = buildAnnotatedString {
@@ -205,7 +234,7 @@ fun GuestsContent(
         contentPadding = PaddingValues(
             start = horizontal,
             end = horizontal,
-            top = 36.dp,
+            top = 24.dp,
             bottom = 36.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -216,14 +245,9 @@ fun GuestsContent(
                     Column(Modifier.weight(1f)) {
                         Text(
                             "VMs & LXCs",
-                            style = design.display.copy(
-                                fontSize = 32.sp,
-                                lineHeight = 33.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = (-0.8).sp,
-                            ),
+                            style = MaterialTheme.typography.headlineMedium,
                         )
-                        Spacer(Modifier.height(9.dp))
+                        Spacer(Modifier.height(13.dp))
                         Text(countLine, style = design.mono.copy(fontSize = 10.5.sp))
                     }
                 }
@@ -287,9 +311,9 @@ fun GuestsContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(40.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(searchShape)
                         .background(design.tileMuted)
-                        .border(1.dp, design.hairline, RoundedCornerShape(6.dp)),
+                        .border(1.dp, design.hairline, searchShape),
                     singleLine = true,
                     textStyle = design.body.copy(fontSize = 12.sp),
                     cursorBrush = SolidColor(design.signal),
@@ -315,54 +339,18 @@ fun GuestsContent(
                         }
                     },
                 )
-                Spacer(Modifier.height(10.dp))
-                FlowRow(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        "TYPE",
-                        style = design.label.copy(fontSize = 9.sp),
-                        modifier = Modifier.padding(top = 3.dp),
-                    )
-                    CompactFilterChip(
-                        label = "All types",
-                        selected = filter.kind == null,
-                        onClick = { onFilter(filter.copy(kind = null)) },
-                    )
-                    GuestKind.entries.forEach { kind ->
-                        CompactFilterChip(
-                            label = kind.pluralLabel,
-                            selected = filter.kind == kind,
-                            onClick = {
-                                onFilter(filter.copy(kind = if (filter.kind == kind) null else kind))
-                            },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    Modifier
-                        .height(22.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .border(1.dp, design.hairline, RoundedCornerShape(3.dp))
-                        .clickable(onClick = onSaveFilter)
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "Save current filter",
-                        style = design.body.copy(fontSize = 10.5.sp, color = design.inkMuted),
-                    )
-                }
                 HomeHairline(Modifier.padding(vertical = 10.dp))
                 FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text("STATE", style = design.label.copy(fontSize = 9.sp))
+                    Box(
+                        Modifier.height(30.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text("STATE", style = design.label.copy(fontSize = 9.sp))
+                    }
                     GuestStateFilter.entries.forEach { item ->
                         CompactFilterChip(
                             label = item.label,
@@ -418,6 +406,13 @@ fun GuestsContent(
 
         item { Spacer(Modifier.height(10.dp)) }
 
+        actions.operation?.let { operation ->
+            item {
+                GuestOperationReceipt(operation, onDismiss = onDismissReceipt)
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+
         item {
             HomePanelFrame(
                 modifier = Modifier.fillMaxWidth(),
@@ -446,7 +441,15 @@ fun GuestsContent(
                         GuestRosterRow(
                             guest = guest,
                             fresh = state.fresh,
-                            onClick = { onGuestClick(guest) },
+                            expanded = expandedGuestKey == guest.key,
+                            hasPower = hasPowerFor(guest.id),
+                            actions = actions,
+                            onToggle = {
+                                expandedGuestKey =
+                                    if (expandedGuestKey == guest.key) null else guest.key
+                            },
+                            onDetails = { onGuestClick(guest) },
+                            onAction = { action -> onAction(guest, action) },
                         )
                         if (index < visible.lastIndex) HomeHairline()
                     }
@@ -456,7 +459,7 @@ fun GuestsContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "Select a guest to open its detail.",
+                        "Expand a guest for details and actions.",
                         style = design.mono.copy(fontSize = 9.5.sp, color = design.inkMuted),
                         modifier = Modifier.weight(1f),
                     )
@@ -482,7 +485,7 @@ private fun GuestBandAction(
     contentDescription: String? = null,
 ) {
     val design = homeDesign()
-    val shape = RoundedCornerShape(3.dp)
+    val shape = design.controlShape
     var control = modifier.heightIn(min = 40.dp).clip(shape)
     if (filled) control = control.background(design.signal)
     if (outlined) control = control.border(1.dp, design.hairline, shape)
@@ -504,7 +507,7 @@ private fun GuestBandAction(
             Text(
                 label,
                 style = design.body.copy(
-                    fontSize = 11.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (filled) design.onSignal else tone ?: design.ink,
                 ),
@@ -561,11 +564,12 @@ private fun CompactFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
     dotColor: Color? = null,
+    modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
-    val shape = RoundedCornerShape(3.dp)
+    val shape = RoundedCornerShape(if (design.isRack) 3.dp else 8.dp)
     Box(
-        Modifier
+        modifier
             .heightIn(min = 30.dp)
             .clip(shape)
             .background(if (selected) design.tileMuted else Color.Transparent)
@@ -578,7 +582,9 @@ private fun CompactFilterChip(
             .padding(horizontal = 8.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (dotColor != null) {
                 Box(Modifier.size(5.dp).clip(CircleShape).background(dotColor))
                 Spacer(Modifier.width(5.dp))
@@ -590,6 +596,8 @@ private fun CompactFilterChip(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (selected) design.ink else design.inkMuted,
                 ),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
             )
         }
     }
@@ -615,71 +623,18 @@ private fun SearchGlyph(tint: Color) {
     }
 }
 
-/**
- * The reference's `_SaveFilterDialog`: the name is validated against the saved
- * filter's own 40-character rule, and the copy states exactly what is stored.
- */
-@Composable
-private fun SaveGuestFilterDialog(
-    kind: GuestKind?,
-    state: GuestStateFilter,
-    onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
-) {
-    var name by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Save this filter") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it
-                        error = null
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("Name") },
-                    placeholder = { Text("Running databases") },
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "Saves: ${kind?.pluralLabel ?: "All types"} · " +
-                        "${state.label}. Search text is never saved.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                error?.let { message ->
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    if (SavedGuestFilter.parse(name, kind, state) == null) {
-                        error = "Give the filter a name of 40 characters or less."
-                    } else {
-                        onSave(name)
-                    }
-                },
-            ) { Text("Save") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GuestRosterRow(guest: LiveGuest, fresh: Boolean, onClick: () -> Unit) {
+private fun GuestRosterRow(
+    guest: LiveGuest,
+    fresh: Boolean,
+    expanded: Boolean,
+    hasPower: Boolean,
+    actions: GuestActionsUiState,
+    onToggle: () -> Unit,
+    onDetails: () -> Unit,
+    onAction: (GuestAction) -> Unit,
+) {
     val design = homeDesign()
     val rack = design.isRack
     val active = !guest.template && guest.status == GuestStatus.running
@@ -700,53 +655,300 @@ private fun GuestRosterRow(guest: LiveGuest, fresh: Boolean, onClick: () -> Unit
         if (guest.template) append(" · template")
         guest.lock?.let { append(" · locked: $it") }
     }
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick)
-            .padding(horizontal = if (rack) 14.dp else 20.dp, vertical = if (rack) 14.dp else 16.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(
-            Modifier
-                .size(if (rack) 34.dp else 38.dp)
-                .clip(RoundedCornerShape(if (rack) 3.dp else 12.dp))
-                .background(design.tileMuted)
-                .then(
-                    if (rack) {
-                        Modifier.border(1.dp, design.hairline, RoundedCornerShape(3.dp))
-                    } else {
-                        Modifier
-                    },
+    val expandedShape = RoundedCornerShape(if (rack) 3.dp else 12.dp)
+    val busy = actions.busy || actions.blocks
+    val blocker = GuestActionRules.blocker(
+        guest = guest,
+        fresh = fresh,
+        hasPower = hasPower,
+        busy = actions.busy,
+        blocked = actions.blocks,
+    )
+
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onToggle)
+                .padding(
+                    horizontal = if (rack) 14.dp else 20.dp,
+                    vertical = if (rack) 14.dp else 16.dp,
                 ),
-            contentAlignment = Alignment.Center,
+            verticalAlignment = Alignment.Top,
         ) {
-            GuestPlatformGlyph(guest.kind, tint = design.inkMuted)
-        }
-        Spacer(Modifier.width(if (rack) 11.dp else 12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                guest.name,
-                style = design.title.copy(fontSize = 14.sp),
-            )
-            Text(
-                subtitle,
-                style = design.mono.copy(fontSize = 9.5.sp, color = design.inkMuted),
-            )
-            Spacer(Modifier.height(6.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            Box(
+                Modifier
+                    .size(if (rack) 34.dp else 38.dp)
+                    .clip(RoundedCornerShape(if (rack) 3.dp else 12.dp))
+                    .background(design.tileMuted)
+                    .then(
+                        if (rack) {
+                            Modifier.border(1.dp, design.hairline, RoundedCornerShape(3.dp))
+                        } else {
+                            Modifier
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
             ) {
-                GuestStatusPill(guest = guest, fresh = fresh)
-                GuestInlineMetric("CPU", cpu)
-                GuestInlineMetric("Memory", memoryValue)
-                if (disk != "—") GuestInlineMetric("Root disk", disk)
+                GuestPlatformGlyph(guest.kind, tint = design.inkMuted)
+            }
+            Spacer(Modifier.width(if (rack) 11.dp else 12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    guest.name,
+                    style = design.title.copy(fontSize = 14.sp),
+                )
+                Text(
+                    subtitle,
+                    style = design.mono.copy(fontSize = 9.5.sp, color = design.inkMuted),
+                )
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    GuestStatusPill(guest = guest, fresh = fresh)
+                    GuestInlineMetric("CPU", cpu)
+                    GuestInlineMetric("Memory", memoryValue)
+                    if (disk != "—") GuestInlineMetric("Root disk", disk)
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            Text(
+                if (expanded) "⌃" else "›",
+                style = design.title.copy(fontSize = 16.sp, color = design.inkMuted),
+            )
+        }
+
+        if (expanded) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = if (rack) 14.dp else 16.dp,
+                        end = if (rack) 14.dp else 16.dp,
+                        bottom = if (rack) 14.dp else 14.dp,
+                    )
+                    .clip(expandedShape)
+                    .background(design.tileMuted)
+                    .border(1.dp, design.hairline, expandedShape)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (guest.tags.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        guest.tags.forEach { tag ->
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(if (rack) 2.dp else 999.dp))
+                                    .border(
+                                        1.dp,
+                                        design.hairline,
+                                        RoundedCornerShape(if (rack) 2.dp else 999.dp),
+                                    )
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    "#$tag",
+                                    style = design.mono.copy(
+                                        fontSize = 9.sp,
+                                        color = design.inkMuted,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                GuestStatsGrid(guestStats(guest, active))
+
+                if (!active) {
+                    Text(
+                        when {
+                            guest.template -> "Templates have no current usage."
+                            guest.status == GuestStatus.unknown ->
+                                "Current usage was not reported by the server."
+                            else -> "Current usage is available while running."
+                        },
+                        style = design.body.copy(fontSize = 11.sp, color = design.inkMuted),
+                    )
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onDetails,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            "${guest.kind.shortLabel} details",
+                            style = design.body.copy(fontSize = 11.5.sp),
+                        )
+                    }
+                    GuestAction.entries.forEach { action ->
+                        val availability = GuestActionRules.availability(
+                            guest = guest,
+                            action = action,
+                            fresh = fresh,
+                            hasPower = hasPower,
+                            busy = actions.busy,
+                            blocked = actions.blocks,
+                        )
+                        val spinner = actions.inFlightFor(GuestTarget.fromGuest(guest).key) &&
+                            (actions.pendingAction == action || actions.operation?.action == action)
+                        OutlinedButton(
+                            onClick = { onAction(action) },
+                            enabled = availability.enabled && !busy,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                            modifier = Modifier.semantics {
+                                contentDescription = availability.hint
+                            },
+                        ) {
+                            if (spinner) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Text(
+                                    actionLabel(action),
+                                    style = design.body.copy(fontSize = 11.5.sp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                blocker?.let { hint ->
+                    Text(
+                        hint,
+                        style = design.mono.copy(fontSize = 9.5.sp, color = design.inkMuted),
+                    )
+                }
             }
         }
-        Spacer(Modifier.width(6.dp))
+    }
+}
+
+private fun actionLabel(action: GuestAction): String = when (action) {
+    GuestAction.start -> "Start"
+    GuestAction.shutdown -> "Shut down"
+    GuestAction.reboot -> "Restart"
+}
+
+private data class GuestStatData(
+    val label: String,
+    val value: String,
+    val detail: String,
+    val fraction: Double? = null,
+)
+
+private fun guestStats(guest: LiveGuest, active: Boolean): List<GuestStatData> {
+    val metrics = guest.metrics
+    val cpus = metrics.cpus
+    val cpusLabel = when (cpus) {
+        null -> "CPU count unavailable"
+        1L -> "1 configured CPU"
+        else -> "$cpus configured CPUs"
+    }
+    return listOf(
+        GuestStatData(
+            label = "CPU",
+            value = if (active) percent(metrics.cpu) else cpus?.toString() ?: "—",
+            detail = if (active) cpusLabel else "Configured",
+            fraction = if (active) metrics.cpu else null,
+        ),
+        GuestStatData(
+            label = "Memory",
+            value = when {
+                guest.template -> "—"
+                active -> bytes(metrics.memory)
+                else -> bytes(metrics.maxMemory)
+            },
+            detail = when {
+                guest.template -> "No usage"
+                active -> metrics.maxMemory?.let { "of ${bytes(it)}" } ?: "Allocated"
+                else -> "Allocated"
+            },
+            fraction = if (active) metrics.memoryFraction else null,
+        ),
+        GuestStatData(
+            label = "Root disk",
+            value = if (guest.template) "—" else bytes(metrics.maxDisk),
+            detail = if (
+                guest.kind == GuestKind.container &&
+                metrics.disk != null
+            ) {
+                "${bytes(metrics.disk)} used"
+            } else {
+                "Capacity · root image only"
+            },
+        ),
+        GuestStatData(
+            label = "Uptime",
+            value = if (active) uptime(metrics.uptime) else "—",
+            detail = "Since start",
+        ),
+        GuestStatData(
+            label = "Network received",
+            value = if (active) bytes(metrics.netIn) else "—",
+            detail = "Total since start",
+        ),
+        GuestStatData(
+            label = "Network sent",
+            value = if (active) bytes(metrics.netOut) else "—",
+            detail = "Total since start",
+        ),
+    )
+}
+
+@Composable
+private fun GuestStatsGrid(stats: List<GuestStatData>) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = when {
+            maxWidth >= 560.dp -> 3
+            maxWidth >= 300.dp -> 2
+            else -> 1
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            stats.chunked(columns).forEach { row ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    row.forEach { stat ->
+                        GuestStatCell(stat, Modifier.weight(1f))
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuestStatCell(stat: GuestStatData, modifier: Modifier) {
+    val design = homeDesign()
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
-            "›",
-            style = design.title.copy(fontSize = 16.sp, color = design.inkMuted),
+            stat.label.uppercase(),
+            style = design.label.copy(fontSize = 8.5.sp),
         )
+        Text(
+            stat.value,
+            style = design.body.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+        )
+        Text(
+            stat.detail,
+            style = design.mono.copy(fontSize = 9.sp, color = design.inkMuted),
+        )
+        stat.fraction?.let { fraction ->
+            Spacer(Modifier.height(2.dp))
+            HomeTrack(fraction, height = 3.dp)
+        }
     }
 }
 

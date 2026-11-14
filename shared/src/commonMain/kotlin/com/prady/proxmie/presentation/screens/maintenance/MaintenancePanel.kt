@@ -158,7 +158,10 @@ fun HomeMaintenancePanel(
                 )
                 Text(
                     if (state.windows.isEmpty()) "Plan a window" else "Add another",
-                    style = design.body.copy(fontSize = 13.sp),
+                    style = design.body.copy(
+                        fontSize = 13.sp,
+                        color = LocalContentColor.current,
+                    ),
                 )
             }
         }

@@ -121,7 +121,6 @@ fun HomePanelFrame(
         modifier
             .clip(shape)
             .background(design.tile)
-            .border(1.dp, design.hairline, shape)
             .padding(contentPadding),
     ) {
         if (title != null || meta != null || action != null) {

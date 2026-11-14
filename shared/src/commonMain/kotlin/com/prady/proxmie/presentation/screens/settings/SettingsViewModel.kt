@@ -30,7 +30,9 @@ class SettingsViewModel(
     val removal: StateFlow<ConnectionRemovalState> = _removal.asStateFlow()
 
     init {
-        viewModelScope.launch { appearance.load() }
+        viewModelScope.launch {
+            appearance.load()
+        }
     }
 
     private fun save() {

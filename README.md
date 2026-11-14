@@ -1,4 +1,4 @@
-# App Base — Kotlin Multiplatform Starter Template (branch `kmm`)
+# App Base — Kotlin Multiplatform Starter Template (branch `cmp`)
 
 Clean, modern KMP app template: **Compose Multiplatform + clean MVVM**, sharing
 all UI and logic between Android and iOS. Same ideology as the Android-only
@@ -59,7 +59,7 @@ iOS app: open `iosApp/iosApp.xcodeproj` in Xcode and Run on a simulator
 
 ## Starting a new app from this template
 
-1. Use branch `kmm` (branch `new` is Android-only, `main` is legacy).
+1. Use branch `cmp` (branch `new` is Android-only, `main` is legacy).
 2. Replace the trailing `.base` package segment everywhere (`shared`,
    `androidApp`, Xcode bundle id, `AppConfig` hosts, app name, icons).
 3. Add the real auth endpoint in `ApiService`; delete the demo token stub.

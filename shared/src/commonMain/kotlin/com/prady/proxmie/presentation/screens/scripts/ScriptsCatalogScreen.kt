@@ -66,6 +66,7 @@ import com.prady.proxmie.presentation.adaptive.LocalWindowWidthClass
 import com.prady.proxmie.presentation.adaptive.WindowWidthClass
 import com.prady.proxmie.presentation.components.CompanionPanel
 import com.prady.proxmie.presentation.components.ScriptIconBadge
+import com.prady.proxmie.presentation.theme.ControlShape
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -120,7 +121,7 @@ fun ScriptsCatalogContent(
         contentPadding = PaddingValues(
             start = pageInset,
             end = pageInset,
-            top = 36.dp,
+            top = 24.dp,
             bottom = 36.dp,
         ),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -187,6 +188,7 @@ fun ScriptsCatalogContent(
                 onValueChange = onQuery,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 25.dp),
                 singleLine = true,
+                shape = RoundedCornerShape(8.dp),
                 label = { Text("Find an app or tool") },
                 leadingIcon = { SearchGlyph(MaterialTheme.colorScheme.onSurfaceVariant) },
                 trailingIcon = if (state.query.isNotEmpty()) {
@@ -277,7 +279,7 @@ fun ScriptsCatalogContent(
 
 @Composable
 private fun ScriptsPageHeading(state: ScriptsCatalogUiState, onRefresh: () -> Unit) {
-    Column(Modifier.padding(bottom = 30.dp)) {
+    Column(Modifier.padding(bottom = 21.dp)) {
         Text("Community Scripts", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(18.dp))
         Text(
@@ -285,7 +287,7 @@ private fun ScriptsPageHeading(state: ScriptsCatalogUiState, onRefresh: () -> Un
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(30.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -293,7 +295,8 @@ private fun ScriptsPageHeading(state: ScriptsCatalogUiState, onRefresh: () -> Un
             OutlinedButton(
                 onClick = onRefresh,
                 enabled = !state.loading,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                shape = ControlShape,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 if (state.loading) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -362,10 +365,10 @@ private fun CatalogFilterChip(
     val checkColor = MaterialTheme.colorScheme.onSurface
     Row(
         Modifier
-            .height(34.dp)
+            .height(38.dp)
             .clip(shape)
             .background(
-                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = .12f)
+                if (selected) MaterialTheme.colorScheme.primaryContainer
                 else Color.Transparent,
             )
             .border(
@@ -374,7 +377,7 @@ private fun CatalogFilterChip(
                 shape,
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (icon) {
@@ -431,6 +434,7 @@ private fun CategoryDropdown(
             onValueChange = {},
             readOnly = true,
             singleLine = true,
+            shape = RoundedCornerShape(8.dp),
             label = { Text("Category") },
             trailingIcon = { Text("▾", style = MaterialTheme.typography.titleMedium) },
             modifier = Modifier.fillMaxWidth(),

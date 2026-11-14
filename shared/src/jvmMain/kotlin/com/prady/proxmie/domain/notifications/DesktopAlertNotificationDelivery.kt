@@ -1,12 +1,19 @@
 package com.prady.proxmie.domain.notifications
 
-import java.awt.Color
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import com.prady.proxmie.presentation.theme.drawProxmieAppIcon
 import java.awt.GraphicsEnvironment
 import java.awt.Image
 import java.awt.SystemTray
 import java.awt.TrayIcon
-import java.awt.image.BufferedImage
 import java.io.File
+import org.koin.core.context.GlobalContext
 
 /**
  * macOS desktop delivery through AWT's native tray notification host. The
@@ -47,6 +54,9 @@ class DesktopAlertNotificationDelivery : AlertNotificationDelivery {
 
     override suspend fun post(notification: AlertNotification) {
         val icon = ensureTray() ?: return
+        // The banner takes its badge from this image, so keep it in step with
+        // the icon field chosen in Appearance.
+        runCatching { icon.image = trayImage() }
         runCatching {
             icon.displayMessage(
                 notification.title,
@@ -58,6 +68,7 @@ class DesktopAlertNotificationDelivery : AlertNotificationDelivery {
 
     override suspend fun preview() {
         val icon = ensureTray() ?: return
+        runCatching { icon.image = trayImage() }
         // The macOS reference uses this wording for its local preview; there
         // is no tappable link on the AWT desktop surface.
         runCatching {
@@ -91,18 +102,22 @@ class DesktopAlertNotificationDelivery : AlertNotificationDelivery {
         }
     }
 
+    /**
+     * The real launcher tile, drawn by the same shared vector renderer as the
+     * app and dock icons. Previously this was a text "P" in the JVM's default
+     * font, which showed up in Notification settings as a generic glyph.
+     */
     private fun trayImage(): Image {
-        val image = BufferedImage(22, 22, BufferedImage.TYPE_INT_ARGB)
-        val graphics = image.createGraphics()
-        try {
-            graphics.color = Color(0xBB, 0x3A, 0x29)
-            graphics.fillRoundRect(0, 0, 22, 22, 6, 6)
-            graphics.color = Color.WHITE
-            graphics.font = graphics.font.deriveFont(15f)
-            graphics.drawString("P", 6, 17)
-        } finally {
-            graphics.dispose()
+        val pixels = 44 // 22 pt at 2×, so the menu bar and banners stay sharp.
+        val bitmap = ImageBitmap(pixels, pixels)
+        CanvasDrawScope().draw(
+            density = Density(1f),
+            layoutDirection = LayoutDirection.Ltr,
+            canvas = Canvas(bitmap),
+            size = Size(pixels.toFloat(), pixels.toFloat()),
+        ) {
+            drawProxmieAppIcon(radiusFraction = 0.225f)
         }
-        return image
+        return bitmap.toAwtImage()
     }
 }

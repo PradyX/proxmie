@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.min
+import com.prady.proxmie.data.demo.DemoMode
 import com.prady.proxmie.domain.connections.LiveConnectionState
 import com.prady.proxmie.domain.inventory.ResourceRefreshState
 import com.prady.proxmie.presentation.navigation.ProxmoxDestination
@@ -99,8 +101,14 @@ fun ProxmieScaffold(
             .padding(padding)
             .consumeWindowInsets(padding)
             .windowInsetsPadding(WindowInsets.navigationBars)
+        val shellContent: @Composable () -> Unit = {
+            Column(Modifier.fillMaxSize()) {
+                if (DemoMode.isDemo(connection.saved)) DemoStrip()
+                Box(Modifier.weight(1f)) { content() }
+            }
+        }
         if (!showNavigation) {
-            Box(body) { content() }
+            Box(body) { shellContent() }
         } else {
             ShellFrame(
                 selected = selected,
@@ -108,9 +116,28 @@ fun ProxmieScaffold(
                 sessionName = connection.saved?.name,
                 modifier = body,
             ) {
-                content()
+                shellContent()
             }
         }
+    }
+}
+
+@Composable
+private fun DemoStrip() {
+    val design = homeDesign()
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(design.signal.copy(alpha = if (design.isDark) 0.18f else 0.10f))
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+    ) {
+        Text(
+            "Demo · sample data only · read-only · no real server is contacted",
+            style = design.body.copy(fontSize = 11.sp, lineHeight = 14.sp),
+            color = design.signal,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -122,17 +149,25 @@ private fun ShellFrame(
     modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
+    val design = homeDesign()
     val widthClass = LocalWindowWidthClass.current
     val destinations = ProxmoxDestination.railDestinations
 
     if (!widthClass.usesRail) {
         Column(modifier) {
             Box(Modifier.weight(1f)) { content() }
-            NavigationBar {
+            NavigationBar(containerColor = design.chrome) {
                 destinations.forEach { destination ->
                     NavigationBarItem(
                         selected = destination == selected,
                         onClick = { onSelect(destination) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = design.signal,
+                            selectedTextColor = design.signal,
+                            unselectedIconColor = design.chromeMuted,
+                            unselectedTextColor = design.chromeMuted,
+                            indicatorColor = design.signal.copy(alpha = if (design.isDark) .24f else .12f),
+                        ),
                         icon = { RailIcon(destination.glyph, size = 22.dp) },
                         label = {
                             val density = LocalDensity.current
@@ -145,15 +180,17 @@ private fun ShellFrame(
                                 ),
                             ) {
                                 Text(
-                                    // The full roster name only fits the labelled rail;
-                                    // the phone bar keeps every destination on one line.
-                                    if (destination == ProxmoxDestination.Guests) {
-                                        "Guests"
-                                    } else {
-                                        destination.label
-                                    },
-                                    style = MaterialTheme.typography.labelSmall.copy(
+                                    destination.label,
+                                    style = design.body.copy(
                                         fontSize = 10.sp,
+                                        lineHeight = 13.sp,
+                                        fontWeight = if (destination == selected) {
+                                            androidx.compose.ui.text.font.FontWeight.SemiBold
+                                        } else {
+                                            androidx.compose.ui.text.font.FontWeight.Medium
+                                        },
+                                        letterSpacing = 0.sp,
+                                        color = Color.Unspecified,
                                     ),
                                     maxLines = 1,
                                     softWrap = false,

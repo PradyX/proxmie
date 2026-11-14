@@ -91,25 +91,35 @@ fun BentoHomeDashboard(
         ) {
             BentoHeader(model = model, connected = connected)
             if (wide) {
-                Row(horizontalArrangement = Arrangement.spacedBy(design.gap)) {
-                    RightNowPanel(model, Modifier.weight(3f))
-                    NeedsYouPanel(
-                        model = model,
-                        onGuestClick = onGuestClick,
-                        onStorage = onStorage,
-                        onOpenBriefTarget = onOpenBriefTarget,
-                        modifier = Modifier.weight(2f),
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(design.gap)) {
-                    ServicesPanel(
-                        model.services,
-                        model.serviceIconBytes,
-                        onServices,
-                        onOpenService,
-                        Modifier.weight(1f),
-                    )
-                    GuestsPanel(model, onGuestClick, Modifier.weight(1f))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(design.gap),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(
+                        Modifier.weight(3f),
+                        verticalArrangement = Arrangement.spacedBy(design.gap),
+                    ) {
+                        RightNowPanel(model)
+                        ServicesPanel(
+                            model.services,
+                            model.serviceIconBytes,
+                            onServices,
+                            onOpenService,
+                        )
+                    }
+                    Column(
+                        Modifier.weight(2f),
+                        verticalArrangement = Arrangement.spacedBy(design.gap),
+                    ) {
+                        NeedsYouPanel(
+                            model = model,
+                            onGuestClick = onGuestClick,
+                            onStorage = onStorage,
+                            onOpenBriefTarget = onOpenBriefTarget,
+                        )
+                        GuestsPanel(model, onGuestClick)
+                    }
                 }
                 HomeLabBriefPanel(
                     state = brief,

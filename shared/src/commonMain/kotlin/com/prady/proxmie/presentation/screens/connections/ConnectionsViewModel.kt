@@ -3,6 +3,7 @@ package com.prady.proxmie.presentation.screens.connections
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prady.proxmie.data.connections.LiveConnectionController
+import com.prady.proxmie.data.demo.DemoMode
 import com.prady.proxmie.domain.companion.AddressKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.ApiToken
@@ -225,6 +226,10 @@ class ConnectionsViewModel(
         if (state.busy) return
         when (state.step) {
             0 -> {
+                if (DemoMode.matches(state.address)) {
+                    openDemo()
+                    return
+                }
                 val address = try {
                     ServerAddress.parse(state.address)
                 } catch (e: IllegalArgumentException) {
@@ -270,6 +275,38 @@ class ConnectionsViewModel(
                     return
                 }
                 _uiState.update { it.copy(step = it.step + 1, formError = null) }
+            }
+        }
+    }
+
+    /** The reserved reviewer address opens the bundled cluster directly. */
+    private fun openDemo() {
+        _uiState.update {
+            it.copy(
+                name = DemoMode.NAME,
+                address = DemoMode.ADDRESS,
+                normalizedAddress = DemoMode.URL,
+                method = AuthenticationMethod.apiToken,
+                tokenId = DemoMode.TOKEN_ID,
+                busy = true,
+                formError = null,
+                failure = null,
+            )
+        }
+        viewModelScope.launch {
+            if (live.connectDemo()) {
+                _uiState.update {
+                    it.copy(secret = "", connected = true, busy = false, formError = null)
+                }
+                _events.send(ConnectionsEvent.Connected)
+            } else {
+                _uiState.update {
+                    it.copy(
+                        busy = false,
+                        failure = live.state.value.failure,
+                        formError = "The demo could not be opened. Try again.",
+                    )
+                }
             }
         }
     }

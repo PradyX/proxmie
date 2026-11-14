@@ -23,11 +23,11 @@ val AppShapes = Shapes(
     extraLarge = PanelShape,
 )
 
-/** Rack's tighter corners: 6dp controls and 8dp panels. */
+/** Rack's tighter corners: 6dp controls and 4dp panels. */
 val RackShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(8.dp),
-    large = RoundedCornerShape(8.dp),
-    extraLarge = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(4.dp),
+    large = RoundedCornerShape(4.dp),
+    extraLarge = RoundedCornerShape(4.dp),
 )

@@ -1,6 +1,5 @@
 package com.prady.proxmie.presentation.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -24,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 import com.prady.proxmie.presentation.theme.PanelShape
+import com.prady.proxmie.presentation.theme.homeDesign
 
 /**
  * Flutter's `CompanionPanel`: a 24dp panel with a hairline outline, an
@@ -37,13 +37,14 @@ fun CompanionPanel(
     action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val design = homeDesign()
+    val shape = if (design.isRack) design.tileShape else PanelShape
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = PanelShape,
+        shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(Modifier.padding(24.dp)) {

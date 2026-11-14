@@ -1,0 +1,230 @@
+package com.prady.proxmie.data.demo
+
+import com.prady.proxmie.domain.companion.AddressKind
+import com.prady.proxmie.domain.companion.GuestKind
+import com.prady.proxmie.domain.companion.ServerAddress
+import com.prady.proxmie.domain.connections.ApiToken
+import com.prady.proxmie.domain.connections.CertificateDetails
+import com.prady.proxmie.domain.connections.ConnectionVerification
+import com.prady.proxmie.domain.connections.SavedConnection
+import com.prady.proxmie.domain.inventory.GuestStatus
+import com.prady.proxmie.domain.inventory.LiveGuest
+import com.prady.proxmie.domain.inventory.LiveInventory
+import com.prady.proxmie.domain.inventory.LiveNode
+import com.prady.proxmie.domain.inventory.NodeStatus
+import com.prady.proxmie.domain.inventory.ResourceMetrics
+import com.prady.proxmie.domain.storage.StorageMount
+import com.prady.proxmie.domain.storage.StorageStatus
+import com.prady.proxmie.domain.storage.StorageTarget
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
+
+/**
+ * The local Play Store review profile. This is intentionally not a normal
+ * connection: no host lookup, TLS probe, credential exchange or transport call
+ * happens for it. Its inventory is generated from the fixtures below.
+ */
+object DemoMode {
+    const val ADDRESS = "demo@playstore"
+    const val NAME = "Play Store demo"
+    val CONNECTION_ID = "server-" + "d".repeat(32)
+    const val TOKEN_ID = "demo@pam!playstore"
+    // `.invalid` is reserved and can never resolve to a real host.
+    const val URL = "https://demo.proxmie.invalid"
+
+    private const val TOKEN_SECRET = "read-only-demo"
+    private val FINGERPRINT = "d".repeat(64)
+    private const val NODE_A = "pve-demo"
+    private const val NODE_B = "pve-demo-2"
+    private const val GB = 1_073_741_824L
+
+    val primary: ServerAddress = ServerAddress.parse(URL)
+
+    val profile: SavedConnection = SavedConnection(
+        id = CONNECTION_ID,
+        name = NAME,
+        primary = primary,
+        kind = AddressKind.other,
+        tokenId = TOKEN_ID,
+        primaryFingerprint = FINGERPRINT,
+        autoConnect = true,
+    )
+
+    fun matches(input: String): Boolean {
+        val normalized = input.trim().trimEnd('/').lowercase()
+        return normalized == ADDRESS || normalized == URL || normalized == "https://demo.playstore"
+    }
+
+    fun isDemo(connection: SavedConnection?): Boolean =
+        connection?.id == CONNECTION_ID
+
+    fun isDemoConnection(connectionId: String): Boolean =
+        connectionId == CONNECTION_ID
+
+    fun credential(): ApiToken = ApiToken(TOKEN_ID, TOKEN_SECRET)
+
+    fun session(): ApiToken = ApiToken(TOKEN_ID, TOKEN_SECRET)
+
+    fun certificate(now: Instant): CertificateDetails = CertificateDetails(
+        fingerprint = FINGERPRINT,
+        subject = "CN=demo.proxmie.invalid",
+        issuer = "CN=demo.proxmie.invalid",
+        validFrom = now - 30.days,
+        validUntil = now + 365.days,
+    )
+
+    fun verification(now: Instant): ConnectionVerification = ConnectionVerification(
+        version = "8.4.1",
+        release = "8.4",
+        permissions = mapOf(
+            "/" to setOf("Sys.Audit", "VM.Audit", "Datastore.Audit"),
+            "/nodes/$NODE_A" to setOf("Sys.Audit", "VM.Audit", "VM.Monitor"),
+            "/nodes/$NODE_B" to setOf("Sys.Audit", "VM.Audit", "VM.Monitor"),
+        ),
+        checkedAt = now,
+        activeUrl = URL,
+        certificate = certificate(now),
+    )
+
+    fun inventory(connectionId: String, sourceUrl: String, now: Instant): LiveInventory =
+        LiveInventory(
+            connectionId = connectionId,
+            sourceUrl = sourceUrl,
+            checkedAt = now,
+            nodes = listOf(
+                LiveNode(
+                    name = NODE_A,
+                    status = NodeStatus.online,
+                    metrics = ResourceMetrics(
+                        cpu = 0.18,
+                        cpus = 8,
+                        memory = 12 * GB,
+                        maxMemory = 32 * GB,
+                        uptime = 19 * 24 * 60 * 60,
+                        netIn = 486 * GB,
+                        netOut = 212 * GB,
+                    ),
+                ),
+                LiveNode(
+                    name = NODE_B,
+                    status = NodeStatus.online,
+                    metrics = ResourceMetrics(
+                        cpu = 0.07,
+                        cpus = 4,
+                        memory = 3 * GB,
+                        maxMemory = 16 * GB,
+                        uptime = 11 * 24 * 60 * 60,
+                        netIn = 121 * GB,
+                        netOut = 64 * GB,
+                    ),
+                ),
+            ),
+            guests = listOf(
+                guest(
+                    connectionId, NODE_A, 100, GuestKind.vm, "media-server",
+                    GuestStatus.running, cpu = 0.12, memory = 6 * GB, maxMemory = 8 * GB,
+                    disk = 84 * GB, maxDisk = 128 * GB, uptime = 19 * 24 * 60 * 60,
+                    tags = listOf("media", "always-on"),
+                ),
+                guest(
+                    connectionId, NODE_A, 101, GuestKind.vm, "home-assistant",
+                    GuestStatus.running, cpu = 0.03, memory = 2 * GB, maxMemory = 4 * GB,
+                    disk = 18 * GB, maxDisk = 32 * GB, uptime = 19 * 24 * 60 * 60,
+                    tags = listOf("home"),
+                ),
+                guest(
+                    connectionId, NODE_A, 200, GuestKind.container, "adguard",
+                    GuestStatus.running, cpu = 0.01, memory = 256 * 1024 * 1024,
+                    maxMemory = 1 * GB, disk = 3 * GB, maxDisk = 8 * GB,
+                    uptime = 19 * 24 * 60 * 60, tags = listOf("dns"),
+                ),
+                guest(
+                    connectionId, NODE_B, 201, GuestKind.container, "vaultwarden",
+                    GuestStatus.running, cpu = 0.01, memory = 384 * 1024 * 1024,
+                    maxMemory = 1 * GB, disk = 2 * GB, maxDisk = 8 * GB,
+                    uptime = 11 * 24 * 60 * 60, tags = listOf("passwords"),
+                ),
+                guest(
+                    connectionId, NODE_B, 202, GuestKind.container, "paperless-ngx",
+                    GuestStatus.running, cpu = 0.02, memory = 768 * 1024 * 1024,
+                    maxMemory = 2 * GB, disk = 9 * GB, maxDisk = 32 * GB,
+                    uptime = 11 * 24 * 60 * 60, tags = listOf("documents"),
+                ),
+                guest(
+                    connectionId, NODE_A, 102, GuestKind.vm, "windows-lab",
+                    GuestStatus.stopped, cpu = 0.0, memory = 0, maxMemory = 8 * GB,
+                    disk = 41 * GB, maxDisk = 64 * GB,
+                ),
+                guest(
+                    connectionId, NODE_B, 203, GuestKind.container, "test-runner",
+                    GuestStatus.stopped, cpu = 0.0, memory = 0, maxMemory = 2 * GB,
+                    disk = 5 * GB, maxDisk = 16 * GB,
+                ),
+            ),
+            storages = listOf(
+                storage(NODE_A, "local-lvm", "lvmthin", 182 * GB, 500 * GB),
+                storage(NODE_A, "local", "dir", 24 * GB, 100 * GB),
+                storage(NODE_B, "local-lvm", "lvmthin", 48 * GB, 250 * GB),
+                StorageMount(
+                    target = StorageTarget(CONNECTION_ID, NODE_B, "ceph-vm"),
+                    status = StorageStatus.available,
+                    backend = "rbd",
+                    content = setOf("images"),
+                    shared = true,
+                    used = 1_240 * GB,
+                    total = 4_000 * GB,
+                ),
+            ),
+            skippedRows = 0,
+            invalidMetrics = 0,
+        )
+
+    private fun guest(
+        connectionId: String,
+        node: String,
+        id: Long,
+        kind: GuestKind,
+        name: String,
+        status: GuestStatus,
+        cpu: Double,
+        memory: Long,
+        maxMemory: Long,
+        disk: Long,
+        maxDisk: Long,
+        uptime: Long? = null,
+        tags: List<String> = emptyList(),
+    ) = LiveGuest(
+        connectionId = connectionId,
+        id = id,
+        kind = kind,
+        node = node,
+        name = name,
+        status = status,
+        template = false,
+        metrics = ResourceMetrics(
+            cpu = cpu,
+            memory = memory,
+            maxMemory = maxMemory,
+            disk = disk,
+            maxDisk = maxDisk,
+            uptime = uptime,
+        ),
+        tags = tags,
+    )
+
+    private fun storage(
+        node: String,
+        name: String,
+        backend: String,
+        used: Long,
+        total: Long,
+    ) = StorageMount(
+        target = StorageTarget(CONNECTION_ID, node, name),
+        status = StorageStatus.available,
+        backend = backend,
+        content = setOf("images", "rootdir"),
+        shared = false,
+        used = used,
+        total = total,
+    )
+}

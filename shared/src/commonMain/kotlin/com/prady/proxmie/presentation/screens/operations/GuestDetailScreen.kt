@@ -73,6 +73,7 @@ import com.prady.proxmie.domain.operations.label
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.screens.brief.GuestPinsViewModel
 import com.prady.proxmie.presentation.screens.inventory.HomeHairline
+import com.prady.proxmie.presentation.screens.inventory.HomePanelFrame
 import com.prady.proxmie.presentation.screens.inventory.HomeTrack
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
 import com.prady.proxmie.presentation.screens.inventory.bytes
@@ -92,6 +93,7 @@ import kotlin.time.Instant
 fun GuestDetailScreen(
     guestKey: String,
     onBack: () -> Unit,
+    onNodeClick: (String) -> Unit = {},
     onConsoleClick: (String) -> Unit = {},
     onScriptsClick: (String) -> Unit = {},
     onActivityClick: (String) -> Unit = {},
@@ -161,6 +163,7 @@ fun GuestDetailScreen(
         node = snapshot?.nodes?.firstOrNull { it.name == guest.node },
         guestCount = snapshot?.guests?.count { it.node == guest.node } ?: 0,
         onBack = onBack,
+        onNodeClick = onNodeClick,
         onConsoleClick = { onConsoleClick(guestKey) },
         onConfigurationClick = { configurationOpen = true },
         onScriptsClick = { onScriptsClick(guestKey) },
@@ -207,6 +210,7 @@ fun GuestDetailContent(
     node: LiveNode? = null,
     guestCount: Int = 0,
     onBack: () -> Unit = {},
+    onNodeClick: (String) -> Unit = {},
     onConsoleClick: () -> Unit = {},
     onConfigurationClick: () -> Unit = {},
     onScriptsClick: () -> Unit = {},
@@ -234,17 +238,43 @@ fun GuestDetailContent(
         ) {
             GuestBackLink(onBack = onBack)
             Spacer(Modifier.height(27.dp))
-            GuestHeader(
-                guest = guest,
-                fresh = fresh,
-                checkedAt = checkedAt,
-                pinned = pinned,
-                actions = actions,
-                hasPower = hasPower,
-                onTogglePin = onTogglePin,
-                onAction = onAction,
-                wide = wide,
-            )
+            if (design.isRack) {
+                HomePanelFrame(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        top = 14.dp,
+                        end = 16.dp,
+                        bottom = 15.dp,
+                    ),
+                ) {
+                    GuestHeader(
+                        guest = guest,
+                        fresh = fresh,
+                        checkedAt = checkedAt,
+                        pinned = pinned,
+                        actions = actions,
+                        hasPower = hasPower,
+                        onTogglePin = onTogglePin,
+                        onAction = onAction,
+                        onNodeClick = onNodeClick,
+                        wide = wide,
+                    )
+                }
+            } else {
+                GuestHeader(
+                    guest = guest,
+                    fresh = fresh,
+                    checkedAt = checkedAt,
+                    pinned = pinned,
+                    actions = actions,
+                    hasPower = hasPower,
+                    onTogglePin = onTogglePin,
+                    onAction = onAction,
+                    onNodeClick = onNodeClick,
+                    wide = wide,
+                )
+            }
             Spacer(Modifier.height(if (wide) 20.dp else 14.dp))
             UsagePanel(guest = guest, checkedAt = checkedAt)
             Spacer(Modifier.height(12.dp))
@@ -377,6 +407,7 @@ private fun GuestHeader(
     hasPower: Boolean,
     onTogglePin: () -> Unit,
     onAction: (GuestAction) -> Unit,
+    onNodeClick: (String) -> Unit,
     wide: Boolean,
 ) {
     if (wide) {
@@ -400,7 +431,7 @@ private fun GuestHeader(
                 hasPower = hasPower,
                 onAction = onAction,
                 modifier = Modifier.widthIn(max = 460.dp),
-                reserveNodeLink = true,
+                onNodeClick = onNodeClick,
             )
         }
     } else {
@@ -420,7 +451,7 @@ private fun GuestHeader(
                 hasPower = hasPower,
                 onAction = onAction,
                 modifier = Modifier.fillMaxWidth(),
-                reserveNodeLink = true,
+                onNodeClick = onNodeClick,
             )
         }
     }
@@ -436,23 +467,44 @@ private fun GuestIdentity(
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
+    val nameStyle = design.display.copy(
+        fontSize = if (design.isRack) 30.sp else 44.sp,
+        lineHeight = if (design.isRack) 32.sp else 44.sp,
+        letterSpacing = if (design.isRack) (-.6).sp else (-1.8).sp,
+    )
     Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                guest.name,
-                style = design.display.copy(
-                    fontSize = if (design.isRack) 30.sp else 44.sp,
-                    lineHeight = if (design.isRack) 32.sp else 44.sp,
-                    letterSpacing = if (design.isRack) (-.6).sp else (-1.8).sp,
-                ),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Spacer(Modifier.width(12.dp))
-            GuestStateChip(guest = guest, fresh = fresh)
-            Spacer(Modifier.width(10.dp))
-            GuestPinButton(pinned = pinned, onTogglePin = onTogglePin)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth < 420.dp) {
+                Column {
+                    Text(
+                        guest.name,
+                        style = nameStyle,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GuestStateChip(guest = guest, fresh = fresh)
+                        Spacer(Modifier.width(10.dp))
+                        GuestPinButton(pinned = pinned, onTogglePin = onTogglePin)
+                    }
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        guest.name,
+                        style = nameStyle,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    GuestStateChip(guest = guest, fresh = fresh)
+                    Spacer(Modifier.width(10.dp))
+                    GuestPinButton(pinned = pinned, onTogglePin = onTogglePin)
+                }
+            }
         }
         Spacer(Modifier.height(9.dp))
         GuestMeta(guest = guest, checkedAt = checkedAt)
@@ -463,7 +515,11 @@ private fun GuestIdentity(
 @Composable
 private fun GuestMeta(guest: LiveGuest, checkedAt: Instant?) {
     val design = homeDesign()
-    val meta = design.body.copy(fontSize = 12.5.sp, color = design.inkMuted)
+    val meta = if (design.isRack) {
+        design.mono.copy(fontSize = 10.5.sp)
+    } else {
+        design.body.copy(fontSize = 12.5.sp, color = design.inkMuted)
+    }
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -474,7 +530,7 @@ private fun GuestMeta(guest: LiveGuest, checkedAt: Instant?) {
             Text("pool $pool", style = meta)
         }
         guest.tags.forEach { tag ->
-            val shape = RoundedCornerShape(999.dp)
+            val shape = RoundedCornerShape(if (design.isRack) 2.dp else 999.dp)
             Box(
                 Modifier
                     .clip(shape)
@@ -512,7 +568,7 @@ private fun GuestStateChip(guest: LiveGuest, fresh: Boolean) {
         guest.status == GuestStatus.stopped -> design.negative
         else -> design.warning
     }
-    val shape = RoundedCornerShape(999.dp)
+    val shape = RoundedCornerShape(if (design.isRack) 3.dp else 999.dp)
     Row(
         Modifier
             .clip(shape)
@@ -545,7 +601,10 @@ private fun GuestPinButton(pinned: Boolean, onTogglePin: () -> Unit) {
         Modifier
             .size(34.dp)
             .clip(CircleShape)
-            .border(1.dp, design.hairline, CircleShape)
+            .then(
+                if (design.isRack) Modifier
+                else Modifier.border(1.dp, design.hairline, CircleShape),
+            )
             .clickable(onClick = onTogglePin)
             .semantics {
                 contentDescription = if (pinned) {
@@ -567,8 +626,8 @@ private fun GuestHeaderActions(
     fresh: Boolean,
     hasPower: Boolean,
     onAction: (GuestAction) -> Unit,
+    onNodeClick: (String) -> Unit,
     modifier: Modifier = Modifier,
-    reserveNodeLink: Boolean,
 ) {
     val blocked = actions.busy || actions.blocks
     val visible = GuestAction.entries.filter { action ->
@@ -579,10 +638,11 @@ private fun GuestHeaderActions(
         modifier,
         horizontalAlignment = Alignment.End,
     ) {
-        // Flutter's narrow header puts its node link above the power buttons.
-        // This port has no node destination on this route, so keep only the
-        // band's 55dp height: the usage fold stays put without a dead control.
-        if (reserveNodeLink) Spacer(Modifier.height(55.dp))
+        // Flutter's header puts its node link above the power buttons.
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            GuestTextAction("Explore its node", onClick = { onNodeClick(guest.node) })
+        }
+        Spacer(Modifier.height(4.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -624,6 +684,7 @@ private fun GuestHeaderActions(
 
 @Composable
 private fun UsagePanel(guest: LiveGuest, checkedAt: Instant?) {
+    val design = homeDesign()
     val metrics = guest.metrics
     val cpus = metrics.cpus
     val memory = metrics.memory
@@ -636,8 +697,8 @@ private fun UsagePanel(guest: LiveGuest, checkedAt: Instant?) {
         null
     }
     GuestDetailPanel(
-        title = "Usage",
-        meta = checkedAt?.let { "Read ${clock(it)}" },
+        title = if (design.isRack) null else "Usage",
+        meta = if (design.isRack) null else checkedAt?.let { "Read ${clock(it)}" },
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val two = maxWidth >= 330.dp
@@ -1075,10 +1136,12 @@ internal fun GuestDetailPanel(
         modifier
             .clip(shape)
             .background(design.tile)
-            .border(
-                width = 1.dp,
-                color = design.hairline.copy(alpha = if (design.isRack) 1f else .7f),
-                shape = shape,
+            .then(
+                if (design.isRack) {
+                    Modifier
+                } else {
+                    Modifier.border(1.dp, design.hairline.copy(alpha = .7f), shape)
+                },
             )
             .padding(padding),
     ) {

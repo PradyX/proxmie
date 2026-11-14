@@ -1,6 +1,7 @@
 package com.prady.proxmie.presentation.screens.inventory
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.data.connections.LiveConnectionController
@@ -39,6 +42,8 @@ import com.prady.proxmie.domain.appearance.HomeStyle
 import com.prady.proxmie.domain.companion.BriefTarget
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.services.ServiceLink
+import com.prady.proxmie.presentation.adaptive.LocalWindowWidthClass
+import com.prady.proxmie.presentation.adaptive.WindowWidthClass
 import com.prady.proxmie.presentation.screens.brief.LabBriefUiState
 import com.prady.proxmie.presentation.screens.brief.LabBriefViewModel
 import com.prady.proxmie.presentation.screens.maintenance.MaintenanceUiState
@@ -210,10 +215,8 @@ fun RackContent(
     val design = homeDesign()
     val snapshot = state.snapshot
     if (snapshot == null) {
-        if (state.loading) {
-            Box(modifier.fillMaxSize().background(design.field), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = design.signal)
-            }
+        if (state.loading || state.failure == null) {
+            HomeLoadingCard(modifier)
         } else {
             EmptyCluster(state, onRefresh, modifier.background(design.field))
         }
@@ -270,6 +273,48 @@ private fun MonitorWhileVisible(viewModel: InventoryViewModel) {
     DisposableEffect(viewModel) {
         viewModel.startMonitoring()
         onDispose { viewModel.stopMonitoring() }
+    }
+}
+
+/**
+ * The first read has no inventory yet. Match Flutter's loading card instead
+ * of flashing the empty-cluster retry action while the monitor starts.
+ */
+@Composable
+private fun HomeLoadingCard(modifier: Modifier = Modifier) {
+    val design = homeDesign()
+    val compact = LocalWindowWidthClass.current == WindowWidthClass.Compact
+    val inset = if (compact) 20.dp else 36.dp
+    Box(
+        modifier.fillMaxSize().background(design.field).padding(inset),
+        contentAlignment = Alignment.TopStart,
+    ) {
+        Column(
+            Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth()
+                .clip(design.tileShape)
+                .background(design.tile)
+                .border(1.dp, design.hairline, design.tileShape)
+                .padding(horizontal = 22.dp, vertical = 20.dp),
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                color = design.signal,
+                strokeWidth = 2.dp,
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "Getting to know your lab…",
+                style = design.title.copy(fontSize = 16.sp),
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Reading the nodes, VMs and LXCs visible to your sign-in.",
+                style = design.body,
+                color = design.inkMuted,
+            )
+        }
     }
 }
 

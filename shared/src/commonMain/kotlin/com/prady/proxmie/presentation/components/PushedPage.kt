@@ -35,6 +35,7 @@ fun PushedPage(
     title: String,
     onBack: () -> Unit,
     subtitle: String? = null,
+    showTitle: Boolean = true,
     showBack: Boolean = true,
     backLabel: String = "Back",
     titleLeading: (@Composable () -> Unit)? = null,
@@ -59,7 +60,14 @@ fun PushedPage(
                         contentPadding = PaddingValues(horizontal = 0.dp),
                         modifier = Modifier.heightIn(min = 32.dp),
                     ) {
-                        Text(backLabel)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "←",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(end = 6.dp),
+                            )
+                            Text(backLabel)
+                        }
                     }
                 }
                 androidx.compose.foundation.layout.Row(
@@ -69,13 +77,15 @@ fun PushedPage(
                         titleLeading()
                         Spacer(Modifier.widthIn(min = 12.dp))
                     }
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (showTitle) {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 subtitle?.let {
                     Spacer(Modifier.height(8.dp))
