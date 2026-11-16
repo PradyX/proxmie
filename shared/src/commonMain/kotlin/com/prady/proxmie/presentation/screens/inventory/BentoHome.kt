@@ -41,7 +41,6 @@ import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.domain.services.ServiceLink
 import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.domain.storage.StorageStatus
-import com.prady.proxmie.presentation.components.ServiceIconBadge
 import com.prady.proxmie.presentation.screens.brief.HomeLabBriefPanel
 import com.prady.proxmie.presentation.screens.brief.LabBriefUiState
 import com.prady.proxmie.presentation.screens.maintenance.HomeMaintenancePanel
@@ -556,42 +555,20 @@ private fun ServicesPanel(
                 style = design.body.copy(color = design.inkMuted),
             )
         } else {
-            Column {
-                links.take(5).forEachIndexed { index, link ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onOpen(link) }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ServiceIconBadge(
-                            bytes = icons[link.id],
-                            label = link.label,
-                            variant = link.iconVariant,
-                            size = 34.dp,
-                        )
-                        Spacer(Modifier.width(9.dp))
-                        Text(
-                            link.label,
-                            style = design.body,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            link.addressLabel,
-                            style = design.mono,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (index < links.take(5).lastIndex) HomeHairline()
-                }
-            }
+            HomeServiceGrid(
+                links = links,
+                icons = icons,
+                artwork = 56.dp,
+                gap = 10.dp,
+                minCell = 92.dp,
+                corner = design.tileRadius,
+                tileBackground = design.tileMuted,
+                tilePadding = PaddingValues(horizontal = 10.dp, vertical = 16.dp),
+                labelStyle = design.body.copy(fontSize = 12.5.sp),
+                labelWeight = FontWeight.Medium,
+                labelGap = 10.dp,
+                onOpen = onOpen,
+            )
         }
     }
 }

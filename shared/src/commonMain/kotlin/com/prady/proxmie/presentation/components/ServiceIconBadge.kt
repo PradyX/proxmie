@@ -27,6 +27,10 @@ import com.prady.proxmie.domain.services.ServiceIconVariant
  * The square carrying a service's downloaded artwork, or its first letter when
  * none is stored. The background is fixed by the stored variant, so artwork is
  * never drawn on a surface it was not made for.
+ *
+ * `framed = false` drops that square for artwork-led tiles (Home's service
+ * grid): the stored image fills the size on whatever the caller draws. A
+ * service with no artwork still keeps its tinted square so the letter reads.
  */
 @Composable
 fun ServiceIconBadge(
@@ -34,6 +38,7 @@ fun ServiceIconBadge(
     label: String,
     variant: ServiceIconVariant = ServiceIconVariant.base,
     size: Dp = 44.dp,
+    framed: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val (background, foreground) = when (variant) {
@@ -45,12 +50,21 @@ fun ServiceIconBadge(
     val bitmap = remember(bytes) {
         bytes?.let { runCatching { decodeServiceIcon(it) }.getOrNull() }
     }
+    val shape = RoundedCornerShape(12.dp)
+    val bare = bitmap != null && !framed
     Box(
         modifier
             .size(size)
-            .clip(RoundedCornerShape(12.dp))
-            .background(background)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)),
+            .then(
+                if (bare) {
+                    Modifier
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(background)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (bitmap != null) {
@@ -58,7 +72,7 @@ fun ServiceIconBadge(
                 bitmap = bitmap,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(size * 0.16f),
+                modifier = Modifier.fillMaxSize().padding(size * if (bare) 0.02f else 0.16f),
             )
         } else {
             Text(

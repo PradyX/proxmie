@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,7 +45,6 @@ import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.domain.storage.StorageStatus
 import com.prady.proxmie.presentation.adaptive.LocalWindowWidthClass
 import com.prady.proxmie.presentation.adaptive.WindowWidthClass
-import com.prady.proxmie.presentation.components.ServiceIconBadge
 import com.prady.proxmie.presentation.screens.brief.HomeBriefActivityRows
 import com.prady.proxmie.presentation.screens.brief.LabBriefUiState
 import com.prady.proxmie.presentation.screens.maintenance.HomeMaintenancePanel
@@ -434,41 +434,20 @@ private fun ServicesPanel(
                 style = design.body.copy(color = design.inkMuted),
             )
         } else {
-            Column {
-                links.forEach { link ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(2.dp))
-                            .clickable { onOpen(link) }
-                            .padding(vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ServiceIconBadge(
-                            bytes = icons[link.id],
-                            label = link.label,
-                            variant = link.iconVariant,
-                            size = 30.dp,
-                        )
-                        Spacer(Modifier.width(9.dp))
-                        Text(
-                            link.label,
-                            style = design.body,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            link.addressLabel,
-                            style = design.mono,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    HomeHairline()
-                }
-            }
+            HomeServiceGrid(
+                links = links,
+                icons = icons,
+                artwork = 58.dp,
+                gap = 6.dp,
+                minCell = 100.dp,
+                corner = design.tileRadius,
+                tileBackground = Color.Transparent,
+                tilePadding = PaddingValues(horizontal = 8.dp, vertical = 14.dp),
+                labelStyle = design.body.copy(fontSize = 12.5.sp),
+                labelWeight = FontWeight.Normal,
+                labelGap = 9.dp,
+                onOpen = onOpen,
+            )
         }
     }
 }

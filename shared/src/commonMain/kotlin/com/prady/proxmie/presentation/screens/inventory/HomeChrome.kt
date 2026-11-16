@@ -5,6 +5,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,12 +31,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prady.proxmie.core.common.localMinuteOfDay
 import com.prady.proxmie.core.common.nowInstant
+import com.prady.proxmie.domain.services.ServiceLink
+import com.prady.proxmie.presentation.components.ServiceIconBadge
 import com.prady.proxmie.presentation.theme.homeDesign
 import kotlinx.coroutines.delay
 import kotlin.time.Instant
@@ -146,6 +155,72 @@ fun HomePanelFrame(
             Spacer(Modifier.height(if (design.isRack) 10.dp else 16.dp))
         }
         content()
+    }
+}
+
+/**
+ * Home's service launcher: artwork-led tiles with the name beneath, never the
+ * address. Columns follow the panel's own width (two to six), so the same grid
+ * is three wide in a phone pocket and six across a desktop band. Styles differ
+ * only in the artwork size, tile fill and label weight they pass in.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun HomeServiceGrid(
+    links: List<ServiceLink>,
+    icons: Map<String, ByteArray>,
+    artwork: Dp,
+    gap: Dp,
+    minCell: Dp,
+    corner: Dp,
+    tileBackground: Color,
+    tilePadding: PaddingValues,
+    labelStyle: TextStyle,
+    labelWeight: FontWeight,
+    labelGap: Dp,
+    onOpen: (ServiceLink) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // An unbounded width would divide into nonsense; three cells is a safe floor.
+        val available = if (maxWidth.value.isFinite()) maxWidth else minCell * 3
+        val columns = ((available + gap) / (minCell + gap)).toInt().coerceIn(2, 6)
+        val cell = ((available - gap * (columns - 1)) / columns).coerceAtLeast(1.dp)
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            maxItemsInEachRow = columns,
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            links.forEach { link ->
+                Column(
+                    Modifier
+                        .width(cell)
+                        .clip(RoundedCornerShape(corner))
+                        .background(tileBackground)
+                        .clickable { onOpen(link) }
+                        .padding(tilePadding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    ServiceIconBadge(
+                        bytes = icons[link.id],
+                        label = link.label,
+                        variant = link.iconVariant,
+                        size = artwork,
+                        framed = false,
+                    )
+                    Spacer(Modifier.height(labelGap))
+                    Text(
+                        link.label,
+                        style = labelStyle,
+                        fontWeight = labelWeight,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
     }
 }
 
