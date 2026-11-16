@@ -53,7 +53,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prady.proxmie.core.common.nowInstant
@@ -206,32 +205,23 @@ private fun ConnectionAction(
     val activeUrl = connection.verification?.activeUrl
     val localRoute = activeUrl != null && activeUrl == connection.saved?.localBackup?.url
     val shownUrl = activeUrl ?: connection.saved?.primary?.url
-    // Green when the route is verified, red when a saved server is not reachable,
-    // the signal colour while a check is running, and quiet grey before any
-    // server exists. The word beside it carries the same state in text.
-    val statusColour = when {
+    val dot = when {
         connection.connected -> design.positive
         connection.busy -> design.signal
-        connection.saved != null -> design.negative
+        connection.failure != null -> design.warning
         else -> design.inkMuted
     }
-    Box(Modifier.widthIn(max = 160.dp)) {
+    Box(Modifier.widthIn(max = 150.dp)) {
         TextButton(
             onClick = { expanded = true },
-            contentPadding = PaddingValues(start = 9.dp, end = 7.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp),
             colors = ButtonDefaults.textButtonColors(contentColor = tint),
-            shape = design.controlShape,
-            modifier = Modifier
-                .clip(design.controlShape)
-                .background(design.tileMuted, design.controlShape)
-                .border(1.dp, design.hairline, design.controlShape)
-                .semantics {
-                    contentDescription =
-                        "Server connection, ${connection.label}. Opens connection details."
-                },
+            modifier = Modifier.semantics {
+                contentDescription = "Server connection details, ${connection.label}"
+            },
         ) {
-            ConnectionMenuIcon(ConnectionMenuGlyph.Server, statusColour, 13.dp)
-            Spacer(Modifier.width(7.dp))
+            Box(Modifier.size(8.dp).background(dot, CircleShape))
+            Spacer(Modifier.width(8.dp))
             Text(
                 // The compact bar keeps the full state in its content description;
                 // a short visible word avoids an ellipsis at 200% system text.
@@ -248,8 +238,6 @@ private fun ConnectionAction(
                 overflow = TextOverflow.Ellipsis,
                 style = design.body.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
             )
-            Spacer(Modifier.width(5.dp))
-            ConnectionChevron(design.inkMuted)
         }
         DropdownMenu(
             expanded = expanded,
@@ -286,12 +274,16 @@ private fun ConnectionAction(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ConnectionMenuIcon(ConnectionMenuGlyph.Server, statusColour, 11.dp)
+                            Box(Modifier.size(6.dp).background(dot, CircleShape))
                             Text(
                                 connection.label,
                                 style = design.mono.copy(
                                     fontSize = 10.sp,
-                                    color = statusColour,
+                                    color = if (connection.connected) {
+                                        design.positive
+                                    } else {
+                                        design.inkMuted
+                                    },
                                 ),
                             )
                             if (localRoute) {
@@ -574,32 +566,9 @@ private fun ConnectionMenuNotice(message: String) {
     }
 }
 
-/** Small chevron so the connection pill reads as a menu, not a label. */
 @Composable
-private fun ConnectionChevron(tint: Color) {
-    Canvas(Modifier.size(9.dp)) {
-        val w = size.width
-        val h = size.height
-        val path = Path().apply {
-            moveTo(w * 0.2f, h * 0.36f)
-            lineTo(w * 0.5f, h * 0.64f)
-            lineTo(w * 0.8f, h * 0.36f)
-        }
-        drawPath(
-            path,
-            tint,
-            style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-    }
-}
-
-@Composable
-private fun ConnectionMenuIcon(
-    glyph: ConnectionMenuGlyph,
-    tint: Color,
-    dimension: Dp = 17.dp,
-) {
-    Canvas(Modifier.size(dimension)) {
+private fun ConnectionMenuIcon(glyph: ConnectionMenuGlyph, tint: Color) {
+    Canvas(Modifier.size(17.dp)) {
         val w = size.width
         val h = size.height
         val unit = w / 17f
