@@ -19,14 +19,24 @@ object UpstreamTmux {
         return "proxmie-${id.substring(9)}"
     }
 
-    /** Checks root + Python 3, installs tmux only when missing, then reports. */
+    /**
+     * Checks root + Python 3, installs tmux only when missing, then reports.
+     * The installer is resumable only because it runs in a tmux pane, so a node
+     * without tmux gets it here — before anything is downloaded — using
+     * whichever package manager the node actually has.
+     */
     fun prepare(ready: String, unavailable: String): String =
         "if test \"\$(id -u)\" = 0 && command -v python3 >/dev/null; then " +
             "if ! command -v tmux >/dev/null; then " +
             "printf '\\nInstalling tmux so this installer can resume…\\n'; " +
+            "if command -v apt-get >/dev/null; then " +
             "timeout 180 apt-get update && " +
             "DEBIAN_FRONTEND=noninteractive timeout 180 apt-get install -y " +
             "--no-install-recommends tmux; " +
+            "elif command -v dnf >/dev/null; then timeout 180 dnf install -y tmux; " +
+            "elif command -v yum >/dev/null; then timeout 180 yum install -y tmux; " +
+            "elif command -v apk >/dev/null; then timeout 180 apk add --no-cache tmux; " +
+            "fi; " +
             "fi; " +
             "if command -v tmux >/dev/null; then $ready; else $unavailable; fi; " +
             "else $unavailable; fi"

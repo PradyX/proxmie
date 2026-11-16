@@ -314,7 +314,10 @@ class CommunityScriptInstallRunner : InstallRunner {
                 onChange = onPhase,
             )
             execution = attempt
-            val prepared = if (persistent && !reattach) {
+            // A reattached attempt needs tmux as much as a new one: without it
+            // there is no session to return to, so the same check runs on both
+            // paths and only ever installs the package.
+            val prepared = if (persistent) {
                 val tmux = UpstreamTmux.prepare(attempt.readyProbe(), attempt.unavailableProbe())
                 awaitReady(
                     shell,

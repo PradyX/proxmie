@@ -22,6 +22,10 @@ class UpstreamTmuxTest {
         assertTrue(prepare.contains("command -v tmux"))
         assertTrue(prepare.contains("timeout 180 apt-get update"))
         assertTrue(prepare.contains("--no-install-recommends tmux"))
+        // Debian is the Proxmox default, but a node without apt still gets tmux.
+        assertTrue(prepare.contains("command -v dnf") && prepare.contains("dnf install -y tmux"))
+        assertTrue(prepare.contains("command -v yum") && prepare.contains("yum install -y tmux"))
+        assertTrue(prepare.contains("command -v apk") && prepare.contains("apk add --no-cache tmux"))
         assertTrue(prepare.indexOf("command -v tmux") < prepare.indexOf("printf READY"))
         assertTrue(prepare.contains("printf UNAVAILABLE"))
     }

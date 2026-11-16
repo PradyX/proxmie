@@ -247,7 +247,12 @@ class InstallRunnerTest {
             runner.reattach({ shell }, runId, digest, {}, {})
         }
         runCurrent()
-        val nonce = nonceOf(shell.sent.single())
+        val probe = shell.sent.single()
+        // A reconnect still needs tmux on the node, so it gets the same
+        // install-when-missing check before the saved session is touched.
+        assertTrue(probe.contains("command -v tmux"))
+        assertTrue(probe.contains("apt-get"))
+        val nonce = nonceOf(probe)
         shell.frames.send("PROXMIE_READY_$nonce\n".encodeToByteArray())
         runCurrent()
         val attach = shell.sent.last()
