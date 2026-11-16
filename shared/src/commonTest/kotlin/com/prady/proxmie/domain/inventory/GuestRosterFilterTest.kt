@@ -30,7 +30,7 @@ class GuestRosterFilterTest {
     private val guests = listOf(
         guest(100, "docker", tags = listOf("apps")),
         guest(101, "postgres", status = GuestStatus.stopped),
-        guest(200, "windows", kind = GuestKind.vm, node = "pve2"),
+        guest(200, "windows", kind = GuestKind.vm, node = "pve2", tags = listOf("windows")),
         guest(900, "ubuntu-template", template = true),
     )
 
@@ -74,11 +74,53 @@ class GuestRosterFilterTest {
     }
 
     @Test
+    fun tagsNarrowWithinTheOtherDimensions() {
+        assertEquals(
+            listOf(100L),
+            guests.applyRosterFilter(GuestRosterFilter(tags = setOf("apps"))).map { it.id },
+        )
+        assertEquals(
+            listOf(100L, 200L),
+            guests.applyRosterFilter(GuestRosterFilter(tags = setOf("apps", "windows"))).map { it.id },
+        )
+        assertEquals(
+            listOf(100L),
+            guests.applyRosterFilter(
+                GuestRosterFilter(kind = GuestKind.container, tags = setOf("apps")),
+            ).map { it.id },
+        )
+        assertEquals(
+            emptyList(),
+            guests.applyRosterFilter(GuestRosterFilter(tags = setOf("missing"))).map { it.id },
+        )
+    }
+
+    @Test
+    fun tagsToggleAndClearWithTheOtherFilters() {
+        val tagged = GuestRosterFilter().withTag("apps")
+        assertEquals(setOf("apps"), tagged.tags)
+        assertTrue(tagged.tags.isNotEmpty())
+        assertTrue(tagged.withTag("apps").tags.isEmpty())
+
+        val cleared = GuestRosterFilter(
+            query = "pg",
+            kind = GuestKind.vm,
+            status = GuestStatus.running,
+            tags = setOf("apps"),
+        ).clearedFilters()
+        assertEquals("pg", cleared.query)
+        assertNull(cleared.kind)
+        assertNull(cleared.status)
+        assertTrue(cleared.tags.isEmpty())
+    }
+
+    @Test
     fun activeOnlyWhenSomethingIsNarrowed() {
         assertEquals(false, GuestRosterFilter().active)
         assertEquals(false, GuestRosterFilter(query = "   ").active)
         assertEquals(true, GuestRosterFilter(includeTemplates = true).active)
         assertEquals(true, GuestRosterFilter(templatesOnly = true).active)
+        assertEquals(true, GuestRosterFilter(tags = setOf("apps")).active)
     }
 
     @Test

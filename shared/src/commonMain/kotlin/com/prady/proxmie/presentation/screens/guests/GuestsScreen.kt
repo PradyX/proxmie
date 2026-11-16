@@ -1,9 +1,11 @@
 package com.prady.proxmie.presentation.screens.guests
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,9 +24,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
@@ -41,12 +45,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -60,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.companion.GuestKind
+import com.prady.proxmie.domain.companion.pluralLabel
 import com.prady.proxmie.domain.companion.shortLabel
 import com.prady.proxmie.domain.inventory.GuestRosterFilter
 import com.prady.proxmie.domain.inventory.GuestStateFilter
@@ -84,6 +92,8 @@ import com.prady.proxmie.presentation.screens.inventory.bytes
 import com.prady.proxmie.presentation.screens.inventory.memory
 import com.prady.proxmie.presentation.screens.inventory.percent
 import com.prady.proxmie.presentation.screens.inventory.uptime
+import com.prady.proxmie.presentation.screens.operations.GuestGlyph
+import com.prady.proxmie.presentation.screens.operations.GuestGlyphIcon
 import com.prady.proxmie.presentation.screens.operations.GuestActionConfirmationDialog
 import com.prady.proxmie.presentation.screens.operations.GuestActionsUiState
 import com.prady.proxmie.presentation.screens.operations.GuestActionsViewModel
@@ -142,7 +152,7 @@ fun GuestsScreen(
         onReuseTemplate = onReuseTemplate,
         savedFilters = saved.filters,
         onApplySaved = { item ->
-            filter = filter.withState(item.state).copy(kind = item.kind)
+            filter = filter.withState(item.state).copy(kind = item.kind, tags = emptySet())
         },
         onRemoveSaved = filtersViewModel::remove,
         actions = actions,
@@ -210,7 +220,6 @@ fun GuestsContent(
     }
 
     val design = homeDesign()
-    val searchShape = RoundedCornerShape(if (design.isRack) 3.dp else 8.dp)
     val compact = LocalWindowWidthClass.current == WindowWidthClass.Compact
     val horizontal = if (compact) 20.dp else 36.dp
     val visible = snapshot.guests.applyRosterFilter(filter)
@@ -240,61 +249,61 @@ fun GuestsContent(
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         item {
-            Column {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "VMs & LXCs",
-                            style = MaterialTheme.typography.headlineMedium,
-                        )
-                        Spacer(Modifier.height(13.dp))
-                        Text(countLine, style = design.mono.copy(fontSize = 10.5.sp))
-                    }
-                }
-                if (!state.fresh) {
-                    Spacer(Modifier.height(8.dp))
-                    FreshnessBanner(state)
-                }
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 40.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    GuestBandAction(
-                        label = "Activity",
-                        onClick = onActivity,
-                        modifier = Modifier.weight(1f),
-                        tone = design.inkMuted,
-                        icon = GuestActionGlyph.Activity,
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                Column {
+                    Text(
+                        "VMs & LXCs",
+                        style = MaterialTheme.typography.headlineMedium,
                     )
-                    GuestBandAction(
-                        label = if (compact) "Reuse" else "Reuse Template",
-                        contentDescription = "Reuse Template",
-                        onClick = onReuseTemplate,
-                        modifier = Modifier.weight(1f),
-                        outlined = true,
-                        icon = GuestActionGlyph.Reuse,
-                    )
-                    GuestBandAction(
-                        label = if (compact) "Create" else "+ Create a VM or LXC",
-                        contentDescription = "Create a VM or LXC",
-                        onClick = onCreateGuest,
-                        modifier = Modifier.weight(1f),
-                        filled = true,
-                        icon = GuestActionGlyph.Create,
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
-                state.failure?.let { failure ->
-                    HomePanelFrame(
-                        title = "Refresh failed",
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(14.dp),
+                    Spacer(Modifier.height(13.dp))
+                    Text(countLine, style = design.mono.copy(fontSize = 10.5.sp))
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            failure.message ?: "The read did not finish.",
-                            style = design.body.copy(color = design.inkMuted),
+                        GuestBandAction(
+                            label = "Activity",
+                            onClick = onActivity,
+                            modifier = Modifier.weight(1f),
+                            tone = design.inkMuted,
+                            outlined = true,
+                            icon = GuestActionGlyph.Activity,
                         )
+                        GuestBandAction(
+                            label = if (compact) "Reuse" else "Reuse Template",
+                            contentDescription = "Reuse Template",
+                            onClick = onReuseTemplate,
+                            modifier = Modifier.weight(1f),
+                            tone = design.inkMuted,
+                            outlined = true,
+                            icon = GuestActionGlyph.Reuse,
+                        )
+                        GuestBandAction(
+                            label = if (compact) "Create" else "Create a VM or LXC",
+                            contentDescription = "Create a VM or LXC",
+                            onClick = onCreateGuest,
+                            modifier = Modifier.weight(1f),
+                            filled = true,
+                            icon = GuestActionGlyph.Create,
+                        )
+                    }
+                    if (!state.fresh) {
+                        Spacer(Modifier.height(8.dp))
+                        FreshnessBanner(state)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    state.failure?.let { failure ->
+                        HomePanelFrame(
+                            title = "Refresh failed",
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(14.dp),
+                        ) {
+                            Text(
+                                failure.message ?: "The read did not finish.",
+                                style = design.body.copy(color = design.inkMuted),
+                            )
+                        }
                     }
                 }
             }
@@ -305,64 +314,65 @@ fun GuestsContent(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(start = 14.dp, top = 13.dp, end = 14.dp, bottom = 14.dp),
             ) {
-                BasicTextField(
-                    value = filter.query,
-                    onValueChange = { onFilter(filter.copy(query = it)) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(40.dp)
-                        .clip(searchShape)
-                        .background(design.tileMuted)
-                        .border(1.dp, design.hairline, searchShape),
-                    singleLine = true,
-                    textStyle = design.body.copy(fontSize = 12.sp),
-                    cursorBrush = SolidColor(design.signal),
-                    decorationBox = { innerTextField ->
-                        Row(
-                            Modifier.fillMaxSize().padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SearchGlyph(design.inkMuted)
-                            Spacer(Modifier.width(10.dp))
-                            Box(Modifier.weight(1f)) {
-                                if (filter.query.isEmpty()) {
-                                    Text(
-                                        "Find a VM or LXC",
-                                        style = design.body.copy(
-                                            fontSize = 12.sp,
-                                            color = design.inkMuted,
-                                        ),
-                                    )
-                                }
-                                innerTextField()
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val wide = maxWidth >= 760.dp
+                    val count = "${visible.size} of ${snapshot.guests.size} visible VMs & LXCs"
+                    val tags = remember(snapshot.guests) {
+                        snapshot.guests
+                            .flatMap { it.tags }
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinctBy { it.lowercase() }
+                            .sortedWith(compareBy({ it.lowercase() }, { it }))
+                    }
+                    val clearFilters: (() -> Unit)? = if (filter.active) {
+                        { onFilter(GuestRosterFilter()) }
+                    } else {
+                        null
+                    }
+                    Column(Modifier.fillMaxWidth()) {
+                        if (wide) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                GuestSearchField(
+                                    value = filter.query,
+                                    onValueChange = { onFilter(filter.copy(query = it)) },
+                                    modifier = Modifier.weight(1f),
+                                    onClear = clearFilters,
+                                )
+                                Spacer(Modifier.width(14.dp))
+                                Text(
+                                    count,
+                                    style = design.mono.copy(fontSize = 9.5.sp, color = design.inkMuted),
+                                )
+                            }
+                        } else {
+                            GuestSearchField(
+                                value = filter.query,
+                                onValueChange = { onFilter(filter.copy(query = it)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                onClear = clearFilters,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    count,
+                                    style = design.mono.copy(fontSize = 9.5.sp, color = design.inkMuted),
+                                )
                             }
                         }
-                    },
-                )
-                HomeHairline(Modifier.padding(vertical = 10.dp))
-                FlowRow(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        Modifier.height(30.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Text("STATE", style = design.label.copy(fontSize = 9.sp))
-                    }
-                    GuestStateFilter.entries.forEach { item ->
-                        CompactFilterChip(
-                            label = item.label,
-                            selected = filter.state == item,
-                            onClick = { onFilter(filter.withState(item)) },
-                            dotColor = when (item) {
-                                GuestStateFilter.all -> null
-                                GuestStateFilter.templates -> design.inkMuted
-                                GuestStateFilter.running -> design.positive
-                                GuestStateFilter.stopped -> design.negative
-                                GuestStateFilter.unknown -> design.warning
-                            },
+                        HomeHairline(Modifier.padding(vertical = 10.dp))
+                        GuestFilterRail(
+                            filter = filter,
+                            onFilter = onFilter,
+                            tags = tags,
+                            guests = snapshot.guests,
                         )
                     }
                 }
@@ -395,12 +405,6 @@ fun GuestsContent(
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "${visible.size} of ${snapshot.guests.size} visible VMs & LXCs",
-                    style = design.mono.copy(fontSize = 9.5.sp, color = design.inkMuted),
-                    modifier = Modifier.align(Alignment.End),
-                )
             }
         }
 
@@ -488,7 +492,11 @@ private fun GuestBandAction(
     val shape = design.controlShape
     var control = modifier.heightIn(min = 40.dp).clip(shape)
     if (filled) control = control.background(design.signal)
-    if (outlined) control = control.border(1.dp, design.hairline, shape)
+    if (outlined) {
+        control = control
+            .background(design.tileMuted)
+            .border(1.dp, design.hairline, shape)
+    }
     if (contentDescription != null) {
         control = control.semantics { this.contentDescription = contentDescription }
     }
@@ -496,7 +504,10 @@ private fun GuestBandAction(
         control.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.padding(horizontal = if (filled) 14.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             icon?.let {
                 GuestActionGlyphIcon(
                     glyph = it,
@@ -564,6 +575,8 @@ private fun CompactFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
     dotColor: Color? = null,
+    count: Int? = null,
+    leadingHash: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
@@ -572,10 +585,10 @@ private fun CompactFilterChip(
         modifier
             .heightIn(min = 30.dp)
             .clip(shape)
-            .background(if (selected) design.tileMuted else Color.Transparent)
+            .background(if (selected) design.inkTile else Color.Transparent)
             .border(
                 1.dp,
-                if (selected) design.inkMuted.copy(alpha = .35f) else design.hairline,
+                if (selected) design.inkTile else design.hairline,
                 shape,
             )
             .clickable(onClick = onClick)
@@ -589,18 +602,246 @@ private fun CompactFilterChip(
                 Box(Modifier.size(5.dp).clip(CircleShape).background(dotColor))
                 Spacer(Modifier.width(5.dp))
             }
+            if (leadingHash) {
+                Text(
+                    "#",
+                    style = design.mono.copy(
+                        fontSize = 12.sp,
+                        color = if (selected) {
+                            design.onInkTile.copy(alpha = .65f)
+                        } else {
+                            design.inkMuted.copy(alpha = .7f)
+                        },
+                    ),
+                )
+                Spacer(Modifier.width(3.dp))
+            }
             Text(
                 label,
                 style = design.body.copy(
                     fontSize = 11.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (selected) design.ink else design.inkMuted,
+                    color = if (selected) design.onInkTile else design.inkMuted,
                 ),
                 textAlign = TextAlign.Center,
                 maxLines = 1,
             )
+            if (count != null) {
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    count.toString(),
+                    style = design.mono.copy(
+                        fontSize = 9.5.sp,
+                        color = if (selected) {
+                            design.onInkTile.copy(alpha = .62f)
+                        } else {
+                            design.inkMuted.copy(alpha = .8f)
+                        },
+                    ),
+                    maxLines = 1,
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun GuestSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    onClear: (() -> Unit)? = null,
+) {
+    val design = homeDesign()
+    val shape = RoundedCornerShape(if (design.isRack) 3.dp else 8.dp)
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier
+            .height(40.dp)
+            .clip(shape)
+            .background(design.tileMuted)
+            .border(1.dp, design.hairline, shape),
+        singleLine = true,
+        textStyle = design.body.copy(fontSize = 12.sp),
+        cursorBrush = SolidColor(design.signal),
+        decorationBox = { innerTextField ->
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SearchGlyph(design.inkMuted)
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f)) {
+                    if (value.isEmpty()) {
+                        Text(
+                            "Find a VM or LXC, tag, or node",
+                            style = design.body.copy(
+                                fontSize = 12.sp,
+                                color = design.inkMuted,
+                            ),
+                        )
+                    }
+                    innerTextField()
+                }
+                onClear?.let { clear ->
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                role = androidx.compose.ui.semantics.Role.Button,
+                                onClick = clear,
+                            )
+                            .semantics { contentDescription = "Clear search and filters" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        SearchClearGlyph(design.inkMuted)
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun SearchClearGlyph(tint: Color) {
+    Canvas(Modifier.size(12.dp)) {
+        val stroke = 1.5.dp.toPx()
+        drawLine(
+            color = tint,
+            start = Offset(size.width * .25f, size.height * .25f),
+            end = Offset(size.width * .75f, size.height * .75f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(size.width * .75f, size.height * .25f),
+            end = Offset(size.width * .25f, size.height * .75f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+private fun GuestFilterRail(
+    filter: GuestRosterFilter,
+    onFilter: (GuestRosterFilter) -> Unit,
+    tags: List<String>,
+    guests: List<LiveGuest>,
+) {
+    val design = homeDesign()
+    val scroll = rememberScrollState()
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .drawWithContent {
+                drawContent()
+                val fade = 26.dp.toPx()
+                if (scroll.canScrollBackward) {
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(design.tile, Color.Transparent),
+                        ),
+                        size = Size(fade, size.height),
+                    )
+                }
+                if (scroll.canScrollForward) {
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color.Transparent, design.tile),
+                        ),
+                        topLeft = Offset(size.width - fade, 0f),
+                        size = Size(fade, size.height),
+                    )
+                }
+            },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(scroll),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CompactFilterChip(
+                label = "All",
+                selected = filter.kind == null &&
+                    filter.status == null &&
+                    !filter.includeTemplates &&
+                    !filter.templatesOnly &&
+                    filter.tags.isEmpty(),
+                onClick = { onFilter(filter.clearedFilters()) },
+            )
+            GuestKind.entries.forEach { kind ->
+                CompactFilterChip(
+                    label = kind.pluralLabel,
+                    selected = filter.kind == kind,
+                    count = guests.count { !it.template && it.kind == kind },
+                    onClick = {
+                        onFilter(filter.copy(kind = if (filter.kind == kind) null else kind))
+                    },
+                )
+            }
+
+            FilterRailDivider()
+
+            GuestStateFilter.entries.filter { it != GuestStateFilter.all }.forEach { item ->
+                val selected = filter.state == item
+                CompactFilterChip(
+                    label = item.label,
+                    selected = selected,
+                    count = when (item) {
+                        GuestStateFilter.all -> null
+                        GuestStateFilter.templates -> guests.count { it.template }
+                        GuestStateFilter.running -> guests.count {
+                            !it.template && it.status == GuestStatus.running
+                        }
+                        GuestStateFilter.stopped -> guests.count {
+                            !it.template && it.status == GuestStatus.stopped
+                        }
+                        GuestStateFilter.unknown -> guests.count {
+                            !it.template && it.status == GuestStatus.unknown
+                        }
+                    },
+                    dotColor = when (item) {
+                        GuestStateFilter.all -> null
+                        GuestStateFilter.templates -> design.inkMuted
+                        GuestStateFilter.running -> design.positive
+                        GuestStateFilter.stopped -> design.negative
+                        GuestStateFilter.unknown -> design.warning
+                    },
+                    onClick = {
+                        onFilter(
+                            filter.withState(
+                                if (selected) GuestStateFilter.all else item,
+                            ),
+                        )
+                    },
+                )
+            }
+
+            if (tags.isNotEmpty()) {
+                FilterRailDivider()
+                tags.forEach { tag ->
+                    CompactFilterChip(
+                        label = tag,
+                        selected = tag in filter.tags,
+                        leadingHash = true,
+                        onClick = { onFilter(filter.withTag(tag)) },
+                    )
+                }
+            }
+            Spacer(Modifier.width(2.dp))
+        }
+    }
+}
+
+@Composable
+private fun FilterRailDivider() {
+    val design = homeDesign()
+    Box(Modifier.width(1.dp).height(18.dp).background(design.hairline))
 }
 
 @Composable
@@ -781,11 +1022,18 @@ private fun GuestRosterRow(
                 ) {
                     OutlinedButton(
                         onClick = onDetails,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                        shape = design.controlShape,
+                        border = BorderStroke(1.dp, design.inkMuted.copy(alpha = .55f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = design.ink),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        modifier = Modifier.height(40.dp),
                     ) {
                         Text(
                             "${guest.kind.shortLabel} details",
-                            style = design.body.copy(fontSize = 11.5.sp),
+                            style = design.body.copy(
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
                         )
                     }
                     GuestAction.entries.forEach { action ->
@@ -797,28 +1045,14 @@ private fun GuestRosterRow(
                             busy = actions.busy,
                             blocked = actions.blocks,
                         )
-                        val spinner = actions.inFlightFor(GuestTarget.fromGuest(guest).key) &&
-                            (actions.pendingAction == action || actions.operation?.action == action)
-                        OutlinedButton(
-                            onClick = { onAction(action) },
+                        GuestPowerIconButton(
+                            action = action,
                             enabled = availability.enabled && !busy,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                            modifier = Modifier.semantics {
-                                contentDescription = availability.hint
-                            },
-                        ) {
-                            if (spinner) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                            } else {
-                                Text(
-                                    actionLabel(action),
-                                    style = design.body.copy(fontSize = 11.5.sp),
-                                )
-                            }
-                        }
+                            loading = actions.inFlightFor(GuestTarget.fromGuest(guest).key) &&
+                                (actions.pendingAction == action || actions.operation?.action == action),
+                            hint = availability.hint,
+                            onClick = { onAction(action) },
+                        )
                     }
                 }
 
@@ -833,11 +1067,46 @@ private fun GuestRosterRow(
     }
 }
 
-private fun actionLabel(action: GuestAction): String = when (action) {
-    GuestAction.start -> "Start"
-    GuestAction.shutdown -> "Shut down"
-    GuestAction.reboot -> "Restart"
+@Composable
+private fun GuestPowerIconButton(
+    action: GuestAction,
+    enabled: Boolean,
+    loading: Boolean,
+    hint: String,
+    onClick: () -> Unit,
+) {
+    val design = homeDesign()
+    val tint = if (enabled) design.ink else design.inkMuted.copy(alpha = .45f)
+    val border = if (enabled) design.inkMuted.copy(alpha = .55f) else design.hairline
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .border(1.dp, border, CircleShape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = hint },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (loading) {
+            CircularProgressIndicator(
+                Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = tint,
+            )
+        } else {
+            GuestGlyphIcon(
+                glyph = when (action) {
+                    GuestAction.start -> GuestGlyph.play
+                    GuestAction.shutdown -> GuestGlyph.stop
+                    GuestAction.reboot -> GuestGlyph.restart
+                },
+                tint = tint,
+                size = 20.dp,
+            )
+        }
+    }
 }
+
 
 private data class GuestStatData(
     val label: String,

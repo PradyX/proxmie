@@ -2,6 +2,8 @@ package com.prady.proxmie.presentation.adaptive
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -33,7 +36,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -53,7 +60,6 @@ import com.prady.proxmie.domain.connections.ConnectionRecheckResult
 import com.prady.proxmie.domain.connections.ConnectionRoute
 import com.prady.proxmie.domain.connections.LiveConnectionState
 import com.prady.proxmie.domain.inventory.ResourceRefreshState
-import com.prady.proxmie.domain.inventory.needsResourceAccessRecheck
 import com.prady.proxmie.presentation.screens.inventory.relative
 import com.prady.proxmie.presentation.theme.BentoRackMark
 import com.prady.proxmie.presentation.theme.ProxmieWordmark
@@ -110,13 +116,6 @@ internal fun ShellAppBar(
                 },
             )
             Spacer(Modifier.weight(1f))
-            NotificationAction(
-                count = activeAlertCount,
-                tint = design.chromeInk,
-                badge = design.negative,
-                onClick = onNotifications,
-            )
-            Spacer(Modifier.width(2.dp))
             ConnectionAction(
                 connection = connection,
                 tint = design.chromeInk,
@@ -124,6 +123,13 @@ internal fun ShellAppBar(
                 onRecheckConnection = onRecheckConnection,
                 resourceRefresh = resourceRefresh,
                 onRefreshResources = onRefreshResources,
+            )
+            Spacer(Modifier.width(2.dp))
+            NotificationAction(
+                count = activeAlertCount,
+                tint = design.chromeInk,
+                badge = design.negative,
+                onClick = onNotifications,
             )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(design.hairline))
@@ -236,51 +242,128 @@ private fun ConnectionAction(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = Modifier.widthIn(min = 260.dp, max = 340.dp),
+            modifier = Modifier.widthIn(min = 320.dp, max = 380.dp),
         ) {
             Column(
-                Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    connection.saved?.name ?: "No server selected",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                shownUrl?.let { url ->
-                    Text(
-                        when {
-                            !connection.connected -> "Saved primary address"
-                            localRoute -> "Active · local backup"
-                            else -> "Active · primary"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(url, style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.Top) {
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(design.controlShape)
+                            .background(design.tileMuted)
+                            .border(1.dp, design.hairline, design.controlShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ConnectionMenuIcon(ConnectionMenuGlyph.Server, tint = design.ink)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            connection.saved?.name ?: "No server selected",
+                            style = design.title.copy(fontSize = 16.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(6.dp).background(dot, CircleShape))
+                            Text(
+                                connection.label,
+                                style = design.mono.copy(
+                                    fontSize = 10.sp,
+                                    color = if (connection.connected) {
+                                        design.positive
+                                    } else {
+                                        design.inkMuted
+                                    },
+                                ),
+                            )
+                            if (localRoute) {
+                                Text(
+                                    "· local backup",
+                                    style = design.mono.copy(
+                                        fontSize = 9.5.sp,
+                                        color = design.inkMuted,
+                                    ),
+                                )
+                            }
+                        }
+                    }
                 }
+
+                shownUrl?.let { url ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(design.controlShape)
+                            .background(design.tileMuted)
+                            .border(1.dp, design.hairline, design.controlShape)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            if (!connection.connected) {
+                                "PRIMARY ADDRESS"
+                            } else if (localRoute) {
+                                "ACTIVE ROUTE · LOCAL BACKUP"
+                            } else {
+                                "ACTIVE ROUTE"
+                            },
+                            style = design.label.copy(fontSize = 8.5.sp),
+                        )
+                        Text(
+                            url,
+                            style = design.mono.copy(fontSize = 10.5.sp),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
                 Text(
                     when {
                         connection.saved == null ->
                             "Add your Proxmox server to get started."
                         connection.connected ->
-                            "Verified Proxmox VE connection."
+                            "Verified Proxmox VE connection. Actions below use this route."
                         connection.busy ->
                             "Connecting to the saved server."
                         else ->
                             "Saved connection · currently ${connection.label.lowercase()}."
                     },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = design.body.copy(fontSize = 11.sp, color = design.inkMuted),
                 )
                 connection.failure?.message?.let { message ->
-                    Text(
-                        message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                    ConnectionMenuNotice(message)
                 }
                 if (connection.saved != null) {
-                    TextButton(
+                    ConnectionMenuDivider()
+                    ConnectionMenuAction(
+                        glyph = ConnectionMenuGlyph.Refresh,
+                        title = "Refresh connection",
+                        subtitle = when {
+                            recheck?.running == true && recheck?.backupAttempted == true ->
+                                "Checking the primary, then the verified local backup."
+                            recheck?.running == true ->
+                                "Checking the active route."
+                            resourceRefresh.running ->
+                                "Reading nodes, guests and storage again."
+                            else -> resourceRefresh.lastReadAt?.let { readAt ->
+                                "Last successful read ${relative(readAt, nowInstant())}. Verifies the route first."
+                            } ?: "Verify the active route, then read nodes, guests and storage."
+                        },
+                        loading = recheck?.running == true || resourceRefresh.running,
+                        enabled = !connection.busy &&
+                            recheck?.running != true &&
+                            !resourceRefresh.running,
                         onClick = {
                             recheck = ConnectionCheckUi(
                                 running = true,
@@ -301,147 +384,247 @@ private fun ConnectionAction(
                                         backupAttempted = result.backupAttempted,
                                     )
                                 }
+                                if (result?.success == true) {
+                                    onRefreshResources()
+                                }
                             }
                         },
-                        enabled = !connection.busy &&
-                            recheck?.running != true &&
-                            !resourceRefresh.running,
-                        contentPadding = PaddingValues(horizontal = 0.dp),
-                    ) {
-                        if (recheck?.running == true) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (recheck?.backupAttempted == true) {
-                                    "Checking saved routes…"
-                                } else {
-                                    "Checking primary…"
-                                },
-                            )
-                        } else {
-                            Text("Re-check connection")
-                        }
-                    }
+                    )
                     recheck?.let { state ->
-                        if (state.running) {
-                            Text(
-                                if (state.backupAttempted) {
-                                    "Trying the primary, then the verified local backup."
-                                } else {
-                                    "Trying the saved primary route."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else if (state.success != null) {
+                        if (state.success != null) {
                             val label = state.route?.label ?: "saved"
-                            Text(
-                                if (state.success) {
+                            ConnectionMenuStatus(
+                                text = if (state.success) {
                                     "${label.replaceFirstChar { it.uppercase() }} route verified."
                                 } else if (state.backupAttempted) {
                                     "Primary and local-backup routes failed."
                                 } else {
                                     "${label.replaceFirstChar { it.uppercase() }} route failed."
                                 },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (state.success) {
-                                    design.positive
-                                } else {
-                                    MaterialTheme.colorScheme.error
-                                },
+                                positive = state.success,
                             )
                             if (state.success && state.backupAttempted) {
                                 Text(
                                     "The primary did not respond; the verified local backup answered.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = design.body.copy(fontSize = 10.5.sp, color = design.inkMuted),
                                 )
                             }
                             if (!state.success &&
                                 state.message != null &&
                                 state.message != connection.failure?.message
                             ) {
-                                Text(
-                                    state.message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
+                                ConnectionMenuNotice(state.message)
                             }
                         }
                     }
-                    TextButton(
-                        onClick = {
-                            scope.launch { onRefreshResources() }
-                        },
-                        enabled = !connection.busy &&
-                            recheck?.running != true &&
-                            !resourceRefresh.running,
-                        contentPadding = PaddingValues(horizontal = 0.dp),
-                    ) {
-                        if (resourceRefresh.running) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text("Refreshing inventory…")
-                        } else {
-                            Text(resourceRefreshLabel(connection))
-                        }
-                    }
-                    if (resourceRefresh.running) {
-                        Text(
-                            "Reading the cluster again through the active route.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        resourceRefresh.lastReadAt?.let { readAt ->
-                            Text(
-                                "Last successful read ${relative(readAt, nowInstant())}.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                    if (!resourceRefresh.running) {
                         if (resourceRefresh.stale) {
-                            Text(
-                                "Showing the last known resources.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ConnectionMenuStatus(
+                                text = "Showing the last known resources.",
+                                positive = false,
+                                muted = true,
                             )
                         }
                         resourceRefresh.failure?.let { message ->
                             if (message != connection.failure?.message) {
-                                Text(
-                                    message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
+                                ConnectionMenuNotice(message)
                             }
                         }
                     }
                 }
-                TextButton(
+                ConnectionMenuDivider()
+                ConnectionMenuAction(
+                    glyph = ConnectionMenuGlyph.Settings,
+                    title = if (connection.saved == null) "Add a server" else "Server settings",
+                    subtitle = if (connection.saved == null) {
+                        "Choose the Proxmox host Proxmie should read."
+                    } else {
+                        "Manage this server, its address and credentials."
+                    },
                     onClick = {
                         expanded = false
                         onServerSettings()
                     },
-                    contentPadding = PaddingValues(horizontal = 0.dp),
-                ) {
-                    Text(if (connection.saved == null) "Add a server" else "Server settings")
-                }
+                )
             }
         }
     }
 }
 
-private fun resourceRefreshLabel(connection: LiveConnectionState): String = when {
-    !connection.connected -> "Reconnect and refresh"
-    needsResourceAccessRecheck(connection) -> "Recheck access"
-    else -> "Refresh now"
+private enum class ConnectionMenuGlyph { Server, Refresh, Settings }
+
+/** One full-width action row with a glyph, a reason and a quiet chevron. */
+@Composable
+private fun ConnectionMenuAction(
+    glyph: ConnectionMenuGlyph,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+) {
+    val design = homeDesign()
+    val shape = design.controlShape
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .alpha(if (enabled) 1f else .45f)
+            .clickable(
+                enabled = enabled && !loading,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(32.dp)
+                .clip(shape)
+                .background(design.tileMuted)
+                .border(1.dp, design.hairline, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                ConnectionMenuIcon(glyph, tint = design.inkMuted)
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                title,
+                style = design.body.copy(
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                subtitle,
+                style = design.body.copy(fontSize = 10.5.sp, color = design.inkMuted),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "›",
+            style = design.title.copy(fontSize = 14.sp, color = design.inkMuted),
+        )
+    }
+}
+
+@Composable
+private fun ConnectionMenuDivider() {
+    val design = homeDesign()
+    Box(Modifier.fillMaxWidth().height(1.dp).background(design.hairline))
+}
+
+@Composable
+private fun ConnectionMenuStatus(text: String, positive: Boolean, muted: Boolean = false) {
+    val design = homeDesign()
+    val tone = when {
+        muted -> design.inkMuted
+        positive -> design.positive
+        else -> design.negative
+    }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(5.dp).background(tone, CircleShape))
+        Text(
+            text,
+            style = design.body.copy(fontSize = 10.5.sp, color = tone),
+        )
+    }
+}
+
+@Composable
+private fun ConnectionMenuNotice(message: String) {
+    val design = homeDesign()
+    val shape = design.controlShape
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(design.negative.copy(alpha = .08f))
+            .border(1.dp, design.negative.copy(alpha = .22f), shape)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        Text(
+            message,
+            style = design.body.copy(fontSize = 10.5.sp, color = design.negative),
+        )
+    }
+}
+
+@Composable
+private fun ConnectionMenuIcon(glyph: ConnectionMenuGlyph, tint: Color) {
+    Canvas(Modifier.size(17.dp)) {
+        val w = size.width
+        val h = size.height
+        val unit = w / 17f
+        val stroke = Stroke(
+            width = 1.4.dp.toPx(),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
+        when (glyph) {
+            ConnectionMenuGlyph.Server -> {
+                val left = w * .13f
+                val width = w * .74f
+                val height = h * .17f
+                listOf(.14f, .41f, .68f).forEach { y ->
+                    drawRoundRect(
+                        color = tint,
+                        topLeft = Offset(left, h * y),
+                        size = Size(width, height),
+                        cornerRadius = CornerRadius(1.2f * unit),
+                        style = stroke,
+                    )
+                }
+            }
+
+            ConnectionMenuGlyph.Refresh -> {
+                drawArc(
+                    color = tint,
+                    startAngle = -45f,
+                    sweepAngle = 285f,
+                    useCenter = false,
+                    topLeft = Offset(w * .18f, h * .18f),
+                    size = Size(w * .64f, h * .64f),
+                    style = stroke,
+                )
+                drawLine(tint, Offset(w * .78f, h * .16f), Offset(w * .8f, h * .36f), 1.4.dp.toPx(), StrokeCap.Round)
+                drawLine(tint, Offset(w * .8f, h * .36f), Offset(w * .61f, h * .31f), 1.4.dp.toPx(), StrokeCap.Round)
+            }
+
+            ConnectionMenuGlyph.Settings -> {
+                listOf(.3f to .38f, .5f to .63f, .7f to .45f).forEach { (y, knob) ->
+                    drawLine(
+                        color = tint,
+                        start = Offset(w * .13f, h * y),
+                        end = Offset(w * .87f, h * y),
+                        strokeWidth = 1.4.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                    drawCircle(
+                        color = tint,
+                        radius = 1.7f * unit,
+                        center = Offset(w * knob, h * y),
+                    )
+                }
+            }
+        }
+    }
 }
 
 private data class ConnectionCheckUi(

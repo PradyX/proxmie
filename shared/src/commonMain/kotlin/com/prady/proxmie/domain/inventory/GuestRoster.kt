@@ -12,11 +12,12 @@ data class GuestRosterFilter(
     val status: GuestStatus? = null,
     val includeTemplates: Boolean = false,
     val templatesOnly: Boolean = false,
+    val tags: Set<String> = emptySet(),
 ) {
     /** True when the list is narrower than the server's full inventory. */
     val active: Boolean
         get() = query.isNotBlank() || kind != null || status != null ||
-            includeTemplates || templatesOnly
+            includeTemplates || templatesOnly || tags.isNotEmpty()
 
     /** The saved-preset dimension this live filter currently represents. */
     val state: GuestStateFilter
@@ -41,6 +42,20 @@ data class GuestRosterFilter(
         GuestStateFilter.templates ->
             copy(status = null, includeTemplates = true, templatesOnly = true)
     }
+
+    /** Toggles one Proxmox tag; tags combine with each other as an OR. */
+    fun withTag(tag: String): GuestRosterFilter = copy(
+        tags = if (tag in tags) tags - tag else tags + tag,
+    )
+
+    /** Clears the type, state and tag dimensions, leaving search text alone. */
+    fun clearedFilters(): GuestRosterFilter = copy(
+        kind = null,
+        status = null,
+        includeTemplates = false,
+        templatesOnly = false,
+        tags = emptySet(),
+    )
 }
 
 /**
@@ -50,6 +65,7 @@ data class GuestRosterFilter(
  */
 fun List<LiveGuest>.applyRosterFilter(filter: GuestRosterFilter): List<LiveGuest> {
     val needle = filter.query.trim()
+    val tagNeedles = filter.tags.map { it.lowercase() }
     return filter { guest ->
         (
             if (filter.templatesOnly) {
@@ -60,6 +76,10 @@ fun List<LiveGuest>.applyRosterFilter(filter: GuestRosterFilter): List<LiveGuest
         ) &&
             (filter.kind == null || guest.kind == filter.kind) &&
             (filter.status == null || guest.status == filter.status) &&
+            (
+                tagNeedles.isEmpty() ||
+                    guest.tags.any { tag -> tag.lowercase() in tagNeedles }
+            ) &&
             (
                 needle.isEmpty() ||
                     guest.name.contains(needle, ignoreCase = true) ||

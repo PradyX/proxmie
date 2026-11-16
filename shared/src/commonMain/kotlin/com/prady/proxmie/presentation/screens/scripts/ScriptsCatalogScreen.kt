@@ -4,8 +4,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,10 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
@@ -46,12 +45,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -114,25 +117,41 @@ fun ScriptsCatalogContent(
     val compact = LocalWindowWidthClass.current == WindowWidthClass.Compact
     val pageInset = if (compact) 20.dp else 36.dp
     val catalog = state.catalog
+    val visible = state.visible
 
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(if (compact) 1 else 2),
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = pageInset,
-            end = pageInset,
-            top = 24.dp,
-            bottom = 36.dp,
-        ),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(0.dp),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            ScriptsPageHeading(state = state, onRefresh = onRefresh)
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val wide = maxWidth >= 1000.dp
+        val fontScale = LocalDensity.current.fontScale
+        val contentWidth = (maxWidth - pageInset * 2).coerceAtLeast(0.dp)
+        val gridWidth = if (wide) {
+            (contentWidth - 220.dp).coerceAtLeast(0.dp)
+        } else {
+            contentWidth
         }
+        val columns = ((gridWidth + 16.dp) / (270.dp * fontScale + 16.dp))
+            .toInt()
+            .coerceIn(1, 2)
+        var limit by remember(
+            state.query,
+            state.category,
+            state.target,
+            state.favoritesOnly,
+        ) { mutableStateOf(24) }
 
-        state.failure?.let { message ->
-            item(span = { GridItemSpan(maxLineSpan) }) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = pageInset,
+                    end = pageInset,
+                    top = 24.dp,
+                    bottom = 36.dp,
+                ),
+        ) {
+            ScriptsPageHeading(state = state, onRefresh = onRefresh)
+
+            state.failure?.let { message ->
                 CatalogNotice(
                     title = if (catalog == null) "Catalog unavailable" else "Showing the saved catalog",
                     message = message +
@@ -140,20 +159,14 @@ fun ScriptsCatalogContent(
                     modifier = Modifier.padding(bottom = 16.dp),
                 )
             }
-        }
-        state.cacheWarning?.let { message ->
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            state.cacheWarning?.let { message ->
                 CatalogNotice("Local cache", message, Modifier.padding(bottom = 16.dp))
             }
-        }
-        state.favoritesError?.let { message ->
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            state.favoritesError?.let { message ->
                 CatalogNotice("Favorites", message, Modifier.padding(bottom = 16.dp))
             }
-        }
 
-        if (catalog == null && !state.loading) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            if (catalog == null && !state.loading) {
                 CompanionPanel {
                     Text("The catalog has not been read yet.", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(6.dp))
@@ -161,12 +174,10 @@ fun ScriptsCatalogContent(
                     Spacer(Modifier.height(16.dp))
                     OutlinedButton(onClick = onRefresh) { Text("Try again") }
                 }
+                return@Column
             }
-            return@LazyVerticalGrid
-        }
 
-        if (catalog == null) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            if (catalog == null) {
                 CompanionPanel {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -178,11 +189,9 @@ fun ScriptsCatalogContent(
                         }
                     }
                 }
+                return@Column
             }
-            return@LazyVerticalGrid
-        }
 
-        item(span = { GridItemSpan(maxLineSpan) }) {
             OutlinedTextField(
                 value = state.query,
                 onValueChange = onQuery,
@@ -204,75 +213,207 @@ fun ScriptsCatalogContent(
                     null
                 },
             )
-        }
 
-        item(span = { GridItemSpan(maxLineSpan) }) {
             ScriptTargetFilters(
                 selected = state.target,
                 favoritesOnly = state.favoritesOnly,
                 onTarget = onTarget,
                 onFavoritesOnly = onFavoritesOnly,
             )
-        }
 
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            CategoryDropdown(
-                categories = catalog.categories.map { it.id to it.name },
-                selected = state.category,
-                onSelected = onCategory,
-                modifier = Modifier.padding(bottom = 20.dp),
-            )
-        }
-
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Text(
-                "${state.visible.size} ${if (state.visible.size == 1) "script" else "scripts"}" +
-                    if (state.favoritesOnly) " in your favorites" else "",
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(bottom = 12.dp),
-            )
-        }
-
-        if (state.visible.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                CompanionPanel {
-                    Text(
-                        if (state.favoritesOnly) "No matching favorites" else "No matching scripts",
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text("Try another search, category or target type.")
-                    Spacer(Modifier.height(12.dp))
-                    TextButton(
-                        onClick = {
-                            onQuery("")
-                            onCategory(null)
-                            onTarget(null)
-                            onFavoritesOnly(false)
-                        },
-                    ) { Text("Clear filters") }
-                }
-            }
-        } else {
-            items(state.visible, key = { it.slug }) { script ->
-                ScriptCatalogCard(
-                    script = script,
-                    favorite = state.favorites.contains(script.slug),
-                    canFavorite = state.favoritesReady && !state.favoritesSaving,
-                    onFavorite = { onFavorite(script.slug) },
-                    onClick = { onScript(script) },
-                    icons = icons,
-                    modifier = Modifier.padding(bottom = 16.dp),
+            if (!wide) {
+                CategoryDropdown(
+                    categories = catalog.categories.map { it.id to it.name },
+                    selected = state.category,
+                    onSelected = onCategory,
+                    modifier = Modifier.padding(bottom = 20.dp),
                 )
             }
-        }
 
-        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                if (wide) {
+                    CategoriesSidebar(
+                        categories = catalog.categories.map { it.id to it.name },
+                        selected = state.category,
+                        onSelected = onCategory,
+                        modifier = Modifier.width(200.dp),
+                    )
+                }
+
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "${visible.size} ${if (visible.size == 1) "script" else "scripts"}" +
+                            if (state.favoritesOnly) " in your favorites" else "",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
+
+                    if (visible.isEmpty()) {
+                        CompanionPanel {
+                            Text(
+                                if (state.favoritesOnly) "No matching favorites" else "No matching scripts",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text("Try another search, category or target type.")
+                            Spacer(Modifier.height(12.dp))
+                            TextButton(
+                                onClick = {
+                                    onQuery("")
+                                    onCategory(null)
+                                    onTarget(null)
+                                    onFavoritesOnly(false)
+                                },
+                            ) { Text("Clear filters") }
+                        }
+                    } else {
+                        ScriptMasonry(
+                            scripts = visible.take(limit),
+                            columns = columns,
+                            favorites = state.favorites,
+                            canFavorite = state.favoritesReady && !state.favoritesSaving,
+                            onFavorite = onFavorite,
+                            onScript = onScript,
+                            icons = icons,
+                        )
+                        if (visible.size > limit) {
+                            Spacer(Modifier.height(16.dp))
+                            OutlinedButton(onClick = { limit += 24 }) {
+                                Text("Show more (${visible.size - limit} remaining)")
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
             Text(
                 "Catalog by Community Scripts.",
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 8.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun CategoriesSidebar(
+    categories: List<Pair<String, String>>,
+    selected: String?,
+    onSelected: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        Text("Categories", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            CategorySidebarItem(
+                label = "All categories",
+                selected = selected == null,
+                onClick = { onSelected(null) },
+            )
+            categories.forEach { (id, name) ->
+                CategorySidebarItem(
+                    label = name,
+                    selected = selected == id,
+                    onClick = { onSelected(id) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategorySidebarItem(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            ),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * Flutter's MasonryGridView: each card goes into the shortest column after it
+ * is measured, so different description/tag heights stagger naturally.
+ */
+@Composable
+private fun ScriptMasonry(
+    scripts: List<CommunityScript>,
+    columns: Int,
+    favorites: Set<String>,
+    canFavorite: Boolean,
+    onFavorite: (String) -> Unit,
+    onScript: (CommunityScript) -> Unit,
+    icons: CatalogIconRepository?,
+) {
+    val gap = 16.dp
+    Layout(
+        content = {
+            scripts.forEach { script ->
+                ScriptCatalogCard(
+                    script = script,
+                    favorite = favorites.contains(script.slug),
+                    canFavorite = canFavorite,
+                    onFavorite = { onFavorite(script.slug) },
+                    onClick = { onScript(script) },
+                    icons = icons,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) { measurables, constraints ->
+        val gapPx = gap.roundToPx()
+        val columnWidth = ((constraints.maxWidth - gapPx * (columns - 1)) / columns)
+            .coerceAtLeast(0)
+        val placeables = measurables.map { measurable ->
+            measurable.measure(Constraints.fixedWidth(columnWidth))
+        }
+        val columnHeights = IntArray(columns)
+        val positions = ArrayList<Pair<Int, Int>>(placeables.size)
+        placeables.forEach { placeable ->
+            val column = columnHeights.indices.minBy { columnHeights[it] }
+            positions += column to columnHeights[column]
+            columnHeights[column] += placeable.height + gapPx
+        }
+        val contentHeight = if (placeables.isEmpty()) {
+            0
+        } else {
+            (columnHeights.maxOrNull() ?: 0) - gapPx
+        }
+        layout(constraints.maxWidth, contentHeight) {
+            placeables.forEachIndexed { index, placeable ->
+                val (column, y) = positions[index]
+                placeable.placeRelative(column * (columnWidth + gapPx), y)
+            }
         }
     }
 }

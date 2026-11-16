@@ -57,6 +57,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.data.connections.LiveConnectionController
+import com.prady.proxmie.domain.activity.GuestActivityEntry
+import com.prady.proxmie.domain.activity.GuestActivityLabels
+import com.prady.proxmie.domain.activity.GuestActivityOutcome
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.companion.clock
 import com.prady.proxmie.domain.companion.label
@@ -70,7 +73,10 @@ import com.prady.proxmie.domain.operations.GuestActionRules
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.domain.operations.label
+import com.prady.proxmie.domain.storage.timestampLabel
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
+import com.prady.proxmie.presentation.screens.activity.GuestActivityUiState
+import com.prady.proxmie.presentation.screens.activity.GuestActivityViewModel
 import com.prady.proxmie.presentation.screens.brief.GuestPinsViewModel
 import com.prady.proxmie.presentation.screens.inventory.HomeHairline
 import com.prady.proxmie.presentation.screens.inventory.HomePanelFrame
@@ -104,6 +110,7 @@ fun GuestDetailScreen(
     pinsViewModel: GuestPinsViewModel = koinViewModel(),
     backupsViewModel: GuestBackupsViewModel = koinViewModel(),
     backupJobsViewModel: BackupJobsViewModel = koinViewModel(),
+    activityViewModel: GuestActivityViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
 ) {
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
@@ -112,6 +119,7 @@ fun GuestDetailScreen(
     val pins by pinsViewModel.state.collectAsStateWithLifecycle()
     val backups by backupsViewModel.state.collectAsStateWithLifecycle()
     val jobs by backupJobsViewModel.state.collectAsStateWithLifecycle()
+    val activity by activityViewModel.state.collectAsStateWithLifecycle()
     var backupsOpen by remember { mutableStateOf(false) }
     var configurationOpen by remember { mutableStateOf(false) }
 
@@ -121,6 +129,9 @@ fun GuestDetailScreen(
     }
 
     val guest = inventory.snapshot?.guests?.firstOrNull { it.key == guestKey }
+    LaunchedEffect(guest?.key) {
+        guest?.let { activityViewModel.load(it.node, it.id, it.name) }
+    }
     LaunchedEffect(guest?.connectionId) {
         pinsViewModel.bind(guest?.connectionId)
     }
@@ -159,6 +170,7 @@ fun GuestDetailScreen(
     GuestDetailContent(
         guest = guest,
         actions = actions,
+        activity = activity,
         checkedAt = snapshot?.checkedAt,
         node = snapshot?.nodes?.firstOrNull { it.name == guest.node },
         guestCount = snapshot?.guests?.count { it.node == guest.node } ?: 0,
@@ -204,6 +216,7 @@ fun GuestDetailScreen(
 fun GuestDetailContent(
     guest: LiveGuest,
     actions: GuestActionsUiState,
+    activity: GuestActivityUiState = GuestActivityUiState(),
     fresh: Boolean = true,
     hasPower: Boolean = true,
     checkedAt: Instant? = null,
@@ -293,6 +306,7 @@ fun GuestDetailContent(
                         ActivityPanel(
                             guest = guest,
                             actions = actions,
+                            activity = activity,
                             fresh = fresh,
                             hasPower = hasPower,
                             onActivityClick = onActivityClick,
@@ -321,6 +335,7 @@ fun GuestDetailContent(
                     ActivityPanel(
                         guest = guest,
                         actions = actions,
+                        activity = activity,
                         fresh = fresh,
                         hasPower = hasPower,
                         onActivityClick = onActivityClick,
@@ -390,7 +405,7 @@ private fun GuestBackLink(onBack: () -> Unit) {
             "Back",
             style = design.body.copy(
                 fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Normal,
                 color = tint,
             ),
         )
@@ -470,6 +485,7 @@ private fun GuestIdentity(
     val nameStyle = design.display.copy(
         fontSize = if (design.isRack) 30.sp else 44.sp,
         lineHeight = if (design.isRack) 32.sp else 44.sp,
+        fontWeight = FontWeight.Normal,
         letterSpacing = if (design.isRack) (-.6).sp else (-1.8).sp,
     )
     Column(modifier) {
@@ -823,7 +839,7 @@ private fun UsageMetric(
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 value,
-                style = design.numeral.copy(fontSize = 32.sp),
+                style = design.numeral.copy(fontSize = 32.sp, fontWeight = FontWeight.Normal),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
@@ -911,7 +927,7 @@ private fun IoReadout(label: String, value: String) {
         Spacer(Modifier.height(5.dp))
         Text(
             value,
-            style = design.numeral.copy(fontSize = 20.sp),
+            style = design.numeral.copy(fontSize = 20.sp, fontWeight = FontWeight.Normal),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -964,6 +980,7 @@ private fun ConsolePanel(guest: LiveGuest, fresh: Boolean, onConsoleClick: () ->
 private fun ActivityPanel(
     guest: LiveGuest,
     actions: GuestActionsUiState,
+    activity: GuestActivityUiState,
     fresh: Boolean,
     hasPower: Boolean,
     onActivityClick: () -> Unit,
@@ -972,8 +989,12 @@ private fun ActivityPanel(
     val design = homeDesign()
     val issue = GuestActionRules.detailIssue(guest, fresh, hasPower)
     val blocked = actions.busy || actions.blocks
-    GuestDetailPanel(title = "Activity", meta = "Power actions") {
+    GuestDetailPanel(title = "Activity", meta = "Read-only") {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Recent server tasks. Read-only; nothing is fetched in the background.",
+                style = design.body.copy(color = design.inkMuted),
+            )
             issue?.let {
                 Text(it, style = design.body.copy(color = design.inkMuted))
             }
@@ -992,8 +1013,87 @@ private fun ActivityPanel(
             actions.operation?.let { operation ->
                 GuestOperationReceipt(operation, onDismiss = onDismissReceipt)
             }
-            Spacer(Modifier.height(2.dp))
-            GuestTextAction("Activity", onClick = onActivityClick)
+
+            when {
+                activity.entries.isNotEmpty() -> {
+                    HomeHairline()
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        activity.entries.take(3).forEach { entry ->
+                            ActivityPreviewRow(entry)
+                        }
+                    }
+                    if (activity.entries.size > 3) {
+                        Text(
+                            "Showing the latest 3 of ${activity.entries.size} loaded tasks.",
+                            style = design.mono,
+                        )
+                    }
+                }
+                activity.loading -> Text(
+                    "Reading recent tasks…",
+                    style = design.body.copy(color = design.inkMuted),
+                )
+                activity.failure != null -> Text(
+                    "${activity.failure.title} Open activity for details.",
+                    style = design.body.copy(color = design.negative),
+                )
+                else -> Text(
+                    activity.emptyMessage ?: "No recent tasks were returned for this guest.",
+                    style = design.body.copy(color = design.inkMuted),
+                )
+            }
+
+            GuestDetailButton(
+                label = "Open activity",
+                onClick = onActivityClick,
+                leading = GuestGlyph.activity,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActivityPreviewRow(entry: GuestActivityEntry) {
+    val design = homeDesign()
+    val outcomeColor = when (entry.outcome) {
+        GuestActivityOutcome.running -> design.warning
+        GuestActivityOutcome.succeeded -> design.positive
+        GuestActivityOutcome.warning -> design.warning
+        GuestActivityOutcome.failed -> design.negative
+        GuestActivityOutcome.unknown -> design.inkMuted
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Box(
+            Modifier
+                .padding(top = 6.dp)
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(outcomeColor),
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    entry.taskTypeLabel,
+                    style = design.body.copy(fontWeight = FontWeight.Medium),
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    entry.outcomeLabel,
+                    style = design.label.copy(color = outcomeColor),
+                )
+            }
+            Text(
+                "${timestampLabel(entry.startedAt.toEpochMilliseconds() / 1000)} · " +
+                    GuestActivityLabels.duration(entry.duration),
+                style = design.mono,
+            )
         }
     }
 }
@@ -1083,7 +1183,10 @@ private fun NodePanel(node: LiveNode?, guestCount: Int, nodeName: String) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(colour))
                 Spacer(Modifier.width(8.dp))
-                Text(nodeName, style = design.title.copy(fontSize = 17.sp))
+                Text(
+                    nodeName,
+                    style = design.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Normal),
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     node.status.name,
@@ -1154,7 +1257,7 @@ internal fun GuestDetailPanel(
                 if (title != null) {
                     Text(
                         if (design.isRack) title.uppercase() else title,
-                        style = design.title,
+                        style = design.title.copy(fontWeight = FontWeight.Normal),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -1209,7 +1312,7 @@ internal fun GuestDetailButton(
                 label,
                 style = design.body.copy(
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Normal,
                     color = LocalContentColor.current,
                 ),
                 maxLines = 1,
@@ -1264,7 +1367,7 @@ internal fun GuestTextAction(
         label,
         style = design.body.copy(
             fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Normal,
             color = design.signal,
         ),
         modifier = modifier
@@ -1285,12 +1388,18 @@ internal enum class GuestGlyph(val paths: List<String>, val filled: Boolean = fa
     power(listOf("M12 2v10", "M18.4 6.6a9 9 0 1 1-12.77.04")),
     restart(
         listOf(
-            "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8",
-            "M3 3v5h5",
+            "M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 " +
+                "3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z",
         ),
+        filled = true,
     ),
     play(listOf("M8 5v14l11-7z"), filled = true),
+    stop(
+        listOf("M7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"),
+        filled = true,
+    ),
     console(listOf("M8 21h8", "M12 17v4", "M3 4h18v13H3z")),
+    activity(listOf("M3 12h4l3 8 4-16 3 8h4")),
     edit(listOf("M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z")),
     archive(
         listOf(

@@ -92,7 +92,7 @@ fun ScriptDetailScreen(
     PushedPage(
         title = script?.name ?: "Script details",
         onBack = onBack,
-        backLabel = "← Community Scripts",
+        backLabel = "Community Scripts",
         titleLeading = script?.let { entry ->
             { ScriptIconBadge(script = entry, icons = icons, size = 44.dp) }
         },
@@ -314,7 +314,7 @@ fun ScriptInstallScreen(
     PushedPage(
         title = "Install ${plan?.script?.name ?: "script"}",
         onBack = onBack,
-        backLabel = "← App details",
+        backLabel = "App details",
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
