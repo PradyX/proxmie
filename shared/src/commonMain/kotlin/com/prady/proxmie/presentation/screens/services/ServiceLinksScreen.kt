@@ -1,8 +1,10 @@
 package com.prady.proxmie.presentation.screens.services
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -40,10 +43,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.data.appearance.AppearanceRepository
 import com.prady.proxmie.data.connections.LiveConnectionController
@@ -58,6 +66,8 @@ import com.prady.proxmie.domain.services.ServiceIconEntry
 import com.prady.proxmie.domain.services.ServiceIconVariant
 import com.prady.proxmie.domain.services.ServiceLink
 import com.prady.proxmie.presentation.components.PushedPage
+import com.prady.proxmie.presentation.screens.operations.GuestGlyph
+import com.prady.proxmie.presentation.screens.operations.GuestGlyphIcon
 import com.prady.proxmie.presentation.components.ServiceIconBadge
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
 import kotlinx.coroutines.launch
@@ -145,7 +155,34 @@ fun ServiceLinksScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(state.serverName, style = MaterialTheme.typography.titleMedium)
-                            OutlinedButton(onClick = { adding = true }) { Text("Add service") }
+                            Row(
+                                Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .border(
+                                        width = 1.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                        shape = RoundedCornerShape(8.dp),
+                                    )
+                                    .clickable { adding = true }
+                                    .semantics { contentDescription = "Add service" }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                GuestGlyphIcon(
+                                    glyph = GuestGlyph.plus,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    size = 13.dp,
+                                )
+                                Text(
+                                    "Add service",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                         if (state.loadingLinks) {
                             CircularProgressIndicator()
@@ -269,12 +306,48 @@ private fun ServiceLinkRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        TextButton(onClick = { onMove(index - 1) }, enabled = index > 0) { Text("Up") }
-        TextButton(
-            onClick = { onMove(index + 1) },
+        ServiceActionIcon(
+            glyph = GuestGlyph.arrowUp,
+            description = "Move ${link.label} up",
+            enabled = index > 0,
+            onClick = { onMove(index - 1) },
+        )
+        ServiceActionIcon(
+            glyph = GuestGlyph.arrowDown,
+            description = "Move ${link.label} down",
             enabled = index < lastIndex,
-        ) { Text("Down") }
-        TextButton(onClick = onEdit) { Text("Edit") }
+            onClick = { onMove(index + 1) },
+        )
+        ServiceActionIcon(
+            glyph = GuestGlyph.edit,
+            description = "Edit ${link.label}",
+            onClick = onEdit,
+        )
+    }
+}
+
+/** A quiet 32dp icon action; the disabled order edges read as dimmed, not hidden. */
+@Composable
+private fun ServiceActionIcon(
+    glyph: GuestGlyph,
+    description: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .alpha(if (enabled) 1f else .28f)
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        GuestGlyphIcon(
+            glyph = glyph,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            size = 15.dp,
+        )
     }
 }
 

@@ -1401,6 +1401,9 @@ internal enum class GuestGlyph(val paths: List<String>, val filled: Boolean = fa
     console(listOf("M8 21h8", "M12 17v4", "M3 4h18v13H3z")),
     activity(listOf("M3 12h4l3 8 4-16 3 8h4")),
     edit(listOf("M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z")),
+    plus(listOf("M12 5v14", "M5 12h14")),
+    arrowUp(listOf("M12 19V5", "m5 12 7-7 7 7")),
+    arrowDown(listOf("M12 5v14", "m19 12-7 7-7-7")),
     archive(
         listOf(
             "M3 6h18",
