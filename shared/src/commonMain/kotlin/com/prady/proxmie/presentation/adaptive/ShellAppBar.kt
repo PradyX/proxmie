@@ -46,10 +46,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -205,39 +208,31 @@ private fun ConnectionAction(
     val activeUrl = connection.verification?.activeUrl
     val localRoute = activeUrl != null && activeUrl == connection.saved?.localBackup?.url
     val shownUrl = activeUrl ?: connection.saved?.primary?.url
-    val dot = when {
+    // Green when the route is verified, red when a saved server cannot be
+    // reached, the signal colour while a check runs, and quiet grey before any
+    // server exists. The word is gone, so the glyph and its colour carry the
+    // state; the content description still spells it out for screen readers.
+    val statusColour = when {
         connection.connected -> design.positive
         connection.busy -> design.signal
-        connection.failure != null -> design.warning
+        connection.saved != null -> design.negative
         else -> design.inkMuted
     }
+    val linked = connection.connected || connection.busy
     Box(Modifier.widthIn(max = 150.dp)) {
-        TextButton(
-            onClick = { expanded = true },
-            contentPadding = PaddingValues(horizontal = 8.dp),
-            colors = ButtonDefaults.textButtonColors(contentColor = tint),
-            modifier = Modifier.semantics {
-                contentDescription = "Server connection details, ${connection.label}"
-            },
-        ) {
-            Box(Modifier.size(8.dp).background(dot, CircleShape))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                // The compact bar keeps the full state in its content description;
-                // a short visible word avoids an ellipsis at 200% system text.
-                if (largeText) {
-                    when {
-                        connection.connected -> "Linked"
-                        connection.busy -> "Busy"
-                        else -> "Server"
-                    }
-                } else {
-                    connection.label
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(design.controlShape)
+                .clickable { expanded = true }
+                .semantics {
+                    role = Role.Button
+                    contentDescription =
+                        "Server connection, ${connection.label}. Opens connection details."
                 },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = design.body.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
-            )
+            contentAlignment = Alignment.Center,
+        ) {
+            ConnectionLinkIcon(linked = linked, tint = statusColour)
         }
         DropdownMenu(
             expanded = expanded,
@@ -274,7 +269,7 @@ private fun ConnectionAction(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(Modifier.size(6.dp).background(dot, CircleShape))
+                            Box(Modifier.size(6.dp).background(statusColour, CircleShape))
                             Text(
                                 connection.label,
                                 style = design.mono.copy(
@@ -563,6 +558,51 @@ private fun ConnectionMenuNotice(message: String) {
             message,
             style = design.body.copy(fontSize = 10.5.sp, color = design.negative),
         )
+    }
+}
+
+/**
+ * The connection mark: two interlocked links while the route is live, the same
+ * links pulled apart with a break through the gap when a saved server cannot be
+ * reached. Colour repeats the state so it never depends on the shape alone.
+ */
+@Composable
+private fun ConnectionLinkIcon(linked: Boolean, tint: Color) {
+    Canvas(Modifier.size(18.dp)) {
+        val side = size.width
+        val strokeWidth = side * 0.085f
+        val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val capsuleHeight = side * 0.26f
+        val capsuleWidth = side * 0.40f
+        val top = (side - capsuleHeight) / 2f
+        val corner = CornerRadius(capsuleHeight / 2f)
+        rotate(degrees = -45f, pivot = Offset(side / 2f, side / 2f)) {
+            val leftX = if (linked) side * 0.115f else side * 0.02f
+            val rightX = if (linked) side * 0.485f else side * 0.58f
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(leftX, top),
+                size = Size(capsuleWidth, capsuleHeight),
+                cornerRadius = corner,
+                style = stroke,
+            )
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(rightX, top),
+                size = Size(capsuleWidth, capsuleHeight),
+                cornerRadius = corner,
+                style = stroke,
+            )
+            if (!linked) {
+                drawLine(
+                    color = tint,
+                    start = Offset(side * 0.5f, top - side * 0.07f),
+                    end = Offset(side * 0.5f, top + capsuleHeight + side * 0.07f),
+                    strokeWidth = strokeWidth,
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
     }
 }
 
