@@ -95,7 +95,10 @@ fun RackHomeDashboard(
                 ),
         ) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val wide = maxWidth >= 1020.dp
+                // The guest column and the main stack fit from ~820dp, and the
+                // default desktop window leaves ~965dp here; 1020dp collapsed
+                // Rack into single bands at that size.
+                val wide = maxWidth >= 820.dp
                 Column(Modifier.fillMaxWidth()) {
                     RackStatusCaption(
                         serverName = connectionName,
@@ -199,7 +202,9 @@ private fun RackMain(
         )
         RecentTasksPanel(tasks = brief.backupTasks)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val two = maxWidth >= 640.dp
+            // Each card needs room for its header, so the band only splits when
+            // both halves can hold one without wrapping their labels.
+            val two = maxWidth >= 760.dp
             if (two) {
                 Row(
                     Modifier.fillMaxWidth(),
