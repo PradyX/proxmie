@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -822,11 +823,32 @@ private fun ServiceLinkDialog(
             }, enabled = !iconBusy) { Text(if (link == null) "Add service" else "Save changes") }
         },
         dismissButton = {
-            Row {
+            // Three coral labels read as three equal choices. Destructive is red
+            // and marked, Cancel is quiet, and only Save keeps the accent.
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) { Text("Delete") }
+                    TextButton(
+                        onClick = onDelete,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                    ) {
+                        GuestGlyphIcon(
+                            glyph = GuestGlyph.trash,
+                            tint = MaterialTheme.colorScheme.error,
+                            size = 14.dp,
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text("Delete")
+                    }
+                    Spacer(Modifier.width(2.dp))
                 }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                ) { Text("Cancel") }
             }
         },
     )
