@@ -7,7 +7,6 @@ import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.SavedConnection
 import com.prady.proxmie.domain.notifications.Alert
 import com.prady.proxmie.domain.notifications.AlertCode
-import com.prady.proxmie.domain.operations.OperationPhase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +38,9 @@ private class FakeAlertStream(state: AlertMonitorState) : AlertStream {
     override val state: StateFlow<AlertMonitorState> = MutableStateFlow(state)
     var visible: Boolean? = null
     var reloads = 0
+    val dismissedAlerts = mutableListOf<String>()
+    val dismissedReceipts = mutableListOf<String>()
+    var clears = 0
 
     override fun setVisible(visible: Boolean) {
         this.visible = visible
@@ -46,6 +48,18 @@ private class FakeAlertStream(state: AlertMonitorState) : AlertStream {
 
     override fun reloadPreferences() {
         reloads++
+    }
+
+    override suspend fun dismissAlert(alertId: String) {
+        dismissedAlerts += alertId
+    }
+
+    override suspend fun dismissReceipt(receiptId: String) {
+        dismissedReceipts += receiptId
+    }
+
+    override suspend fun clearAll() {
+        clears++
     }
 }
 
@@ -64,8 +78,8 @@ class NotificationsViewModelTest {
     }
 
     @Test
-    fun theSurfaceConsumesTheSharedLedgerAndFiltersReceipts() = runTest(dispatcher) {
-        val alert = Alert(
+    fun theSurfaceConsumesTheSharedLedgerAndClearsThroughTheMonitor() = runTest(dispatcher) {
+        val live = Alert(
             id = "storage:a@1",
             key = "storage:a",
             code = AlertCode.StoragePressure,
@@ -73,10 +87,19 @@ class NotificationsViewModelTest {
             detail = "95% full",
             at = AT,
         )
+        val resolved = Alert(
+            id = "storage:b@1",
+            key = "storage:b",
+            code = AlertCode.StoragePressure,
+            subject = "bx256",
+            detail = "97% full",
+            at = AT,
+            resolvedAt = AT,
+        )
         val stream = FakeAlertStream(
             AlertMonitorState(
                 saved = SAVED,
-                alerts = listOf(alert),
+                alerts = listOf(live, resolved),
                 evaluatedAt = AT,
             ),
         )
@@ -84,11 +107,18 @@ class NotificationsViewModelTest {
         val collection = launch { viewModel.state.collect { } }
         advanceUntilIdle()
 
-        assertEquals(listOf(alert), viewModel.state.value.alerts)
+        assertEquals(listOf(live, resolved), viewModel.state.value.alerts)
+        assertEquals(listOf(live), viewModel.state.value.activeAlerts)
+        assertEquals(listOf(resolved), viewModel.state.value.resolvedAlerts)
         assertEquals(SAVED, viewModel.state.value.saved)
-        viewModel.filter(OperationPhase.failed)
+
+        viewModel.dismissAlert(live.id)
+        viewModel.dismissReceipt("receipt-1")
+        viewModel.clearAll()
         advanceUntilIdle()
-        assertEquals(OperationPhase.failed, viewModel.state.value.phase)
+        assertEquals(listOf(live.id), stream.dismissedAlerts)
+        assertEquals(listOf("receipt-1"), stream.dismissedReceipts)
+        assertEquals(1, stream.clears)
 
         viewModel.setVisible(true)
         viewModel.reloadPreferences()

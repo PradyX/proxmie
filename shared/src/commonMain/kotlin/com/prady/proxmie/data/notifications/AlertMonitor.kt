@@ -71,6 +71,15 @@ interface AlertStream {
     val state: StateFlow<AlertMonitorState>
     fun setVisible(visible: Boolean)
     fun reloadPreferences()
+
+    /** Hides one alert until that condition fires again as a new episode. */
+    suspend fun dismissAlert(alertId: String) {}
+
+    /** Hides one operation receipt from the list. */
+    suspend fun dismissReceipt(receiptId: String) {}
+
+    /** Hides every current alert and everything in history so far. */
+    suspend fun clearAll() {}
 }
 
 /**
@@ -94,6 +103,7 @@ class AlertMonitor(
     private val preferencesStore: NotificationPreferencesStore,
     private val alertStore: AlertStore,
     private val historyStore: OperationHistoryStore,
+    private val clearStore: NotificationClearStore = NotificationClearStore(null),
     private val backupSource: BackupEvidenceSource? = null,
     private val delivery: AlertNotificationDelivery,
     private val evaluator: AlertEvaluator = AlertEvaluator(),
@@ -112,6 +122,7 @@ class AlertMonitor(
     private var activeId: String? = null
     private var preferences = NotificationPreferences.Default
     private var alertState = AlertState()
+    private var cleared = NotificationClearState()
     private var generation = 0
     private var ready = false
     private var visible = false
@@ -145,7 +156,7 @@ class AlertMonitor(
         job = scope.launch {
             launch {
                 historyStore.entries.collect { entries ->
-                    _state.update { it.copy(receipts = entries) }
+                    _state.update { it.copy(receipts = visibleReceipts(entries)) }
                     evaluate(lastConnection, lastSnapshot, lastResolveMissing)
                 }
             }
@@ -211,6 +222,59 @@ class AlertMonitor(
         }
     }
 
+    override suspend fun dismissAlert(alertId: String) {
+        val id = activeId ?: return
+        if (alertId.isEmpty() || cleared.dismissesAlert(alertId)) return
+        cleared = cleared.copy(dismissedAlertIds = cleared.dismissedAlertIds + alertId)
+        publishCleared(id)
+    }
+
+    override suspend fun dismissReceipt(receiptId: String) {
+        val id = activeId ?: return
+        if (receiptId.isEmpty() || cleared.dismissesReceipt(receiptId)) return
+        cleared = cleared.copy(dismissedReceiptIds = cleared.dismissedReceiptIds + receiptId)
+        publishCleared(id)
+    }
+
+    override suspend fun clearAll() {
+        val id = activeId ?: return
+        val at = now()
+        cleared = cleared.copy(
+            dismissedAlertIds = cleared.dismissedAlertIds +
+                alertState.alerts.filter { it.active }.map { it.id },
+            dismissedReceiptIds = cleared.dismissedReceiptIds +
+                historyStore.entries.value.map { it.id },
+            historyClearedAt = at,
+        )
+        publishCleared(id)
+    }
+
+    private suspend fun publishCleared(connectionId: String) {
+        try {
+            clearStore.save(connectionId, cleared)
+        } catch (_: Exception) {
+            _state.update {
+                it.copy(problem = "The cleared notifications could not be saved on this device.")
+            }
+        }
+        if (activeId != connectionId) return
+        _state.update {
+            it.copy(
+                alerts = visibleAlerts(alertState.alerts),
+                receipts = visibleReceipts(historyStore.entries.value),
+            )
+        }
+    }
+
+    private fun visibleAlerts(alerts: List<Alert>): List<Alert> = alerts.filterNot { alert ->
+        cleared.dismissesAlert(alert.id) ||
+            (!alert.active && cleared.hidesHistory(alert.resolvedAt ?: alert.at))
+    }
+
+    private fun visibleReceipts(entries: List<HistoryEntry>): List<HistoryEntry> = entries.filterNot {
+        cleared.dismissesReceipt(it.id) || cleared.hidesHistory(it.at)
+    }
+
     private suspend fun loadConnection(saved: SavedConnection) {
         activeId = saved.id
         ready = false
@@ -218,6 +282,7 @@ class AlertMonitor(
         val activeGeneration = generation
         preferences = NotificationPreferences.Default
         alertState = AlertState()
+        cleared = NotificationClearState()
         lastSnapshot = null
         lastResolveMissing = false
         lastInventoryFailure = null
@@ -252,16 +317,22 @@ class AlertMonitor(
             return
         }
         historyStore.load()
+        val loadedClear = try {
+            clearStore.load(saved.id)
+        } catch (_: Exception) {
+            NotificationClearState()
+        }
         if (activeGeneration != generation || activeId != saved.id) return
         preferences = loadedPreferences
         alertState = loadedAlerts
+        cleared = loadedClear
         ready = true
         _state.update {
             it.copy(
                 saved = saved,
-                alerts = loadedAlerts.alerts,
+                alerts = visibleAlerts(loadedAlerts.alerts),
                 loading = false,
-                receipts = historyStore.entries.value,
+                receipts = visibleReceipts(historyStore.entries.value),
                 problem = null,
             )
         }
@@ -415,7 +486,7 @@ class AlertMonitor(
             _state.update {
                 it.copy(
                     saved = saved,
-                    alerts = result.state.alerts,
+                    alerts = visibleAlerts(result.state.alerts),
                     loading = false,
                     evaluatedAt = at,
                     problem = null,
@@ -450,6 +521,7 @@ class AlertMonitor(
     private suspend fun clear() {
         generation++
         activeId = null
+        cleared = NotificationClearState()
         ready = false
         preferences = NotificationPreferences.Default
         alertState = AlertState()

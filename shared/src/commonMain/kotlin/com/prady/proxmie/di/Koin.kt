@@ -123,6 +123,7 @@ fun appModules() = module {
         }
     }
     single { com.prady.proxmie.data.notifications.AlertStore(store = get()) }
+    single { com.prady.proxmie.data.notifications.NotificationClearStore(store = get()) }
     single<com.prady.proxmie.data.connections.ConnectionRemover> {
         com.prady.proxmie.data.connections.ConnectionRemoval(
             live = get(),
@@ -196,6 +197,7 @@ fun appModules() = module {
             preferencesStore = get(),
             alertStore = get(),
             historyStore = get(),
+            clearStore = get(),
             backupSource = get(),
             delivery = get(),
             dispatchers = get(),
