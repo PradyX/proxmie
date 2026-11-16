@@ -25,9 +25,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prady.proxmie.core.common.localMinuteOfDay
@@ -90,38 +93,34 @@ fun BentoHomeDashboard(
         ) {
             BentoHeader(model = model, connected = connected)
             if (wide) {
-                // Same structure as Rack: the guest column sits beside one
-                // stacked main column, so spare room becomes guest rows.
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(design.gap),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    GuestsPanel(
-                        model = model,
-                        onGuestClick = onGuestClick,
-                        modifier = Modifier.width(292.dp),
-                        maxRows = 16,
-                    )
-                    Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(design.gap),
-                    ) {
-                        RightNowPanel(model)
-                        ServicesPanel(
-                            model.services,
-                            model.serviceIconBytes,
-                            onServices,
-                            onOpenService,
-                        )
-                        NeedsYouPanel(
-                            model = model,
-                            onGuestClick = onGuestClick,
-                            onStorage = onStorage,
-                            onOpenBriefTarget = onOpenBriefTarget,
-                        )
-                    }
-                }
+                BentoColumns(
+                    gap = design.gap,
+                    left = {
+                        Column(verticalArrangement = Arrangement.spacedBy(design.gap)) {
+                            RightNowPanel(model)
+                            ServicesPanel(
+                                model.services,
+                                model.serviceIconBytes,
+                                onServices,
+                                onOpenService,
+                            )
+                        }
+                    },
+                    right = {
+                        Column(verticalArrangement = Arrangement.spacedBy(design.gap)) {
+                            GuestsPanel(model, onGuestClick)
+                            // The brief band closes the column and takes whatever
+                            // height the wider left column has left over.
+                            NeedsYouPanel(
+                                model = model,
+                                onGuestClick = onGuestClick,
+                                onStorage = onStorage,
+                                onOpenBriefTarget = onOpenBriefTarget,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    },
+                )
                 HomeLabBriefPanel(
                     state = brief,
                     inventory = inventory,
@@ -172,6 +171,63 @@ fun BentoHomeDashboard(
                     onToggleStep = onToggleMaintenanceStep,
                 )
             }
+        }
+    }
+}
+
+private enum class BentoColumn { Left, Right }
+
+/**
+ * The wide band's two columns. The left column is measured first, then the
+ * right one is measured once at the taller of the two natural heights, so its
+ * weighted brief band absorbs the leftover space instead of leaving the field
+ * empty below it.
+ *
+ * This is a [SubcomposeLayout] rather than a plain `Layout` with `IntrinsicSize`
+ * for two reasons: the service grid is a `BoxWithConstraints` feeding a
+ * `FlowRow` (wider intrinsics are unavailable there), and Compose forbids
+ * measuring the same measurable twice — so the left height has to exist before
+ * the right column is composed at all. The right column is only asked for its
+ * intrinsic height, never measured twice.
+ */
+@Composable
+private fun BentoColumns(
+    gap: Dp,
+    left: @Composable () -> Unit,
+    right: @Composable () -> Unit,
+) {
+    SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
+        val gapPx = gap.roundToPx()
+        val width = constraints.maxWidth
+        val inner = (width - gapPx).coerceAtLeast(0)
+        val leftWidth = (inner * 0.6f).toInt()
+        val rightWidth = (inner - leftWidth).coerceAtLeast(0)
+
+        val leftPlaceable = subcompose(BentoColumn.Left) { left() }
+            .first()
+            .measure(
+                Constraints(
+                    minWidth = leftWidth,
+                    maxWidth = leftWidth,
+                    minHeight = 0,
+                    maxHeight = Constraints.Infinity,
+                ),
+            )
+        val rightMeasurable = subcompose(BentoColumn.Right) { right() }.first()
+        val naturalRight = runCatching { rightMeasurable.maxIntrinsicHeight(rightWidth) }
+            .getOrDefault(0)
+        val height = maxOf(leftPlaceable.height, naturalRight)
+        val rightPlaceable = rightMeasurable.measure(
+            Constraints(
+                minWidth = rightWidth,
+                maxWidth = rightWidth,
+                minHeight = height,
+                maxHeight = height,
+            ),
+        )
+        layout(width, height) {
+            leftPlaceable.placeRelative(0, 0)
+            rightPlaceable.placeRelative(leftWidth + gapPx, 0)
         }
     }
 }
@@ -467,11 +523,10 @@ private fun GuestsPanel(
     model: HomeModel,
     onGuestClick: (LiveGuest) -> Unit,
     modifier: Modifier = Modifier,
-    maxRows: Int = 6,
 ) {
     val design = homeDesign()
     val active = model.guests
-    val shown = active.take(maxRows)
+    val shown = active.take(6)
     HomePanelFrame(
         title = "Guests",
         meta = "${active.size} units",
@@ -491,19 +546,19 @@ private fun GuestsPanel(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "${active.count { it.status == GuestStatus.running }} running · " +
-                        "${active.count { it.status == GuestStatus.stopped }} stopped",
-                    style = design.body.copy(color = design.inkMuted),
-                    modifier = Modifier.weight(1f),
-                )
-                if (active.size > shown.size) {
-                    Text("+${active.size - shown.size} more", style = design.label)
-                }
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "${active.count { it.status == GuestStatus.running }} running · " +
+                    "${active.count { it.status == GuestStatus.stopped }} stopped",
+                style = design.body.copy(color = design.inkMuted),
+                modifier = Modifier.weight(1f),
+            )
+            if (active.size > shown.size) {
+                Text("+${active.size - shown.size} more", style = design.label)
             }
         }
     }
