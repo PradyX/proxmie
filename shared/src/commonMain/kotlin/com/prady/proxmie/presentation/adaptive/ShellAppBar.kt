@@ -323,19 +323,21 @@ private fun ConnectionAction(
                     }
                 }
 
-                Text(
-                    when {
-                        connection.saved == null ->
-                            "Add your Proxmox server to get started."
-                        connection.connected ->
-                            "Verified Proxmox VE connection. Actions below use this route."
-                        connection.busy ->
-                            "Connecting to the saved server."
-                        else ->
-                            "Saved connection · currently ${connection.label.lowercase()}."
-                    },
-                    style = design.body.copy(fontSize = 11.sp, color = design.inkMuted),
-                )
+                // A verified route needs no sentence: the header already says
+                // Connected and the actions below are self-explanatory. Only
+                // states the user has to act on get a line here.
+                val statusNote = when {
+                    connection.saved == null -> "Add your Proxmox server to get started."
+                    connection.busy -> "Connecting to the saved server."
+                    connection.connected -> null
+                    else -> "Saved connection · currently ${connection.label.lowercase()}."
+                }
+                statusNote?.let { note ->
+                    Text(
+                        note,
+                        style = design.body.copy(fontSize = 11.sp, color = design.inkMuted),
+                    )
+                }
                 connection.failure?.message?.let { message ->
                     ConnectionMenuNotice(message)
                 }
