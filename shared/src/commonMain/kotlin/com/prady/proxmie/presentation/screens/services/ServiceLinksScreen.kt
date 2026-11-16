@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,9 +28,9 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -361,87 +362,186 @@ private fun ServiceDiscoverySection(
 ) {
     val ready = inventory.snapshot != null && inventory.fresh
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
             Text("Discover guest services", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(5.dp))
             Text(
-                "Find web services on your running VMs and LXCs. VMs need a running guest " +
-                    "agent to report their IPs. This device must be able to reach the guest " +
-                    "network.",
-                style = MaterialTheme.typography.bodyMedium,
+                "Find web services on running guests. VMs need a guest agent, and this " +
+                    "device must reach the guest network.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onStart, enabled = ready && !state.busy) {
-                    Text("Discover services")
-                }
+            Spacer(Modifier.height(13.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DiscoveryControl(
+                    glyph = GuestGlyph.search,
+                    label = "Discover services",
+                    accent = true,
+                    enabled = ready && !state.busy,
+                    onClick = onStart,
+                )
                 if (state.busy) {
-                    OutlinedButton(onClick = onStop) { Text("Stop") }
+                    DiscoveryControl(
+                        glyph = GuestGlyph.stop,
+                        label = "Stop",
+                        accent = false,
+                        enabled = true,
+                        onClick = onStop,
+                    )
                 }
             }
             if (!ready) {
+                Spacer(Modifier.height(9.dp))
                 Text(
                     "Reconnect and refresh Home before discovering guest services.",
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (state.busy) {
+                Spacer(Modifier.height(12.dp))
                 val fraction = if (state.total == 0) null else {
                     (state.checked.toFloat() / state.total).coerceIn(0f, 1f)
                 }
                 if (fraction == null) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
                 } else {
                     LinearProgressIndicator(
                         progress = { fraction },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(2.dp),
                     )
                 }
-                Text("${state.checked} / ${state.total} checked")
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "${state.checked} / ${state.total} checked",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            state.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            state.results.forEach { result ->
-                DiscoveredServiceRow(result, onReview)
+            // With results on screen the rows and their chevrons say what to do;
+            // the message is only worth the space when nothing came back.
+            if (state.results.isEmpty()) {
+                state.message?.let { message ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (state.results.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                state.results.forEachIndexed { index, result ->
+                    if (index == 0) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f),
+                        )
+                    }
+                    DiscoveredServiceRow(result, onReview)
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f),
+                    )
+                }
             }
             if (state.notes.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
                 Text(
-                    "Guests needing attention (${state.notes.size})",
-                    style = MaterialTheme.typography.titleSmall,
+                    "Guests needing attention · ${state.notes.size}",
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.5.sp),
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
-                state.notes.forEach {
-                    Text(it, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(5.dp))
+                state.notes.forEach { note ->
+                    Text(
+                        note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
     }
 }
 
+/** The bordered control this page uses for its two actions; accent shows the primary one. */
+@Composable
+private fun DiscoveryControl(
+    glyph: GuestGlyph,
+    label: String,
+    accent: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val tone = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier
+            .clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .alpha(if (enabled) 1f else .45f)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        GuestGlyphIcon(glyph = glyph, tint = tone, size = 14.dp)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = tone,
+        )
+    }
+}
+
 @Composable
 private fun DiscoveredServiceRow(result: DiscoveredService, onReview: (DiscoveredService) -> Unit) {
+    val otherAddresses = result.endpoints.size - 1
     Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().padding(vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(result.label, style = MaterialTheme.typography.titleSmall)
             Text(
-                "${guestLabel(result.guest)} · ${result.endpoint.uri}",
-                style = MaterialTheme.typography.bodySmall,
+                result.label,
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            if (result.endpoints.size > 1) {
-                Text(
-                    "Other addresses: ${result.endpoints.size - 1}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                buildString {
+                    append(guestLabel(result.guest))
+                    append(" · ")
+                    append(result.endpoint.uri)
+                    if (otherAddresses > 0) append(" · +$otherAddresses")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (!result.endpoint.verified) {
+                Spacer(Modifier.height(3.dp))
                 Text(
-                    "TLS could not be verified; check this endpoint before saving.",
+                    "TLS unverified · check before saving",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
         }
-        TextButton(onClick = { onReview(result) }) { Text("Review") }
+        ServiceActionIcon(
+            glyph = GuestGlyph.chevronRight,
+            description = "Review ${result.label}",
+            onClick = { onReview(result) },
+        )
     }
 }
 
