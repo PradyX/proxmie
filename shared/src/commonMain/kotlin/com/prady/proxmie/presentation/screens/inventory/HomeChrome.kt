@@ -183,7 +183,9 @@ fun HomeServiceGrid(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // An unbounded width would divide into nonsense; three cells is a safe floor.
         val available = if (maxWidth.value.isFinite()) maxWidth else minCell * 3
-        val columns = ((available + gap) / (minCell + gap)).toInt().coerceIn(2, 6)
+        // Ten is the ceiling so a wide band keeps ~110–150dp cells instead of
+        // stretching a handful of icons across the whole panel.
+        val columns = ((available + gap) / (minCell + gap)).toInt().coerceIn(2, 10)
         val cell = ((available - gap * (columns - 1)) / columns).coerceAtLeast(1.dp)
         FlowRow(
             Modifier.fillMaxWidth(),
