@@ -261,7 +261,6 @@ fun RackContent(
             onClearVisit = onClearVisit,
             onOpenBriefTarget = onOpenBriefTarget,
             connectionName = title,
-            connected = connected,
             modifier = modifier,
         )
     }

@@ -74,7 +74,6 @@ fun RackHomeDashboard(
     onClearVisit: () -> Unit = {},
     onOpenBriefTarget: (BriefTarget) -> Unit = {},
     connectionName: String = "Home lab",
-    connected: Boolean = model.fresh,
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
@@ -100,29 +99,35 @@ fun RackHomeDashboard(
                 // Rack into single bands at that size.
                 val wide = maxWidth >= 820.dp
                 Column(Modifier.fillMaxWidth()) {
-                    RackStatusCaption(
-                        serverName = connectionName,
-                        connected = connected,
-                        checkedAt = model.checkedAt,
-                        modifier = Modifier.padding(bottom = if (wide) 0.dp else 6.dp),
-                    )
-                    Spacer(Modifier.height(design.gap))
                     if (wide) {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(design.gap),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        GuestRack(
-                            guests = model.guests,
-                            onGuestClick = onGuestClick,
-                            maxRows = 16,
-                            onAllGuests = { onOpenBriefTarget(BriefTarget.guests) },
-                            modifier = Modifier.width(292.dp),
-                        )
+                        Column(
+                            Modifier.width(292.dp),
+                            verticalArrangement = Arrangement.spacedBy(design.gap),
+                        ) {
+                            GuestRack(
+                                guests = model.guests,
+                                onGuestClick = onGuestClick,
+                                maxRows = 16,
+                                onAllGuests = { onOpenBriefTarget(BriefTarget.guests) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            HomeMaintenancePanel(
+                                state = maintenance,
+                                onPlan = onPlanMaintenance,
+                                onRemove = onRemoveMaintenance,
+                                onToggleStep = onToggleMaintenanceStep,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                         RackMain(
                             model = model,
                             connectionName = connectionName,
+                            includeMaintenance = false,
                             onStorage = onStorage,
                             onServices = onServices,
                             onOpenService = onOpenService,
@@ -176,6 +181,7 @@ fun RackHomeDashboard(
 private fun RackMain(
     model: HomeModel,
     connectionName: String,
+    includeMaintenance: Boolean = true,
     onStorage: () -> Unit,
     onServices: () -> Unit,
     onOpenService: (ServiceLink) -> Unit,
@@ -201,34 +207,40 @@ private fun RackMain(
             onOpen = onOpenService,
         )
         RecentTasksPanel(tasks = brief.backupTasks)
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // Each card needs room for its header, so the band only splits when
-            // both halves can hold one without wrapping their labels.
-            val two = maxWidth >= 760.dp
-            if (two) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(design.gap),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    StoragePanel(model.storages, onStorage, Modifier.weight(1f))
-                    HomeMaintenancePanel(
-                        state = maintenance,
-                        onPlan = onPlanMaintenance,
-                        onRemove = onRemoveMaintenance,
-                        onToggleStep = onToggleMaintenanceStep,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(design.gap)) {
-                    StoragePanel(model.storages, onStorage)
-                    HomeMaintenancePanel(
-                        state = maintenance,
-                        onPlan = onPlanMaintenance,
-                        onRemove = onRemoveMaintenance,
-                        onToggleStep = onToggleMaintenanceStep,
-                    )
+        if (!includeMaintenance) {
+            // The wide band keeps maintenance under the guest column, so storage
+            // takes the main column on its own.
+            StoragePanel(model.storages, onStorage)
+        } else {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // Each card needs room for its header, so the band only splits when
+                // both halves can hold one without wrapping their labels.
+                val two = maxWidth >= 760.dp
+                if (two) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(design.gap),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        StoragePanel(model.storages, onStorage, Modifier.weight(1f))
+                        HomeMaintenancePanel(
+                            state = maintenance,
+                            onPlan = onPlanMaintenance,
+                            onRemove = onRemoveMaintenance,
+                            onToggleStep = onToggleMaintenanceStep,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(design.gap)) {
+                        StoragePanel(model.storages, onStorage)
+                        HomeMaintenancePanel(
+                            state = maintenance,
+                            onPlan = onPlanMaintenance,
+                            onRemove = onRemoveMaintenance,
+                            onToggleStep = onToggleMaintenanceStep,
+                        )
+                    }
                 }
             }
         }
