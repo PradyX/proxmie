@@ -25,7 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -175,13 +175,20 @@ fun BentoHomeDashboard(
     }
 }
 
+private enum class BentoColumn { Left, Right }
+
 /**
- * The wide band's two columns, with the right one measured against the left's
- * finished height. `IntrinsicSize` is not an option here: the service grid is a
- * `BoxWithConstraints` feeding a `FlowRow`, and neither supports intrinsics.
- * The right column is measured loose first, then again at the shared height so
- * its weighted card can absorb the leftover space instead of leaving the field
+ * The wide band's two columns. The left column is measured first, then the
+ * right one is measured once at the taller of the two natural heights, so its
+ * weighted brief band absorbs the leftover space instead of leaving the field
  * empty below it.
+ *
+ * This is a [SubcomposeLayout] rather than a plain `Layout` with `IntrinsicSize`
+ * for two reasons: the service grid is a `BoxWithConstraints` feeding a
+ * `FlowRow` (wider intrinsics are unavailable there), and Compose forbids
+ * measuring the same measurable twice — so the left height has to exist before
+ * the right column is composed at all. The right column is only asked for its
+ * intrinsic height, never measured twice.
  */
 @Composable
 private fun BentoColumns(
@@ -189,29 +196,35 @@ private fun BentoColumns(
     left: @Composable () -> Unit,
     right: @Composable () -> Unit,
 ) {
-    Layout(
-        contents = listOf(left, right),
-        modifier = Modifier.fillMaxWidth(),
-    ) { measurables, constraints ->
+    SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
         val gapPx = gap.roundToPx()
         val width = constraints.maxWidth
         val inner = (width - gapPx).coerceAtLeast(0)
         val leftWidth = (inner * 0.6f).toInt()
         val rightWidth = (inner - leftWidth).coerceAtLeast(0)
-        fun column(w: Int, minHeight: Int = 0, maxHeight: Int = Constraints.Infinity) =
-            Constraints(minWidth = w, maxWidth = w, minHeight = minHeight, maxHeight = maxHeight)
 
-        // Each slot composes one root column, so there is one measurable each.
-        val leftColumn = measurables[0].first()
-        val rightColumn = measurables[1].first()
-        val leftPlaceable = leftColumn.measure(column(leftWidth))
-        val naturalRight = rightColumn.measure(column(rightWidth))
-        val height = maxOf(leftPlaceable.height, naturalRight.height)
-        val rightPlaceable = if (naturalRight.height < height) {
-            rightColumn.measure(column(rightWidth, minHeight = height, maxHeight = height))
-        } else {
-            naturalRight
-        }
+        val leftPlaceable = subcompose(BentoColumn.Left) { left() }
+            .first()
+            .measure(
+                Constraints(
+                    minWidth = leftWidth,
+                    maxWidth = leftWidth,
+                    minHeight = 0,
+                    maxHeight = Constraints.Infinity,
+                ),
+            )
+        val rightMeasurable = subcompose(BentoColumn.Right) { right() }.first()
+        val naturalRight = runCatching { rightMeasurable.maxIntrinsicHeight(rightWidth) }
+            .getOrDefault(0)
+        val height = maxOf(leftPlaceable.height, naturalRight)
+        val rightPlaceable = rightMeasurable.measure(
+            Constraints(
+                minWidth = rightWidth,
+                maxWidth = rightWidth,
+                minHeight = height,
+                maxHeight = height,
+            ),
+        )
         layout(width, height) {
             leftPlaceable.placeRelative(0, 0)
             rightPlaceable.placeRelative(leftWidth + gapPx, 0)
