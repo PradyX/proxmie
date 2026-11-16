@@ -209,6 +209,7 @@ private class FakeInstallRunner(
         command: String,
         onPhase: (UpstreamTerminalPhase) -> Unit,
         onOutput: (String) -> Unit,
+        onAttach: ((suspend (String) -> Boolean) -> Unit)?,
     ): InstallOutcome {
         this.command = command
         opens++
@@ -225,6 +226,7 @@ private class FakeInstallRunner(
         reserve: suspend () -> PersistentRun,
         onPhase: (UpstreamTerminalPhase) -> Unit,
         onOutput: (String) -> Unit,
+        onAttach: ((suspend (String) -> Boolean) -> Unit)?,
     ): InstallOutcome {
         this.command = command
         opens++
@@ -244,6 +246,7 @@ private class FakeInstallRunner(
         digest: String,
         onPhase: (UpstreamTerminalPhase) -> Unit,
         onOutput: (String) -> Unit,
+        onAttach: ((suspend (String) -> Boolean) -> Unit)?,
     ): InstallOutcome {
         opens++
         reattached = runId

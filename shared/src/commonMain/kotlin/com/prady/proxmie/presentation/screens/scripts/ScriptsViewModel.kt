@@ -154,6 +154,13 @@ class ScriptsViewModel(
     private var pollJob: Job? = null
     private var pollGeneration = 0
     private var installJob: Job? = null
+
+    /**
+     * The live install shell while an attempt is attached. The installer is
+     * interactive (whiptail menus, size prompts), so the terminal page writes
+     * through this instead of only watching output.
+     */
+    private var installInput: (suspend (String) -> Boolean)? = null
     private var discoveryJob: Job? = null
     private var discoveryGeneration = 0
 
@@ -687,7 +694,9 @@ class ScriptsViewModel(
                         }
                     }
                 },
+                onAttach = { send -> installInput = send },
             )
+            installInput = null
             reserved?.let { run ->
                 if (outcome.phase == UpstreamTerminalPhase.exited && outcome.exitCode != null) {
                     try {
@@ -716,6 +725,17 @@ class ScriptsViewModel(
             }
             if (reserved != null) refreshRunState()
         }
+    }
+
+    /**
+     * Types into the running installer exactly as the node shell would. It is
+     * the same write path the runner uses for its own markers, so it is only
+     * offered while a shell is attached.
+     */
+    fun sendInstallInput(text: String) {
+        if (text.isEmpty()) return
+        val send = installInput ?: return
+        viewModelScope.launch { runCatching { send(text) } }
     }
 
     /**
@@ -796,7 +816,9 @@ class ScriptsViewModel(
                         it.copy(installOutput = appendInstallOutput(it.installOutput, text))
                     }
                 },
+                onAttach = { send -> installInput = send },
             )
+            installInput = null
             receiptWatch.cancel()
             if (outcome.phase == UpstreamTerminalPhase.exited && outcome.exitCode != null) {
                 try {

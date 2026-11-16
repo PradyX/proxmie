@@ -180,11 +180,17 @@ data class PersistentRun(val id: String, val digest: String)
  * writer; reattachment only attaches to that existing PTY.
  */
 interface InstallRunner {
+    /**
+     * [onAttach] hands the caller a way to type into the live shell while the
+     * installer runs its prompts; it is null when the runner has no shell to
+     * give, and must not be used as a second write path before that.
+     */
     suspend fun run(
         open: suspend () -> InstallShell,
         command: String,
         onPhase: (UpstreamTerminalPhase) -> Unit,
         onOutput: (String) -> Unit,
+        onAttach: ((suspend (String) -> Boolean) -> Unit)? = null,
     ): InstallOutcome
 
     suspend fun runPersistent(
@@ -193,6 +199,7 @@ interface InstallRunner {
         reserve: suspend () -> PersistentRun,
         onPhase: (UpstreamTerminalPhase) -> Unit,
         onOutput: (String) -> Unit,
+        onAttach: ((suspend (String) -> Boolean) -> Unit)? = null,
     ): InstallOutcome
 
     suspend fun reattach(
@@ -201,6 +208,7 @@ interface InstallRunner {
         digest: String,
         onPhase: (UpstreamTerminalPhase) -> Unit,
         onOutput: (String) -> Unit,
+        onAttach: ((suspend (String) -> Boolean) -> Unit)? = null,
     ): InstallOutcome
 
     suspend fun checkSavedResult(
@@ -218,6 +226,7 @@ class CommunityScriptInstallRunner : InstallRunner {
         command: String,
         onPhase: (UpstreamTerminalPhase) -> Unit,
         onOutput: (String) -> Unit,
+        onAttach: ((suspend (String) -> Boolean) -> Unit)?,
     ): InstallOutcome = execute(
         open = open,
         command = command,
@@ -228,6 +237,7 @@ class CommunityScriptInstallRunner : InstallRunner {
         reserve = null,
         onPhase = onPhase,
         onOutput = onOutput,
+        onAttach = onAttach,
     )
 
     override suspend fun runPersistent(
@@ -236,6 +246,7 @@ class CommunityScriptInstallRunner : InstallRunner {
         reserve: suspend () -> PersistentRun,
         onPhase: (UpstreamTerminalPhase) -> Unit,
         onOutput: (String) -> Unit,
+        onAttach: ((suspend (String) -> Boolean) -> Unit)?,
     ): InstallOutcome = execute(
         open = open,
         command = command,
@@ -246,6 +257,7 @@ class CommunityScriptInstallRunner : InstallRunner {
         reserve = reserve,
         onPhase = onPhase,
         onOutput = onOutput,
+        onAttach = onAttach,
     )
 
     override suspend fun reattach(
@@ -254,6 +266,7 @@ class CommunityScriptInstallRunner : InstallRunner {
         digest: String,
         onPhase: (UpstreamTerminalPhase) -> Unit,
         onOutput: (String) -> Unit,
+        onAttach: ((suspend (String) -> Boolean) -> Unit)?,
     ): InstallOutcome = execute(
         open = open,
         command = null,
@@ -264,6 +277,7 @@ class CommunityScriptInstallRunner : InstallRunner {
         reserve = null,
         onPhase = onPhase,
         onOutput = onOutput,
+        onAttach = onAttach,
     )
 
     private suspend fun execute(
@@ -276,6 +290,7 @@ class CommunityScriptInstallRunner : InstallRunner {
         reserve: (suspend () -> PersistentRun)?,
         onPhase: (UpstreamTerminalPhase) -> Unit,
         onOutput: (String) -> Unit,
+        onAttach: ((suspend (String) -> Boolean) -> Unit)?,
     ): InstallOutcome {
         val shell = try {
             open()
@@ -291,6 +306,7 @@ class CommunityScriptInstallRunner : InstallRunner {
             return InstallOutcome(UpstreamTerminalPhase.interrupted, null, openFailure)
         }
 
+        onAttach?.invoke { text -> runCatching { shell.sendText(text) }.isSuccess }
         var execution: UpstreamTerminalExecution? = null
         try {
             val attempt = UpstreamTerminalExecution(
