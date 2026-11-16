@@ -25,9 +25,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prady.proxmie.core.common.localMinuteOfDay
@@ -90,36 +93,34 @@ fun BentoHomeDashboard(
         ) {
             BentoHeader(model = model, connected = connected)
             if (wide) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(design.gap),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Column(
-                        Modifier.weight(3f),
-                        verticalArrangement = Arrangement.spacedBy(design.gap),
-                    ) {
-                        RightNowPanel(model)
-                        ServicesPanel(
-                            model.services,
-                            model.serviceIconBytes,
-                            onServices,
-                            onOpenService,
-                        )
-                    }
-                    Column(
-                        Modifier.weight(2f),
-                        verticalArrangement = Arrangement.spacedBy(design.gap),
-                    ) {
-                        NeedsYouPanel(
-                            model = model,
-                            onGuestClick = onGuestClick,
-                            onStorage = onStorage,
-                            onOpenBriefTarget = onOpenBriefTarget,
-                        )
-                        GuestsPanel(model, onGuestClick)
-                    }
-                }
+                BentoColumns(
+                    gap = design.gap,
+                    left = {
+                        Column(verticalArrangement = Arrangement.spacedBy(design.gap)) {
+                            RightNowPanel(model)
+                            ServicesPanel(
+                                model.services,
+                                model.serviceIconBytes,
+                                onServices,
+                                onOpenService,
+                            )
+                        }
+                    },
+                    right = {
+                        Column(verticalArrangement = Arrangement.spacedBy(design.gap)) {
+                            GuestsPanel(model, onGuestClick)
+                            // The brief band closes the column and takes whatever
+                            // height the wider left column has left over.
+                            NeedsYouPanel(
+                                model = model,
+                                onGuestClick = onGuestClick,
+                                onStorage = onStorage,
+                                onOpenBriefTarget = onOpenBriefTarget,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    },
+                )
                 HomeLabBriefPanel(
                     state = brief,
                     inventory = inventory,
@@ -170,6 +171,50 @@ fun BentoHomeDashboard(
                     onToggleStep = onToggleMaintenanceStep,
                 )
             }
+        }
+    }
+}
+
+/**
+ * The wide band's two columns, with the right one measured against the left's
+ * finished height. `IntrinsicSize` is not an option here: the service grid is a
+ * `BoxWithConstraints` feeding a `FlowRow`, and neither supports intrinsics.
+ * The right column is measured loose first, then again at the shared height so
+ * its weighted card can absorb the leftover space instead of leaving the field
+ * empty below it.
+ */
+@Composable
+private fun BentoColumns(
+    gap: Dp,
+    left: @Composable () -> Unit,
+    right: @Composable () -> Unit,
+) {
+    Layout(
+        contents = listOf(left, right),
+        modifier = Modifier.fillMaxWidth(),
+    ) { measurables, constraints ->
+        val gapPx = gap.roundToPx()
+        val width = constraints.maxWidth
+        val inner = (width - gapPx).coerceAtLeast(0)
+        val leftWidth = (inner * 0.6f).toInt()
+        val rightWidth = (inner - leftWidth).coerceAtLeast(0)
+        fun column(w: Int, minHeight: Int = 0, maxHeight: Int = Constraints.Infinity) =
+            Constraints(minWidth = w, maxWidth = w, minHeight = minHeight, maxHeight = maxHeight)
+
+        // Each slot composes one root column, so there is one measurable each.
+        val leftColumn = measurables[0].first()
+        val rightColumn = measurables[1].first()
+        val leftPlaceable = leftColumn.measure(column(leftWidth))
+        val naturalRight = rightColumn.measure(column(rightWidth))
+        val height = maxOf(leftPlaceable.height, naturalRight.height)
+        val rightPlaceable = if (naturalRight.height < height) {
+            rightColumn.measure(column(rightWidth, minHeight = height, maxHeight = height))
+        } else {
+            naturalRight
+        }
+        layout(width, height) {
+            leftPlaceable.placeRelative(0, 0)
+            rightPlaceable.placeRelative(leftWidth + gapPx, 0)
         }
     }
 }
