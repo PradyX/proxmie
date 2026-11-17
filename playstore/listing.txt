@@ -1,0 +1,45 @@
+Proxmie — Play Store listing copy
+Version 1.19.98. Paste each block into Play Console; character counts are
+inclusive of spaces and must stay within the stated limits.
+
+APP NAME (30 max, 25 used)
+Proxmie — Proxmox homelab
+
+
+SHORT DESCRIPTION (80 max, 69 used)
+Proxmox VE in your pocket: homelab status, guests, consoles, backups.
+
+
+FULL DESCRIPTION (4000 max, 2395 used)
+Proxmie is a companion for Proxmox VE. It talks to your own server over its API. There is no Proxmie account, no relay and nothing in the middle, and your credentials stay in the platform's secure storage.
+
+WHAT YOU SEE WHEN YOU OPEN IT
+Nodes online, guests running, CPU and memory load, storage filling up, and the backups that did or did not run. Every reading carries the time it was taken, so last-known data never pretends to be live.
+
+ONE GUEST AT A TIME
+Open any VM or LXC for its vitals, root disk, network counters, uptime and configuration. Start, stop, reboot or shut it down. Take the console, graphical for a VM and terminal for a container, and read the task list that came out of it.
+
+CHANGES YOU CAN REVIEW
+Start, stop and reboot are guarded. So are snapshots, clones, restores, configuration edits and backup jobs: the target is named, your role is checked, and the task is followed to the result it actually reached. History keeps the receipt, including the ones that ended uncertain.
+
+YOUR LAB ON THE HOME SCREEN
+Three widgets for the launcher: lab status, favorite guests and the last backup. Read-only, resizable, and refreshed when you ask.
+
+COMMUNITY SCRIPTS, WITHOUT THE WEB UI
+Browse hundreds of community install scripts, check what each one needs, and install it as a new LXC or VM while the terminal runs inside the app.
+
+STORAGE, INCLUDING THE DISKS
+Pools and their usage, per-disk health through SMART, and backup schedules you can read and edit.
+
+ALERTS ON YOUR TERMS
+A history timeline, per-category preferences and quiet hours. Run the optional observer on your own host to watch backups while the app is closed; events go to your own ntfy or Gotify and never through a Proxmie service.
+
+MADE FOR THE SCREEN IN FRONT OF YOU
+A rail and dense tables on a tablet, bottom navigation on a phone, light and dark, 32 accents, and text that survives 200% scaling.
+
+HOW IT CONNECTS
+TLS with certificate pinning: you approve the server's fingerprint once and it is checked on every connection. Sign in with a password and two-factor authentication, or with an API token. Works on your LAN, over a VPN, or through Tailscale. No analytics, no ads, no tracking.
+
+Proxmie is an independent client. Proxmox VE is a trademark of Proxmox Server Solutions GmbH, and this app is not affiliated with or endorsed by it.
+
+Built for people who know what a node, a guest and a task are.
