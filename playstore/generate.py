@@ -2,7 +2,9 @@
 """Generate Proxmie Play Store artwork from real device captures.
 
 Usage: python3 playstore/generate.py <captures-dir>
-Captures are 1200x2010 PNGs taken from the tablet/phone adb device.
+Captures are 1200x2010 phone PNGs; <captures-dir>/tablet7 and
+<captures-dir>/tablet10 optionally hold 2048x1200 and 2560x1600 tablet
+captures named after the artwork they produce.
 """
 import os
 import sys
@@ -25,8 +27,8 @@ W, H = 1080, 1920
 S = 2  # supersample factor
 
 
-def font(face, size):
-    return ImageFont.truetype(FONT, int(size * S), index=face)
+def font(face, size, ss=S):
+    return ImageFont.truetype(FONT, int(size * ss), index=face)
 
 
 def vertical_gradient(size, top, bottom):
@@ -98,7 +100,7 @@ def phone(canvas, shot, box, frame_radius=66, bezel=13, dark=True, scale=None):
     )
     canvas.alpha_composite(frame)
 
-    inset = bezel * scale
+    inset = int(round(bezel * scale))
     screen_w = w - inset * 2
     screen_h = h - inset * 2
     scaled = shot.resize((screen_w, screen_h), Image.LANCZOS).convert("RGBA")
@@ -106,14 +108,14 @@ def phone(canvas, shot, box, frame_radius=66, bezel=13, dark=True, scale=None):
     canvas.alpha_composite(scaled, (x + inset, y + inset))
 
 
-def text_block(canvas, x, y, lines, face, size, leading, fill, tracking=0):
+def text_block(canvas, x, y, lines, face, size, leading, fill, tracking=0, ss=S):
     d = ImageDraw.Draw(canvas)
-    f = font(face, size)
+    f = font(face, size, ss)
     for i, line in enumerate(lines):
-        cx = x * S
+        cx = x * ss
         for ch in line:
-            d.text((cx, (y + i * leading) * S), ch, font=f, fill=fill)
-            cx += f.getlength(ch) + tracking * S
+            d.text((cx, (y + i * leading) * ss), ch, font=f, fill=fill)
+            cx += f.getlength(ch) + tracking * ss
     return y + len(lines) * leading
 
 
@@ -180,6 +182,105 @@ def build_art(out_path, shot_path, theme, lines, sub, redactions=()):
 
     canvas = canvas.convert("RGB").resize((W, H), Image.LANCZOS)
     canvas.save(out_path, optimize=True)
+    print("wrote", out_path)
+
+
+def build_tablet_art(out_path, shot_path, theme, lines, sub, size, redactions=()):
+    """Landscape tablet art: headline above, the tablet bleeding off the bottom."""
+    Wt, Ht = size
+    dark = theme == "dark"
+    canvas = Image.new("RGBA", (Wt, Ht))
+    if dark:
+        base = vertical_gradient((Wt, Ht), (48, 26, 36), (22, 13, 18))
+        title, sub_colour = CREAM, (214, 178, 190)
+        glow_colour, glow_alpha = ROSE, 60
+        ring = (255, 255, 255, 16)
+        mark_colours = (BRICK, CREAM, ROSE)
+    else:
+        base = vertical_gradient((Wt, Ht), (255, 252, 250), (251, 240, 235))
+        title, sub_colour = INK, (134, 106, 114)
+        glow_colour, glow_alpha = (255, 208, 194), 78
+        ring = (187, 58, 41, 22)
+        mark_colours = (BRICK, INK, ROSE)
+    canvas.paste(base, (0, 0))
+
+    shot = Image.open(shot_path).convert("RGB")
+    for box in redactions:
+        patch = shot.crop(box).filter(ImageFilter.GaussianBlur(max(14, (box[3] - box[1]) // 2)))
+        shot.paste(patch, box)
+    aspect = shot.size[0] / shot.size[1]
+
+    pad_x, pad_y = Wt * 0.048, Ht * 0.046
+    head_size = Wt * 0.040
+    head_lead = head_size * 1.14
+    sub_size = Wt * 0.0168
+    sub_lead = sub_size * 1.42
+    head_top = pad_y + Ht * 0.085
+    sub_lines = sub if isinstance(sub, list) else [sub]
+    sub_top = head_top + head_lead * len(lines) + Ht * 0.026
+    dev_top = sub_top + sub_lead * len(sub_lines) + Ht * 0.048
+
+    avail = Ht * 1.012 - dev_top
+    dev_w = min(avail * aspect, Wt * 0.93)
+    dev_h = dev_w / aspect
+    dev_x = (Wt - dev_w) / 2
+
+    canvas.alpha_composite(
+        glow(
+            canvas.size,
+            int(dev_x + dev_w / 2),
+            int(dev_top + dev_h / 2),
+            int(dev_w * 0.62),
+            int(dev_h * 0.90),
+            glow_colour,
+            glow_alpha,
+            int(dev_w * 0.14),
+        )
+    )
+    if dark:
+        canvas.alpha_composite(
+            glow(canvas.size, int(pad_x), int(Ht * 0.16), int(Wt * 0.20), int(Ht * 0.24), BRICK, 55, int(Wt * 0.075))
+        )
+
+    rings = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    rd = ImageDraw.Draw(rings)
+    cx, cy = dev_x + dev_w / 2, dev_top + dev_h * 0.55
+    for radius in (dev_w * 0.66, dev_w * 0.74):
+        rd.ellipse(
+            [cx - radius, cy - radius * 0.72, cx + radius, cy + radius * 0.72],
+            outline=ring,
+            width=max(1, int(Wt * 0.0007)),
+        )
+    canvas.alpha_composite(rings)
+
+    mark = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    mark_size = Wt * 0.024
+    brand_mark(ImageDraw.Draw(mark), pad_x, pad_y, mark_size, mark_colours)
+    canvas.alpha_composite(mark)
+
+    d = ImageDraw.Draw(canvas)
+    lf = font(F_MEDIUM, Wt * 0.0178, ss=1)
+    lx = pad_x + mark_size * 1.42
+    for ch in "PROXMIE":
+        d.text((lx, pad_y + mark_size * 0.16), ch, font=lf, fill=(title if dark else BRICK))
+        lx += lf.getlength(ch) + Wt * 0.0031
+
+    text_block(canvas, pad_x, head_top, lines, F_DEMI, head_size, head_lead, title, tracking=-head_size * 0.014, ss=1)
+    text_block(canvas, pad_x, sub_top, sub_lines, F_REGULAR, sub_size, sub_lead, sub_colour, ss=1)
+
+    scale = 1.4
+    box = (dev_x / scale, dev_top / scale, dev_w / scale, dev_h / scale)
+    phone(
+        canvas,
+        shot,
+        box,
+        frame_radius=Wt * 0.020 / scale,
+        bezel=Wt * 0.0062 / scale,
+        dark=dark,
+        scale=scale,
+    )
+
+    canvas.convert("RGB").save(out_path, optimize=True)
     print("wrote", out_path)
 
 
@@ -310,6 +411,31 @@ def main():
         name, src, theme, lines, sub = entry[:5]
         redactions = entry[5] if len(entry) > 5 else ()
         build_art(os.path.join(out, name), os.path.join(shots, src), theme, lines, sub, redactions)
+
+    # Tablet sets: <captures>/tablet7 and <captures>/tablet10 hold the same six
+    # screens at 2048x1200 and 2560x1600, named like the artwork they produce.
+    for src_dir, out_dir, size in (
+        ("tablet7", "tablet-7", (2048, 1200)),
+        ("tablet10", "tablet-10", (2560, 1600)),
+    ):
+        src_root = os.path.join(shots, src_dir)
+        if not os.path.isdir(src_root):
+            print("skip", src_dir, "(no captures)")
+            continue
+        dest = os.path.join(out, out_dir)
+        os.makedirs(dest, exist_ok=True)
+        for entry in art:
+            name, _src, theme, lines, sub = entry[:5]
+            redactions = ((588, 722, 1011, 765),) if name == "06-connection.png" else ()
+            build_tablet_art(
+                os.path.join(dest, name),
+                os.path.join(src_root, name),
+                theme,
+                lines,
+                sub,
+                size,
+                redactions,
+            )
 
     build_icon(os.path.join(os.path.dirname(out), "icon-512.png"))
     build_feature(os.path.join(os.path.dirname(out), "feature-graphic-1024x500.png"), os.path.join(shots, "home.png"))
