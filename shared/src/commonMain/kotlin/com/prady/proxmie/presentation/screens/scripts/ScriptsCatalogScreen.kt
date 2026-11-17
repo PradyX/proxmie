@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,11 +45,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -71,6 +75,7 @@ import com.prady.proxmie.presentation.components.CompanionPanel
 import com.prady.proxmie.presentation.components.ScriptIconBadge
 import com.prady.proxmie.presentation.theme.ControlShape
 import com.prady.proxmie.presentation.theme.ProxmieTheme
+import com.prady.proxmie.presentation.theme.homeDesign
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Instant
@@ -115,9 +120,13 @@ fun ScriptsCatalogContent(
     modifier: Modifier = Modifier,
 ) {
     val compact = LocalWindowWidthClass.current == WindowWidthClass.Compact
+    val design = homeDesign()
     val pageInset = if (compact) 20.dp else 36.dp
     val catalog = state.catalog
     val visible = state.visible
+    val filtered = state.query.isNotBlank() ||
+        state.category != null ||
+        state.target != null
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 1000.dp
@@ -149,7 +158,7 @@ fun ScriptsCatalogContent(
                     bottom = 36.dp,
                 ),
         ) {
-            ScriptsPageHeading(state = state, onRefresh = onRefresh)
+            ScriptsPageHeading(state = state, onRefresh = onRefresh, inline = wide)
 
             state.failure?.let { message ->
                 CatalogNotice(
@@ -192,33 +201,13 @@ fun ScriptsCatalogContent(
                 return@Column
             }
 
-            OutlinedTextField(
-                value = state.query,
-                onValueChange = onQuery,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 25.dp),
-                singleLine = true,
-                shape = RoundedCornerShape(8.dp),
-                label = { Text("Find an app or tool") },
-                leadingIcon = { SearchGlyph(MaterialTheme.colorScheme.onSurfaceVariant) },
-                trailingIcon = if (state.query.isNotEmpty()) {
-                    {
-                        IconButton(
-                            onClick = { onQuery("") },
-                            modifier = Modifier.semantics { contentDescription = "Clear search" },
-                        ) {
-                            Text("×", style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
-                } else {
-                    null
-                },
-            )
-
-            ScriptTargetFilters(
-                selected = state.target,
-                favoritesOnly = state.favoritesOnly,
+            CatalogToolbar(
+                state = state,
+                onQuery = onQuery,
+                onCategory = onCategory,
                 onTarget = onTarget,
                 onFavoritesOnly = onFavoritesOnly,
+                inline = wide,
             )
 
             if (!wide) {
@@ -246,9 +235,13 @@ fun ScriptsCatalogContent(
 
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "${visible.size} ${if (visible.size == 1) "script" else "scripts"}" +
-                            if (state.favoritesOnly) " in your favorites" else "",
-                        style = MaterialTheme.typography.titleSmall,
+                        buildString {
+                            append(visible.size)
+                            if (filtered) append(" of ${catalog.scripts.size}")
+                            append(if (visible.size == 1) " script" else " scripts")
+                            if (state.favoritesOnly) append(" in your favorites")
+                        },
+                        style = design.mono.copy(fontSize = 10.5.sp),
                         modifier = Modifier.padding(bottom = 12.dp),
                     )
 
@@ -418,43 +411,227 @@ private fun ScriptMasonry(
     }
 }
 
+/**
+ * The page heading and its single action. A wide window keeps the catalog's
+ * status and Refresh on the title band instead of stacking them beneath the
+ * subtitle, so the section opens on one line of hierarchy.
+ */
 @Composable
-private fun ScriptsPageHeading(state: ScriptsCatalogUiState, onRefresh: () -> Unit) {
-    Column(Modifier.padding(bottom = 21.dp)) {
-        Text("Community Scripts", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(18.dp))
-        Text(
-            "Find apps and tools for your homelab. Open an app to see its requirements and installation options.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(30.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedButton(
-                onClick = onRefresh,
-                enabled = !state.loading,
-                shape = ControlShape,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+private fun ScriptsPageHeading(
+    state: ScriptsCatalogUiState,
+    onRefresh: () -> Unit,
+    inline: Boolean,
+) {
+    val design = homeDesign()
+    val status = state.catalog?.let { catalog ->
+        "${catalog.scripts.size} scripts · checked ${catalogCheckedAt(catalog.fetchedAt)}"
+    }
+    val subtitle =
+        "Find apps and tools for your homelab. Open an app to see its requirements and installation options."
+    Column(Modifier.padding(bottom = 22.dp)) {
+        if (inline) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalAlignment = Alignment.Top,
             ) {
-                if (state.loading) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                } else {
-                    RefreshGlyph(MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f)) {
+                    Text("Community Scripts", style = MaterialTheme.typography.headlineMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Spacer(Modifier.width(8.dp))
-                Text(if (state.loading) "Refreshing" else "Refresh catalog")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    status?.let {
+                        Text(
+                            it,
+                            style = design.mono.copy(fontSize = 11.sp),
+                            color = design.inkMuted,
+                            maxLines = 1,
+                        )
+                    }
+                    RefreshCatalogButton(loading = state.loading, onRefresh = onRefresh)
+                }
             }
-            state.catalog?.let { catalog ->
-                Text(
-                    "${catalog.scripts.size} scripts · Checked ${catalogCheckedAt(catalog.fetchedAt)}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
+        } else {
+            Text("Community Scripts", style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(18.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RefreshCatalogButton(loading = state.loading, onRefresh = onRefresh)
+                status?.let {
+                    Text(
+                        it,
+                        style = design.mono.copy(fontSize = 11.sp),
+                        color = design.inkMuted,
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun RefreshCatalogButton(loading: Boolean, onRefresh: () -> Unit) {
+    OutlinedButton(
+        onClick = onRefresh,
+        enabled = !loading,
+        shape = ControlShape,
+        modifier = Modifier.height(36.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+    ) {
+        if (loading) {
+            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+        } else {
+            RefreshGlyph(MaterialTheme.colorScheme.primary)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            if (loading) "Refreshing" else "Refresh",
+            style = MaterialTheme.typography.labelMedium,
+        )
+    }
+}
+
+/**
+ * Search and target filters as one control band: a wide window puts them on a
+ * single row, so the filters no longer cost a second full-width row and a
+ * 36dp gap of their own.
+ */
+@Composable
+private fun CatalogToolbar(
+    state: ScriptsCatalogUiState,
+    onQuery: (String) -> Unit,
+    onCategory: (String?) -> Unit,
+    onTarget: (ScriptTarget?) -> Unit,
+    onFavoritesOnly: (Boolean) -> Unit,
+    inline: Boolean,
+) {
+    val filtersActive = state.query.isNotBlank() ||
+        state.category != null ||
+        state.target != null ||
+        state.favoritesOnly
+    val clear: (() -> Unit)? = if (filtersActive) {
+        {
+            onQuery("")
+            onCategory(null)
+            onTarget(null)
+            onFavoritesOnly(false)
+        }
+    } else {
+        null
+    }
+    Column(Modifier.padding(bottom = 24.dp)) {
+        if (inline) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CatalogSearchField(
+                    value = state.query,
+                    onValueChange = onQuery,
+                    modifier = Modifier.width(300.dp),
+                )
+                ScriptTargetFilters(
+                    selected = state.target,
+                    favoritesOnly = state.favoritesOnly,
+                    onTarget = onTarget,
+                    onFavoritesOnly = onFavoritesOnly,
+                    onClear = clear,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else {
+            CatalogSearchField(
+                value = state.query,
+                onValueChange = onQuery,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(12.dp))
+            ScriptTargetFilters(
+                selected = state.target,
+                favoritesOnly = state.favoritesOnly,
+                onTarget = onTarget,
+                onFavoritesOnly = onFavoritesOnly,
+                onClear = clear,
+            )
+        }
+    }
+}
+
+/** The catalog's search control, in the app's control shape and fill. */
+@Composable
+private fun CatalogSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val design = homeDesign()
+    val shape = RoundedCornerShape(if (design.isRack) 3.dp else 8.dp)
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier
+            .height(40.dp)
+            .clip(shape)
+            .background(design.tileMuted)
+            .border(1.dp, design.hairline, shape)
+            .semantics { contentDescription = "Find an app or tool" },
+        singleLine = true,
+        textStyle = design.body.copy(fontSize = 13.sp),
+        cursorBrush = SolidColor(design.signal),
+        decorationBox = { innerTextField ->
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SearchGlyph(design.inkMuted)
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f)) {
+                    if (value.isEmpty()) {
+                        Text(
+                            "Find an app or tool",
+                            style = design.body.copy(fontSize = 13.sp, color = design.inkMuted),
+                            maxLines = 1,
+                        )
+                    }
+                    innerTextField()
+                }
+                if (value.isNotEmpty()) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button) { onValueChange("") }
+                            .semantics { contentDescription = "Clear search" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "×",
+                            style = design.body.copy(fontSize = 15.sp),
+                            color = design.inkMuted,
+                        )
+                    }
+                }
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -464,9 +641,11 @@ private fun ScriptTargetFilters(
     favoritesOnly: Boolean,
     onTarget: (ScriptTarget?) -> Unit,
     onFavoritesOnly: (Boolean) -> Unit,
+    onClear: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 36.dp),
+        modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -490,11 +669,21 @@ private fun ScriptTargetFilters(
             onClick = { onFavoritesOnly(!favoritesOnly) },
             icon = CatalogChipIcon.Star,
         )
+        onClear?.let { clear ->
+            TextButton(
+                onClick = clear,
+                modifier = Modifier.height(34.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            ) {
+                Text("Clear", style = MaterialTheme.typography.labelMedium)
+            }
+        }
     }
 }
 
 private enum class CatalogChipIcon { Check, Star }
 
+/** One filter pill: filled with the accent when it is the active filter. */
 @Composable
 private fun CatalogFilterChip(
     label: String,
@@ -502,61 +691,52 @@ private fun CatalogFilterChip(
     onClick: () -> Unit,
     icon: CatalogChipIcon?,
 ) {
-    val shape = RoundedCornerShape(8.dp)
-    val checkColor = MaterialTheme.colorScheme.onSurface
+    val design = homeDesign()
+    val shape = design.controlShape
+    val fill = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    val ink = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else design.inkMuted
     Row(
         Modifier
-            .height(38.dp)
+            .height(34.dp)
             .clip(shape)
-            .background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer
-                else Color.Transparent,
-            )
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant,
-                shape,
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .background(fill)
+            .border(1.dp, if (selected) Color.Transparent else design.hairline, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (icon) {
             CatalogChipIcon.Check -> {
-                Canvas(Modifier.size(18.dp)) {
+                Canvas(Modifier.size(14.dp)) {
                     val stroke = 1.8.dp.toPx()
                     drawLine(
-                        checkColor,
+                        ink,
                         Offset(size.width * .18f, size.height * .52f),
                         Offset(size.width * .42f, size.height * .75f),
                         stroke,
                         StrokeCap.Round,
                     )
                     drawLine(
-                        checkColor,
+                        ink,
                         Offset(size.width * .42f, size.height * .75f),
                         Offset(size.width * .84f, size.height * .25f),
                         stroke,
                         StrokeCap.Round,
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(7.dp))
             }
             CatalogChipIcon.Star -> {
                 Text(
-                    "☆",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    if (selected) "★" else "☆",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = ink,
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
             }
             null -> Unit
         }
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Text(label, style = MaterialTheme.typography.labelMedium, color = ink)
     }
 }
 
