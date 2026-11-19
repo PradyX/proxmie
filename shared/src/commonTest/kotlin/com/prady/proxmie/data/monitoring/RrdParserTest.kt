@@ -69,7 +69,7 @@ class RrdParserTest {
             row(1_700_000_000, "cpu" to 0.1, "mem" to 1_500_000_000L, "maxmem" to 2_000_000_000L),
         )
 
-        val history = parser.history(payload, "pve1", 200, RrdTimeframe.day, READ_AT)
+        val history = parser.history(payload, "pve1", 200, RrdTimeframe.fifteenMinutes, READ_AT)
 
         assertEquals(200, history.guestId)
         assertEquals(0.75, history.series(RrdMetric.memory)?.latest)
@@ -121,7 +121,7 @@ class RrdParserTest {
             row(1_700_000_000, "cpu" to 0.4),
         )
 
-        val history = parser.history(payload, "pve1", null, RrdTimeframe.week, READ_AT)
+        val history = parser.history(payload, "pve1", null, RrdTimeframe.thirtyMinutes, READ_AT)
 
         assertEquals(1, history.reportedPoints)
         assertEquals(2, history.skippedPoints)

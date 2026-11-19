@@ -217,20 +217,9 @@ object DemoMode {
         timeframe: RrdTimeframe,
         now: Instant,
     ): RrdHistory {
-        val points = when (timeframe) {
-            RrdTimeframe.hour -> 60
-            RrdTimeframe.day -> 72
-            RrdTimeframe.week -> 84
-            RrdTimeframe.month -> 62
-            RrdTimeframe.year -> 60
-        }
-        val step = when (timeframe) {
-            RrdTimeframe.hour -> 60L
-            RrdTimeframe.day -> 1_200L
-            RrdTimeframe.week -> 7_200L
-            RrdTimeframe.month -> 43_200L
-            RrdTimeframe.year -> 525_600L
-        }
+        // One minute-spaced hour, like the server range every window reads;
+        // the panel keeps the tail its chosen window asks for.
+        val points = 60
         val seed = node.fold(guestId ?: 0L) { acc, ch -> acc * 31 + ch.code }
         val baseCpu = if (guestId == null) 0.16 else 0.09
         val baseMemory = if (guestId == null) 0.44 else 0.62

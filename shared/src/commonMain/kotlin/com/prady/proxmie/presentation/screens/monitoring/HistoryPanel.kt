@@ -49,7 +49,6 @@ import com.prady.proxmie.presentation.theme.homeDesign
 import kotlinx.coroutines.delay
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.Instant
 
 /**
  * The newest reading from the guest page's two-second read. It is an
@@ -82,7 +81,6 @@ fun RrdHistoryPanel(
     val design = homeDesign()
     GuestDetailPanel(
         title = "History",
-        meta = historyMeta(state),
         modifier = modifier,
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -97,26 +95,6 @@ fun RrdHistoryPanel(
                         onClick = { onSelectTimeframe(timeframe) },
                     )
                 }
-            }
-            Text(
-                "Server-recorded ${state.timeframe.description}. A gap is a sample the " +
-                    "server did not report; it is never drawn as zero.",
-                style = design.body.copy(
-                    fontSize = 11.sp,
-                    lineHeight = 14.5.sp,
-                    color = design.inkMuted,
-                ),
-            )
-            if (live != null) {
-                Text(
-                    "CPU and memory end on the two-second live read, marked with a " +
-                        "ring; the line behind it is server RRD.",
-                    style = design.body.copy(
-                        fontSize = 11.sp,
-                        lineHeight = 14.5.sp,
-                        color = design.inkMuted,
-                    ),
-                )
             }
             state.failure?.let { message ->
                 Text(
@@ -178,19 +156,6 @@ fun HistoryAutoRefresh(onRefresh: () -> Unit, target: Any?) {
             onRefresh()
         }
     }
-}
-
-/** The panel's own line: what is charted and when it was last read. */
-private fun historyMeta(state: HistoryUiState): String {
-    val readAt = state.readAt ?: return "Server RRD"
-    return "Server RRD · ${readStamp(readAt)} UTC"
-}
-
-/** `HH:MM:SS` of a read, so a two-second cadence is visible on screen. */
-private fun readStamp(instant: Instant): String {
-    val text = instant.toString()
-    val start = text.indexOf('T')
-    return if (start < 0) text else text.substring(start + 1).take(8)
 }
 
 private fun historyFooter(state: HistoryUiState, history: RrdHistory): String? {

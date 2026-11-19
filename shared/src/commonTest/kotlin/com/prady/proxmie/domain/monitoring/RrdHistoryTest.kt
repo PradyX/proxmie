@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 private val NOW = Instant.parse("2026-11-19T10:00:00Z")
@@ -20,6 +21,40 @@ private fun Instant.plusSeconds(seconds: Long): Instant =
     Instant.fromEpochMilliseconds(toEpochMilliseconds() + seconds * 1000)
 
 class RrdHistoryTest {
+
+    private fun hourOfSamples(times: List<Instant>, value: (Int) -> Double?) = RrdHistory(
+        node = "pve1",
+        guestId = null,
+        timeframe = RrdTimeframe.hour,
+        readAt = NOW,
+        series = listOf(
+            RrdSeries(
+                metric = RrdMetric.cpu,
+                points = times.mapIndexed { index, time -> RrdPoint(time, value(index)) },
+            ),
+        ),
+    )
+
+    @Test
+    fun aWindowKeepsOnlyItsOwnTailOfServerSamples() {
+        val hour = hourOfSamples((1..60).map { NOW.plusSeconds(it * 60L) }) { it / 100.0 }
+
+        val five = hour.windowed(5.minutes).series(RrdMetric.cpu)!!
+
+        assertEquals(6, five.points.size, "a five-minute window keeps both of its ends")
+        assertEquals(0.59, five.latest)
+        assertEquals(60, hour.windowed(60.minutes).series(RrdMetric.cpu)!!.points.size)
+    }
+
+    @Test
+    fun aWindowEndsAtTheNewestSampleNotAtTheClock() {
+        val lagging = hourOfSamples((1..10).map { NOW.plusSeconds(it * 60L) }) { it / 100.0 }
+
+        val five = lagging.windowed(5.minutes).series(RrdMetric.cpu)!!
+
+        assertEquals(6, five.points.size, "a lagging server shifts the slice, it does not empty it")
+        assertEquals(0.09, five.latest)
+    }
 
     @Test
     fun runsSplitTheLineWhereTheServerLeftAGap() {

@@ -151,7 +151,7 @@ class HistoryRepositoryTest {
                 token = DemoMode.session(),
                 certificate = DemoMode.certificate(READ_AT),
                 node = "pve-demo",
-                timeframe = RrdTimeframe.day,
+                timeframe = RrdTimeframe.fifteenMinutes,
                 force = false,
             ),
         ).data
@@ -225,15 +225,20 @@ class HistoryRepositoryTest {
     }
 
     @Test
-    fun cacheKeysSeparateEveryTargetAndRange() {
+    fun cacheKeysSeparateTargetsAndShareOneServerRange() {
         val nodeHour = HistoryRepository.cacheKey("c", "pve1", null, RrdTimeframe.hour)
-        val nodeDay = HistoryRepository.cacheKey("c", "pve1", null, RrdTimeframe.day)
+        val nodeFive = HistoryRepository.cacheKey("c", "pve1", null, RrdTimeframe.fiveMinutes)
         val guestHour = HistoryRepository.cacheKey("c", "pve1", 200, RrdTimeframe.hour)
 
         assertEquals(
-            setOf(nodeHour, nodeDay, guestHour).size,
-            3,
-            "a range can never be served for another target or timeframe",
+            nodeHour,
+            nodeFive,
+            "every window reads the same hour range, so one read serves all of them",
+        )
+        assertEquals(
+            setOf(nodeHour, guestHour).size,
+            2,
+            "a guest range is never served for a node",
         )
     }
 }

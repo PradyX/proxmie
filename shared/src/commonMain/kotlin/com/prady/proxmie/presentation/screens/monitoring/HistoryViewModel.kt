@@ -7,6 +7,7 @@ import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.monitoring.HistorySource
 import com.prady.proxmie.domain.monitoring.RrdHistory
 import com.prady.proxmie.domain.monitoring.RrdTimeframe
+import com.prady.proxmie.domain.monitoring.windowed
 import com.prady.proxmie.domain.operations.GuestTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -31,7 +32,7 @@ sealed interface HistoryTarget {
 
 data class HistoryUiState(
     val target: HistoryTarget? = null,
-    val timeframe: RrdTimeframe = RrdTimeframe.hour,
+    val timeframe: RrdTimeframe = RrdTimeframe.fiveMinutes,
     val history: RrdHistory? = null,
     val loading: Boolean = false,
     val failure: String? = null,
@@ -155,7 +156,7 @@ class HistoryViewModel(
                 when (result) {
                     is Result.Success -> _state.update {
                         it.copy(
-                            history = result.data.history,
+                            history = result.data.history.windowed(current.timeframe.window),
                             loading = false,
                             failure = null,
                             stale = result.data.stale,

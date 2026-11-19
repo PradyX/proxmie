@@ -4,19 +4,26 @@ import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToLong
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /**
- * The ranges Proxmox exposes on `/rrddata`. The wire value is the only thing
- * sent; labels stay in the domain so the chart never invents a range the
- * server did not offer.
+ * The windows the history panel offers. Proxmox's finest server range is
+ * `hour`, at one sample a minute, so every window reads that same range and
+ * shows its own tail of it; the wire value is the only thing sent, and no
+ * window pretends the server recorded more than it did.
  */
-enum class RrdTimeframe(val api: String, val chipLabel: String, val description: String) {
-    hour("hour", "1h", "last hour"),
-    day("day", "24h", "last day"),
-    week("week", "7d", "last week"),
-    month("month", "30d", "last month"),
-    year("year", "1y", "last year"),
+enum class RrdTimeframe(
+    val api: String,
+    val chipLabel: String,
+    val description: String,
+    val window: Duration,
+) {
+    fiveMinutes("hour", "5m", "last 5 minutes", 5.minutes),
+    fifteenMinutes("hour", "15m", "last 15 minutes", 15.minutes),
+    thirtyMinutes("hour", "30m", "last 30 minutes", 30.minutes),
+    hour("hour", "1h", "last hour", 60.minutes),
 }
 
 enum class RrdUnit {
@@ -96,6 +103,22 @@ data class RrdHistory(
     val hasData: Boolean get() = series.any { it.hasData }
 
     fun series(metric: RrdMetric): RrdSeries? = series.firstOrNull { it.metric == metric }
+}
+
+/**
+ * The tail of a range: a five-minute chart shows the last five minutes of the
+ * samples the server returned, cut from the front and never re-sampled. The
+ * window ends at the newest sample, so a lagging server shifts the slice
+ * instead of emptying it.
+ */
+fun RrdHistory.windowed(window: Duration): RrdHistory {
+    val newest = series.flatMap { it.points }.maxOfOrNull { it.time } ?: return this
+    val cutoff = newest - window
+    return copy(
+        series = series.map { chartSeries ->
+            chartSeries.copy(points = chartSeries.points.filter { it.time >= cutoff })
+        },
+    )
 }
 
 /**
