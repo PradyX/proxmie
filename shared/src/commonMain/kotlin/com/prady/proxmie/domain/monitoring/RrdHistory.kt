@@ -99,14 +99,39 @@ data class RrdHistory(
 }
 
 /**
- * Top of the vertical scale. Percentages are always 100% so two ranges can be
- * compared honestly; rates round up to a readable 1/2/5 step.
+ * The smallest fraction axis. A guest running at 0.1% would otherwise be a
+ * flat line on the baseline; this floor still leaves room for its movement.
+ */
+private const val MINIMUM_FRACTION_AXIS = 0.002
+
+/**
+ * Top of the vertical scale. Percentages scale to their own peak so an idle
+ * guest is not a flat line, but never below [MINIMUM_FRACTION_AXIS] and never
+ * above a full 100%; rates round up to a readable 1/2/5 step. The chart always
+ * prints this maximum next to the lines, so a scaled chart cannot pretend a
+ * small number is a big one.
  */
 fun rrdAxisMaximum(series: List<RrdSeries>): Double {
     val values = series.flatMap { s -> s.points.mapNotNull { it.value } }
     val peak = values.maxOrNull() ?: return 1.0
-    if (series.isNotEmpty() && series.all { it.metric.unit == RrdUnit.fraction }) return 1.0
+    if (series.isNotEmpty() && series.all { it.metric.unit == RrdUnit.fraction }) {
+        // A guest reporting 0% is still a fraction series: floor its peak too, so
+        // the line is not pinned to the baseline of a 100% axis.
+        val target = (peak * 1.15).coerceAtLeast(MINIMUM_FRACTION_AXIS)
+        return niceMaximum(target).coerceIn(MINIMUM_FRACTION_AXIS, 1.0)
+    }
     return niceMaximum(peak)
+}
+
+/** The axis maximum in the metric's own unit, e.g. `0.2%` or `2.0 MiB/s`. */
+fun formatRrdAxis(maximum: Double, unit: RrdUnit): String = when (unit) {
+    RrdUnit.fraction -> {
+        val percent = maximum * 100
+        val digits = if (percent >= 10.0 || percent % 1.0 == 0.0) 0 else 1
+        "${decimal(percent, digits)}%"
+    }
+
+    RrdUnit.bytesPerSecond -> "${byteRate(maximum)}/s"
 }
 
 fun niceMaximum(raw: Double): Double {

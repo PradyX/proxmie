@@ -38,6 +38,7 @@ import com.prady.proxmie.domain.monitoring.RrdHistory
 import com.prady.proxmie.domain.monitoring.RrdMetric
 import com.prady.proxmie.domain.monitoring.RrdSeries
 import com.prady.proxmie.domain.monitoring.RrdTimeframe
+import com.prady.proxmie.domain.monitoring.formatRrdAxis
 import com.prady.proxmie.domain.monitoring.formatRrdValue
 import com.prady.proxmie.domain.monitoring.reportedRuns
 import com.prady.proxmie.domain.monitoring.rrdAxisMaximum
@@ -199,7 +200,12 @@ private fun RrdChart(group: ChartGroup, history: RrdHistory) {
                 maxLines = 1,
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Text(
+            "0 – ${formatRrdAxis(axis, series.first().metric.unit)}",
+            style = design.unit.copy(fontSize = 9.sp, color = design.inkMuted),
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(4.dp))
         Canvas(
             Modifier
                 .fillMaxWidth()

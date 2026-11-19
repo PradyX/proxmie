@@ -51,10 +51,28 @@ class RrdHistoryTest {
     }
 
     @Test
-    fun fractionsUseAFixedHundredPercentScale() {
-        val series = listOf(series(RrdMetric.cpu, 0.1, 0.42))
+    fun fractionsScaleToTheirOwnPeak() {
+        assertEquals(0.5, rrdAxisMaximum(listOf(series(RrdMetric.cpu, 0.1, 0.42))))
+        assertEquals(0.05, rrdAxisMaximum(listOf(series(RrdMetric.memory, 0.024))))
+    }
 
-        assertEquals(1.0, rrdAxisMaximum(series))
+    @Test
+    fun anIdleFractionKeepsAReadableFloor() {
+        assertEquals(0.002, rrdAxisMaximum(listOf(series(RrdMetric.cpu, 0.0004, 0.0005))))
+        assertEquals(0.002, rrdAxisMaximum(listOf(series(RrdMetric.cpu, 0.0))))
+    }
+
+    @Test
+    fun aBusyFractionNeverScalesPastOneHundredPercent() {
+        assertEquals(1.0, rrdAxisMaximum(listOf(series(RrdMetric.cpu, 0.97))))
+    }
+
+    @Test
+    fun theAxisIsLabelledInItsOwnUnit() {
+        assertEquals("0.2%", formatRrdAxis(0.002, RrdUnit.fraction))
+        assertEquals("5%", formatRrdAxis(0.05, RrdUnit.fraction))
+        assertEquals("100%", formatRrdAxis(1.0, RrdUnit.fraction))
+        assertEquals("1.9 MiB/s", formatRrdAxis(2_000_000.0, RrdUnit.bytesPerSecond))
     }
 
     @Test

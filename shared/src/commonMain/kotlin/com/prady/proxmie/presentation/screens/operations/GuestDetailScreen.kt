@@ -31,6 +31,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -214,6 +215,8 @@ fun GuestDetailScreen(
         onTogglePin = { pinsViewModel.toggle(guest.connectionId, guest.routeId) },
         fresh = inventory.fresh,
         live = guestLive.live && guestLive.targetKey == guestTarget.key,
+        liveFailure = guestLive.failure.takeIf { guestLive.targetKey == guestTarget.key },
+        liveReadAt = guestLive.readAt.takeIf { guestLive.targetKey == guestTarget.key },
         hasPower = GuestActionRules.powerGranted(liveState.verification, guest.id),
         onAction = { actionsViewModel.requestAction(shownGuest, it, inventory.fresh) },
         onConfirm = actionsViewModel::confirm,
@@ -251,6 +254,9 @@ fun GuestDetailContent(
     actions: GuestActionsUiState,
     activity: GuestActivityUiState = GuestActivityUiState(),
     live: Boolean = false,
+    /** Set once the two-second read stops answering; the page must say so. */
+    liveFailure: String? = null,
+    liveReadAt: Instant? = null,
     history: HistoryUiState = HistoryUiState(),
     onSelectHistoryTimeframe: (RrdTimeframe) -> Unit = {},
     onRetryHistory: () -> Unit = {},
@@ -326,7 +332,13 @@ fun GuestDetailContent(
                 )
             }
             Spacer(Modifier.height(if (wide) 20.dp else 14.dp))
-            UsagePanel(guest = guest, checkedAt = checkedAt, live = live)
+            UsagePanel(
+                guest = guest,
+                checkedAt = checkedAt,
+                live = live,
+                liveFailure = liveFailure,
+                liveReadAt = liveReadAt,
+            )
             Spacer(Modifier.height(12.dp))
             RrdHistoryPanel(
                 state = history,
@@ -743,7 +755,13 @@ private fun GuestHeaderActions(
 }
 
 @Composable
-private fun UsagePanel(guest: LiveGuest, checkedAt: Instant?, live: Boolean = false) {
+private fun UsagePanel(
+    guest: LiveGuest,
+    checkedAt: Instant?,
+    live: Boolean = false,
+    liveFailure: String? = null,
+    liveReadAt: Instant? = null,
+) {
     val design = homeDesign()
     val metrics = guest.metrics
     val cpus = metrics.cpus
@@ -761,9 +779,28 @@ private fun UsagePanel(guest: LiveGuest, checkedAt: Instant?, live: Boolean = fa
         meta = when {
             design.isRack -> null
             live -> "Live · 2 s"
+            liveFailure != null -> "Live stopped"
             else -> checkedAt?.let { "Read ${clock(it)}" }
         },
     ) {
+        // A frozen page must never pass for a live one: the stopped read says so
+        // in both themes, including the one whose header has no meta slot.
+        if (liveFailure != null) {
+            Text(
+                buildString {
+                    append("The 2-second live read stopped")
+                    liveReadAt?.let { append(" at ${clock(it)} UTC") }
+                    append("; the numbers below are not updating. ")
+                    append(liveFailure)
+                },
+                style = design.body.copy(
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    color = MaterialTheme.colorScheme.error,
+                ),
+            )
+            Spacer(Modifier.height(12.dp))
+        }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val two = maxWidth >= 330.dp
             val cellPadding = if (two) 14.dp else 0.dp
