@@ -5,7 +5,9 @@ import com.prady.proxmie.data.connections.ProxmoxTransport
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.console.ConsoleMode
 import com.prady.proxmie.domain.console.ConsoleSession
+import com.prady.proxmie.domain.console.SpiceTicket
 import com.prady.proxmie.domain.console.parseConsoleSession
+import com.prady.proxmie.domain.console.parseSpiceTicket
 import com.prady.proxmie.domain.connections.CertificateDetails
 import com.prady.proxmie.domain.connections.RequestAuthentication
 import com.prady.proxmie.domain.operations.GuestTarget
@@ -36,6 +38,21 @@ class ConsoleRepository(
         }
         val raw = transport.consoleTicket(address, token, certificate, target, mode)
         return parseConsoleSession(raw, target, mode, now())
+    }
+
+    /**
+     * One VM's SPICE endpoint. A container is refused before the request, and
+     * the password stays inside the returned ticket.
+     */
+    suspend fun spiceTicket(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        proxyOrigin: String,
+    ): SpiceTicket {
+        val raw = transport.spiceProxy(address, token, certificate, target, proxyOrigin)
+        return parseSpiceTicket(raw, target, now())
     }
 
     /** A node shell, which a Community Scripts install runs inside. */

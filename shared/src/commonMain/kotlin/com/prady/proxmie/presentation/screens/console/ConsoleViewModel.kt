@@ -10,6 +10,7 @@ import com.prady.proxmie.data.console.ConsoleSocketFailure
 import com.prady.proxmie.data.console.ConsoleSocketRequest
 import com.prady.proxmie.data.console.RfbClient
 import com.prady.proxmie.data.connections.LiveConnectionController
+import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.console.ConsoleFraming
 import com.prady.proxmie.domain.console.ConsoleMode
@@ -93,6 +94,23 @@ data class RfbDisplay(
     val height: Int,
 )
 
+/** What the SPICE endpoint check has learned for this VM. */
+enum class SpicePhase { idle, checking, ready, failed }
+
+/**
+ * The VM's SPICE endpoint, as the server reports it. The ticket password is
+ * deliberately not part of this state: it never reaches the screen.
+ */
+data class SpiceUiState(
+    val phase: SpicePhase = SpicePhase.idle,
+    val endpoint: String? = null,
+    val tls: Boolean = false,
+    val subject: String? = null,
+    val failure: String? = null,
+) {
+    val canCheck: Boolean get() = phase == SpicePhase.idle || phase == SpicePhase.failed
+}
+
 /**
  * Owns exactly one short-lived console session. It never polls, never keeps a
  * transcript after close, never persists a ticket and never replays input.
@@ -114,6 +132,9 @@ class ConsoleViewModel(
 
     private val _display = MutableStateFlow<RfbDisplay?>(null)
     val display: StateFlow<RfbDisplay?> = _display.asStateFlow()
+
+    private val _spice = MutableStateFlow(SpiceUiState())
+    val spice: StateFlow<SpiceUiState> = _spice.asStateFlow()
 
     private var guest: LiveGuest? = null
     private var fresh = false
@@ -158,6 +179,8 @@ class ConsoleViewModel(
 
     /** Called by the screen whenever the guest or inventory freshness changes. */
     fun sync(guest: LiveGuest?, fresh: Boolean) {
+        // An endpoint belongs to one guest; moving to another drops it.
+        if (this.guest?.key != guest?.key) _spice.value = SpiceUiState()
         this.guest = guest
         this.fresh = fresh
         _state.update {
@@ -167,6 +190,73 @@ class ConsoleViewModel(
             )
         }
         recompute()
+    }
+
+    /**
+     * Asks the server for this VM's SPICE endpoint. The answer is validated and
+     * kept only as host:port plus its TLS subject: the embedded SPICE display is
+     * not built yet, so nothing dials it and nothing is handed to another app.
+     */
+    fun checkSpice() {
+        if (!_spice.value.canCheck) return
+        val guest = guest ?: return
+        if (guest.kind != GuestKind.vm) return
+        val liveState = live.state.value
+        val verification = liveState.verification ?: return
+        val token = live.activeSession ?: return
+        val certificate = live.activeCertificate ?: return
+        if (_state.value.blockedReason != null) return
+        _spice.value = SpiceUiState(phase = SpicePhase.checking)
+        viewModelScope.launch {
+            try {
+                val ticket = withTimeout(CONNECT_TIMEOUT) {
+                    console.spiceTicket(
+                        ServerAddress.parse(verification.activeUrl),
+                        token,
+                        certificate,
+                        GuestTarget.fromGuest(guest),
+                        verification.activeUrl,
+                    )
+                }
+                _spice.value = SpiceUiState(
+                    phase = SpicePhase.ready,
+                    endpoint = ticket.endpoint,
+                    tls = ticket.tls,
+                    subject = ticket.hostSubject,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                _spice.value = SpiceUiState(
+                    phase = SpicePhase.failed,
+                    failure = spiceFailure(failure),
+                )
+            }
+        }
+    }
+
+    /**
+     * A refusal by the server is worth naming: Proxmox answers 500 for a VM
+     * without a SPICE-compatible display, and that is the usual reason here.
+     */
+    private fun spiceFailure(failure: Exception): String {
+        val status = (failure as? ConnectionFailure)?.httpStatus
+        if (status == 500) {
+            // Proxmox answers 500 when the running VM exposes no SPICE display.
+            return "The server has no SPICE display for this VM. Proxmox refuses SPICE unless " +
+                "the VM runs with a SPICE-compatible display (qxl or virtio)."
+        }
+        if (status != null) {
+            return "The server refused the SPICE request (HTTP $status)."
+        }
+        return (failure as? ConnectionFailure)?.message
+            ?: failure.message
+            ?: "The server did not return a SPICE endpoint."
+    }
+
+    /** Drops the endpoint this screen asked for. */
+    fun clearSpice() {
+        _spice.value = SpiceUiState()
     }
 
     private fun recompute() {

@@ -62,6 +62,7 @@ fun ConsoleScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val output by viewModel.output.collectAsStateWithLifecycle()
     val display by viewModel.display.collectAsStateWithLifecycle()
+    val spice by viewModel.spice.collectAsStateWithLifecycle()
     val guest = inventory.snapshot?.guests?.firstOrNull { it.key == guestKey }
 
     LaunchedEffect(guest, inventory.fresh) {
@@ -100,6 +101,9 @@ fun ConsoleScreen(
             state = state,
             output = output,
             display = display,
+            spice = spice,
+            onCheckSpice = viewModel::checkSpice,
+            onClearSpice = viewModel::clearSpice,
             onOpen = { viewModel.open(guest) },
             onClose = viewModel::close,
             onSend = viewModel::sendText,
@@ -121,6 +125,9 @@ fun ConsoleContent(
     state: ConsoleUiState,
     output: ConsoleOutput,
     display: RfbDisplay?,
+    spice: SpiceUiState = SpiceUiState(),
+    onCheckSpice: () -> Unit = {},
+    onClearSpice: () -> Unit = {},
     onOpen: () -> Unit,
     onClose: () -> Unit,
     onSend: (String) -> Boolean,
@@ -233,6 +240,15 @@ fun ConsoleContent(
         }
     }
 
+    if (guest.kind == GuestKind.vm) {
+        SpiceCard(
+            spice = spice,
+            enabled = state.blockedReason == null,
+            onCheck = onCheckSpice,
+            onClear = onClearSpice,
+        )
+    }
+
     if (pasteOpen) {
         PasteDialog(
             graphical = false,
@@ -329,6 +345,77 @@ private fun PasteDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
+}
+
+/**
+ * The VM's SPICE endpoint. Proxmie asks the server and reports exactly what it
+ * would dial; the embedded SPICE renderer is a later phase, so nothing is
+ * connected here and nothing is handed to an external viewer.
+ */
+@Composable
+private fun SpiceCard(
+    spice: SpiceUiState,
+    enabled: Boolean,
+    onCheck: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "SPICE",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                when (spice.phase) {
+                    SpicePhase.checking ->
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    SpicePhase.ready -> Text(
+                        if (spice.tls) "TLS" else "plain",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    else -> Unit
+                }
+            }
+            Text(
+                when (spice.phase) {
+                    SpicePhase.idle ->
+                        "Ask the server for this VM's SPICE endpoint. Proxmie validates the " +
+                            "answer; embedded SPICE rendering is not built yet, so the endpoint is " +
+                            "reported and dropped, never handed to another app."
+
+                    SpicePhase.checking -> "Asking the server for the endpoint…"
+
+                    SpicePhase.ready ->
+                        "The server offers SPICE at ${spice.endpoint}" +
+                            (spice.subject?.let { " for subject $it." } ?: ".") +
+                            " Embedded rendering is not built yet: this screen connects nothing " +
+                            "and opens no other app."
+
+                    SpicePhase.failed ->
+                        spice.failure ?: "The server did not return a SPICE endpoint."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (spice.phase == SpicePhase.failed) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onCheck, enabled = enabled && spice.canCheck) {
+                    Text(if (spice.phase == SpicePhase.failed) "Try again" else "Check SPICE")
+                }
+                if (spice.phase == SpicePhase.ready || spice.phase == SpicePhase.failed) {
+                    TextButton(onClick = onClear) { Text("Clear") }
+                }
+            }
+        }
+    }
 }
 
 @FormFactorPreviews

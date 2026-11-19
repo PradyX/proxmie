@@ -360,6 +360,18 @@ interface ProxmoxTransport {
         mode: ConsoleMode,
     ): Any?
 
+    /**
+     * Asks for one VM's SPICE endpoint (`spiceproxy`), which carries the host,
+     * port, host-subject and a per-ticket password. A container has none.
+     */
+    suspend fun spiceProxy(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        proxyOrigin: String,
+    ): Any?
+
     /** Issues a node shell ticket, which a Community Scripts install runs in. */
     suspend fun nodeShellTicket(
         address: ServerAddress,

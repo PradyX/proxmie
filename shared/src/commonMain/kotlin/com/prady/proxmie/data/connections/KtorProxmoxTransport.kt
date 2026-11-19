@@ -800,6 +800,34 @@ class KtorProxmoxTransport(
         return request(address, token, certificate, listOf(path), method = "POST", body = emptyMap())[path]
     }
 
+    override suspend fun spiceProxy(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        proxyOrigin: String,
+    ): Any? {
+        // SPICE is a VM display; asking for a container would only be refused.
+        if (!target.valid || target.kind != com.prady.proxmie.domain.companion.GuestKind.vm) {
+            throw ConnectionFailure(
+                ConnectionProblem.unsupported,
+                "SPICE is a VM's own display; an LXC container has a terminal console instead.",
+            )
+        }
+        val path = "${target.apiPath}/spiceproxy"
+        // `proxy` is a bare host name, not a URL: the GUI sends the page's own
+        // hostname, and Proxmox rejects a scheme or port with HTTP 400.
+        val proxy = plainHostOf(proxyOrigin)
+        return request(
+            address,
+            token,
+            certificate,
+            listOf(path),
+            method = "POST",
+            body = proxy?.let { mapOf("proxy" to it) } ?: emptyMap(),
+        )[path]
+    }
+
     override suspend fun nodeShellTicket(
         address: ServerAddress,
         token: RequestAuthentication,

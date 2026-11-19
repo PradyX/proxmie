@@ -706,6 +706,23 @@ class FakeProxmoxTransport(
         return consolePayload
     }
 
+    var spiceProxyPayload: Any? = null
+    var spiceProxyCalls = 0
+    val spiceProxyOrigins = mutableListOf<String>()
+
+    override suspend fun spiceProxy(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+        proxyOrigin: String,
+    ): Any? {
+        spiceProxyCalls++
+        spiceProxyOrigins += proxyOrigin
+        guard()
+        return spiceProxyPayload
+    }
+
     override suspend fun nodeShellTicket(
         address: ServerAddress,
         token: RequestAuthentication,
