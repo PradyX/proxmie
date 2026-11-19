@@ -1332,17 +1332,12 @@ internal fun GuestDetailPanel(
     } else {
         PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 18.dp)
     }
+    // No outline: `copy(alpha = .7f)` on the hairline used to turn its 8% ink
+    // into a 70% black frame around every card on this page.
     Column(
         modifier
             .clip(shape)
             .background(design.tile)
-            .then(
-                if (design.isRack) {
-                    Modifier
-                } else {
-                    Modifier.border(1.dp, design.hairline.copy(alpha = .7f), shape)
-                },
-            )
             .padding(padding),
     ) {
         if (title != null || meta != null) {
