@@ -116,6 +116,7 @@ fun GuestDetailScreen(
     backupJobsViewModel: BackupJobsViewModel = koinViewModel(),
     activityViewModel: GuestActivityViewModel = koinViewModel(),
     historyViewModel: HistoryViewModel = koinViewModel(),
+    guestLiveViewModel: GuestLiveViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
 ) {
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
@@ -126,6 +127,7 @@ fun GuestDetailScreen(
     val jobs by backupJobsViewModel.state.collectAsStateWithLifecycle()
     val activity by activityViewModel.state.collectAsStateWithLifecycle()
     val history by historyViewModel.state.collectAsStateWithLifecycle()
+    val guestLive by guestLiveViewModel.state.collectAsStateWithLifecycle()
     var backupsOpen by remember { mutableStateOf(false) }
     var configurationOpen by remember { mutableStateOf(false) }
 
@@ -140,6 +142,15 @@ fun GuestDetailScreen(
             activityViewModel.load(it.node, it.id, it.name)
             historyViewModel.showGuest(GuestTarget.fromGuest(it), it.name)
         }
+    }
+    // The details page is the one place that polls: two seconds, one guest.
+    // Starting keys on the guest; stopping keys on the page itself, so a
+    // recomposition that swaps the target cannot cancel the new loop.
+    LaunchedEffect(guest?.key) {
+        guest?.let { guestLiveViewModel.start(GuestTarget.fromGuest(it)) }
+    }
+    DisposableEffect(Unit) {
+        onDispose { guestLiveViewModel.stop() }
     }
     LaunchedEffect(guest?.connectionId) {
         pinsViewModel.bind(guest?.connectionId)
@@ -176,11 +187,20 @@ fun GuestDetailScreen(
     }
 
     val snapshot = inventory.snapshot
+    // GuestTarget keys include the kind segment; LiveGuest keys use a dash, so
+    // the comparison goes through the same target the poller was started with.
+    val guestTarget = GuestTarget.fromGuest(guest)
+    val liveMetrics = guestLive.metrics
+    val shownGuest = if (guestLive.targetKey == guestTarget.key && liveMetrics != null) {
+        guest.copy(metrics = liveMetrics, status = guestLive.status ?: guest.status)
+    } else {
+        guest
+    }
     GuestDetailContent(
-        guest = guest,
+        guest = shownGuest,
         actions = actions,
         activity = activity,
-        checkedAt = snapshot?.checkedAt,
+        checkedAt = guestLive.readAt ?: snapshot?.checkedAt,
         node = snapshot?.nodes?.firstOrNull { it.name == guest.node },
         guestCount = snapshot?.guests?.count { it.node == guest.node } ?: 0,
         onBack = onBack,
@@ -193,8 +213,9 @@ fun GuestDetailScreen(
         pinned = guest.key in pins.pins,
         onTogglePin = { pinsViewModel.toggle(guest.connectionId, guest.routeId) },
         fresh = inventory.fresh,
+        live = guestLive.live && guestLive.targetKey == guestTarget.key,
         hasPower = GuestActionRules.powerGranted(liveState.verification, guest.id),
-        onAction = { actionsViewModel.requestAction(guest, it, inventory.fresh) },
+        onAction = { actionsViewModel.requestAction(shownGuest, it, inventory.fresh) },
         onConfirm = actionsViewModel::confirm,
         onDismissPreparation = actionsViewModel::dismissPreparation,
         onDismissReceipt = actionsViewModel::dismissReceipt,
@@ -229,6 +250,7 @@ fun GuestDetailContent(
     guest: LiveGuest,
     actions: GuestActionsUiState,
     activity: GuestActivityUiState = GuestActivityUiState(),
+    live: Boolean = false,
     history: HistoryUiState = HistoryUiState(),
     onSelectHistoryTimeframe: (RrdTimeframe) -> Unit = {},
     onRetryHistory: () -> Unit = {},
@@ -304,7 +326,7 @@ fun GuestDetailContent(
                 )
             }
             Spacer(Modifier.height(if (wide) 20.dp else 14.dp))
-            UsagePanel(guest = guest, checkedAt = checkedAt)
+            UsagePanel(guest = guest, checkedAt = checkedAt, live = live)
             Spacer(Modifier.height(12.dp))
             RrdHistoryPanel(
                 state = history,
@@ -721,7 +743,7 @@ private fun GuestHeaderActions(
 }
 
 @Composable
-private fun UsagePanel(guest: LiveGuest, checkedAt: Instant?) {
+private fun UsagePanel(guest: LiveGuest, checkedAt: Instant?, live: Boolean = false) {
     val design = homeDesign()
     val metrics = guest.metrics
     val cpus = metrics.cpus
@@ -736,7 +758,11 @@ private fun UsagePanel(guest: LiveGuest, checkedAt: Instant?) {
     }
     GuestDetailPanel(
         title = if (design.isRack) null else "Usage",
-        meta = if (design.isRack) null else checkedAt?.let { "Read ${clock(it)}" },
+        meta = when {
+            design.isRack -> null
+            live -> "Live · 2 s"
+            else -> checkedAt?.let { "Read ${clock(it)}" }
+        },
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val two = maxWidth >= 330.dp

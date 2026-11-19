@@ -571,6 +571,19 @@ class KtorProxmoxTransport(
         return request(address, token, certificate, listOf(path))[path]
     }
 
+    override suspend fun guestStatus(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+    ): Any? {
+        if (!target.valid) {
+            throw ConnectionFailure(ConnectionProblem.address, "Select a valid guest.")
+        }
+        val path = "nodes/${requireNode(target.node)}/${target.apiKind}/${target.id}/status/current"
+        return request(address, token, certificate, listOf(path))[path]
+    }
+
     override suspend fun guestSnapshots(
         address: ServerAddress,
         token: RequestAuthentication,

@@ -7,6 +7,7 @@ import com.prady.proxmie.domain.connections.ApiToken
 import com.prady.proxmie.domain.connections.CertificateDetails
 import com.prady.proxmie.domain.connections.ConnectionVerification
 import com.prady.proxmie.domain.connections.SavedConnection
+import com.prady.proxmie.domain.inventory.GuestLiveStatus
 import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.inventory.LiveInventory
@@ -19,6 +20,7 @@ import com.prady.proxmie.domain.monitoring.RrdMetric
 import com.prady.proxmie.domain.monitoring.RrdPoint
 import com.prady.proxmie.domain.monitoring.RrdSeries
 import com.prady.proxmie.domain.monitoring.RrdTimeframe
+import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.domain.storage.StorageStatus
 import com.prady.proxmie.domain.storage.StorageTarget
@@ -267,6 +269,34 @@ object DemoMode {
                 series(RrdMetric.diskRead) { rate(it, 0.4 * mib, 0.5 * mib, 6.0, 2.1) },
                 series(RrdMetric.diskWrite) { rate(it, 0.7 * mib, 0.6 * mib, 6.0, 0.6) },
             ),
+        )
+    }
+
+    /**
+     * The two-second detail read for the demo cluster. Values wobble slightly so
+     * the refresh is visible; nothing is contacted.
+     */
+    fun guestStatus(target: GuestTarget, now: Instant): GuestLiveStatus {
+        val guest = inventory(CONNECTION_ID, URL, now).guests
+            .firstOrNull { it.kind == target.kind && it.id == target.id }
+            ?: return GuestLiveStatus(
+                target = target,
+                status = GuestStatus.unknown,
+                metrics = ResourceMetrics(),
+                readAt = now,
+            )
+        val running = guest.status == GuestStatus.running
+        val base = guest.metrics
+        val wobble = sin(now.toEpochMilliseconds() / 2_000.0) * 0.008
+        return GuestLiveStatus(
+            target = target,
+            status = guest.status,
+            metrics = base.copy(
+                cpu = if (running) ((base.cpu ?: 0.0) + wobble).coerceIn(0.0, 1.0) else null,
+                memory = if (running) base.memory else null,
+                uptime = if (running) base.uptime else null,
+            ),
+            readAt = now,
         )
     }
 

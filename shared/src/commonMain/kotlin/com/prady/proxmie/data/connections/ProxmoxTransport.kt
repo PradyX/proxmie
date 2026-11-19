@@ -109,6 +109,17 @@ interface ProxmoxTransport {
     ): kotlinx.serialization.json.JsonElement
 
     /**
+     * `GET /nodes/{node}/{qemu|lxc}/{vmid}/status/current` — one guest's live
+     * counters. The detail page polls this; it is intentionally uncached.
+     */
+    suspend fun guestStatus(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: com.prady.proxmie.domain.operations.GuestTarget,
+    ): Any?
+
+    /**
      * `access/permissions?path=/nodes/{node}` — the effective permissions for
      * one node. The journal uses it to distinguish "not monitored" from an
      * empty log, never to infer that zero errors were logged.

@@ -123,6 +123,11 @@ class FakeProxmoxTransport(
     var restoreCalls = 0
     val restoreBodies = mutableListOf<Map<String, Any?>>()
 
+    var guestStatusPayload: Any? = null
+    var failGuestStatus: ConnectionFailure? = null
+    var guestStatusCalls = 0
+    val guestStatusTargets = mutableListOf<GuestTarget>()
+
     var rrdDataPayload: JsonElement = JsonNull
     var failRrdData: ConnectionFailure? = null
     var rrdDataCalls = 0
@@ -227,6 +232,19 @@ class FakeProxmoxTransport(
         nextIdCalls++
         guard()
         return requestedId ?: nextIdPayload
+    }
+
+    override suspend fun guestStatus(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        target: GuestTarget,
+    ): Any? {
+        guestStatusCalls++
+        guestStatusTargets += target
+        failGuestStatus?.let { throw it }
+        failEverything?.let { throw it }
+        return guestStatusPayload
     }
 
     override suspend fun rrdData(
