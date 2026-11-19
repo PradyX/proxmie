@@ -68,6 +68,7 @@ import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.inventory.LiveNode
 import com.prady.proxmie.domain.inventory.NodeStatus
+import com.prady.proxmie.domain.monitoring.RrdTimeframe
 import com.prady.proxmie.domain.operations.GuestAction
 import com.prady.proxmie.domain.operations.GuestActionRules
 import com.prady.proxmie.domain.operations.GuestTarget
@@ -85,6 +86,9 @@ import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
 import com.prady.proxmie.presentation.screens.inventory.bytes
 import com.prady.proxmie.presentation.screens.inventory.percent
 import com.prady.proxmie.presentation.screens.inventory.uptime
+import com.prady.proxmie.presentation.screens.monitoring.HistoryUiState
+import com.prady.proxmie.presentation.screens.monitoring.HistoryViewModel
+import com.prady.proxmie.presentation.screens.monitoring.RrdHistoryPanel
 import com.prady.proxmie.presentation.screens.storage.BackupJobsViewModel
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import com.prady.proxmie.presentation.theme.homeDesign
@@ -111,6 +115,7 @@ fun GuestDetailScreen(
     backupsViewModel: GuestBackupsViewModel = koinViewModel(),
     backupJobsViewModel: BackupJobsViewModel = koinViewModel(),
     activityViewModel: GuestActivityViewModel = koinViewModel(),
+    historyViewModel: HistoryViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
 ) {
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
@@ -120,6 +125,7 @@ fun GuestDetailScreen(
     val backups by backupsViewModel.state.collectAsStateWithLifecycle()
     val jobs by backupJobsViewModel.state.collectAsStateWithLifecycle()
     val activity by activityViewModel.state.collectAsStateWithLifecycle()
+    val history by historyViewModel.state.collectAsStateWithLifecycle()
     var backupsOpen by remember { mutableStateOf(false) }
     var configurationOpen by remember { mutableStateOf(false) }
 
@@ -130,7 +136,10 @@ fun GuestDetailScreen(
 
     val guest = inventory.snapshot?.guests?.firstOrNull { it.key == guestKey }
     LaunchedEffect(guest?.key) {
-        guest?.let { activityViewModel.load(it.node, it.id, it.name) }
+        guest?.let {
+            activityViewModel.load(it.node, it.id, it.name)
+            historyViewModel.showGuest(GuestTarget.fromGuest(it), it.name)
+        }
     }
     LaunchedEffect(guest?.connectionId) {
         pinsViewModel.bind(guest?.connectionId)
@@ -189,6 +198,9 @@ fun GuestDetailScreen(
         onConfirm = actionsViewModel::confirm,
         onDismissPreparation = actionsViewModel::dismissPreparation,
         onDismissReceipt = actionsViewModel::dismissReceipt,
+        history = history,
+        onSelectHistoryTimeframe = historyViewModel::selectTimeframe,
+        onRetryHistory = historyViewModel::refresh,
     )
     if (configurationOpen) {
         GuestConfigurationDialog(
@@ -217,6 +229,9 @@ fun GuestDetailContent(
     guest: LiveGuest,
     actions: GuestActionsUiState,
     activity: GuestActivityUiState = GuestActivityUiState(),
+    history: HistoryUiState = HistoryUiState(),
+    onSelectHistoryTimeframe: (RrdTimeframe) -> Unit = {},
+    onRetryHistory: () -> Unit = {},
     fresh: Boolean = true,
     hasPower: Boolean = true,
     checkedAt: Instant? = null,
@@ -290,6 +305,13 @@ fun GuestDetailContent(
             }
             Spacer(Modifier.height(if (wide) 20.dp else 14.dp))
             UsagePanel(guest = guest, checkedAt = checkedAt)
+            Spacer(Modifier.height(12.dp))
+            RrdHistoryPanel(
+                state = history,
+                onSelectTimeframe = onSelectHistoryTimeframe,
+                onRetry = onRetryHistory,
+                modifier = Modifier.fillMaxWidth(),
+            )
             Spacer(Modifier.height(12.dp))
             if (wide) {
                 Row(

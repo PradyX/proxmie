@@ -123,6 +123,11 @@ class FakeProxmoxTransport(
     var restoreCalls = 0
     val restoreBodies = mutableListOf<Map<String, Any?>>()
 
+    var rrdDataPayload: JsonElement = JsonNull
+    var failRrdData: ConnectionFailure? = null
+    var rrdDataCalls = 0
+    val rrdDataRequests = mutableListOf<Triple<String, Long?, String>>()
+
     var nextIdPayload: Any? = "150"
     var nextIdCalls = 0
     var resourcesCalls = 0
@@ -222,6 +227,21 @@ class FakeProxmoxTransport(
         nextIdCalls++
         guard()
         return requestedId ?: nextIdPayload
+    }
+
+    override suspend fun rrdData(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        guest: GuestTarget?,
+        timeframe: com.prady.proxmie.domain.monitoring.RrdTimeframe,
+    ): JsonElement {
+        rrdDataCalls++
+        rrdDataRequests += Triple(node, guest?.id, timeframe.api)
+        failRrdData?.let { throw it }
+        failEverything?.let { throw it }
+        return rrdDataPayload
     }
 
     override suspend fun resources(

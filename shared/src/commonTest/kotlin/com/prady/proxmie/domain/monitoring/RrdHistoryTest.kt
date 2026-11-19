@@ -1,0 +1,87 @@
+package com.prady.proxmie.domain.monitoring
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+private val NOW = Instant.parse("2026-11-19T10:00:00Z")
+
+private fun series(metric: RrdMetric, vararg values: Double?): RrdSeries =
+    RrdSeries(
+        metric = metric,
+        points = values.mapIndexed { index, value ->
+            RrdPoint(NOW.plusSeconds(index.toLong()), value)
+        },
+    )
+
+private fun Instant.plusSeconds(seconds: Long): Instant =
+    Instant.fromEpochMilliseconds(toEpochMilliseconds() + seconds * 1000)
+
+class RrdHistoryTest {
+
+    @Test
+    fun runsSplitTheLineWhereTheServerLeftAGap() {
+        val reported = series(RrdMetric.cpu, 0.1, 0.2, null, 0.4, 0.5, null, null, 0.8)
+
+        assertEquals(listOf(0..1, 3..4, 7..7), reported.reportedRuns())
+    }
+
+    @Test
+    fun statisticsOnlyUseReportedSamples() {
+        val reported = series(RrdMetric.netIn, 100.0, null, 300.0)
+
+        assertEquals(200.0, reported.average)
+        assertEquals(100.0, reported.minimum)
+        assertEquals(300.0, reported.maximum)
+        assertEquals(300.0, reported.latest)
+        assertEquals(2, reported.reportedCount)
+    }
+
+    @Test
+    fun anEmptySeriesHasNoDataAndNoStatistics() {
+        val empty = series(RrdMetric.memory, null, null)
+
+        assertFalse(empty.hasData)
+        assertEquals(null, empty.average)
+        assertEquals(null, empty.minimum)
+        assertEquals(null, empty.maximum)
+        assertTrue(empty.reportedRuns().isEmpty())
+    }
+
+    @Test
+    fun fractionsUseAFixedHundredPercentScale() {
+        val series = listOf(series(RrdMetric.cpu, 0.1, 0.42))
+
+        assertEquals(1.0, rrdAxisMaximum(series))
+    }
+
+    @Test
+    fun ratesRoundUpToAReadableScale() {
+        assertEquals(5.0, niceMaximum(3.7))
+        assertEquals(20_000.0, niceMaximum(12_000.0))
+        assertEquals(1_000.0, niceMaximum(900.0))
+        assertEquals(1.0, niceMaximum(0.0))
+    }
+
+    @Test
+    fun theAxisUsesTheTallestSeries() {
+        val series = listOf(
+            series(RrdMetric.netIn, 1_048_576.0, 2_000_000.0),
+            series(RrdMetric.netOut, 512.0),
+        )
+
+        assertEquals(2_000_000.0, rrdAxisMaximum(series))
+    }
+
+    @Test
+    fun valuesAreFormattedInTheirOwnUnits() {
+        assertEquals("42.3%", formatRrdValue(0.4234, RrdUnit.fraction))
+        assertEquals("100.0%", formatRrdValue(1.0, RrdUnit.fraction))
+        assertEquals("512 B/s", formatRrdValue(512.0, RrdUnit.bytesPerSecond))
+        assertEquals("1.0 MiB/s", formatRrdValue(1_048_576.0, RrdUnit.bytesPerSecond))
+        assertEquals("Unavailable", formatRrdValue(null, RrdUnit.fraction))
+        assertEquals("Unavailable", formatRrdValue(Double.NaN, RrdUnit.bytesPerSecond))
+    }
+}

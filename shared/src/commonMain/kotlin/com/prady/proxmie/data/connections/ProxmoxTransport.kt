@@ -95,6 +95,20 @@ interface ProxmoxTransport {
     ): Any?
 
     /**
+     * `GET /nodes/{node}/rrddata` or `/nodes/{node}/{qemu|lxc}/{vmid}/rrddata`
+     * with one validated range. The element is returned untouched so the
+     * offline cache holds the server's own payload.
+     */
+    suspend fun rrdData(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        guest: com.prady.proxmie.domain.operations.GuestTarget?,
+        timeframe: com.prady.proxmie.domain.monitoring.RrdTimeframe,
+    ): kotlinx.serialization.json.JsonElement
+
+    /**
      * `access/permissions?path=/nodes/{node}` — the effective permissions for
      * one node. The journal uses it to distinguish "not monitored" from an
      * empty log, never to infer that zero errors were logged.

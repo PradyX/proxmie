@@ -52,6 +52,7 @@ import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.domain.monitoring.NodeStatusDetail
+import com.prady.proxmie.domain.monitoring.RrdTimeframe
 import com.prady.proxmie.domain.operations.GuestAction
 import com.prady.proxmie.domain.operations.GuestActionRules
 import com.prady.proxmie.domain.operations.GuestTarget
@@ -69,6 +70,9 @@ import com.prady.proxmie.presentation.screens.inventory.bytes
 import com.prady.proxmie.presentation.screens.inventory.memory
 import com.prady.proxmie.presentation.screens.inventory.percent
 import com.prady.proxmie.presentation.screens.inventory.uptime
+import com.prady.proxmie.presentation.screens.monitoring.HistoryUiState
+import com.prady.proxmie.presentation.screens.monitoring.HistoryViewModel
+import com.prady.proxmie.presentation.screens.monitoring.RrdHistoryPanel
 import com.prady.proxmie.presentation.screens.operations.GuestActionConfirmationDialog
 import com.prady.proxmie.presentation.screens.operations.GuestDetailPanel
 import com.prady.proxmie.presentation.screens.operations.GuestActionsUiState
@@ -98,14 +102,17 @@ fun NodeDetailScreen(
     viewModel: NodeDetailViewModel = koinViewModel(),
     inventoryViewModel: InventoryViewModel = koinViewModel(),
     actionsViewModel: GuestActionsViewModel = koinViewModel(),
+    historyViewModel: HistoryViewModel = koinViewModel(),
     live: LiveConnectionController = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val inventory by inventoryViewModel.uiState.collectAsStateWithLifecycle()
     val actions by actionsViewModel.uiState.collectAsStateWithLifecycle()
+    val history by historyViewModel.state.collectAsStateWithLifecycle()
     val liveState by live.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(node) { viewModel.load(node) }
+    LaunchedEffect(node) { historyViewModel.showNode(node) }
     DisposableEffect(inventoryViewModel) {
         inventoryViewModel.startMonitoring()
         onDispose { inventoryViewModel.stopMonitoring() }
@@ -145,6 +152,9 @@ fun NodeDetailScreen(
             onConfirm = actionsViewModel::confirm,
             onDismissPreparation = actionsViewModel::dismissPreparation,
             onDismissReceipt = actionsViewModel::dismissReceipt,
+            history = history,
+            onSelectHistoryTimeframe = historyViewModel::selectTimeframe,
+            onRetryHistory = historyViewModel::refresh,
             modifier = Modifier.padding(padding),
         )
     }
@@ -154,6 +164,9 @@ fun NodeDetailScreen(
 fun NodeDetailContent(
     state: NodeDetailUiState,
     inventory: InventoryUiState = InventoryUiState(),
+    history: HistoryUiState = HistoryUiState(),
+    onSelectHistoryTimeframe: (RrdTimeframe) -> Unit = {},
+    onRetryHistory: () -> Unit = {},
     onRetry: () -> Unit,
     onRefreshInventory: () -> Unit = {},
     onJournal: () -> Unit = {},
@@ -260,6 +273,13 @@ fun NodeDetailContent(
             diskUsed = detail.rootUsed,
             diskTotal = detail.rootTotal,
             uptimeSeconds = detail.uptimeSeconds,
+        )
+
+        RrdHistoryPanel(
+            state = history,
+            onSelectTimeframe = onSelectHistoryTimeframe,
+            onRetry = onRetryHistory,
+            modifier = Modifier.fillMaxWidth(),
         )
 
         when {

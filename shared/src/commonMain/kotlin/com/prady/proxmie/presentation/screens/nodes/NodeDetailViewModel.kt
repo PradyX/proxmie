@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.connections.ProxmoxTransport
+import com.prady.proxmie.data.demo.DemoMode
 import com.prady.proxmie.data.connections.toPlain
 import com.prady.proxmie.data.monitoring.NodeStatusParser
 import com.prady.proxmie.domain.connections.ConnectionFailure
@@ -58,9 +59,13 @@ class NodeDetailViewModel(
                     }
                     return@launch
                 }
-                val raw = transport.nodeStatus(saved.primary, token, certificate, node)
-                val plain = if (raw is JsonElement) raw.toPlain() else raw
-                val detail = parser.nodeStatus(plain, node)
+                val detail = if (DemoMode.isDemo(saved)) {
+                    DemoMode.nodeDetail(node)
+                } else {
+                    val raw = transport.nodeStatus(saved.primary, token, certificate, node)
+                    val plain = if (raw is JsonElement) raw.toPlain() else raw
+                    parser.nodeStatus(plain, node)
+                }
                 if (current != generation) return@launch
                 _state.update { it.copy(detail = detail, loading = false) }
             } catch (failure: ConnectionFailure) {

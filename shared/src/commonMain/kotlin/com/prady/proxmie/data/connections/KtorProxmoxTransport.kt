@@ -263,6 +263,27 @@ class KtorProxmoxTransport(
         return request(address, token, certificate, listOf(path))[path]
     }
 
+    override suspend fun rrdData(
+        address: ServerAddress,
+        token: RequestAuthentication,
+        certificate: CertificateDetails,
+        node: String,
+        guest: GuestTarget?,
+        timeframe: com.prady.proxmie.domain.monitoring.RrdTimeframe,
+    ): JsonElement {
+        val base = if (guest == null) {
+            "nodes/${requireNode(node)}/rrddata"
+        } else {
+            if (!guest.valid || guest.node != node) {
+                throw ConnectionFailure(ConnectionProblem.address, "Select a valid guest for history.")
+            }
+            "nodes/${requireNode(node)}/${guest.apiKind}/${guest.id}/rrddata"
+        }
+        // The range is an enum, never caller text, so the query cannot be widened.
+        val path = "$base?timeframe=${timeframe.api}&cf=AVERAGE"
+        return requestElements(address, token, certificate, listOf(path))[path] ?: JsonNull
+    }
+
     override suspend fun nodeNetworks(
         address: ServerAddress,
         token: RequestAuthentication,

@@ -227,6 +227,10 @@ fun appModules() = module {
     single { com.prady.proxmie.data.inventory.ResourceRefreshEvents() }
     single { com.prady.proxmie.data.inventory.ResourceRefreshController(get(), get(), get()) }
     single { com.prady.proxmie.data.monitoring.NodeStatusParser() }
+    single { com.prady.proxmie.data.monitoring.RrdParser() }
+    single<com.prady.proxmie.data.monitoring.HistorySource> {
+        com.prady.proxmie.data.monitoring.HistoryRepository(get(), get(), get())
+    }
     single { com.prady.proxmie.data.storage.DiskParser() }
     single { com.prady.proxmie.data.storage.BackupJobParser() }
     single { com.prady.proxmie.data.storage.BackupActivityParser() }
@@ -261,6 +265,7 @@ fun appModules() = module {
         com.prady.proxmie.presentation.screens.scripts.ScriptsCatalogViewModel(get(), get())
     }
     viewModel { com.prady.proxmie.presentation.screens.nodes.NodeDetailViewModel(get(), get(), get()) }
+    viewModel { com.prady.proxmie.presentation.screens.monitoring.HistoryViewModel(get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.journal.NodeJournalViewModel(get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.activity.GuestActivityViewModel(get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.storage.StorageDetailViewModel(get(), get(), get()) }

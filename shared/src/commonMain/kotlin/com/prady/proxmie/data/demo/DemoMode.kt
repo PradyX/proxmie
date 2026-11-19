@@ -13,10 +13,19 @@ import com.prady.proxmie.domain.inventory.LiveInventory
 import com.prady.proxmie.domain.inventory.LiveNode
 import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.domain.inventory.ResourceMetrics
+import com.prady.proxmie.domain.monitoring.NodeStatusDetail
+import com.prady.proxmie.domain.monitoring.RrdHistory
+import com.prady.proxmie.domain.monitoring.RrdMetric
+import com.prady.proxmie.domain.monitoring.RrdPoint
+import com.prady.proxmie.domain.monitoring.RrdSeries
+import com.prady.proxmie.domain.monitoring.RrdTimeframe
 import com.prady.proxmie.domain.storage.StorageMount
 import com.prady.proxmie.domain.storage.StorageStatus
 import com.prady.proxmie.domain.storage.StorageTarget
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
@@ -178,6 +187,88 @@ object DemoMode {
             skippedRows = 0,
             invalidMetrics = 0,
         )
+
+    /** The node page's live counters, so the bundled demo can open a node too. */
+    fun nodeDetail(node: String): NodeStatusDetail = NodeStatusDetail(
+        node = node,
+        uptimeSeconds = 19 * 24 * 60 * 60,
+        cpu = if (node == NODE_A) 0.18 else 0.07,
+        cpus = if (node == NODE_A) 8 else 4,
+        memoryUsed = if (node == NODE_A) 12 * GB else 3 * GB,
+        memoryTotal = if (node == NODE_A) 32 * GB else 16 * GB,
+        swapUsed = 0,
+        swapTotal = 8 * GB,
+        rootUsed = 42 * GB,
+        rootTotal = 100 * GB,
+        loadAverage = listOf(0.42, 0.31, 0.24),
+        kernelVersion = "6.8.12-4-pve",
+        pveVersion = "pve-manager/8.4.1",
+    )
+
+    /**
+     * Server-shaped history for the demo cluster. Deterministic waves, one
+     * deliberate gap, and no host is ever contacted.
+     */
+    fun rrdHistory(
+        node: String,
+        guestId: Long?,
+        timeframe: RrdTimeframe,
+        now: Instant,
+    ): RrdHistory {
+        val points = when (timeframe) {
+            RrdTimeframe.hour -> 60
+            RrdTimeframe.day -> 72
+            RrdTimeframe.week -> 84
+            RrdTimeframe.month -> 62
+            RrdTimeframe.year -> 60
+        }
+        val step = when (timeframe) {
+            RrdTimeframe.hour -> 60L
+            RrdTimeframe.day -> 1_200L
+            RrdTimeframe.week -> 7_200L
+            RrdTimeframe.month -> 43_200L
+            RrdTimeframe.year -> 525_600L
+        }
+        val seed = node.fold(guestId ?: 0L) { acc, ch -> acc * 31 + ch.code }
+        val baseCpu = if (guestId == null) 0.16 else 0.09
+        val baseMemory = if (guestId == null) 0.44 else 0.62
+        val gapAt = (points * 2) / 5
+        val mib = 1024.0 * 1024.0
+
+        fun wave(index: Int, base: Double, amplitude: Double, cycles: Double, phase: Double) =
+            (base + amplitude * sin(index.toDouble() / points * 2 * PI * cycles + phase + seed % 11 / 5.0))
+                .coerceIn(0.0, 1.0)
+
+        fun rate(index: Int, base: Double, amplitude: Double, cycles: Double, phase: Double): Double {
+            val swing = (sin(index.toDouble() / points * 2 * PI * cycles + phase) + 1.0) / 2.0
+            return (base + amplitude * swing).coerceAtLeast(0.0)
+        }
+
+        fun point(index: Int, value: () -> Double): RrdPoint {
+            val time = now - (points - index).toLong().seconds
+            return if (index == gapAt) RrdPoint(time, null) else RrdPoint(time, value())
+        }
+
+        fun series(
+            metric: RrdMetric,
+            value: (Int) -> Double,
+        ) = RrdSeries(metric, (0 until points).map { index -> point(index) { value(index) } })
+
+        return RrdHistory(
+            node = node,
+            guestId = guestId,
+            timeframe = timeframe,
+            readAt = now,
+            series = listOf(
+                series(RrdMetric.cpu) { wave(it, baseCpu, 0.06, 3.0, 0.0) },
+                series(RrdMetric.memory) { wave(it, baseMemory, 0.08, 1.0, 0.9) },
+                series(RrdMetric.netIn) { rate(it, 2.2 * mib, 1.6 * mib, 4.0, 0.2) },
+                series(RrdMetric.netOut) { rate(it, 0.9 * mib, 0.8 * mib, 4.0, 1.4) },
+                series(RrdMetric.diskRead) { rate(it, 0.4 * mib, 0.5 * mib, 6.0, 2.1) },
+                series(RrdMetric.diskWrite) { rate(it, 0.7 * mib, 0.6 * mib, 6.0, 0.6) },
+            ),
+        )
+    }
 
     private fun guest(
         connectionId: String,

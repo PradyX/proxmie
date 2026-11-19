@@ -1,0 +1,157 @@
+package com.prady.proxmie.domain.monitoring
+
+import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.pow
+import kotlin.math.roundToLong
+import kotlin.time.Instant
+
+/**
+ * The ranges Proxmox exposes on `/rrddata`. The wire value is the only thing
+ * sent; labels stay in the domain so the chart never invents a range the
+ * server did not offer.
+ */
+enum class RrdTimeframe(val api: String, val chipLabel: String, val description: String) {
+    hour("hour", "1h", "last hour"),
+    day("day", "24h", "last day"),
+    week("week", "7d", "last week"),
+    month("month", "30d", "last month"),
+    year("year", "1y", "last year"),
+}
+
+enum class RrdUnit {
+    fraction,
+    bytesPerSecond,
+}
+
+/** One charted quantity. The key is the Proxmox field it is read from. */
+enum class RrdMetric(val key: String, val label: String, val unit: RrdUnit) {
+    cpu("cpu", "CPU", RrdUnit.fraction),
+    memory("mem", "Memory", RrdUnit.fraction),
+    netIn("netin", "In", RrdUnit.bytesPerSecond),
+    netOut("netout", "Out", RrdUnit.bytesPerSecond),
+    diskRead("diskread", "Read", RrdUnit.bytesPerSecond),
+    diskWrite("diskwrite", "Write", RrdUnit.bytesPerSecond),
+}
+
+/**
+ * One sample. A missing value is `null` and stays a hole in the line: the
+ * server not reporting a point is not the same as it reporting zero.
+ */
+data class RrdPoint(val time: Instant, val value: Double?)
+
+data class RrdSeries(val metric: RrdMetric, val points: List<RrdPoint>) {
+    val reportedCount: Int get() = points.count { it.value != null }
+
+    val hasData: Boolean get() = reportedCount > 0
+
+    val latest: Double? get() = points.lastOrNull { it.value != null }?.value
+
+    val minimum: Double?
+        get() = points.mapNotNull { it.value }.minOrNull()
+
+    val maximum: Double?
+        get() = points.mapNotNull { it.value }.maxOrNull()
+
+    val average: Double?
+        get() {
+            val values = points.mapNotNull { it.value }
+            return if (values.isEmpty()) null else values.sum() / values.size
+        }
+}
+
+/**
+ * Indexes of consecutive reported samples. Each range is one unbroken line
+ * segment, so a gap in the server's answer is drawn as a gap.
+ */
+fun RrdSeries.reportedRuns(): List<IntRange> {
+    val runs = mutableListOf<IntRange>()
+    var start = -1
+    points.forEachIndexed { index, point ->
+        val reported = point.value != null
+        if (reported && start < 0) start = index
+        if (!reported && start >= 0) {
+            runs += start until index
+            start = -1
+        }
+    }
+    if (start >= 0) runs += start until points.size
+    return runs
+}
+
+/** Every sample Proxmox reported for one target in one range. */
+data class RrdHistory(
+    val node: String,
+    val guestId: Long?,
+    val timeframe: RrdTimeframe,
+    val series: List<RrdSeries>,
+    val readAt: Instant,
+    /** Rows that carried no usable time or no usable value at all. */
+    val skippedPoints: Int = 0,
+) {
+    val partial: Boolean get() = skippedPoints > 0
+
+    val reportedPoints: Int get() = series.firstOrNull()?.reportedCount ?: 0
+
+    val hasData: Boolean get() = series.any { it.hasData }
+
+    fun series(metric: RrdMetric): RrdSeries? = series.firstOrNull { it.metric == metric }
+}
+
+/**
+ * Top of the vertical scale. Percentages are always 100% so two ranges can be
+ * compared honestly; rates round up to a readable 1/2/5 step.
+ */
+fun rrdAxisMaximum(series: List<RrdSeries>): Double {
+    val values = series.flatMap { s -> s.points.mapNotNull { it.value } }
+    val peak = values.maxOrNull() ?: return 1.0
+    if (series.isNotEmpty() && series.all { it.metric.unit == RrdUnit.fraction }) return 1.0
+    return niceMaximum(peak)
+}
+
+fun niceMaximum(raw: Double): Double {
+    if (!raw.isFinite() || raw <= 0.0) return 1.0
+    val exponent = floor(log10(raw))
+    val magnitude = 10.0.pow(exponent)
+    val normalized = raw / magnitude
+    val step = when {
+        normalized <= 1.0 -> 1.0
+        normalized <= 2.0 -> 2.0
+        normalized <= 5.0 -> 5.0
+        else -> 10.0
+    }
+    return step * magnitude
+}
+
+/** A chart label for one value; unknown stays unavailable, never zero. */
+fun formatRrdValue(value: Double?, unit: RrdUnit): String {
+    if (value == null || !value.isFinite()) return "Unavailable"
+    return when (unit) {
+        RrdUnit.fraction -> "${decimal(value * 100, 1)}%"
+        RrdUnit.bytesPerSecond -> "${byteRate(value)}/s"
+    }
+}
+
+/** Bytes per second without a platform number formatter. */
+fun byteRate(value: Double): String {
+    if (!value.isFinite() || value < 0) return "Unavailable"
+    if (value < 1024) return "${value.roundToLong()} B"
+    val units = listOf("KiB", "MiB", "GiB", "TiB", "PiB")
+    var amount = value / 1024
+    var unit = 0
+    while (amount >= 1024 && unit < units.lastIndex) {
+        amount /= 1024
+        unit++
+    }
+    return "${decimal(amount, 1)} ${units[unit]}"
+}
+
+private fun decimal(value: Double, digits: Int): String {
+    var factor = 1.0
+    repeat(digits) { factor *= 10 }
+    val scaled = (value * factor).roundToLong()
+    val whole = scaled / factor.toLong()
+    val fraction = (scaled % factor.toLong()).let { if (it < 0) -it else it }
+    if (digits == 0) return whole.toString()
+    return "$whole.${fraction.toString().padStart(digits, '0')}"
+}
