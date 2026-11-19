@@ -201,11 +201,15 @@ private fun RrdTimeframeChip(
 
 private data class ChartGroup(val title: String, val metrics: List<RrdMetric>)
 
+// One chart per quantity: two rates on a shared axis pin the smaller one to
+// the baseline, so `Out` looked frozen under `In` and `Read` under `Write`.
 private val chartGroups = listOf(
     ChartGroup("CPU", listOf(RrdMetric.cpu)),
     ChartGroup("Memory", listOf(RrdMetric.memory)),
-    ChartGroup("Network", listOf(RrdMetric.netIn, RrdMetric.netOut)),
-    ChartGroup("Disk I/O", listOf(RrdMetric.diskRead, RrdMetric.diskWrite)),
+    ChartGroup("Network in", listOf(RrdMetric.netIn)),
+    ChartGroup("Network out", listOf(RrdMetric.netOut)),
+    ChartGroup("Disk read", listOf(RrdMetric.diskRead)),
+    ChartGroup("Disk write", listOf(RrdMetric.diskWrite)),
 )
 
 @Composable
