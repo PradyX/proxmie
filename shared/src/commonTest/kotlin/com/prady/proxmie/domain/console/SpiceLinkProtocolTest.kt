@@ -39,6 +39,15 @@ class SpiceLinkProtocolTest {
     }
 
     @Test
+    fun aHostThatCarriesItsOwnPortIsRefused() {
+        assertNull(spiceConnectRequest("pve1:8006", 61000))
+        assertNull(spiceConnectRequest("10.0.0.5:8006", 61000))
+        assertNull(spiceDialHost("pve1:8006"))
+        assertEquals("fd00::5", spiceDialHost("fd00::5"))
+        assertEquals("fd00::5", spiceDialHost("[fd00::5]"))
+    }
+
+    @Test
     fun aPortOutsideTheSocketRangeIsRefused() {
         assertNull(spiceConnectRequest("pve1", 0))
         assertNull(spiceConnectRequest("pve1", -1))

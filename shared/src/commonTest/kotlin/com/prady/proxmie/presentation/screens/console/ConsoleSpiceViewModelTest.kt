@@ -24,6 +24,7 @@ import com.prady.proxmie.domain.inventory.ResourceMetrics
 import com.prady.proxmie.testing.FakeProxmoxTransport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -59,6 +60,7 @@ private class FakeLinker : SpiceLinker {
         subject = "CN=pve1, OU=PVE Cluster Node",
     )
     var failure: ConnectionFailure? = null
+    var delayMillis = 0L
     var calls = 0
     val proxies = mutableListOf<String>()
     val tickets = mutableListOf<SpiceTicket>()
@@ -67,6 +69,7 @@ private class FakeLinker : SpiceLinker {
         calls++
         tickets += ticket
         proxies += proxyHost
+        if (delayMillis > 0) delay(delayMillis)
         failure?.let { throw it }
         return next
     }
@@ -197,6 +200,70 @@ class ConsoleSpiceViewModelTest {
         )
         assertNull(vm.spice.value.link)
         assertTrue(vm.spice.value.canCheck)
+    }
+
+    @Test
+    fun aSpiceRequestThatNeverAnswersEndsInAFailure() = runTest {
+        val transport = FakeProxmoxTransport()
+        transport.spiceProxyDelayMillis = 60_000
+        val live = connected(transport)
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, UnusedSockets(), FakeLinker())
+        vm.sync(vmGuest(live), fresh = true)
+
+        vm.checkSpice()
+        dispatcher.scheduler.runCurrent()
+        assertEquals(SpicePhase.checking, vm.spice.value.phase)
+
+        dispatcher.scheduler.advanceTimeBy(16_000)
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(SpicePhase.failed, vm.spice.value.phase)
+        assertTrue(vm.spice.value.failure.orEmpty().contains("in time"))
+    }
+
+    @Test
+    fun aLinkThatNeverOpensEndsInAFailure() = runTest {
+        val transport = FakeProxmoxTransport()
+        transport.spiceProxyPayload = spiceAnswer()
+        val live = connected(transport)
+        val linker = FakeLinker()
+        linker.delayMillis = 60_000
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, UnusedSockets(), linker)
+        vm.sync(vmGuest(live), fresh = true)
+
+        vm.checkSpice()
+        dispatcher.scheduler.runCurrent()
+        vm.linkSpice()
+        dispatcher.scheduler.runCurrent()
+        assertEquals(SpicePhase.linking, vm.spice.value.phase)
+
+        dispatcher.scheduler.advanceTimeBy(16_000)
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(SpicePhase.failed, vm.spice.value.phase)
+        assertTrue(vm.spice.value.failure.orEmpty().contains("did not open in time"))
+    }
+
+    @Test
+    fun aLinkedTicketCanBeRefreshedFromTheServer() = runTest {
+        val transport = FakeProxmoxTransport()
+        transport.spiceProxyPayload = spiceAnswer()
+        val live = connected(transport)
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, UnusedSockets(), FakeLinker())
+        vm.sync(vmGuest(live), fresh = true)
+
+        vm.checkSpice()
+        dispatcher.scheduler.runCurrent()
+        vm.linkSpice()
+        dispatcher.scheduler.runCurrent()
+        assertEquals(SpicePhase.linked, vm.spice.value.phase)
+        assertTrue(vm.spice.value.canCheck)
+
+        vm.checkSpice()
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(SpicePhase.ready, vm.spice.value.phase)
+        assertEquals(2, transport.spiceProxyCalls)
     }
 
     @Test

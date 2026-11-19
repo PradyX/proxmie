@@ -49,16 +49,22 @@ private class JvmSpiceSocket(
     private val timeoutMillis: Int,
 ) : SpiceSocket {
 
+    // Once TLS is started, every byte must go through the layered socket: the
+    // plain socket underneath carries ciphertext only.
+    private var tls: SSLSocket? = null
+
+    private fun stream(): Socket = tls ?: socket
+
     override suspend fun read(max: Int): ByteArray = withContext(Dispatchers.IO) {
         if (max <= 0) return@withContext ByteArray(0)
         val buffer = ByteArray(max)
-        val count = socket.getInputStream().read(buffer)
+        val count = stream().getInputStream().read(buffer)
         if (count <= 0) ByteArray(0) else buffer.copyOf(count)
     }
 
     override suspend fun write(bytes: ByteArray): Unit = withContext(Dispatchers.IO) {
-        socket.getOutputStream().write(bytes)
-        socket.getOutputStream().flush()
+        stream().getOutputStream().write(bytes)
+        stream().getOutputStream().flush()
     }
 
     override suspend fun startTls(serverName: String?): SpiceCertificate =
@@ -81,6 +87,7 @@ private class JvmSpiceSocket(
                 ssl.startHandshake()
                 val leaf = ssl.session.peerCertificates.firstOrNull() as? X509Certificate
                     ?: throw spiceTlsFailed
+                tls = ssl
                 SpiceCertificate(
                     subject = leaf.subjectX500Principal.name,
                     fingerprint = sha256Hex(leaf.encoded),
@@ -95,6 +102,9 @@ private class JvmSpiceSocket(
         }
 
     override suspend fun close() {
+        val layered = tls
+        tls = null
+        if (layered != null) runCatching { layered.close() }
         runCatching { socket.close() }
     }
 }

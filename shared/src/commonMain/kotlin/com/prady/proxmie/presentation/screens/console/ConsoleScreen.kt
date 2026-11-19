@@ -240,16 +240,18 @@ fun ConsoleContent(
                 }
             }
         }
-    }
 
-    if (guest.kind == GuestKind.vm) {
-        SpiceCard(
-            spice = spice,
-            enabled = state.blockedReason == null,
-            onCheck = onCheckSpice,
-            onLink = onLinkSpice,
-            onClear = onClearSpice,
-        )
+        // Inside the console column: the card is a sibling of the terminal, not
+        // an overlay drawn on top of it.
+        if (guest.kind == GuestKind.vm) {
+            SpiceCard(
+                spice = spice,
+                enabled = state.blockedReason == null,
+                onCheck = onCheckSpice,
+                onLink = onLinkSpice,
+                onClear = onClearSpice,
+            )
+        }
     }
 
     if (pasteOpen) {
@@ -428,7 +430,13 @@ private fun SpiceCard(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onCheck, enabled = enabled && spice.canCheck) {
-                    Text(if (spice.phase == SpicePhase.failed) "Try again" else "Check SPICE")
+                    Text(
+                        when (spice.phase) {
+                            SpicePhase.failed -> "Try again"
+                            SpicePhase.linked -> "Refresh endpoint"
+                            else -> "Check SPICE"
+                        },
+                    )
                 }
                 if (spice.canLink) {
                     OutlinedButton(onClick = onLink) {

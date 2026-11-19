@@ -708,6 +708,7 @@ class FakeProxmoxTransport(
 
     var spiceProxyPayload: Any? = null
     var spiceProxyCalls = 0
+    var spiceProxyDelayMillis = 0L
     val spiceProxyOrigins = mutableListOf<String>()
 
     override suspend fun spiceProxy(
@@ -719,6 +720,7 @@ class FakeProxmoxTransport(
     ): Any? {
         spiceProxyCalls++
         spiceProxyOrigins += proxyOrigin
+        if (spiceProxyDelayMillis > 0) kotlinx.coroutines.delay(spiceProxyDelayMillis)
         guard()
         return spiceProxyPayload
     }

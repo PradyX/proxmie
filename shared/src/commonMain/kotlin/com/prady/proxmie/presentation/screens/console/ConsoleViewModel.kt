@@ -29,6 +29,9 @@ import com.prady.proxmie.domain.console.SpiceTicket
 import com.prady.proxmie.domain.console.Utf8Stream
 import com.prady.proxmie.domain.console.consoleBlockedReason
 import com.prady.proxmie.domain.console.consoleModeFor
+import com.prady.proxmie.domain.console.spiceConnectionChanged
+import com.prady.proxmie.domain.console.spiceEndpointTimeout
+import com.prady.proxmie.domain.console.spiceLinkTimeout
 import com.prady.proxmie.domain.console.invalidConsole
 import com.prady.proxmie.domain.console.unsupportedConsole
 import com.prady.proxmie.domain.connections.ConnectionFailure
@@ -115,7 +118,10 @@ data class SpiceUiState(
     val link: SpiceLink? = null,
     val failure: String? = null,
 ) {
-    val canCheck: Boolean get() = phase == SpicePhase.idle || phase == SpicePhase.failed
+    val canCheck: Boolean
+        get() = phase == SpicePhase.idle ||
+            phase == SpicePhase.failed ||
+            phase == SpicePhase.linked
 
     val canLink: Boolean get() = phase == SpicePhase.ready || phase == SpicePhase.linked
 }
@@ -149,6 +155,9 @@ class ConsoleViewModel(
     private var guest: LiveGuest? = null
     // Held only long enough to test the link; never copied into UI state.
     private var ticket: SpiceTicket? = null
+    // A ticket belongs to the connection it was read on; linking checks identity.
+    private var spiceVerification: ConnectionVerification? = null
+    private var spiceConnectionId: String? = null
     private var fresh = false
     private var generation = 0
     private var opening = false
@@ -193,7 +202,7 @@ class ConsoleViewModel(
     fun sync(guest: LiveGuest?, fresh: Boolean) {
         // An endpoint belongs to one guest; moving to another drops it.
         if (this.guest?.key != guest?.key) {
-            ticket = null
+            dropSpiceTicket()
             _spice.value = SpiceUiState()
         }
         this.guest = guest
@@ -221,7 +230,7 @@ class ConsoleViewModel(
         val token = live.activeSession ?: return
         val certificate = live.activeCertificate ?: return
         if (_state.value.blockedReason != null) return
-        ticket = null
+        dropSpiceTicket()
         _spice.value = SpiceUiState(phase = SpicePhase.checking)
         viewModelScope.launch {
             try {
@@ -235,16 +244,24 @@ class ConsoleViewModel(
                     )
                 }
                 this@ConsoleViewModel.ticket = ticket
+                spiceVerification = verification
+                spiceConnectionId = liveState.saved?.id
                 _spice.value = SpiceUiState(
                     phase = SpicePhase.ready,
                     endpoint = ticket.endpoint,
                     tls = ticket.tls,
                     subject = ticket.hostSubject,
                 )
+            } catch (timeout: TimeoutCancellationException) {
+                dropSpiceTicket()
+                _spice.value = SpiceUiState(
+                    phase = SpicePhase.failed,
+                    failure = spiceFailure(spiceEndpointTimeout),
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                this@ConsoleViewModel.ticket = null
+                dropSpiceTicket()
                 _spice.value = SpiceUiState(
                     phase = SpicePhase.failed,
                     failure = spiceFailure(failure),
@@ -261,7 +278,21 @@ class ConsoleViewModel(
     fun linkSpice() {
         val ticket = ticket ?: return
         if (!_spice.value.canLink) return
-        val verification = live.state.value.verification ?: return
+        // The ticket, its proxy and its subject belong to one verified
+        // connection. If that identity moved, nothing from this ticket is used.
+        val verification = spiceVerification
+        val liveState = live.state.value
+        if (verification == null ||
+            liveState.verification !== verification ||
+            liveState.saved?.id != spiceConnectionId
+        ) {
+            dropSpiceTicket()
+            _spice.value = SpiceUiState(
+                phase = SpicePhase.failed,
+                failure = spiceFailure(spiceConnectionChanged),
+            )
+            return
+        }
         val proxyHost = plainHostOf(verification.activeUrl)
         _spice.value = _spice.value.copy(
             phase = SpicePhase.linking,
@@ -278,6 +309,13 @@ class ConsoleViewModel(
                     link = link,
                     failure = null,
                 )
+            } catch (timeout: TimeoutCancellationException) {
+                if (_spice.value.phase != SpicePhase.linking) return@launch
+                _spice.value = _spice.value.copy(
+                    phase = SpicePhase.failed,
+                    link = null,
+                    failure = spiceFailure(spiceLinkTimeout),
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -293,8 +331,14 @@ class ConsoleViewModel(
 
     /** Drops the endpoint this screen asked for. */
     fun clearSpice() {
-        ticket = null
+        dropSpiceTicket()
         _spice.value = SpiceUiState()
+    }
+
+    private fun dropSpiceTicket() {
+        ticket = null
+        spiceVerification = null
+        spiceConnectionId = null
     }
 
     private fun recompute() {

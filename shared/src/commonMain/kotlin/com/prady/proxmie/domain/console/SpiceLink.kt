@@ -71,6 +71,22 @@ internal val spiceProxyInterrupted = ConnectionFailure(
         "Nothing was kept from this attempt.",
 )
 
+internal val spiceEndpointTimeout = ConnectionFailure(
+    ConnectionProblem.unreachable,
+    "The server did not answer the SPICE request in time. Try again.",
+)
+
+internal val spiceLinkTimeout = ConnectionFailure(
+    ConnectionProblem.unreachable,
+    "The SPICE link did not open in time. Nothing was kept from this attempt.",
+)
+
+internal val spiceConnectionChanged = ConnectionFailure(
+    ConnectionProblem.cancelled,
+    "The connection changed after this endpoint was read, so it was dropped. " +
+        "Check SPICE again.",
+)
+
 internal val spiceTlsFailed = ConnectionFailure(
     ConnectionProblem.certificateChanged,
     "The SPICE endpoint's certificate could not be verified, so the link was refused.",
@@ -120,8 +136,16 @@ fun spiceDialHost(host: String): String? {
     if (trimmed.isEmpty() || trimmed.length > 255) return null
     if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
         val inner = trimmed.substring(1, trimmed.length - 1)
-        if (inner.isEmpty() || !inner.all(::isHexHostCharacter)) return null
+        if (inner.isEmpty() || ':' !in inner || !inner.all(::isHexHostCharacter)) return null
         return inner
+    }
+    if (':' in trimmed) {
+        // Unbracketed, a colon is either an IPv6 literal or `host:port`.
+        // Only the literal may be dialled: a port here would move the CONNECT
+        // target away from the ticket's own port.
+        if (trimmed.count { it == ':' } < 2) return null
+        if (!trimmed.all(::isHexHostCharacter)) return null
+        return trimmed
     }
     if (!trimmed.all(::isPlainHostCharacter)) return null
     return trimmed
@@ -132,8 +156,7 @@ private fun isPlainHostCharacter(character: Char): Boolean =
         character in 'A'..'Z' ||
         character in '0'..'9' ||
         character == '.' ||
-        character == '-' ||
-        character == ':'
+        character == '-'
 
 private fun isHexHostCharacter(character: Char): Boolean =
     character in 'a'..'f' ||
