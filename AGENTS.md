@@ -27,6 +27,20 @@ New projects keep the `com.prady` prefix and only replace the trailing
 - Offline caching is the default for GET endpoints: `ApiCache.getOrFetch(key, ttl) { api call }`
   (`core/database/`), per the ARCHITECTURE.md feature recipe.
 
+## Theme and colour rules
+
+- **Never make a faint colour with `Color.copy(alpha = …)`.** `copy` *replaces*
+  the alpha, it does not scale it: `design.hairline.copy(alpha = .7f)` turned an
+  8 % ink hairline into a 70 % black frame around every detail card (1.19.107).
+  Use the token unchanged for a hairline, or scale it explicitly with
+  `hairline.copy(alpha = hairline.alpha * factor)` when a softer line is wanted.
+- Detail cards (`GuestDetailPanel`) and their frames draw **no** stroke;
+  separation comes from the `design.tile` fill against `design.field`. Do not
+  reintroduce a border there.
+- Any card, panel or border change is not done until it has been looked at on a
+  device or a rendered capture: dark frames, clipped corners and invisible
+  hairlines do not show up in a compile or a test run.
+
 ## Branches
 
 - `main` — pre-rewrite history (legacy ViewBinding app). Reference only.
