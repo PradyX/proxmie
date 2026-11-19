@@ -75,8 +75,9 @@ class SpiceLinkClient(
         if (ticket.target.kind != GuestKind.vm) throw spiceNeedsVm
         if (!ticket.tls) throw spicePlainRefused
         if (!ticket.usableAt(now())) throw spiceTicketExpired
-        val host = spiceDialHost(ticket.host) ?: throw spiceEndpointInvalid
-        val request = spiceConnectRequest(host, ticket.port) ?: throw spiceEndpointInvalid
+        // The ticket's host is a routing token, never a dial target: the proxy
+        // resolves it, so it only has to stay one safe CONNECT word.
+        val request = spiceConnectRequest(ticket.host, ticket.port) ?: throw spiceEndpointInvalid
         val expected = ticket.hostSubject ?: throw spiceNoSubject
         val proxy = spiceDialHost(proxyHost) ?: throw spiceUnreachable("this connection's server")
         val proxyAddress = "$proxy:$SPICE_PROXY_PORT"
@@ -104,7 +105,9 @@ class SpiceLinkClient(
                 SpiceConnectAnswer.Malformed -> throw spiceProxyMalformed
             }
             val certificate = try {
-                socket.startTls(host)
+                // The certificate belongs to the node that ends the tunnel, not
+                // to the routing token the proxy consumed.
+                socket.startTls(proxy)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: ConnectionFailure) {

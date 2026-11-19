@@ -17,15 +17,25 @@ class SpiceLinkProtocolTest {
         val request = spiceConnectRequest("10.0.0.5", 61000)
 
         assertEquals(
-            "CONNECT 10.0.0.5:61000 HTTP/1.1\r\nHost: 10.0.0.5:61000\r\n\r\n",
+            "CONNECT 10.0.0.5:61000 HTTP/1.0\r\nHost: 10.0.0.5:61000\r\n\r\n",
             request?.decodeToString(),
+        )
+    }
+
+    @Test
+    fun aProxmoxRoutingTokenIsTheConnectAuthority() {
+        val token = "pvespiceproxy:668616dd:0:pve-mini::3ff537ec3fe802487ce459062f111422f4b79219"
+
+        assertEquals(
+            "CONNECT $token:61001 HTTP/1.0\r\nHost: $token:61001\r\n\r\n",
+            spiceConnectRequest(token, 61001)?.decodeToString(),
         )
     }
 
     @Test
     fun anIpv6TargetIsBracketed() {
         assertEquals(
-            "CONNECT [fd00::5]:61000 HTTP/1.1\r\nHost: [fd00::5]:61000\r\n\r\n",
+            "CONNECT [fd00::5]:61000 HTTP/1.0\r\nHost: [fd00::5]:61000\r\n\r\n",
             spiceConnectRequest("fd00::5", 61000)?.decodeToString(),
         )
     }

@@ -103,14 +103,31 @@ class SpiceLinkClientTest {
         assertEquals("pve.lab", engine.host)
         assertEquals(3128, engine.port)
         assertEquals(
-            "CONNECT 10.0.0.5:61000 HTTP/1.1\r\nHost: 10.0.0.5:61000\r\n\r\n",
+            "CONNECT 10.0.0.5:61000 HTTP/1.0\r\nHost: 10.0.0.5:61000\r\n\r\n",
             engine.writes.single().decodeToString(),
         )
-        assertEquals(listOf<String?>("10.0.0.5"), engine.tlsNames)
+        assertEquals(listOf<String?>("pve.lab"), engine.tlsNames)
         assertEquals("10.0.0.5:61000", link.endpoint)
         assertEquals("pve.lab:3128", link.proxy)
         assertEquals("CN=pve1, OU=PVE Cluster Node", link.subject)
         assertEquals(1, engine.closes)
+    }
+
+    @Test
+    fun aRoutingTokenIsForwardedToTheProxyWhileTlsNamesTheNode() = runTest {
+        val engine = FakeLinkEngine()
+        val token = "pvespiceproxy:668616dd:0:pve-mini::3ff537ec3fe802487ce459062f111422f4b79219"
+
+        val link = SpiceLinkClient(engine) { ISSUED }.establish(ticket(host = token), "pve.lab")
+
+        assertEquals("pve.lab", engine.host)
+        assertEquals(
+            "CONNECT $token:61000 HTTP/1.0\r\nHost: $token:61000\r\n\r\n",
+            engine.writes.single().decodeToString(),
+        )
+        // SNI names the node that holds the certificate, never the token.
+        assertEquals(listOf<String?>("pve.lab"), engine.tlsNames)
+        assertEquals("$token:61000", link.endpoint)
     }
 
     @Test

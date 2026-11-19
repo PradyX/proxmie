@@ -111,20 +111,50 @@ sealed interface SpiceConnectAnswer {
 }
 
 /**
- * The one request spiceproxy understands: `CONNECT <host>:<port>` naming the
- * VM's SPICE endpoint. A URL in that position is refused by the proxy, so the
- * authority is built here and anything that is not a plain host is a refusal.
+ * The one request spiceproxy understands: `CONNECT <authority> HTTP/1.0`, the
+ * form real SPICE clients send. The authority is the ticket's own host token
+ * plus the ticket's port, because Proxmox hands out an opaque routing token
+ * (`pvespiceproxy:<ticket>:<vmid>:<node>:<secret>`) that the proxy turns into a
+ * VM's display; it is not a name anything can dial. A token that could change
+ * the request line is a refusal rather than something to escape.
  */
 fun spiceConnectRequest(host: String, port: Int): ByteArray? {
-    val dial = spiceDialHost(host) ?: return null
-    if (port !in 1..65535) return null
-    val authority = if (':' in dial) "[$dial]:$port" else "$dial:$port"
+    val authority = spiceConnectAuthority(host, port) ?: return null
     return (
-        "CONNECT $authority HTTP/1.1\r\n" +
+        "CONNECT $authority HTTP/1.0\r\n" +
             "Host: $authority\r\n" +
             "\r\n"
         ).encodeToByteArray()
 }
+
+/**
+ * The ticket's host token followed by the ticket's port, exactly as spiceproxy
+ * reads it. Colons belong to the token itself, so the check here is that the
+ * token stays one request-line word; a lone `host:port` is refused because the
+ * port must come from the ticket's own field, not from the host string.
+ */
+fun spiceConnectAuthority(host: String, port: Int): String? {
+    if (port !in 1..65535) return null
+    val token = host.trim()
+    if (token.isEmpty() || token.length > 255) return null
+    if (!token.all(::isTicketHostCharacter)) return null
+    if (token.startsWith(":") || token.endsWith(":")) return null
+    val single = token.count { it == ':' } == 1
+    if (single && token.substringAfter(':').all { it.isDigit() }) return null
+    return if (isIpv6Literal(token)) "[$token]:$port" else "$token:$port"
+}
+
+private fun isTicketHostCharacter(character: Char): Boolean =
+    character in 'a'..'z' ||
+        character in 'A'..'Z' ||
+        character in '0'..'9' ||
+        character == ':' ||
+        character == '.' ||
+        character == '-' ||
+        character == '_'
+
+private fun isIpv6Literal(token: String): Boolean =
+    ':' in token && token.all(::isHexHostCharacter)
 
 /**
  * A host from the ticket is dialled only as a plain hostname or IP literal.
