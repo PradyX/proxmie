@@ -89,6 +89,7 @@ import com.prady.proxmie.presentation.screens.inventory.percent
 import com.prady.proxmie.presentation.screens.inventory.uptime
 import com.prady.proxmie.presentation.screens.monitoring.HistoryAutoRefresh
 import com.prady.proxmie.presentation.screens.monitoring.HistoryUiState
+import com.prady.proxmie.presentation.screens.monitoring.RrdLiveRead
 import com.prady.proxmie.presentation.screens.monitoring.HistoryViewModel
 import com.prady.proxmie.presentation.screens.monitoring.RrdHistoryPanel
 import com.prady.proxmie.presentation.screens.storage.BackupJobsViewModel
@@ -226,6 +227,12 @@ fun GuestDetailScreen(
         onDismissPreparation = actionsViewModel::dismissPreparation,
         onDismissReceipt = actionsViewModel::dismissReceipt,
         history = history,
+        // The charts' right edge is the same two-second read as the Usage panel.
+        historyLive = if (guestLive.live && guestLive.targetKey == guestTarget.key) {
+            RrdLiveRead(cpu = shownGuest.metrics.cpu, memory = shownGuest.metrics.memoryFraction)
+        } else {
+            null
+        },
         onSelectHistoryTimeframe = historyViewModel::selectTimeframe,
         onRetryHistory = historyViewModel::refresh,
     )
@@ -261,6 +268,7 @@ fun GuestDetailContent(
     liveFailure: String? = null,
     liveReadAt: Instant? = null,
     history: HistoryUiState = HistoryUiState(),
+    historyLive: RrdLiveRead? = null,
     onSelectHistoryTimeframe: (RrdTimeframe) -> Unit = {},
     onRetryHistory: () -> Unit = {},
     fresh: Boolean = true,
@@ -347,6 +355,7 @@ fun GuestDetailContent(
                 state = history,
                 onSelectTimeframe = onSelectHistoryTimeframe,
                 onRetry = onRetryHistory,
+                live = historyLive,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(12.dp))

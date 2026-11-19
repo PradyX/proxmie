@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.prady.proxmie.domain.companion.clock
 import com.prady.proxmie.domain.monitoring.RrdHistory
 import com.prady.proxmie.domain.monitoring.RrdMetric
+import com.prady.proxmie.domain.monitoring.RrdPoint
 import com.prady.proxmie.domain.monitoring.RrdSeries
 import com.prady.proxmie.domain.monitoring.RrdTimeframe
 import com.prady.proxmie.domain.monitoring.formatRrdAxis
@@ -51,16 +52,31 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
+ * The newest reading from the guest page's two-second read. It is an
+ * instantaneous sample, so it is drawn as a ring on the right edge and named in
+ * the copy: the line behind it stays the server's minute-by-minute RRD.
+ */
+data class RrdLiveRead(val cpu: Double?, val memory: Double?) {
+    fun fraction(metric: RrdMetric): Double? = when (metric) {
+        RrdMetric.cpu -> cpu
+        RrdMetric.memory -> memory
+        else -> null
+    }
+}
+
+/**
  * Server RRD history for one node or guest. The charts are drawn with the
  * project's tokens: one line for CPU and memory, one per direction for network
  * and disk, a missing sample left as a gap, and the range stated in words. A
- * failed refresh keeps the last successful range on screen, labelled.
+ * failed refresh keeps the last successful range on screen, labelled. A guest
+ * page also passes its two-second read, which becomes the charts' right edge.
  */
 @Composable
 fun RrdHistoryPanel(
     state: HistoryUiState,
     onSelectTimeframe: (RrdTimeframe) -> Unit,
     onRetry: () -> Unit,
+    live: RrdLiveRead? = null,
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
@@ -91,6 +107,17 @@ fun RrdHistoryPanel(
                     color = design.inkMuted,
                 ),
             )
+            if (live != null) {
+                Text(
+                    "CPU and memory end on the two-second live read, marked with a " +
+                        "ring; the line behind it is server RRD.",
+                    style = design.body.copy(
+                        fontSize = 11.sp,
+                        lineHeight = 14.5.sp,
+                        color = design.inkMuted,
+                    ),
+                )
+            }
             state.failure?.let { message ->
                 Text(
                     message,
@@ -116,7 +143,7 @@ fun RrdHistoryPanel(
 
                 history != null -> {
                     chartGroups.forEach { group ->
-                        RrdChart(group = group, history = history)
+                        RrdChart(group = group, history = history, live = live)
                     }
                     historyFooter(state, history)?.let { note ->
                         Text(
@@ -217,13 +244,23 @@ private val chartGroups = listOf(
 )
 
 @Composable
-private fun RrdChart(group: ChartGroup, history: RrdHistory) {
+private fun RrdChart(group: ChartGroup, history: RrdHistory, live: RrdLiveRead?) {
     val design = homeDesign()
     val series = group.metrics.mapNotNull { history.series(it) }.filter { it.points.isNotEmpty() }
     if (series.isEmpty()) return
-    val axis = rrdAxisMaximum(series)
-    val count = series.maxOf { it.points.size }
-    val summary = series.joinToString(" · ") { chartSeries ->
+    val liveValue = live?.fraction(series.first().metric)
+    // Only the charted metric takes the live sample; network and disk have no
+    // equivalent in the two-second status read, so they stay pure RRD.
+    val drawn = if (liveValue == null) {
+        series
+    } else {
+        val first = series.first()
+        listOf(first.copy(points = first.points + RrdPoint(first.points.last().time, liveValue))) +
+            series.drop(1)
+    }
+    val axis = rrdAxisMaximum(drawn)
+    val count = drawn.maxOf { it.points.size }
+    val summary = drawn.joinToString(" · ") { chartSeries ->
         "${chartSeries.metric.label} ${formatRrdValue(chartSeries.latest, chartSeries.metric.unit)}"
     }
 
@@ -269,7 +306,7 @@ private fun RrdChart(group: ChartGroup, history: RrdHistory) {
             fun yOf(value: Double): Float =
                 height - (value / axis).coerceIn(0.0, 1.0).toFloat() * height
 
-            series.forEachIndexed { seriesIndex, chartSeries ->
+            drawn.forEachIndexed { seriesIndex, chartSeries ->
                 val color = if (seriesIndex == 0) design.signal else design.inkMuted
                 for (run in chartSeries.reportedRuns()) {
                     if (run.first == run.last) {
@@ -310,6 +347,12 @@ private fun RrdChart(group: ChartGroup, history: RrdHistory) {
                         ),
                     )
                 }
+                // The live sample is a ring, so it never passes for an RRD point.
+                if (seriesIndex == 0 && liveValue != null) {
+                    val center = Offset(xOf(chartSeries.points.lastIndex), yOf(liveValue))
+                    drawCircle(color = color, radius = 3.4.dp.toPx(), center = center)
+                    drawCircle(color = design.tile, radius = 1.7.dp.toPx(), center = center)
+                }
             }
         }
         Spacer(Modifier.height(5.dp))
@@ -317,6 +360,7 @@ private fun RrdChart(group: ChartGroup, history: RrdHistory) {
             RrdSeriesReadout(
                 series = chartSeries,
                 color = if (index == 0) design.signal else design.inkMuted,
+                live = if (index == 0) liveValue else null,
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -324,7 +368,7 @@ private fun RrdChart(group: ChartGroup, history: RrdHistory) {
 }
 
 @Composable
-private fun RrdSeriesReadout(series: RrdSeries, color: Color) {
+private fun RrdSeriesReadout(series: RrdSeries, color: Color, live: Double? = null) {
     val design = homeDesign()
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -333,7 +377,8 @@ private fun RrdSeriesReadout(series: RrdSeries, color: Color) {
         Box(Modifier.size(6.dp).background(color))
         Text(
             "${series.metric.label} · avg ${formatRrdValue(series.average, series.metric.unit)}" +
-                " · max ${formatRrdValue(series.maximum, series.metric.unit)}",
+                " · max ${formatRrdValue(series.maximum, series.metric.unit)}" +
+                (live?.let { " · now ${formatRrdValue(it, series.metric.unit)}" } ?: ""),
             style = design.unit.copy(fontSize = 10.sp, color = design.inkMuted),
             maxLines = 1,
         )
