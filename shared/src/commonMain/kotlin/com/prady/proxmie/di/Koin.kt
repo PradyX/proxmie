@@ -62,6 +62,11 @@ fun appModules() = module {
     single<com.prady.proxmie.data.console.ConsoleSocketFactory> {
         com.prady.proxmie.data.console.KtorConsoleSocketFactory()
     }
+    single<com.prady.proxmie.domain.console.SpiceLinker> {
+        com.prady.proxmie.data.console.SpiceLinkClient(
+            com.prady.proxmie.data.console.spiceLinkEngine(),
+        )
+    }
     single<com.prady.proxmie.data.scripts.CatalogPageSource> {
         com.prady.proxmie.data.scripts.KtorCatalogPageSource()
     }
@@ -256,7 +261,7 @@ fun appModules() = module {
             get(), get(), get(),
         )
     }
-    viewModel { com.prady.proxmie.presentation.screens.console.ConsoleViewModel(get(), get(), get()) }
+    viewModel { com.prady.proxmie.presentation.screens.console.ConsoleViewModel(get(), get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.maintenance.MaintenanceViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.brief.LabBriefViewModel(get(), get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.brief.GuestPinsViewModel(get()) }

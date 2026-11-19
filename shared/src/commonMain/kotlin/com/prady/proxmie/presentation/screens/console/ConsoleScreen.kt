@@ -103,6 +103,7 @@ fun ConsoleScreen(
             display = display,
             spice = spice,
             onCheckSpice = viewModel::checkSpice,
+            onLinkSpice = viewModel::linkSpice,
             onClearSpice = viewModel::clearSpice,
             onOpen = { viewModel.open(guest) },
             onClose = viewModel::close,
@@ -127,6 +128,7 @@ fun ConsoleContent(
     display: RfbDisplay?,
     spice: SpiceUiState = SpiceUiState(),
     onCheckSpice: () -> Unit = {},
+    onLinkSpice: () -> Unit = {},
     onClearSpice: () -> Unit = {},
     onOpen: () -> Unit,
     onClose: () -> Unit,
@@ -245,6 +247,7 @@ fun ConsoleContent(
             spice = spice,
             enabled = state.blockedReason == null,
             onCheck = onCheckSpice,
+            onLink = onLinkSpice,
             onClear = onClearSpice,
         )
     }
@@ -357,6 +360,7 @@ private fun SpiceCard(
     spice: SpiceUiState,
     enabled: Boolean,
     onCheck: () -> Unit,
+    onLink: () -> Unit,
     onClear: () -> Unit,
 ) {
     Card(Modifier.fillMaxWidth()) {
@@ -372,9 +376,9 @@ private fun SpiceCard(
                     modifier = Modifier.weight(1f),
                 )
                 when (spice.phase) {
-                    SpicePhase.checking ->
+                    SpicePhase.checking, SpicePhase.linking ->
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    SpicePhase.ready -> Text(
+                    SpicePhase.ready, SpicePhase.linked -> Text(
                         if (spice.tls) "TLS" else "plain",
                         style = MaterialTheme.typography.labelSmall,
                     )
@@ -393,8 +397,24 @@ private fun SpiceCard(
                     SpicePhase.ready ->
                         "The server offers SPICE at ${spice.endpoint}" +
                             (spice.subject?.let { " for subject $it." } ?: ".") +
-                            " Embedded rendering is not built yet: this screen connects nothing " +
-                            "and opens no other app."
+                            " Testing the link opens the node's proxy tunnel and checks the " +
+                            "certificate; no SPICE channel is opened and no other app is used."
+
+                    SpicePhase.linking ->
+                        "Opening the node's SPICE proxy and checking the certificate against " +
+                            "the subject the server named…"
+
+                    SpicePhase.linked -> {
+                        val link = spice.link
+                        if (link == null) {
+                            "The link was verified and closed."
+                        } else {
+                            "The node's SPICE proxy at ${link.proxy} accepted the tunnel for " +
+                                "${link.endpoint}, and the certificate's subject matches " +
+                                "${link.subject}. No SPICE channel is opened yet, so the link " +
+                                "was closed."
+                        }
+                    }
 
                     SpicePhase.failed ->
                         spice.failure ?: "The server did not return a SPICE endpoint."
@@ -410,7 +430,12 @@ private fun SpiceCard(
                 OutlinedButton(onClick = onCheck, enabled = enabled && spice.canCheck) {
                     Text(if (spice.phase == SpicePhase.failed) "Try again" else "Check SPICE")
                 }
-                if (spice.phase == SpicePhase.ready || spice.phase == SpicePhase.failed) {
+                if (spice.canLink) {
+                    OutlinedButton(onClick = onLink) {
+                        Text(if (spice.phase == SpicePhase.linked) "Test link again" else "Test link")
+                    }
+                }
+                if (spice.phase != SpicePhase.idle && spice.phase != SpicePhase.checking) {
                     TextButton(onClick = onClear) { Text("Clear") }
                 }
             }

@@ -3,12 +3,15 @@ package com.prady.proxmie.presentation.screens.console
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prady.proxmie.core.common.nowInstant
+import com.prady.proxmie.core.network.plainHostOf
 import com.prady.proxmie.data.console.ConsoleRepository
 import com.prady.proxmie.data.console.ConsoleSocket
 import com.prady.proxmie.data.console.ConsoleSocketFactory
 import com.prady.proxmie.data.console.ConsoleSocketFailure
 import com.prady.proxmie.data.console.ConsoleSocketRequest
 import com.prady.proxmie.data.console.RfbClient
+import com.prady.proxmie.data.console.SpiceLinkClient
+import com.prady.proxmie.data.console.spiceLinkEngine
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.companion.ServerAddress
@@ -20,6 +23,9 @@ import com.prady.proxmie.domain.console.ConsoleSession
 import com.prady.proxmie.domain.console.ConsoleTranscript
 import com.prady.proxmie.domain.console.RfbFramebuffer
 import com.prady.proxmie.domain.console.RfbKeys
+import com.prady.proxmie.domain.console.SpiceLink
+import com.prady.proxmie.domain.console.SpiceLinker
+import com.prady.proxmie.domain.console.SpiceTicket
 import com.prady.proxmie.domain.console.Utf8Stream
 import com.prady.proxmie.domain.console.consoleBlockedReason
 import com.prady.proxmie.domain.console.consoleModeFor
@@ -94,8 +100,8 @@ data class RfbDisplay(
     val height: Int,
 )
 
-/** What the SPICE endpoint check has learned for this VM. */
-enum class SpicePhase { idle, checking, ready, failed }
+/** What the SPICE endpoint check and link test have learned for this VM. */
+enum class SpicePhase { idle, checking, ready, linking, linked, failed }
 
 /**
  * The VM's SPICE endpoint, as the server reports it. The ticket password is
@@ -106,9 +112,12 @@ data class SpiceUiState(
     val endpoint: String? = null,
     val tls: Boolean = false,
     val subject: String? = null,
+    val link: SpiceLink? = null,
     val failure: String? = null,
 ) {
     val canCheck: Boolean get() = phase == SpicePhase.idle || phase == SpicePhase.failed
+
+    val canLink: Boolean get() = phase == SpicePhase.ready || phase == SpicePhase.linked
 }
 
 /**
@@ -122,6 +131,7 @@ class ConsoleViewModel(
     private val console: ConsoleRepository,
     private val live: LiveConnectionController,
     private val sockets: ConsoleSocketFactory,
+    private val links: SpiceLinker = SpiceLinkClient(spiceLinkEngine()),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ConsoleUiState())
@@ -137,6 +147,8 @@ class ConsoleViewModel(
     val spice: StateFlow<SpiceUiState> = _spice.asStateFlow()
 
     private var guest: LiveGuest? = null
+    // Held only long enough to test the link; never copied into UI state.
+    private var ticket: SpiceTicket? = null
     private var fresh = false
     private var generation = 0
     private var opening = false
@@ -180,7 +192,10 @@ class ConsoleViewModel(
     /** Called by the screen whenever the guest or inventory freshness changes. */
     fun sync(guest: LiveGuest?, fresh: Boolean) {
         // An endpoint belongs to one guest; moving to another drops it.
-        if (this.guest?.key != guest?.key) _spice.value = SpiceUiState()
+        if (this.guest?.key != guest?.key) {
+            ticket = null
+            _spice.value = SpiceUiState()
+        }
         this.guest = guest
         this.fresh = fresh
         _state.update {
@@ -206,6 +221,7 @@ class ConsoleViewModel(
         val token = live.activeSession ?: return
         val certificate = live.activeCertificate ?: return
         if (_state.value.blockedReason != null) return
+        ticket = null
         _spice.value = SpiceUiState(phase = SpicePhase.checking)
         viewModelScope.launch {
             try {
@@ -218,6 +234,7 @@ class ConsoleViewModel(
                         verification.activeUrl,
                     )
                 }
+                this@ConsoleViewModel.ticket = ticket
                 _spice.value = SpiceUiState(
                     phase = SpicePhase.ready,
                     endpoint = ticket.endpoint,
@@ -227,6 +244,7 @@ class ConsoleViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                this@ConsoleViewModel.ticket = null
                 _spice.value = SpiceUiState(
                     phase = SpicePhase.failed,
                     failure = spiceFailure(failure),
@@ -236,26 +254,46 @@ class ConsoleViewModel(
     }
 
     /**
-     * A refusal by the server is worth naming: Proxmox answers 500 for a VM
-     * without a SPICE-compatible display, and that is the usual reason here.
+     * Tests the path the ticket describes: CONNECT to the node's spiceproxy,
+     * TLS on that tunnel, and the certificate against the ticket's subject.
+     * The link is closed afterwards because no SPICE channel is opened yet.
      */
-    private fun spiceFailure(failure: Exception): String {
-        val status = (failure as? ConnectionFailure)?.httpStatus
-        if (status == 500) {
-            // Proxmox answers 500 when the running VM exposes no SPICE display.
-            return "The server has no SPICE display for this VM. Proxmox refuses SPICE unless " +
-                "the VM runs with a SPICE-compatible display (qxl or virtio)."
+    fun linkSpice() {
+        val ticket = ticket ?: return
+        if (!_spice.value.canLink) return
+        val verification = live.state.value.verification ?: return
+        val proxyHost = plainHostOf(verification.activeUrl)
+        _spice.value = _spice.value.copy(
+            phase = SpicePhase.linking,
+            link = null,
+            failure = null,
+        )
+        viewModelScope.launch {
+            try {
+                val link = withTimeout(CONNECT_TIMEOUT) { links.establish(ticket, proxyHost) }
+                // A Clear or a new check while this ran leaves the link alone.
+                if (_spice.value.phase != SpicePhase.linking) return@launch
+                _spice.value = _spice.value.copy(
+                    phase = SpicePhase.linked,
+                    link = link,
+                    failure = null,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (_spice.value.phase != SpicePhase.linking) return@launch
+                _spice.value = _spice.value.copy(
+                    phase = SpicePhase.failed,
+                    link = null,
+                    failure = spiceFailure(failure),
+                )
+            }
         }
-        if (status != null) {
-            return "The server refused the SPICE request (HTTP $status)."
-        }
-        return (failure as? ConnectionFailure)?.message
-            ?: failure.message
-            ?: "The server did not return a SPICE endpoint."
     }
 
     /** Drops the endpoint this screen asked for. */
     fun clearSpice() {
+        ticket = null
         _spice.value = SpiceUiState()
     }
 
@@ -682,6 +720,27 @@ class ConsoleViewModel(
         val HANDSHAKE_TIMEOUT = 15.seconds
         val KEEP_ALIVE = 30.seconds
     }
+}
+
+/**
+ * Turns a failed SPICE attempt into copy that names what was seen. A status is
+ * reported as a status: HTTP 500 is Proxmox's usual answer for a VM without a
+ * SPICE-compatible display, but the server uses it for other errors too, so the
+ * screen does not assert a cause it was not told.
+ */
+internal fun spiceFailure(failure: Exception): String {
+    val status = (failure as? ConnectionFailure)?.httpStatus
+    if (status == 500) {
+        return "The server refused the SPICE request (HTTP 500). Proxmox answers 500 when a VM " +
+            "has no SPICE-compatible display (qxl or virtio), but it reports other server " +
+            "errors the same way, so the status alone does not name the cause."
+    }
+    if (status != null) {
+        return "The server refused the SPICE request (HTTP $status)."
+    }
+    return (failure as? ConnectionFailure)?.message
+        ?: failure.message
+        ?: "The server did not return a SPICE endpoint."
 }
 
 private val ticketExpired = ConnectionFailure(
