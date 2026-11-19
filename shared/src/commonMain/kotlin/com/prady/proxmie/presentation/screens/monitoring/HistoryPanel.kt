@@ -48,6 +48,7 @@ import com.prady.proxmie.presentation.theme.homeDesign
 import kotlinx.coroutines.delay
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /**
  * Server RRD history for one node or guest. The charts are drawn with the
@@ -130,11 +131,12 @@ fun RrdHistoryPanel(
 }
 
 /**
- * How often an open range is re-read. Proxmox adds an RRD sample about once a
- * minute, so this keeps the chart current within a few seconds of a new point
- * without reading the server flat out.
+ * How often an open range is re-read: the same two-second beat as the guest's
+ * live read, so the whole page is one cadence. Proxmox records an RRD sample
+ * about once a minute, so the line moves when the server writes a point; the
+ * read stamp carries seconds, so the read itself is visible meanwhile.
  */
-val HistoryRefreshInterval: Duration = 30.seconds
+val HistoryRefreshInterval: Duration = 2.seconds
 
 /**
  * Keeps the history panel honest while it is on screen: re-reads the shown
@@ -153,13 +155,15 @@ fun HistoryAutoRefresh(onRefresh: () -> Unit, target: Any?) {
 
 /** The panel's own line: what is charted and when it was last read. */
 private fun historyMeta(state: HistoryUiState): String {
-    val readAt = state.readAt
-    return when {
-        state.refreshing && readAt != null -> "Reading · last ${clock(readAt)} UTC"
-        state.refreshing -> "Reading…"
-        readAt != null -> "Server RRD · ${clock(readAt)} UTC"
-        else -> "Server RRD"
-    }
+    val readAt = state.readAt ?: return "Server RRD"
+    return "Server RRD · ${readStamp(readAt)} UTC"
+}
+
+/** `HH:MM:SS` of a read, so a two-second cadence is visible on screen. */
+private fun readStamp(instant: Instant): String {
+    val text = instant.toString()
+    val start = text.indexOf('T')
+    return if (start < 0) text else text.substring(start + 1).take(8)
 }
 
 private fun historyFooter(state: HistoryUiState, history: RrdHistory): String? {

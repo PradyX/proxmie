@@ -34,8 +34,6 @@ data class HistoryUiState(
     val timeframe: RrdTimeframe = RrdTimeframe.hour,
     val history: RrdHistory? = null,
     val loading: Boolean = false,
-    /** A background re-read is in flight; the chart stays on screen. */
-    val refreshing: Boolean = false,
     val failure: String? = null,
     /** The shown range came from the cache after a failed refresh. */
     val stale: Boolean = false,
@@ -117,7 +115,6 @@ class HistoryViewModel(
             _state.update {
                 it.copy(
                     loading = false,
-                    refreshing = false,
                     failure = "Reconnect to this server to read its history.",
                     stale = it.history != null,
                 )
@@ -128,7 +125,6 @@ class HistoryViewModel(
         _state.update {
             it.copy(
                 loading = !quiet,
-                refreshing = quiet,
                 failure = if (quiet) it.failure else null,
             )
         }
@@ -161,7 +157,6 @@ class HistoryViewModel(
                         it.copy(
                             history = result.data.history,
                             loading = false,
-                            refreshing = false,
                             failure = null,
                             stale = result.data.stale,
                             readAt = result.data.history.readAt,
@@ -171,7 +166,6 @@ class HistoryViewModel(
                     is Result.Error -> _state.update {
                         it.copy(
                             loading = false,
-                            refreshing = false,
                             failure = result.message.asRawString(),
                             // A failed refresh keeps the last chart visible, labelled.
                             stale = it.history != null,
@@ -187,7 +181,6 @@ class HistoryViewModel(
                 _state.update {
                     it.copy(
                         loading = false,
-                        refreshing = false,
                         failure = failure.message ?: "The server did not return usable history.",
                         stale = it.history != null,
                     )
