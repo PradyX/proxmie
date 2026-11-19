@@ -34,6 +34,8 @@ data class HistoryUiState(
     val timeframe: RrdTimeframe = RrdTimeframe.hour,
     val history: RrdHistory? = null,
     val loading: Boolean = false,
+    /** A background re-read is in flight; the chart stays on screen. */
+    val refreshing: Boolean = false,
     val failure: String? = null,
     /** The shown range came from the cache after a failed refresh. */
     val stale: Boolean = false,
@@ -46,8 +48,10 @@ data class HistoryUiState(
 }
 
 /**
- * One target's server RRD history. Opening reads once, a range change reads
- * that range, and nothing polls: a chart is a deliberate read, not a monitor.
+ * One target's server RRD history. Every deliberate read — opening the panel,
+ * changing range, retrying, and the on-screen refresher — goes to the server,
+ * so a chart that stayed open cannot keep showing the range it opened with.
+ * The cache outlives a failure, not a reader.
  */
 class HistoryViewModel(
     private val live: LiveConnectionController,
@@ -78,22 +82,32 @@ class HistoryViewModel(
         if (current.target == null) return
         if (current.timeframe == timeframe && current.history != null) return
         _state.value = current.copy(timeframe = timeframe)
-        load()
+        load(force = true)
     }
 
+    /** The panel's own refresh: reads the server and shows its progress. */
     fun refresh() {
         if (_state.value.target == null) return
-        load()
+        load(force = true)
+    }
+
+    /**
+     * The refresher behind an open chart. Same forced read as [refresh], but
+     * silent: the last range stays on screen instead of flickering away.
+     */
+    fun refreshQuietly() {
+        if (_state.value.target == null) return
+        load(force = true, quiet = true)
     }
 
     private fun bind(target: HistoryTarget) {
         generation++
         job?.cancel()
         _state.value = HistoryUiState(target = target, timeframe = _state.value.timeframe)
-        load()
+        load(force = true)
     }
 
-    private fun load() {
+    private fun load(force: Boolean = false, quiet: Boolean = false) {
         val current = _state.value
         val target = current.target ?: return
         val saved = live.state.value.saved
@@ -103,6 +117,7 @@ class HistoryViewModel(
             _state.update {
                 it.copy(
                     loading = false,
+                    refreshing = false,
                     failure = "Reconnect to this server to read its history.",
                     stale = it.history != null,
                 )
@@ -110,7 +125,13 @@ class HistoryViewModel(
             return
         }
         val run = ++generation
-        _state.update { it.copy(loading = true, failure = null) }
+        _state.update {
+            it.copy(
+                loading = !quiet,
+                refreshing = quiet,
+                failure = if (quiet) it.failure else null,
+            )
+        }
         job = viewModelScope.launch {
             try {
                 val result = when (target) {
@@ -121,6 +142,7 @@ class HistoryViewModel(
                         certificate = certificate,
                         node = target.node,
                         timeframe = current.timeframe,
+                        force = force,
                     )
 
                     is HistoryTarget.Guest -> source.guest(
@@ -130,6 +152,7 @@ class HistoryViewModel(
                         certificate = certificate,
                         target = target.target,
                         timeframe = current.timeframe,
+                        force = force,
                     )
                 }
                 if (run != generation) return@launch
@@ -138,6 +161,7 @@ class HistoryViewModel(
                         it.copy(
                             history = result.data.history,
                             loading = false,
+                            refreshing = false,
                             failure = null,
                             stale = result.data.stale,
                             readAt = result.data.history.readAt,
@@ -147,6 +171,7 @@ class HistoryViewModel(
                     is Result.Error -> _state.update {
                         it.copy(
                             loading = false,
+                            refreshing = false,
                             failure = result.message.asRawString(),
                             // A failed refresh keeps the last chart visible, labelled.
                             stale = it.history != null,
@@ -162,6 +187,7 @@ class HistoryViewModel(
                 _state.update {
                     it.copy(
                         loading = false,
+                        refreshing = false,
                         failure = failure.message ?: "The server did not return usable history.",
                         stale = it.history != null,
                     )

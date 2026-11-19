@@ -87,7 +87,7 @@ class HistoryRepositoryTest {
         val repository = HistoryRepository(transport, RrdParser(), cache()) { READ_AT }
 
         val first = assertIs<Result.Success<HistorySnapshot>>(
-            repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour),
+            repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour, force = false),
         ).data
         assertFalse(first.stale)
         assertEquals(0.6, first.history.series(RrdMetric.cpu)?.latest)
@@ -95,7 +95,7 @@ class HistoryRepositoryTest {
         assertEquals(1, transport.rrdDataCalls)
 
         val second = assertIs<Result.Success<HistorySnapshot>>(
-            repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour),
+            repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour, force = false),
         ).data
         assertFalse(second.stale)
         assertEquals(1, transport.rrdDataCalls, "the cached range is still younger than the TTL")
@@ -106,12 +106,12 @@ class HistoryRepositoryTest {
         var now = 1_000_000L
         val transport = FakeProxmoxTransport().apply { rrdDataPayload = payload() }
         val repository = HistoryRepository(transport, RrdParser(), cache { now }) { READ_AT }
-        repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour)
+        repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour, force = false)
 
         now += HistoryRepository.CacheTtl.inWholeMilliseconds + 1
         transport.failRrdData = OFFLINE
         val stale = assertIs<Result.Success<HistorySnapshot>>(
-            repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour),
+            repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour, force = false),
         ).data
 
         assertTrue(stale.stale)
@@ -125,7 +125,7 @@ class HistoryRepositoryTest {
         val repository = HistoryRepository(transport, RrdParser(), cache()) { READ_AT }
 
         assertIs<Result.Error>(
-            repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour),
+            repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour, force = false),
         )
     }
 
@@ -135,7 +135,7 @@ class HistoryRepositoryTest {
         val repository = HistoryRepository(transport, RrdParser(), cache()) { READ_AT }
 
         assertIs<Result.Error>(
-            repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour),
+            repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour, force = false),
         )
     }
 
@@ -152,6 +152,7 @@ class HistoryRepositoryTest {
                 certificate = DemoMode.certificate(READ_AT),
                 node = "pve-demo",
                 timeframe = RrdTimeframe.day,
+                force = false,
             ),
         ).data
 
@@ -169,11 +170,58 @@ class HistoryRepositoryTest {
         val repository = HistoryRepository(transport, RrdParser(), cache()) { READ_AT }
         val target = GuestTarget("conn-1", "pve1", GuestKind.container, 200)
 
-        repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour)
-        repository.guest("conn-1", ADDRESS, TOKEN, CERT, target, RrdTimeframe.hour)
+        repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour, force = false)
+        repository.guest("conn-1", ADDRESS, TOKEN, CERT, target, RrdTimeframe.hour, force = false)
 
         assertEquals(2, transport.rrdDataCalls)
         assertEquals(Triple("pve1", 200L, "hour"), transport.rrdDataRequests.last())
+    }
+
+    @Test
+    fun aForcedReadGoesPastAFreshCache() = runTest {
+        val transport = FakeProxmoxTransport().apply { rrdDataPayload = payload() }
+        val repository = HistoryRepository(transport, RrdParser(), cache()) { READ_AT }
+
+        repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour, force = false)
+        repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour, force = true)
+
+        assertEquals(2, transport.rrdDataCalls, "a chart on screen must be able to ask the server again")
+    }
+
+    @Test
+    fun aForcedReadStillFallsBackToTheCacheWhenItFails() = runTest {
+        val transport = FakeProxmoxTransport().apply { rrdDataPayload = payload() }
+        val repository = HistoryRepository(transport, RrdParser(), cache()) { READ_AT }
+        repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour, force = false)
+
+        transport.failRrdData = OFFLINE
+        val stale = assertIs<Result.Success<HistorySnapshot>>(
+            repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour, force = true),
+        ).data
+
+        assertTrue(stale.stale)
+        assertEquals(0.6, stale.history.series(RrdMetric.cpu)?.latest)
+    }
+
+    @Test
+    fun aFallbackRangeIsDatedFromWhenTheServerAnswered() = runTest {
+        var now = 1_000_000L
+        val transport = FakeProxmoxTransport().apply { rrdDataPayload = payload() }
+        val repository = HistoryRepository(transport, RrdParser(), cache { now }) { READ_AT }
+        repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour, force = false)
+        val answeredAt = now
+
+        now += 60_000
+        transport.failRrdData = OFFLINE
+        val stale = assertIs<Result.Success<HistorySnapshot>>(
+            repository.node("conn-1", ADDRESS, TOKEN, CERT, "pve1", RrdTimeframe.hour, force = true),
+        ).data
+
+        assertEquals(
+            answeredAt,
+            stale.history.readAt.toEpochMilliseconds(),
+            "a cached range must not be stamped with the time its refresh failed",
+        )
     }
 
     @Test

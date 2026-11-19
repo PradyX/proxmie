@@ -46,22 +46,27 @@ class ApiCache(
         serializer: KSerializer<T>,
         ttl: Duration = DefaultTtl,
         fetch: suspend () -> T,
-    ): Result<T> = getOrFetchTracked(key, serializer, ttl, fetch).mapData { it.value }
+    ): Result<T> = getOrFetchTracked(key, serializer, ttl, fetch = fetch).mapData { it.value }
 
     /**
      * Same rules as [getOrFetch], but reports whether the value came from an
      * expired cache after a failed refresh. Callers that show "last known"
      * data need that flag: stale data must never read as live.
+     *
+     * [force] reads through a fresh cache entry: a screen the user is watching
+     * must be able to ask the server again. A failed forced read still falls
+     * back to the cached value, marked stale.
      */
     suspend fun <T> getOrFetchTracked(
         key: String,
         serializer: KSerializer<T>,
         ttl: Duration = DefaultTtl,
+        force: Boolean = false,
         fetch: suspend () -> T,
     ): Result<Tracked<T>> = withContext(dispatchers.io) {
         val cached = store.get(key)
         val now = clock()
-        if (cached != null && now - cached.cachedAt < ttl.inWholeMilliseconds) {
+        if (!force && cached != null && now - cached.cachedAt < ttl.inWholeMilliseconds) {
             return@withContext Result.Success(
                 Tracked(json.decodeFromString(serializer, cached.payload), stale = false, cachedAt = cached.cachedAt),
             )

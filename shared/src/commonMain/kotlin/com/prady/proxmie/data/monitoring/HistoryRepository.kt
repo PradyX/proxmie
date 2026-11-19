@@ -36,6 +36,8 @@ interface HistorySource {
         certificate: CertificateDetails,
         node: String,
         timeframe: RrdTimeframe,
+        /** Read the server even when the cache is still young. */
+        force: Boolean = false,
     ): Result<HistorySnapshot>
 
     suspend fun guest(
@@ -45,6 +47,8 @@ interface HistorySource {
         certificate: CertificateDetails,
         target: GuestTarget,
         timeframe: RrdTimeframe,
+        /** Read the server even when the cache is still young. */
+        force: Boolean = false,
     ): Result<HistorySnapshot>
 }
 
@@ -68,11 +72,12 @@ class HistoryRepository(
         certificate: CertificateDetails,
         node: String,
         timeframe: RrdTimeframe,
+        force: Boolean,
     ): Result<HistorySnapshot> {
         if (!StorageTarget.validSegment(node)) {
             return Result.Error(UiText.Dynamic("Select a valid node."))
         }
-        return load(connectionId, node, null, timeframe) {
+        return load(connectionId, node, null, timeframe, force) {
             transport.rrdData(address, token, certificate, node, null, timeframe)
         }
     }
@@ -84,11 +89,12 @@ class HistoryRepository(
         certificate: CertificateDetails,
         target: GuestTarget,
         timeframe: RrdTimeframe,
+        force: Boolean,
     ): Result<HistorySnapshot> {
         if (!target.valid) {
             return Result.Error(UiText.Dynamic("Select a valid guest."))
         }
-        return load(connectionId, target.node, target.id, timeframe) {
+        return load(connectionId, target.node, target.id, timeframe, force) {
             transport.rrdData(address, token, certificate, target.node, target, timeframe)
         }
     }
@@ -98,6 +104,7 @@ class HistoryRepository(
         node: String,
         guestId: Long?,
         timeframe: RrdTimeframe,
+        force: Boolean,
         fetch: suspend () -> JsonElement,
     ): Result<HistorySnapshot> {
         val now = clock()
@@ -114,6 +121,7 @@ class HistoryRepository(
             key = cacheKey(connectionId, node, guestId, timeframe),
             serializer = JsonElement.serializer(),
             ttl = CacheTtl,
+            force = force,
         ) { fetch() }
         return when (result) {
             is Result.Success -> {
@@ -125,7 +133,13 @@ class HistoryRepository(
                                 node = node,
                                 guestId = guestId,
                                 timeframe = timeframe,
-                                readAt = clock(),
+                                // A fallback range is dated from when the server
+                                // answered, not from when this read failed.
+                                readAt = if (result.data.stale) {
+                                    Instant.fromEpochMilliseconds(result.data.cachedAt)
+                                } else {
+                                    clock()
+                                },
                             ),
                             stale = result.data.stale,
                             cachedAtMillis = result.data.cachedAt,

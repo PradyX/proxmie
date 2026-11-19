@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +45,9 @@ import com.prady.proxmie.domain.monitoring.reportedRuns
 import com.prady.proxmie.domain.monitoring.rrdAxisMaximum
 import com.prady.proxmie.presentation.screens.operations.GuestDetailPanel
 import com.prady.proxmie.presentation.theme.homeDesign
+import kotlinx.coroutines.delay
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Server RRD history for one node or guest. The charts are drawn with the
@@ -61,7 +65,7 @@ fun RrdHistoryPanel(
     val design = homeDesign()
     GuestDetailPanel(
         title = "History",
-        meta = "Server RRD",
+        meta = historyMeta(state),
         modifier = modifier,
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -122,6 +126,39 @@ fun RrdHistoryPanel(
                 }
             }
         }
+    }
+}
+
+/**
+ * How often an open range is re-read. Proxmox adds an RRD sample about once a
+ * minute, so this keeps the chart current within a few seconds of a new point
+ * without reading the server flat out.
+ */
+val HistoryRefreshInterval: Duration = 30.seconds
+
+/**
+ * Keeps the history panel honest while it is on screen: re-reads the shown
+ * range every [HistoryRefreshInterval]. It starts and stops with the page, so
+ * leaving the screen stops the reads.
+ */
+@Composable
+fun HistoryAutoRefresh(onRefresh: () -> Unit, target: Any?) {
+    LaunchedEffect(target) {
+        while (true) {
+            delay(HistoryRefreshInterval)
+            onRefresh()
+        }
+    }
+}
+
+/** The panel's own line: what is charted and when it was last read. */
+private fun historyMeta(state: HistoryUiState): String {
+    val readAt = state.readAt
+    return when {
+        state.refreshing && readAt != null -> "Reading · last ${clock(readAt)} UTC"
+        state.refreshing -> "Reading…"
+        readAt != null -> "Server RRD · ${clock(readAt)} UTC"
+        else -> "Server RRD"
     }
 }
 

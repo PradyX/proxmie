@@ -87,6 +87,7 @@ import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
 import com.prady.proxmie.presentation.screens.inventory.bytes
 import com.prady.proxmie.presentation.screens.inventory.percent
 import com.prady.proxmie.presentation.screens.inventory.uptime
+import com.prady.proxmie.presentation.screens.monitoring.HistoryAutoRefresh
 import com.prady.proxmie.presentation.screens.monitoring.HistoryUiState
 import com.prady.proxmie.presentation.screens.monitoring.HistoryViewModel
 import com.prady.proxmie.presentation.screens.monitoring.RrdHistoryPanel
@@ -144,6 +145,8 @@ fun GuestDetailScreen(
             historyViewModel.showGuest(GuestTarget.fromGuest(it), it.name)
         }
     }
+    // A chart left open on screen must keep reading the server.
+    HistoryAutoRefresh(onRefresh = historyViewModel::refreshQuietly, target = guest?.key)
     // The details page is the one place that polls: two seconds, one guest.
     // Starting keys on the guest; stopping keys on the page itself, so a
     // recomposition that swaps the target cannot cancel the new loop.

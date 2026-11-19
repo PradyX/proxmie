@@ -70,6 +70,7 @@ import com.prady.proxmie.presentation.screens.inventory.bytes
 import com.prady.proxmie.presentation.screens.inventory.memory
 import com.prady.proxmie.presentation.screens.inventory.percent
 import com.prady.proxmie.presentation.screens.inventory.uptime
+import com.prady.proxmie.presentation.screens.monitoring.HistoryAutoRefresh
 import com.prady.proxmie.presentation.screens.monitoring.HistoryUiState
 import com.prady.proxmie.presentation.screens.monitoring.HistoryViewModel
 import com.prady.proxmie.presentation.screens.monitoring.RrdHistoryPanel
@@ -113,6 +114,8 @@ fun NodeDetailScreen(
 
     LaunchedEffect(node) { viewModel.load(node) }
     LaunchedEffect(node) { historyViewModel.showNode(node) }
+    // A chart left open on screen must keep reading the server.
+    HistoryAutoRefresh(onRefresh = historyViewModel::refreshQuietly, target = node)
     DisposableEffect(inventoryViewModel) {
         inventoryViewModel.startMonitoring()
         onDispose { inventoryViewModel.stopMonitoring() }
