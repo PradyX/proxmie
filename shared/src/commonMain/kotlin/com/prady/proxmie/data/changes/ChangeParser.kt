@@ -1,6 +1,7 @@
 package com.prady.proxmie.data.changes
 
 import com.prady.proxmie.domain.changes.CloudInitPreset
+import com.prady.proxmie.domain.changes.DnsOptions
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestConfiguration
 import com.prady.proxmie.domain.changes.HardwareNumbers
@@ -89,7 +90,21 @@ object ChangeParser {
                     if (raw !is String) throw invalid
                     val slots = raw.split(',')
                     if (slots.isEmpty() || slots.size != slots.distinct().size) throw invalid
-                    if (slots.any { !NetworkInterfaces.slotPattern.matches(it) }) throw invalid
+                    if (slots.any {
+                            !NetworkInterfaces.slotPattern.matches(it) &&
+                                it != "nameserver" && it != "searchdomain"
+                        }
+                    ) {
+                        throw invalid
+                    }
+                }
+                // DNS travels as the strings Proxmox stores; the editor and this
+                // parser validate them with the same rules.
+                body["nameserver"]?.let { names ->
+                    if (names !is String || !DnsOptions.validServers(names)) throw invalid
+                }
+                body["searchdomain"]?.let { domain ->
+                    if (domain !is String || !DnsOptions.validSearchDomain(domain)) throw invalid
                 }
                 // A NIC travels as the server's own netN string with the edited
                 // components replaced, so the same validator guards it here.

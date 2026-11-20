@@ -68,6 +68,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.data.history.OperationHistoryStore
+import com.prady.proxmie.domain.changes.DnsOptions
 import com.prady.proxmie.domain.changes.GuestChange
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestConfiguration
@@ -248,6 +249,12 @@ internal fun GuestConfigurationContent(
         mutableStateOf(configuration?.swap?.toString().orEmpty())
     }
     var tags by rememberSaveable(digest) { mutableStateOf(configuration?.tags.orEmpty()) }
+    var nameserver by rememberSaveable(digest) {
+        mutableStateOf(configuration?.nameserver.orEmpty())
+    }
+    var searchdomain by rememberSaveable(digest) {
+        mutableStateOf(configuration?.searchdomain.orEmpty())
+    }
     var startup by rememberSaveable(digest) { mutableStateOf(configuration?.startup.orEmpty()) }
     var onboot by rememberSaveable(digest) { mutableStateOf(configuration?.onboot == true) }
     var disk by rememberSaveable(digest) {
@@ -305,7 +312,41 @@ internal fun GuestConfigurationContent(
     }.orEmpty()
     val changedKeys = deltas.mapTo(linkedSetOf()) { it.key }
 
+    // DNS has its own review and its own deltas: a NIC change submits from its
+    // dialog, while these two fields go through the footer.
+    val dnsDeltas = configuration?.let { current ->
+        buildList {
+            val servers = nameserver.trim()
+            if (servers != current.nameserver) {
+                add(
+                    FormDelta(
+                        key = "nameserver",
+                        label = "DNS servers",
+                        from = current.nameserver.ifEmpty { "—" },
+                        to = servers.ifEmpty { "none" },
+                    ),
+                )
+            }
+            val domain = searchdomain.trim()
+            if (domain != current.searchdomain) {
+                add(
+                    FormDelta(
+                        key = "searchdomain",
+                        label = "Search domain",
+                        from = current.searchdomain.ifEmpty { "—" },
+                        to = domain.ifEmpty { "none" },
+                    ),
+                )
+            }
+        }
+    }.orEmpty()
+    val dnsOffered = configuration != null &&
+        (kind == GuestKind.container || configuration.cloudInit)
+
     fun was(key: String): String? = deltas.firstOrNull { it.key == key }?.let { "was ${it.from}" }
+
+    fun dnsWas(key: String): String? =
+        dnsDeltas.firstOrNull { it.key == key }?.let { "was ${it.from}" }
 
     fun hint(key: String, fallback: String?): String? = was(key) ?: fallback
 
@@ -322,10 +363,41 @@ internal fun GuestConfigurationContent(
         shares = current.shares?.toString().orEmpty()
         swap = current.swap?.toString().orEmpty()
         tags = current.tags
+        nameserver = current.nameserver
+        searchdomain = current.searchdomain
         startup = current.startup
         onboot = current.onboot
         size = ""
         formError = null
+    }
+
+    /** DNS is written on its own, so its review carries only those two keys. */
+    fun reviewDns() {
+        val current = configuration ?: return
+        val servers = nameserver.trim()
+        val domain = searchdomain.trim()
+        if (servers.isNotEmpty() && !DnsOptions.validServers(servers)) {
+            formError = "DNS servers are IPv4 or IPv6 addresses separated by spaces."
+            return
+        }
+        if (domain.isNotEmpty() && !DnsOptions.validSearchDomain(domain)) {
+            formError = "The search domain is one domain name, such as lan or corp.example.com."
+            return
+        }
+        val desired = linkedMapOf<String, Any?>()
+        if (servers.isNotEmpty()) desired["nameserver"] = servers
+        if (domain.isNotEmpty()) desired["searchdomain"] = domain
+        val removed = buildList {
+            if (servers.isEmpty() && current.nameserver.isNotEmpty()) add("nameserver")
+            if (domain.isEmpty() && current.searchdomain.isNotEmpty()) add("searchdomain")
+        }
+        if (removed.isNotEmpty()) desired["delete"] = removed.joinToString(",")
+        if (desired.isEmpty()) {
+            formError = "Change a DNS value first."
+            return
+        }
+        formError = null
+        onSave(desired)
     }
 
     fun review() {
@@ -710,6 +782,46 @@ internal fun GuestConfigurationContent(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                                if (dnsOffered) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                    )
+                                    InspectorRow(
+                                        label = "DNS servers",
+                                        hint = dnsWas("nameserver")
+                                            ?: if (vm) "cloud-init" else "space separated",
+                                        changed = "nameserver" in dnsDeltas.map { it.key },
+                                        controlWidth = textWidth,
+                                    ) {
+                                        TextControl(
+                                            value = nameserver,
+                                            onValueChange = { nameserver = it },
+                                            enabled = editable,
+                                            placeholder = "from DHCP",
+                                        )
+                                    }
+                                    InspectorRow(
+                                        label = "Search domain",
+                                        hint = dnsWas("searchdomain") ?: "optional",
+                                        changed = "searchdomain" in dnsDeltas.map { it.key },
+                                        controlWidth = textWidth,
+                                    ) {
+                                        TextControl(
+                                            value = searchdomain,
+                                            onValueChange = { searchdomain = it },
+                                            enabled = editable,
+                                            placeholder = "lan",
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        "A VM takes its DNS from the guest OS. These fields appear " +
+                                            "when the VM has a cloud-init drive.",
+                                        Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
 
                             ConfigurationSection.options -> {
@@ -797,30 +909,40 @@ internal fun GuestConfigurationContent(
                 }
                 if (configuration != null &&
                     section != ConfigurationSection.activity &&
-                    section != ConfigurationSection.network
+                    (section != ConfigurationSection.network || dnsOffered)
                 ) {
+                    val networkSection = section == ConfigurationSection.network
+                    val sectionDeltas = if (networkSection) dnsDeltas else deltas
                     PaneFooter(
                         summary = when {
                             section == ConfigurationSection.disks ->
                                 disk.ifBlank { "No disk chosen" }
-                            deltas.isEmpty() -> "No unsaved changes"
-                            deltas.size == 1 ->
-                                "${deltas.first().label} ${deltas.first().from} → ${deltas.first().to}"
-                            else -> "${deltas.size} changes"
+                            sectionDeltas.isEmpty() ->
+                                if (networkSection) "No DNS change" else "No unsaved changes"
+                            sectionDeltas.size == 1 ->
+                                "${sectionDeltas.first().label} " +
+                                    "${sectionDeltas.first().from} → ${sectionDeltas.first().to}"
+                            else -> "${sectionDeltas.size} changes"
                         },
-                        muted = section == ConfigurationSection.disks || deltas.isEmpty(),
+                        muted = section == ConfigurationSection.disks || sectionDeltas.isEmpty(),
                         discardLabel = if (section == ConfigurationSection.disks) null else "Discard",
                         onDiscard = ::discardForm,
-                        actionLabel = if (section == ConfigurationSection.disks) {
-                            "Review disk growth"
-                        } else {
-                            "Review change"
+                        actionLabel = when {
+                            section == ConfigurationSection.disks -> "Review disk growth"
+                            networkSection -> "Review DNS change"
+                            else -> "Review change"
                         },
-                        actionEnabled = editable && (
-                            section != ConfigurationSection.disks ||
-                                (disk.isNotBlank() && size.trim().isNotEmpty())
-                            ),
-                        onAction = if (section == ConfigurationSection.disks) ::reviewGrowth else ::review,
+                        actionEnabled = editable && when {
+                            section == ConfigurationSection.disks ->
+                                disk.isNotBlank() && size.trim().isNotEmpty()
+                            networkSection -> dnsDeltas.isNotEmpty()
+                            else -> true
+                        },
+                        onAction = when {
+                            section == ConfigurationSection.disks -> ::reviewGrowth
+                            networkSection -> ::reviewDns
+                            else -> ::review
+                        },
                         stacked = !wide,
                     )
                 }

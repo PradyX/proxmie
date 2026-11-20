@@ -43,6 +43,21 @@ class GuestConfiguration private constructor(
     val shares: Int? get() = number(config["shares"])?.toInt()
     val swap: Int? get() = number(config["swap"])?.toInt()
     val tags: String get() = config["tags"]?.toString().orEmpty()
+
+    /** The resolver list, as an LXC or a cloud-init VM stores it. */
+    val nameserver: String get() = config["nameserver"]?.toString()?.trim().orEmpty()
+
+    /** The DNS search domain, as an LXC or a cloud-init VM stores it. */
+    val searchdomain: String get() = config["searchdomain"]?.toString()?.trim().orEmpty()
+
+    /**
+     * A VM only takes `nameserver`/`searchdomain` through cloud-init, so the
+     * section offers those fields when a cloud-init drive is attached.
+     */
+    val cloudInit: Boolean
+        get() = target.kind == GuestKind.vm && config.entries.any { (key, value) ->
+            CLOUD_DISK.matches(key) && value.toString().contains("cloudinit")
+        }
     val startup: String get() = config["startup"]?.toString().orEmpty()
     val onboot: Boolean get() = flag(config["onboot"]) == true
 
@@ -161,11 +176,20 @@ class GuestConfiguration private constructor(
                     val slots = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
                     if (slots.isEmpty() || slots.size != slots.distinct().size) throw invalid
                     slots.forEach { slot ->
-                        if (!NetworkInterfaces.slotPattern.matches(slot) || config[slot] == null) {
-                            throw invalid
-                        }
+                        val removable = NetworkInterfaces.slotPattern.matches(slot) ||
+                            slot == "nameserver" ||
+                            slot == "searchdomain"
+                        if (!removable || config[slot] == null) throw invalid
                     }
                     slots.joinToString(",")
+                }
+                key == "nameserver" -> {
+                    if (value !is String || !DnsOptions.validServers(value)) throw invalid
+                    DnsOptions.normaliseServers(value)
+                }
+                key == "searchdomain" -> {
+                    if (value !is String || !DnsOptions.validSearchDomain(value)) throw invalid
+                    DnsOptions.normaliseSearchDomain(value)
                 }
                 key == "name" || key == "hostname" -> {
                     if (value !is String || !NAME.matches(value)) throw invalid
@@ -285,7 +309,7 @@ class GuestConfiguration private constructor(
         private val STARTUP = Regex("^order=\\d{1,6}(?:,up=\\d{1,6})?(?:,down=\\d{1,6})?$")
         private val EDITABLE =
             HardwareNumbers.all.mapTo(linkedSetOf()) { it.key } +
-                setOf("name", "hostname", "tags", "startup", "onboot")
+                setOf("name", "hostname", "tags", "startup", "onboot", "nameserver", "searchdomain")
         private const val DEFAULT_HOTPLUG = "network,disk,usb"
         private const val MAX_DISK_GIB = 16_384L
 
