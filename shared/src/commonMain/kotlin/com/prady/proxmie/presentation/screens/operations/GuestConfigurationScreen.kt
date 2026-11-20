@@ -54,7 +54,10 @@ import com.prady.proxmie.data.history.OperationHistoryStore
 import com.prady.proxmie.domain.changes.GuestChange
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestConfiguration
+import com.prady.proxmie.domain.changes.HardwareEffect
+import com.prady.proxmie.domain.changes.HardwareNumbers
 import com.prady.proxmie.domain.changes.label
+import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.history.HistoryEntry
 import com.prady.proxmie.domain.history.HistorySection
 import com.prady.proxmie.domain.inventory.LiveGuest
@@ -171,7 +174,7 @@ fun GuestConfigurationDialog(
 }
 
 @Composable
-private fun GuestConfigurationContent(
+internal fun GuestConfigurationContent(
     fresh: Boolean,
     state: GuestConfigurationUiState,
     onSave: (Map<String, Any?>) -> Unit,
@@ -186,32 +189,46 @@ private fun GuestConfigurationContent(
     modifier: Modifier = Modifier,
 ) {
     val configuration = state.configuration
-    var name by rememberSaveable { mutableStateOf("") }
-    var cores by rememberSaveable { mutableStateOf("") }
-    var memory by rememberSaveable { mutableStateOf("") }
-    var tags by rememberSaveable { mutableStateOf("") }
-    var startup by rememberSaveable { mutableStateOf("") }
-    var onboot by rememberSaveable { mutableStateOf(false) }
-    var disk by rememberSaveable { mutableStateOf("") }
-    var size by rememberSaveable { mutableStateOf("") }
-    var loadedDigest by remember { mutableStateOf<String?>(null) }
-    var formError by rememberSaveable { mutableStateOf<String?>(null) }
-    var diskMenu by remember { mutableStateOf(false) }
-
-    LaunchedEffect(configuration?.digest) {
-        val current = configuration ?: return@LaunchedEffect
-        if (loadedDigest == current.digest) return@LaunchedEffect
-        name = current.name
-        cores = current.cores?.toString().orEmpty()
-        memory = current.memory?.toString().orEmpty()
-        tags = current.tags
-        startup = current.startup
-        onboot = current.onboot
-        disk = current.disks.keys.firstOrNull().orEmpty()
-        size = ""
-        formError = null
-        loadedDigest = current.digest
+    // Seeded from the parsed read itself, keyed on its digest: the form is never
+    // drawn with blank fields and a fresh read resets it without an effect pass.
+    val digest = configuration?.digest
+    var name by rememberSaveable(digest) { mutableStateOf(configuration?.name.orEmpty()) }
+    var cores by rememberSaveable(digest) {
+        mutableStateOf(configuration?.cores?.toString().orEmpty())
     }
+    var sockets by rememberSaveable(digest) {
+        mutableStateOf(configuration?.sockets?.toString().orEmpty())
+    }
+    var vcpus by rememberSaveable(digest) {
+        mutableStateOf(configuration?.vcpus?.toString().orEmpty())
+    }
+    var cpuunits by rememberSaveable(digest) {
+        mutableStateOf(configuration?.cpuunits?.toString().orEmpty())
+    }
+    var cpulimit by rememberSaveable(digest) {
+        mutableStateOf(configuration?.cpulimit?.toString().orEmpty())
+    }
+    var memory by rememberSaveable(digest) {
+        mutableStateOf(configuration?.memory?.toString().orEmpty())
+    }
+    var balloon by rememberSaveable(digest) {
+        mutableStateOf(configuration?.balloon?.toString().orEmpty())
+    }
+    var shares by rememberSaveable(digest) {
+        mutableStateOf(configuration?.shares?.toString().orEmpty())
+    }
+    var swap by rememberSaveable(digest) {
+        mutableStateOf(configuration?.swap?.toString().orEmpty())
+    }
+    var tags by rememberSaveable(digest) { mutableStateOf(configuration?.tags.orEmpty()) }
+    var startup by rememberSaveable(digest) { mutableStateOf(configuration?.startup.orEmpty()) }
+    var onboot by rememberSaveable(digest) { mutableStateOf(configuration?.onboot == true) }
+    var disk by rememberSaveable(digest) {
+        mutableStateOf(configuration?.disks?.keys?.firstOrNull().orEmpty())
+    }
+    var size by rememberSaveable(digest) { mutableStateOf("") }
+    var formError by rememberSaveable(digest) { mutableStateOf<String?>(null) }
+    var diskMenu by remember { mutableStateOf(false) }
 
     val editable = configuration != null &&
         fresh &&
@@ -239,6 +256,14 @@ private fun GuestConfigurationContent(
             }
         }
     }
+
+    val vm = configuration?.target?.kind == GuestKind.vm
+    val cpuKeys = if (vm) {
+        listOf("cores", "sockets", "vcpus", "cpuunits", "cpulimit")
+    } else {
+        listOf("cores", "cpuunits", "cpulimit")
+    }
+    val memoryKeys = if (vm) listOf("memory", "balloon", "shares") else listOf("memory", "swap")
 
     Column(
         modifier.fillMaxWidth().padding(vertical = 20.dp),
@@ -298,7 +323,76 @@ private fun GuestConfigurationContent(
             Modifier.fillMaxWidth().padding(top = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("General", style = MaterialTheme.typography.titleMedium)
+            Text("CPU", style = MaterialTheme.typography.titleMedium)
+            Text(
+                effectHint(configuration, cpuKeys),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Cores", cores, { cores = it }, editable, Modifier.weight(1f))
+                if (vm) {
+                    NumberField("Sockets", sockets, { sockets = it }, editable, Modifier.weight(1f))
+                }
+            }
+            if (vm) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NumberField("vCPUs", vcpus, { vcpus = it }, editable, Modifier.weight(1f))
+                    NumberField("CPU units", cpuunits, { cpuunits = it }, editable, Modifier.weight(1f))
+                }
+            } else {
+                NumberField("CPU units", cpuunits, { cpuunits = it }, editable, Modifier.fillMaxWidth())
+            }
+            NumberField(
+                label = "CPU limit",
+                value = cpulimit,
+                onValueChange = { cpulimit = it },
+                enabled = editable,
+                modifier = Modifier.fillMaxWidth(),
+                supporting = "0 removes the limit. A fraction is allowed, for example 0.5.",
+                decimal = true,
+            )
+
+            Text(
+                "Memory",
+                modifier = Modifier.padding(top = 8.dp),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                effectHint(configuration, memoryKeys),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Memory (MiB)", memory, { memory = it }, editable, Modifier.weight(1f))
+                if (vm) {
+                    NumberField(
+                        "Balloon minimum",
+                        balloon,
+                        { balloon = it },
+                        editable,
+                        Modifier.weight(1f),
+                    )
+                } else {
+                    NumberField("Swap (MiB)", swap, { swap = it }, editable, Modifier.weight(1f))
+                }
+            }
+            if (vm) {
+                NumberField(
+                    label = "Memory shares",
+                    value = shares,
+                    onValueChange = { shares = it },
+                    enabled = editable,
+                    modifier = Modifier.fillMaxWidth(),
+                    supporting = "Relative weight under memory pressure. Proxmox defaults to 1000.",
+                )
+            }
+
+            Text(
+                "Options",
+                modifier = Modifier.padding(top = 8.dp),
+                style = MaterialTheme.typography.titleMedium,
+            )
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -307,26 +401,6 @@ private fun GuestConfigurationContent(
                 enabled = editable,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = cores,
-                    onValueChange = { cores = it },
-                    label = { Text("Cores") },
-                    singleLine = true,
-                    enabled = editable,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedTextField(
-                    value = memory,
-                    onValueChange = { memory = it },
-                    label = { Text("Memory (MiB)") },
-                    singleLine = true,
-                    enabled = editable,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
-                )
-            }
             OutlinedTextField(
                 value = tags,
                 onValueChange = { tags = it },
@@ -368,21 +442,53 @@ private fun GuestConfigurationContent(
                 onClick = {
                     val desired = linkedMapOf<String, Any?>()
                     desired[configuration.nameKey] = name.trim()
-                    if (cores.trim().isNotEmpty()) {
-                        val value = cores.trim().toIntOrNull()
+                    var problem: String? = null
+                    fun numeric(key: String, raw: String, label: String, integral: Boolean = true) {
+                        if (raw.isBlank() || problem != null) return
+                        val value = raw.trim().toDoubleOrNull()
                         if (value == null) {
-                            formError = "Cores must be a whole number."
-                            return@Button
+                            problem = "$label must be a number."
+                            return
                         }
-                        desired["cores"] = value
+                        if (integral && value % 1.0 != 0.0) {
+                            problem = "$label must be a whole number."
+                            return
+                        }
+                        desired[key] = value
                     }
-                    if (memory.trim().isNotEmpty()) {
-                        val value = memory.trim().toIntOrNull()
-                        if (value == null) {
-                            formError = "Memory must be a whole number of MiB."
+                    numeric("cores", cores, "Cores")
+                    if (vm) {
+                        numeric("sockets", sockets, "Sockets")
+                        numeric("vcpus", vcpus, "vCPUs")
+                        numeric("balloon", balloon, "Balloon minimum")
+                        numeric("shares", shares, "Memory shares")
+                    } else {
+                        numeric("swap", swap, "Swap")
+                    }
+                    numeric("cpuunits", cpuunits, "CPU units")
+                    numeric("cpulimit", cpulimit, "CPU limit", integral = false)
+                    numeric("memory", memory, "Memory")
+                    problem?.let {
+                        formError = it
+                        return@Button
+                    }
+                    if (vm) {
+                        val memoryMiB = (desired["memory"] as? Number)?.toInt()
+                            ?: configuration.memory ?: 0
+                        val balloonMiB = (desired["balloon"] as? Number)?.toInt()
+                            ?: configuration.balloon ?: 0
+                        if (balloonMiB > memoryMiB) {
+                            formError = "The balloon minimum cannot be above the memory."
                             return@Button
                         }
-                        desired["memory"] = value
+                        val coreCount = (desired["cores"] as? Number)?.toInt()
+                            ?: configuration.cores ?: 0
+                        val vcpuCount = (desired["vcpus"] as? Number)?.toInt()
+                            ?: configuration.vcpus ?: 0
+                        if (vcpuCount > coreCount) {
+                            formError = "Hot-plugged vCPUs cannot exceed the core count."
+                            return@Button
+                        }
                     }
                     desired["tags"] = tags.trim()
                     if (startup.trim().isNotEmpty()) desired["startup"] = startup.trim()
@@ -703,6 +809,13 @@ private fun ReviewDialog(
                         )
                     }
                 }
+                if (!grow) {
+                    Text(
+                        effectHint(configuration, fields.keys.toList()),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
                     "Proxmie will send this request once and keep its receipt.",
                     style = MaterialTheme.typography.bodySmall,
@@ -716,11 +829,61 @@ private fun ReviewDialog(
     )
 }
 
+/**
+ * What the server will do with these values: a running guest takes a hot-pluggable
+ * value now and everything else at its next start. Stated from the live status
+ * and `hotplug` setting, never assumed.
+ */
+private fun effectHint(configuration: GuestConfiguration, keys: List<String>): String {
+    if (!configuration.running) {
+        return "Stopped guest: these values are saved now and used when it starts."
+    }
+    val live = keys.filter { configuration.effectFor(it) == HardwareEffect.live }
+    val later = keys.filter { configuration.effectFor(it) != HardwareEffect.live }
+    fun names(list: List<String>): String =
+        list.joinToString(", ") { HardwareNumbers.forKey(it)?.label ?: it }
+    return buildList {
+        if (live.isNotEmpty()) add("Applies now: ${names(live)}.")
+        if (later.isNotEmpty()) add("At the next start: ${names(later)}.")
+    }.joinToString(" ")
+}
+
+@Composable
+private fun NumberField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    supporting: String? = null,
+    decimal: Boolean = false,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        supportingText = supporting?.let { text -> { Text(text) } },
+        singleLine = true,
+        enabled = enabled,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number,
+        ),
+        modifier = modifier,
+    )
+}
+
 private fun fieldLabel(key: String): String = when (key) {
     "name" -> "Name"
     "hostname" -> "Hostname"
     "cores" -> "Cores"
+    "sockets" -> "Sockets"
+    "vcpus" -> "Hot-plugged vCPUs"
+    "cpuunits" -> "CPU units"
+    "cpulimit" -> "CPU limit"
     "memory" -> "Memory (MiB)"
+    "balloon" -> "Balloon minimum (MiB)"
+    "shares" -> "Memory shares"
+    "swap" -> "Swap (MiB)"
     "tags" -> "Tags"
     "startup" -> "Startup order"
     "onboot" -> "Start on boot"

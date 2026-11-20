@@ -28,6 +28,40 @@ class ChangeParserTest {
             pairs.forEach { (key, value) -> put(key, value) }
         }
 
+    /**
+     * The transport mirror must accept exactly the hardware values the editor's
+     * table accepts: a bound stated twice is a bound that can drift.
+     */
+    @Test
+    fun hardwareBoundsMatchTheEditorTable() {
+        ChangeParser.validateBody(
+            target,
+            GuestChangeKind.edit,
+            body(
+                "sockets" to 2,
+                "vcpus" to 2,
+                "cpuunits" to 1024,
+                "cpulimit" to "1.5",
+                "balloon" to 1024,
+                "shares" to 1000,
+            ),
+        )
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.validateBody(target, GuestChangeKind.edit, body("sockets" to 9))
+        }
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.validateBody(target, GuestChangeKind.edit, body("cpuunits" to 7))
+        }
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.validateBody(target, GuestChangeKind.edit, body("swap" to 512))
+        }
+        val container = GuestTarget("conn-1", "pve1", GuestKind.container, 101)
+        ChangeParser.validateBody(container, GuestChangeKind.edit, body("swap" to 512))
+        assertFailsWith<ConnectionFailure> {
+            ChangeParser.validateBody(container, GuestChangeKind.edit, body("memory" to 15))
+        }
+    }
+
     @Test
     fun aChangeWithoutTheReviewedDigestIsRefused() {
         val failure = assertFailsWith<ConnectionFailure> {

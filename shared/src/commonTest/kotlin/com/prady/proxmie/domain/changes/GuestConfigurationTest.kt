@@ -187,4 +187,101 @@ class GuestConfigurationTest {
             }.problem,
         )
     }
+
+    @Test
+    fun cpuAndMemoryDepthComeFromOneValidatedTable() {
+        val parsed = GuestConfiguration.parse(
+            VM,
+            payload(
+                config = mapOf(
+                    "digest" to DIGEST,
+                    "name" to "web",
+                    "cores" to 4,
+                    "sockets" to 2,
+                    "cpuunits" to 1024,
+                    "cpulimit" to "0.5",
+                    "memory" to 4096,
+                    "balloon" to 1024,
+                    "shares" to 1000,
+                    "scsi0" to "local-lvm:vm-100-disk-0,size=32G",
+                ),
+            ),
+        )
+        assertEquals(2, parsed.sockets)
+        assertEquals(1024, parsed.cpuunits)
+        assertEquals(0.5, parsed.cpulimit)
+        assertEquals(1024, parsed.balloon)
+        assertEquals(1000, parsed.shares)
+
+        assertEquals(
+            mapOf("sockets" to 4, "cpulimit" to 2.25, "balloon" to 2048),
+            parsed.edits(mapOf("sockets" to 4, "cpulimit" to "2.25", "balloon" to 2048)),
+        )
+        assertEquals(mapOf("vcpus" to 4), parsed.edits(mapOf("vcpus" to 4)))
+        // Whole numbers only, bounds from the table, and the limits Proxmox applies
+        // across two fields.
+        assertFailsWith<ConnectionFailure> { parsed.edits(mapOf("sockets" to 9)) }
+        assertFailsWith<ConnectionFailure> { parsed.edits(mapOf("cpulimit" to 129)) }
+        assertFailsWith<ConnectionFailure> { parsed.edits(mapOf("cpuunits" to 7)) }
+        assertFailsWith<ConnectionFailure> { parsed.edits(mapOf("vcpus" to 6)) }
+        assertFailsWith<ConnectionFailure> { parsed.edits(mapOf("balloon" to 8192)) }
+        assertFailsWith<ConnectionFailure> { parsed.edits(mapOf("memory" to 512)) }
+        assertFailsWith<ConnectionFailure> { parsed.edits(mapOf("cores" to "4.5")) }
+        assertFailsWith<ConnectionFailure> { parsed.edits(mapOf("swap" to 512)) }
+    }
+
+    @Test
+    fun containersTakeSwapAndRejectVmOnlyCpuFields() {
+        val parsed = GuestConfiguration.parse(
+            LXC,
+            payload(
+                target = LXC,
+                config = mapOf(
+                    "digest" to DIGEST,
+                    "hostname" to "tools",
+                    "memory" to 512,
+                    "swap" to 512,
+                ),
+                permissions = mapOf("VM.Config.Memory" to 1),
+            ),
+        )
+        assertEquals(512, parsed.swap)
+        assertEquals(mapOf("swap" to 1024), parsed.edits(mapOf("swap" to 1024)))
+        assertEquals(mapOf("memory" to 16), parsed.edits(mapOf("memory" to 16)))
+        assertFailsWith<ConnectionFailure> { parsed.edits(mapOf("memory" to 15)) }
+        assertFailsWith<ConnectionFailure> { parsed.edits(mapOf("sockets" to 2)) }
+
+        parsed.authorize(GuestChangeKind.edit, mapOf("digest" to DIGEST, "swap" to 1024))
+        assertFailsWith<ConnectionFailure> {
+            parsed.authorize(GuestChangeKind.edit, mapOf("digest" to DIGEST, "cpuunits" to 512))
+        }
+    }
+
+    @Test
+    fun effectComesFromStatusAndTheHotplugSetting() {
+        val stopped = GuestConfiguration.parse(VM, payload())
+        assertEquals(HardwareEffect.restart, stopped.effectFor("cores"))
+
+        val hot = GuestConfiguration.parse(
+            VM,
+            payload(
+                config = mapOf("digest" to DIGEST, "name" to "web", "hotplug" to "cpu,memory"),
+                current = mapOf("vmid" to VM.id, "status" to "running", "name" to "web"),
+            ),
+        )
+        assertEquals(HardwareEffect.live, hot.effectFor("cores"))
+        assertEquals(HardwareEffect.live, hot.effectFor("memory"))
+        assertEquals(HardwareEffect.restart, hot.effectFor("sockets"))
+        assertEquals(setOf("cpu", "memory"), hot.hotplug)
+
+        val container = GuestConfiguration.parse(
+            LXC,
+            payload(
+                target = LXC,
+                config = mapOf("digest" to DIGEST, "hostname" to "tools", "memory" to 512),
+                current = mapOf("vmid" to LXC.id, "status" to "running"),
+            ),
+        )
+        assertEquals(HardwareEffect.live, container.effectFor("memory"))
+    }
 }

@@ -3,6 +3,7 @@ package com.prady.proxmie.data.changes
 import com.prady.proxmie.domain.changes.CloudInitPreset
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestConfiguration
+import com.prady.proxmie.domain.changes.HardwareNumbers
 import com.prady.proxmie.domain.changes.taskType
 import com.prady.proxmie.domain.changes.validCloneName
 import com.prady.proxmie.domain.changes.validSnapshotName
@@ -46,8 +47,8 @@ object ChangeParser {
     /** Configuration keys this port can write. Anything else fails closed. */
     private val EDIT_KEYS = setOf(
         "digest", "delete", "onboot", "protection", "description", "tags", "startup",
-        "cores", "memory", "swap", "name", "hostname", "nameserver", "searchdomain",
-    )
+        "name", "hostname", "nameserver", "searchdomain",
+    ) + HardwareNumbers.all.map { it.key }
 
     private val CLONE_KEYS = setOf(
         "newid", "node", "name", "hostname", "description", "storage", "full", "target",
@@ -79,14 +80,13 @@ object ChangeParser {
                 if (body.containsKey("name") && nameKey != "name") throw invalid
                 if (body.containsKey("hostname") && nameKey != "hostname") throw invalid
                 body["delete"]?.let { if (it !is String) throw invalid }
-                body["cores"]?.let {
-                    val cores = (it as? Number)?.toInt() ?: throw invalid
-                    if (cores < 1 || cores > 128) throw invalid
-                }
-                body["memory"]?.let {
-                    val memory = (it as? Number)?.toInt() ?: throw invalid
-                    if (memory < if (target.apiKind == "qemu") 128 else 16) throw invalid
-                    if (memory > 1_048_576) throw invalid
+                // Hardware bounds come from the same table the editor uses, so a
+                // value the screen accepts cannot be refused here (or the reverse).
+                body.forEach { (key, value) ->
+                    if (key == "digest") return@forEach
+                    val field = HardwareNumbers.forKey(key) ?: return@forEach
+                    if (target.kind !in field.audience) throw invalid
+                    HardwareNumbers.normalise(field, target.kind, value) ?: throw invalid
                 }
                 body[nameKey]?.let {
                     if (it !is String || !NAME.matches(it)) throw invalid

@@ -34,10 +34,33 @@ class GuestConfiguration private constructor(
         get() = flag(config["template"]) == true || flag(current["template"]) == true
 
     val cores: Int? get() = number(config["cores"])?.toInt()
+    val sockets: Int? get() = number(config["sockets"])?.toInt()
+    val vcpus: Int? get() = number(config["vcpus"])?.toInt()
+    val cpuunits: Int? get() = number(config["cpuunits"])?.toInt()
+    val cpulimit: Double? get() = number(config["cpulimit"])
     val memory: Int? get() = number(config["memory"])?.toInt()
+    val balloon: Int? get() = number(config["balloon"])?.toInt()
+    val shares: Int? get() = number(config["shares"])?.toInt()
+    val swap: Int? get() = number(config["swap"])?.toInt()
     val tags: String get() = config["tags"]?.toString().orEmpty()
     val startup: String get() = config["startup"]?.toString().orEmpty()
     val onboot: Boolean get() = flag(config["onboot"]) == true
+
+    val running: Boolean get() = current["status"] == "running"
+
+    /** Proxmox's own default when the key is absent: network, disk and USB. */
+    val hotplug: Set<String>
+        get() = (config["hotplug"]?.toString() ?: DEFAULT_HOTPLUG)
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+    /** When a write to [key] reaches the guest, from what the server reports. */
+    fun effectFor(key: String): HardwareEffect {
+        val field = HardwareNumbers.forKey(key) ?: return HardwareEffect.restart
+        return HardwareNumbers.effect(field, target.kind, running, hotplug)
+    }
 
     /**
      * Flutter only offers a preset for a Linux VM template with one NIC and a
@@ -89,13 +112,29 @@ class GuestConfiguration private constructor(
             if (key !in EDITABLE) throw invalid
             if (key == "name" && nameKey != "name") throw invalid
             if (key == "hostname" && nameKey != "hostname") throw invalid
-            val normalized: Any = when (key) {
-                "cores" -> integer(value, 1, 128)
-                "memory" -> integer(
-                    value,
-                    if (target.kind == GuestKind.vm) 128 else 16,
-                    1_048_576,
-                )
+            val field = HardwareNumbers.forKey(key)
+            val normalized: Any = if (field != null) {
+                if (target.kind !in field.audience) throw invalid
+                val checked = HardwareNumbers.normalise(field, target.kind, value) ?: throw invalid
+                // Bounds Proxmox applies across two fields: a vCPU count over the
+                // core count, and a balloon above the memory it borrows from. The
+                // values set by this same edit win over the ones already stored.
+                when (key) {
+                    "vcpus" -> {
+                        val limit = (changes["cores"] as? Number)?.toInt() ?: cores ?: throw invalid
+                        if ((checked as Int) > limit) throw invalid
+                    }
+                    "balloon" -> {
+                        val limit = (changes["memory"] as? Number)?.toInt() ?: memory ?: throw invalid
+                        if ((checked as Int) > limit) throw invalid
+                    }
+                    "memory" -> {
+                        val floor = (changes["balloon"] as? Number)?.toInt() ?: balloon ?: 0
+                        if ((checked as Int) < floor) throw invalid
+                    }
+                }
+                checked
+            } else when (key) {
                 "name", "hostname" -> {
                     if (value !is String || !NAME.matches(value)) throw invalid
                     value
@@ -133,16 +172,10 @@ class GuestConfiguration private constructor(
                 "Locked guests and templates cannot be edited here.",
             )
         }
-        val required = when (kind) {
+                    val required = when (kind) {
             GuestChangeKind.edit -> body.keys
                 .filter { it != "digest" }
-                .map {
-                    when (it) {
-                        "cores" -> "VM.Config.CPU"
-                        "memory" -> "VM.Config.Memory"
-                        else -> "VM.Config.Options"
-                    }
-                }
+                .map { key -> HardwareNumbers.forKey(key)?.permission ?: "VM.Config.Options" }
                 .toSet()
             GuestChangeKind.grow -> setOf("VM.Config.Disk")
             GuestChangeKind.snapshot -> setOf("VM.Snapshot")
@@ -212,9 +245,10 @@ class GuestConfiguration private constructor(
         private val NAME = Regex("^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
         private val TAG = Regex("^[A-Za-z0-9_][A-Za-z0-9_.+-]{0,63}$")
         private val STARTUP = Regex("^order=\\d{1,6}(?:,up=\\d{1,6})?(?:,down=\\d{1,6})?$")
-        private val EDITABLE = setOf(
-            "cores", "memory", "name", "hostname", "tags", "startup", "onboot",
-        )
+        private val EDITABLE =
+            HardwareNumbers.all.mapTo(linkedSetOf()) { it.key } +
+                setOf("name", "hostname", "tags", "startup", "onboot")
+        private const val DEFAULT_HOTPLUG = "network,disk,usb"
         private const val MAX_DISK_GIB = 16_384L
 
         fun parse(target: GuestTarget, data: Any?): GuestConfiguration {
