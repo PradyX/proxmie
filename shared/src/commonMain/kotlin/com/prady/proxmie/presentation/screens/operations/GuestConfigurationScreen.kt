@@ -249,9 +249,20 @@ internal fun GuestConfigurationContent(
         mutableStateOf(configuration?.swap?.toString().orEmpty())
     }
     var tags by rememberSaveable(digest) { mutableStateOf(configuration?.tags.orEmpty()) }
-    var nameserver by rememberSaveable(digest) {
-        mutableStateOf(configuration?.nameserver.orEmpty())
+    // Proxmox stores one space-separated `nameserver` string; the sheet shows
+    // two fields and keeps whatever the guest holds beyond them untouched.
+    var dns1 by rememberSaveable(digest) {
+        mutableStateOf(configuration?.nameserver?.split(' ')?.getOrNull(0).orEmpty())
     }
+    var dns2 by rememberSaveable(digest) {
+        mutableStateOf(configuration?.nameserver?.split(' ')?.getOrNull(1).orEmpty())
+    }
+    val dnsExtra = configuration?.nameserver
+        ?.split(' ')
+        ?.drop(2)
+        ?.filter { it.isNotBlank() }
+        ?.joinToString(" ")
+        .orEmpty()
     var searchdomain by rememberSaveable(digest) {
         mutableStateOf(configuration?.searchdomain.orEmpty())
     }
@@ -316,7 +327,7 @@ internal fun GuestConfigurationContent(
     // dialog, while these two fields go through the footer.
     val dnsDeltas = configuration?.let { current ->
         buildList {
-            val servers = nameserver.trim()
+            val servers = DnsOptions.compose(dns1, dns2, dnsExtra)
             if (servers != current.nameserver) {
                 add(
                     FormDelta(
@@ -363,7 +374,8 @@ internal fun GuestConfigurationContent(
         shares = current.shares?.toString().orEmpty()
         swap = current.swap?.toString().orEmpty()
         tags = current.tags
-        nameserver = current.nameserver
+        dns1 = current.nameserver.split(' ').getOrNull(0).orEmpty()
+        dns2 = current.nameserver.split(' ').getOrNull(1).orEmpty()
         searchdomain = current.searchdomain
         startup = current.startup
         onboot = current.onboot
@@ -374,10 +386,13 @@ internal fun GuestConfigurationContent(
     /** DNS is written on its own, so its review carries only those two keys. */
     fun reviewDns() {
         val current = configuration ?: return
-        val servers = nameserver.trim()
+        val servers = DnsOptions.compose(dns1, dns2, dnsExtra)
         val domain = searchdomain.trim()
-        if (servers.isNotEmpty() && !DnsOptions.validServers(servers)) {
-            formError = "DNS servers are IPv4 or IPv6 addresses separated by spaces."
+        val badBox = listOf("DNS 1" to dns1, "DNS 2" to dns2).firstOrNull { (_, value) ->
+            value.trim().isNotEmpty() && !DnsOptions.validAddress(value)
+        }
+        if (badBox != null) {
+            formError = "${badBox.first} is one IPv4 or IPv6 address."
             return
         }
         if (domain.isNotEmpty() && !DnsOptions.validSearchDomain(domain)) {
@@ -787,18 +802,52 @@ internal fun GuestConfigurationContent(
                                         color = MaterialTheme.colorScheme.surfaceVariant,
                                     )
                                     InspectorRow(
-                                        label = "DNS servers",
+                                        label = "DNS 1",
                                         hint = dnsWas("nameserver")
-                                            ?: if (vm) "cloud-init" else "space separated",
+                                            ?: if (vm) "cloud-init" else "from DHCP",
                                         changed = "nameserver" in dnsDeltas.map { it.key },
                                         controlWidth = textWidth,
                                     ) {
                                         TextControl(
-                                            value = nameserver,
-                                            onValueChange = { nameserver = it },
+                                            value = dns1,
+                                            onValueChange = { dns1 = it },
                                             enabled = editable,
-                                            placeholder = "from DHCP",
+                                            placeholder = "1.1.1.1",
                                         )
+                                    }
+                                    InspectorRow(
+                                        label = "DNS 2",
+                                        hint = "optional",
+                                        changed = "nameserver" in dnsDeltas.map { it.key },
+                                        controlWidth = textWidth,
+                                    ) {
+                                        TextControl(
+                                            value = dns2,
+                                            onValueChange = { dns2 = it },
+                                            enabled = editable,
+                                            placeholder = "8.8.8.8",
+                                        )
+                                    }
+                                    if (dnsExtra.isNotEmpty()) {
+                                        InspectorRow(
+                                            label = "DNS 3+",
+                                            hint = "kept",
+                                            controlWidth = textWidth,
+                                        ) {
+                                            Box(
+                                                Modifier.fillMaxWidth(),
+                                                contentAlignment = Alignment.CenterStart,
+                                            ) {
+                                                Text(
+                                                    dnsExtra,
+                                                    style = MaterialTheme.typography.labelSmall
+                                                        .copy(fontFamily = monoFamily()),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
                                     }
                                     InspectorRow(
                                         label = "Search domain",

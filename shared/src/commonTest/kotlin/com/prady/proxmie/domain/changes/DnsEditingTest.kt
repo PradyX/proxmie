@@ -50,6 +50,23 @@ class DnsOptionsTest {
     }
 
     @Test
+    fun oneBoxHoldsOneAddress() {
+        assertTrue(DnsOptions.validAddress("1.1.1.1"))
+        assertTrue(DnsOptions.validAddress("2606:4700:4700::1111"))
+        assertFalse(DnsOptions.validAddress("1.1.1.1 8.8.8.8"))
+        assertFalse(DnsOptions.validAddress(""))
+    }
+
+    @Test
+    fun composesTheFieldsIntoTheStoredString() {
+        assertEquals("1.1.1.1 8.8.8.8", DnsOptions.compose("1.1.1.1", " 8.8.8.8 ", ""))
+        assertEquals("8.8.8.8", DnsOptions.compose("", "8.8.8.8"))
+        assertEquals("", DnsOptions.compose("", ""))
+        // Resolvers the guest already held beyond the two fields survive a write.
+        assertEquals("1.1.1.1 9.9.9.9 149.112.112.112", DnsOptions.compose("1.1.1.1", "9.9.9.9", "149.112.112.112"))
+    }
+
+    @Test
     fun acceptsASingleDomainAndNormalisesItsRootDot() {
         assertTrue(DnsOptions.validSearchDomain("lan"))
         assertTrue(DnsOptions.validSearchDomain("corp.example.com"))

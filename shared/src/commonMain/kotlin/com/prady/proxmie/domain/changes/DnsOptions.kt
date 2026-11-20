@@ -17,6 +17,17 @@ object DnsOptions {
     private val HEX_GROUP = Regex("""^[0-9A-Fa-f]{1,4}$""")
     private val SEPARATORS = Regex("""[\s,]+""")
 
+    /** True when [value] is a single IPv4 or IPv6 address. */
+    fun validAddress(value: String): Boolean = isAddress(value.trim())
+
+    /**
+     * The `nameserver` string for the fields the editor shows, in the order the
+     * user sees them. Blank fields drop out; anything the guest already holds
+     * beyond the fields shown is passed last so it is never silently lost.
+     */
+    fun compose(vararg values: String): String =
+        values.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+
     /** True when [value] is 1…8 IPv4 or IPv6 addresses. */
     fun validServers(value: String): Boolean {
         if (CONTROL.containsMatchIn(value)) return false
