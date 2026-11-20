@@ -130,7 +130,13 @@ fun GuestConfigurationDialog(
         ) {
             Surface(
                 shape = RoundedCornerShape(26.dp),
-                tonalElevation = 6.dp,
+                // Pinned to the Rack neutral ramp. A tonal elevation tints the
+                // sheet with the scheme's surfaceTint (the warm brick accent),
+                // which left the pane brown while the rail and every control
+                // stayed cool — the sheet's own surfaces must share one family.
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                tonalElevation = 0.dp,
+                shadowElevation = 6.dp,
                 modifier = Modifier
                     .widthIn(max = 720.dp)
                     .fillMaxWidth()
