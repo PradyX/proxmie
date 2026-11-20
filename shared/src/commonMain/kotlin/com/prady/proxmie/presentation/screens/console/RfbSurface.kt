@@ -2,6 +2,7 @@ package com.prady.proxmie.presentation.screens.console
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -116,7 +117,6 @@ fun RfbSurface(
             onRightClick = onRightClick,
             onTypeRequest = onTypeRequest,
             onKeyboard = { runCatching { keyboardFocus.requestFocus() } },
-            onToggleFullscreen = onToggleFullscreen,
         )
     }
 
@@ -259,6 +259,27 @@ fun RfbSurface(
                     },
             )
 
+            // Full screen belongs on the picture, not at the end of a key row a
+            // phone has to scroll sideways to reach.
+            if (onToggleFullscreen != null) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xCC1B181C),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                ) {
+                    Box(
+                        Modifier.size(40.dp).clickable(onClick = onToggleFullscreen),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "⛶",
+                            color = Color(0xFFE6E1E5),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+
             if (zoom > 1f) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -387,7 +408,6 @@ private fun RfbKeyBar(
     onRightClick: () -> Unit,
     onTypeRequest: () -> Unit,
     onKeyboard: () -> Unit,
-    onToggleFullscreen: (() -> Unit)? = null,
 ) {
     Row(
         Modifier
@@ -422,6 +442,5 @@ private fun RfbKeyBar(
         key("Scroll ↓") { onScroll(false) }
         key("Type…", onTypeRequest)
         key("⌨") { onKeyboard() }
-        if (onToggleFullscreen != null) key("⛶") { onToggleFullscreen() }
     }
 }

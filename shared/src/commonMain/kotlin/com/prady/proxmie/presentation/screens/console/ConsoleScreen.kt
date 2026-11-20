@@ -67,7 +67,6 @@ fun ConsoleScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val output by viewModel.output.collectAsStateWithLifecycle()
     val display by viewModel.display.collectAsStateWithLifecycle()
-    val spice by viewModel.spice.collectAsStateWithLifecycle()
     val guest = inventory.snapshot?.guests?.firstOrNull { it.key == guestKey }
 
     LaunchedEffect(guest, inventory.fresh) {
@@ -106,10 +105,6 @@ fun ConsoleScreen(
             state = state,
             output = output,
             display = display,
-            spice = spice,
-            onCheckSpice = viewModel::checkSpice,
-            onLinkSpice = viewModel::linkSpice,
-            onClearSpice = viewModel::clearSpice,
             onOpen = { viewModel.open(guest) },
             onClose = viewModel::close,
             onSend = viewModel::sendText,
@@ -132,10 +127,6 @@ fun ConsoleContent(
     state: ConsoleUiState,
     output: ConsoleOutput,
     display: RfbDisplay?,
-    spice: SpiceUiState = SpiceUiState(),
-    onCheckSpice: () -> Unit = {},
-    onLinkSpice: () -> Unit = {},
-    onClearSpice: () -> Unit = {},
     onOpen: () -> Unit,
     onClose: () -> Unit,
     onSend: (String) -> Boolean,
@@ -258,17 +249,6 @@ fun ConsoleContent(
             }
         }
 
-        // Inside the console column: the card is a sibling of the terminal, not
-        // an overlay drawn on top of it.
-        if (guest.kind == GuestKind.vm) {
-            SpiceCard(
-                spice = spice,
-                enabled = state.blockedReason == null,
-                onCheck = onCheckSpice,
-                onLink = onLinkSpice,
-                onClear = onClearSpice,
-            )
-        }
     }
 
     if (fullscreen && state.active) {
@@ -469,105 +449,6 @@ private fun PasteDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
-}
-
-/**
- * The VM's SPICE endpoint. Proxmie asks the server and reports exactly what it
- * would dial; the embedded SPICE renderer is a later phase, so nothing is
- * connected here and nothing is handed to an external viewer.
- */
-@Composable
-private fun SpiceCard(
-    spice: SpiceUiState,
-    enabled: Boolean,
-    onCheck: () -> Unit,
-    onLink: () -> Unit,
-    onClear: () -> Unit,
-) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    "SPICE",
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f),
-                )
-                when (spice.phase) {
-                    SpicePhase.checking, SpicePhase.linking ->
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    SpicePhase.ready, SpicePhase.linked -> Text(
-                        if (spice.tls) "TLS" else "plain",
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                    else -> Unit
-                }
-            }
-            Text(
-                when (spice.phase) {
-                    SpicePhase.idle ->
-                        "Ask the server for this VM's SPICE endpoint. Proxmie validates the " +
-                            "answer; embedded SPICE rendering is not built yet, so the endpoint is " +
-                            "reported and dropped, never handed to another app."
-
-                    SpicePhase.checking -> "Asking the server for the endpoint…"
-
-                    SpicePhase.ready ->
-                        "The server offers SPICE at ${spice.endpoint}" +
-                            (spice.subject?.let { " for subject $it." } ?: ".") +
-                            " Testing the link opens the node's proxy tunnel and checks the " +
-                            "certificate; no SPICE channel is opened and no other app is used."
-
-                    SpicePhase.linking ->
-                        "Opening the node's SPICE proxy and checking the certificate against " +
-                            "the subject the server named…"
-
-                    SpicePhase.linked -> {
-                        val link = spice.link
-                        if (link == null) {
-                            "The link was verified and closed."
-                        } else {
-                            "The node's SPICE proxy at ${link.proxy} accepted the tunnel for " +
-                                "${link.endpoint}, and the certificate's subject matches " +
-                                "${link.subject}. No SPICE channel is opened yet, so the link " +
-                                "was closed."
-                        }
-                    }
-
-                    SpicePhase.failed ->
-                        spice.failure ?: "The server did not return a SPICE endpoint."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (spice.phase == SpicePhase.failed) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onCheck, enabled = enabled && spice.canCheck) {
-                    Text(
-                        when (spice.phase) {
-                            SpicePhase.failed -> "Try again"
-                            SpicePhase.linked -> "Refresh endpoint"
-                            else -> "Check SPICE"
-                        },
-                    )
-                }
-                if (spice.canLink) {
-                    OutlinedButton(onClick = onLink) {
-                        Text(if (spice.phase == SpicePhase.linked) "Test link again" else "Test link")
-                    }
-                }
-                if (spice.phase != SpicePhase.idle && spice.phase != SpicePhase.checking) {
-                    TextButton(onClick = onClear) { Text("Clear") }
-                }
-            }
-        }
-    }
 }
 
 @FormFactorPreviews
