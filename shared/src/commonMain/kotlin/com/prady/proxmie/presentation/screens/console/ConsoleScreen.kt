@@ -32,8 +32,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.companion.label as kindLabel
@@ -143,6 +146,7 @@ fun ConsoleContent(
 ) {
     var pasteOpen by remember { mutableStateOf(false) }
     var typeOpen by remember { mutableStateOf(false) }
+    var fullscreen by remember { mutableStateOf(false) }
     Column(
         modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -185,6 +189,9 @@ fun ConsoleContent(
                 Text(if (state.phase == ConsolePhase.idle) "Open console" else "Open a new session")
             }
             OutlinedButton(onClick = onClose, enabled = state.active) { Text("Close session") }
+            if (state.active) {
+                OutlinedButton(onClick = { fullscreen = true }) { Text("Full screen") }
+            }
             if (state.mode == ConsoleMode.terminal) {
                 OutlinedButton(
                     onClick = { pasteOpen = true },
@@ -206,6 +213,8 @@ fun ConsoleContent(
                     onKey = onKey,
                     onRightClick = onRightClick,
                     onTypeRequest = { typeOpen = true },
+                    keyBarAtTop = true,
+                    onToggleFullscreen = { fullscreen = true },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
@@ -215,6 +224,8 @@ fun ConsoleContent(
                     output = output,
                     onSend = onSend,
                     onResize = onResize,
+                    keyBarAtTop = true,
+                    onToggleFullscreen = { fullscreen = true },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
@@ -251,6 +262,71 @@ fun ConsoleContent(
                 onLink = onLinkSpice,
                 onClear = onClearSpice,
             )
+        }
+    }
+
+    if (fullscreen && state.active) {
+        // The console at the size of the screen: the guest and its key row, and
+        // nothing else. The session, its ticket and the no-transcript policy
+        // are untouched — leaving this view neither starts nor ends a session.
+        Dialog(
+            onDismissRequest = { fullscreen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(Modifier.fillMaxSize(), color = Color(0xFF120E10)) {
+                Box(Modifier.fillMaxSize()) {
+                    when {
+                        state.mode == ConsoleMode.graphical &&
+                            state.phase == ConsolePhase.connected ->
+                            RfbSurface(
+                                display = display,
+                                connected = true,
+                                onPointer = onPointer,
+                                onScroll = onScroll,
+                                onKey = onKey,
+                                onRightClick = onRightClick,
+                                onTypeRequest = { typeOpen = true },
+                                keyBarAtTop = false,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+
+                        state.mode == ConsoleMode.terminal && state.active ->
+                            TerminalPanel(
+                                state = state,
+                                output = output,
+                                onSend = onSend,
+                                onResize = onResize,
+                                keyBarAtTop = false,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+
+                        else -> Box(
+                            Modifier.fillMaxSize().padding(24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                state.failure ?: "This session has ended.",
+                                color = Color(0xFFE6E1E5),
+                            )
+                        }
+                    }
+                    // One pill, one tap back. Kept clear of the guest's own
+                    // controls so it never sits under the key row.
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xCC1B181C),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                    ) {
+                        TextButton(onClick = { fullscreen = false }) {
+                            Text(
+                                "⤡ Exit",
+                                color = Color(0xFFE6E1E5),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -299,6 +375,8 @@ private fun TerminalPanel(
     onSend: (String) -> Boolean,
     onResize: (Int, Int) -> Unit,
     modifier: Modifier = Modifier,
+    keyBarAtTop: Boolean = true,
+    onToggleFullscreen: (() -> Unit)? = null,
 ) {
     // The same surface the script installer uses; only the input and the
     // screen buffer differ per screen.
@@ -309,6 +387,8 @@ private fun TerminalPanel(
         onSend = { onSend(it) },
         onSize = onResize,
         modifier = modifier,
+        keyBarAtTop = keyBarAtTop,
+        onToggleFullscreen = onToggleFullscreen,
     )
 }
 

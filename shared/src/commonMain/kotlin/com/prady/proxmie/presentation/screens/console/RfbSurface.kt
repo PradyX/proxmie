@@ -77,6 +77,8 @@ fun RfbSurface(
     onKey: (keysym: Int, down: Boolean) -> Unit,
     onRightClick: () -> Unit,
     onTypeRequest: () -> Unit,
+    keyBarAtTop: Boolean = true,
+    onToggleFullscreen: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -103,7 +105,27 @@ fun RfbSurface(
         builtRevision = current.revision
     }
 
+    val keyBar: @Composable () -> Unit = {
+        RfbKeyBar(
+            enabled = connected,
+            onKey = { keysym ->
+                onKey(keysym, true)
+                onKey(keysym, false)
+            },
+            onScroll = onScroll,
+            onRightClick = onRightClick,
+            onTypeRequest = onTypeRequest,
+            onKeyboard = { runCatching { keyboardFocus.requestFocus() } },
+            onToggleFullscreen = onToggleFullscreen,
+        )
+    }
+
     Column(modifier) {
+        // On the page the keys sit above the guest's screen, directly under the
+        // page's own actions; full screen moves them to the bottom so the
+        // display gets the whole remaining height and the thumb can still
+        // reach the row.
+        if (keyBarAtTop) keyBar()
         BoxWithConstraints(
             Modifier
                 .weight(1f)
@@ -285,17 +307,7 @@ fun RfbSurface(
             )
         }
 
-        RfbKeyBar(
-            enabled = connected,
-            onKey = { keysym ->
-                onKey(keysym, true)
-                onKey(keysym, false)
-            },
-            onScroll = onScroll,
-            onRightClick = onRightClick,
-            onTypeRequest = onTypeRequest,
-            onKeyboard = { runCatching { keyboardFocus.requestFocus() } },
-        )
+        if (!keyBarAtTop) keyBar()
     }
 }
 
@@ -375,6 +387,7 @@ private fun RfbKeyBar(
     onRightClick: () -> Unit,
     onTypeRequest: () -> Unit,
     onKeyboard: () -> Unit,
+    onToggleFullscreen: (() -> Unit)? = null,
 ) {
     Row(
         Modifier
@@ -409,5 +422,6 @@ private fun RfbKeyBar(
         key("Scroll ↓") { onScroll(false) }
         key("Type…", onTypeRequest)
         key("⌨") { onKeyboard() }
+        if (onToggleFullscreen != null) key("⛶") { onToggleFullscreen() }
     }
 }
