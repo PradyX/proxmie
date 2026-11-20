@@ -1,22 +1,28 @@
 package com.prady.proxmie.presentation.screens.operations
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -25,17 +31,18 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,11 +50,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,6 +80,7 @@ import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.operations.GuestTarget
 import com.prady.proxmie.domain.operations.OperationPhase
 import com.prady.proxmie.presentation.screens.inventory.InventoryViewModel
+import com.prady.proxmie.presentation.theme.monoFamily
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -72,8 +88,11 @@ import org.koin.compose.viewmodel.koinViewModel
  * The guest configuration editor. It reads the live configuration, keeps the
  * server's digest, and sends one reviewed edit or disk growth. It is deliberately
  * separate from the scripts page: editing a guest is not an installer workflow.
+ *
+ * The sheet is an inspector: a section rail on the left, one property list on the
+ * right, and a footer that states what the change will be. A narrow sheet drops
+ * the rail for a row of section tabs so a phone keeps the full pane width.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GuestConfigurationDialog(
     guestKey: String,
@@ -110,77 +129,61 @@ fun GuestConfigurationDialog(
             contentAlignment = Alignment.Center,
         ) {
             Surface(
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(26.dp),
                 tonalElevation = 6.dp,
                 modifier = Modifier
-                    .widthIn(max = 640.dp)
+                    .widthIn(max = 720.dp)
                     .fillMaxWidth()
-                    .height(windowHeight * 0.86f),
+                    .height(windowHeight * 0.9f),
             ) {
-                Column(
-                    Modifier.padding(start = 20.dp, top = 12.dp, end = 12.dp, bottom = 16.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Configuration", style = MaterialTheme.typography.titleLarge)
-                            Text(
-                                listOfNotNull(
-                                    state.guestName.ifBlank { null },
-                                    state.target?.let { target ->
-                                        "${if (target.kind == GuestKind.container) "LXC" else "VM"} ${target.id}"
-                                    },
-                                    state.serverName.ifBlank { null },
-                                ).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        TextButton(onClick = viewModel::load, enabled = !state.busy) {
-                            Text("Refresh")
-                        }
-                        TextButton(onClick = onDismiss) { Text("Close") }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Box(
-                        Modifier.weight(1f, fill = false).fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
+                when {
+                    guest == null -> Box(
+                        Modifier.fillMaxSize().padding(32.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        when {
-                            guest == null -> Box(
-                                Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    if (inventory.loading) "Reading this guest…"
-                                    else "This guest is no longer in the cluster. Close and refresh.",
-                                )
-                            }
-                            state.configuration == null && state.loading -> Box(
-                                Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator()
-                            }
-                            else -> GuestConfigurationContent(
-                                fresh = inventory.fresh,
-                                state = state,
-                                onSave = viewModel::requestEdit,
-                                onGrow = viewModel::requestGrow,
-                                onConfirm = viewModel::confirm,
-                                onDismissPending = viewModel::dismissPending,
-                                onDismissReceipt = viewModel::dismissReceipt,
-                                onRefresh = viewModel::load,
-                                onCheckHistory = viewModel::checkHistory,
-                                onResolveHistory = viewModel::resolveHistory,
-                                history = changeHistory,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
+                        Text(
+                            if (inventory.loading) "Reading this guest…"
+                            else "This guest is no longer in the cluster. Close and refresh.",
+                        )
                     }
+                    state.configuration == null && state.loading -> Box(
+                        Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) { CircularProgressIndicator() }
+                    else -> GuestConfigurationContent(
+                        fresh = inventory.fresh,
+                        state = state,
+                        onSave = viewModel::requestEdit,
+                        onGrow = viewModel::requestGrow,
+                        onConfirm = viewModel::confirm,
+                        onDismissPending = viewModel::dismissPending,
+                        onDismissReceipt = viewModel::dismissReceipt,
+                        onRefresh = viewModel::load,
+                        onCheckHistory = viewModel::checkHistory,
+                        onResolveHistory = viewModel::resolveHistory,
+                        onClose = onDismiss,
+                        history = changeHistory,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
             }
         }
     }
+}
+
+/**
+ * True when the sheet is too narrow to put a row's hint beside its label, so it
+ * moves under the label instead of squeezing it out.
+ */
+private val LocalStackedRowHints = compositionLocalOf { false }
+
+/** The sections of the editor. Each one owns the fields it can change. */
+private enum class ConfigurationSection(val label: String) {
+    cpu("CPU"),
+    memory("Memory"),
+    disks("Disks"),
+    options("Options"),
+    activity("Activity"),
 }
 
 @Composable
@@ -195,6 +198,7 @@ internal fun GuestConfigurationContent(
     onRefresh: () -> Unit,
     onCheckHistory: (String) -> Unit,
     onResolveHistory: (String) -> Unit,
+    onClose: () -> Unit,
     history: List<HistoryEntry> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
@@ -202,6 +206,9 @@ internal fun GuestConfigurationContent(
     // Seeded from the parsed read itself, keyed on its digest: the form is never
     // drawn with blank fields and a fresh read resets it without an effect pass.
     val digest = configuration?.digest
+    var sectionName by rememberSaveable(digest) { mutableStateOf(ConfigurationSection.cpu.name) }
+    val section = ConfigurationSection.entries.firstOrNull { it.name == sectionName }
+        ?: ConfigurationSection.cpu
     var name by rememberSaveable(digest) { mutableStateOf(configuration?.name.orEmpty()) }
     var cores by rememberSaveable(digest) {
         mutableStateOf(configuration?.cores?.toString().orEmpty())
@@ -216,7 +223,7 @@ internal fun GuestConfigurationContent(
         mutableStateOf(configuration?.cpuunits?.toString().orEmpty())
     }
     var cpulimit by rememberSaveable(digest) {
-        mutableStateOf(configuration?.cpulimit?.toString().orEmpty())
+        mutableStateOf(configuration?.cpulimit?.let(::numberText).orEmpty())
     }
     var memory by rememberSaveable(digest) {
         mutableStateOf(configuration?.memory?.toString().orEmpty())
@@ -245,6 +252,8 @@ internal fun GuestConfigurationContent(
         !configuration.locked &&
         !configuration.template &&
         !state.busy
+    val vm = configuration?.target?.kind == GuestKind.vm
+    val kind = configuration?.target?.kind ?: GuestKind.vm
     val displayName = if (configuration?.nameKey == "hostname") "Hostname" else "Name"
 
     val warnings = buildList {
@@ -261,347 +270,576 @@ internal fun GuestConfigurationContent(
         }
     }
 
-    val vm = configuration?.target?.kind == GuestKind.vm
-    val cpuKeys = if (vm) {
-        listOf("cores", "sockets", "vcpus", "cpuunits", "cpulimit")
-    } else {
-        listOf("cores", "cpuunits", "cpulimit")
+    // What the form would change against the read it was seeded from. Display
+    // only: the domain still decides the body and rejects anything unchanged.
+    val deltas = configuration?.let {
+        formDeltas(
+            configuration = it,
+            name = name,
+            cores = cores,
+            sockets = sockets,
+            vcpus = vcpus,
+            cpuunits = cpuunits,
+            cpulimit = cpulimit,
+            memory = memory,
+            balloon = balloon,
+            shares = shares,
+            swap = swap,
+            tags = tags,
+            startup = startup,
+            onboot = onboot,
+            vm = vm,
+        )
+    }.orEmpty()
+    val changedKeys = deltas.mapTo(linkedSetOf()) { it.key }
+
+    fun was(key: String): String? = deltas.firstOrNull { it.key == key }?.let { "was ${it.from}" }
+
+    fun hint(key: String, fallback: String?): String? = was(key) ?: fallback
+
+    fun discardForm() {
+        val current = configuration ?: return
+        name = current.name
+        cores = current.cores?.toString().orEmpty()
+        sockets = current.sockets?.toString().orEmpty()
+        vcpus = current.vcpus?.toString().orEmpty()
+        cpuunits = current.cpuunits?.toString().orEmpty()
+        cpulimit = current.cpulimit?.let(::numberText).orEmpty()
+        memory = current.memory?.toString().orEmpty()
+        balloon = current.balloon?.toString().orEmpty()
+        shares = current.shares?.toString().orEmpty()
+        swap = current.swap?.toString().orEmpty()
+        tags = current.tags
+        startup = current.startup
+        onboot = current.onboot
+        size = ""
+        formError = null
     }
-    val memoryKeys = if (vm) listOf("memory", "balloon", "shares") else listOf("memory", "swap")
 
-    Column(
-        modifier.fillMaxWidth().padding(vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (warnings.isNotEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.errorContainer,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+    fun review() {
+        val current = configuration ?: return
+        val desired = linkedMapOf<String, Any?>()
+        desired[current.nameKey] = name.trim()
+        var problem: String? = null
+        fun numeric(key: String, raw: String, label: String, integral: Boolean = true) {
+            if (raw.isBlank() || problem != null) return
+            val value = raw.trim().toDoubleOrNull()
+            if (value == null) {
+                problem = "$label must be a number."
+                return
+            }
+            if (integral && value % 1.0 != 0.0) {
+                problem = "$label must be a whole number."
+                return
+            }
+            desired[key] = value
+        }
+        numeric("cores", cores, "Cores")
+        if (vm) {
+            numeric("sockets", sockets, "Sockets")
+            numeric("vcpus", vcpus, "vCPUs")
+            numeric("balloon", balloon, "Balloon minimum")
+            numeric("shares", shares, "Memory shares")
+        } else {
+            numeric("swap", swap, "Swap")
+        }
+        numeric("cpuunits", cpuunits, "CPU units")
+        numeric("cpulimit", cpulimit, "CPU limit", integral = false)
+        numeric("memory", memory, "Memory")
+        if (problem != null) {
+            formError = problem
+            return
+        }
+        if (vm) {
+            val memoryMiB = (desired["memory"] as? Number)?.toInt() ?: current.memory ?: 0
+            val balloonMiB = (desired["balloon"] as? Number)?.toInt() ?: current.balloon ?: 0
+            if (balloonMiB > memoryMiB) {
+                formError = "The balloon minimum cannot be above the memory."
+                return
+            }
+            val coreCount = (desired["cores"] as? Number)?.toInt() ?: current.cores ?: 0
+            val vcpuCount = (desired["vcpus"] as? Number)?.toInt() ?: current.vcpus ?: 0
+            if (vcpuCount > coreCount) {
+                formError = "Hot-plugged vCPUs cannot exceed the core count."
+                return
+            }
+        }
+        desired["tags"] = tags.trim()
+        if (startup.trim().isNotEmpty()) desired["startup"] = startup.trim()
+        desired["onboot"] = if (onboot) 1 else 0
+        formError = null
+        onSave(desired)
+    }
+
+    fun reviewGrowth() {
+        val value = size.trim().toLongOrNull()
+        if (value == null || value <= 0) {
+            formError = "Enter the new total disk size in whole GiB."
+            return
+        }
+        formError = null
+        onGrow(disk, "${value}G")
+    }
+
+    BoxWithConstraints(modifier) {
+        val wide = maxWidth >= 620.dp
+        val controlWidth = if (wide) 148.dp else 118.dp
+        val textWidth = if (wide) 208.dp else 150.dp
+
+        val pending = configuration?.let(::railPending)
+        val meta = listOfNotNull(
+            state.target?.let { target ->
+                "${if (target.kind == GuestKind.container) "LXC" else "VM"} ${target.id}"
+            },
+            state.serverName.ifBlank { null },
+        ).joinToString(" · ")
+
+        val pane: @Composable () -> Unit = {
+            Column(Modifier.fillMaxSize()) {
+                PaneHeader(
+                    title = section.label,
+                    blurb = sectionBlurb(section, configuration),
+                    running = configuration?.running,
+                )
                 Column(
-                    Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                 ) {
-                    warnings.forEach {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                    if (warnings.isNotEmpty()) {
+                        Notice(
+                            lines = warnings,
+                            container = MaterialTheme.colorScheme.errorContainer,
+                            content = MaterialTheme.colorScheme.onErrorContainer,
                         )
                     }
-                }
-            }
-        }
-
-        state.failure?.let { message ->
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("This change did not complete", style = MaterialTheme.typography.titleSmall)
-                    Text(message, style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = onRefresh) { Text("Refresh configuration") }
-                }
-            }
-        }
-
-        if (configuration == null) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Configuration not read", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "The guest's configuration could not be loaded. Retry before editing.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    OutlinedButton(onClick = onRefresh) { Text("Read configuration") }
-                }
-            }
-            return@Column
-        }
-
-        formError?.let {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(it, Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
-            }
-        }
-
-        pendingSummary(configuration)?.let { note ->
-            Text(
-                note,
-                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        Column(
-            Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Section(title = "CPU", note = effectHint(configuration, cpuKeys)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                NumberField("Cores", cores, { cores = it }, editable, Modifier.weight(1f))
-                if (vm) {
-                    NumberField("Sockets", sockets, { sockets = it }, editable, Modifier.weight(1f))
-                }
-            }
-            if (vm) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumberField("vCPUs", vcpus, { vcpus = it }, editable, Modifier.weight(1f))
-                    NumberField("CPU units", cpuunits, { cpuunits = it }, editable, Modifier.weight(1f))
-                }
-            } else {
-                NumberField("CPU units", cpuunits, { cpuunits = it }, editable, Modifier.fillMaxWidth())
-            }
-            NumberField(
-                label = "CPU limit",
-                value = cpulimit,
-                onValueChange = { cpulimit = it },
-                enabled = editable,
-                modifier = Modifier.fillMaxWidth(),
-                supporting = "0 removes the limit. A fraction is allowed, for example 0.5.",
-                decimal = true,
-            )
-            }
-
-            Section(title = "Memory", note = effectHint(configuration, memoryKeys)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                NumberField("Memory (MiB)", memory, { memory = it }, editable, Modifier.weight(1f))
-                if (vm) {
-                    NumberField(
-                        "Balloon minimum",
-                        balloon,
-                        { balloon = it },
-                        editable,
-                        Modifier.weight(1f),
-                    )
-                } else {
-                    NumberField("Swap (MiB)", swap, { swap = it }, editable, Modifier.weight(1f))
-                }
-            }
-            if (vm) {
-                NumberField(
-                    label = "Memory shares",
-                    value = shares,
-                    onValueChange = { shares = it },
-                    enabled = editable,
-                    modifier = Modifier.fillMaxWidth(),
-                    supporting = "Relative weight under memory pressure. Proxmox defaults to 1000.",
-                )
-            }
-            }
-
-            Section(title = "Options") {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(displayName) },
-                singleLine = true,
-                enabled = editable,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = tags,
-                onValueChange = { tags = it },
-                label = { Text("Tags") },
-                supportingText = { Text("Separate tags with semicolons.") },
-                singleLine = true,
-                enabled = editable,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = startup,
-                onValueChange = { startup = it },
-                label = { Text("Startup order") },
-                supportingText = { Text("Optional, for example order=1,up=5") },
-                singleLine = true,
-                enabled = editable,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Start on boot", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "The server starts this guest when the node boots.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = onboot,
-                    onCheckedChange = { onboot = it },
-                    enabled = editable,
-                )
-            }
-            }
-
-            Button(
-                onClick = {
-                    val desired = linkedMapOf<String, Any?>()
-                    desired[configuration.nameKey] = name.trim()
-                    var problem: String? = null
-                    fun numeric(key: String, raw: String, label: String, integral: Boolean = true) {
-                        if (raw.isBlank() || problem != null) return
-                        val value = raw.trim().toDoubleOrNull()
-                        if (value == null) {
-                            problem = "$label must be a number."
-                            return
-                        }
-                        if (integral && value % 1.0 != 0.0) {
-                            problem = "$label must be a whole number."
-                            return
-                        }
-                        desired[key] = value
-                    }
-                    numeric("cores", cores, "Cores")
-                    if (vm) {
-                        numeric("sockets", sockets, "Sockets")
-                        numeric("vcpus", vcpus, "vCPUs")
-                        numeric("balloon", balloon, "Balloon minimum")
-                        numeric("shares", shares, "Memory shares")
-                    } else {
-                        numeric("swap", swap, "Swap")
-                    }
-                    numeric("cpuunits", cpuunits, "CPU units")
-                    numeric("cpulimit", cpulimit, "CPU limit", integral = false)
-                    numeric("memory", memory, "Memory")
-                    problem?.let {
-                        formError = it
-                        return@Button
-                    }
-                    if (vm) {
-                        val memoryMiB = (desired["memory"] as? Number)?.toInt()
-                            ?: configuration.memory ?: 0
-                        val balloonMiB = (desired["balloon"] as? Number)?.toInt()
-                            ?: configuration.balloon ?: 0
-                        if (balloonMiB > memoryMiB) {
-                            formError = "The balloon minimum cannot be above the memory."
-                            return@Button
-                        }
-                        val coreCount = (desired["cores"] as? Number)?.toInt()
-                            ?: configuration.cores ?: 0
-                        val vcpuCount = (desired["vcpus"] as? Number)?.toInt()
-                            ?: configuration.vcpus ?: 0
-                        if (vcpuCount > coreCount) {
-                            formError = "Hot-plugged vCPUs cannot exceed the core count."
-                            return@Button
-                        }
-                    }
-                    desired["tags"] = tags.trim()
-                    if (startup.trim().isNotEmpty()) desired["startup"] = startup.trim()
-                    desired["onboot"] = if (onboot) 1 else 0
-                    formError = null
-                    onSave(desired)
-                },
-                enabled = editable,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            ) {
-                Text("Review configuration change")
-            }
-        }
-
-        if (configuration.disks.isNotEmpty()) {
-            Section(
-                title = "Grow a disk",
-                note = "Proxmox can grow a disk; it cannot shrink one here. " +
-                    "The new size is the total size, not an increment.",
-            ) {
-                Box(Modifier.fillMaxWidth()) {
-                    OutlinedButton(
-                        onClick = { diskMenu = true },
-                        enabled = editable,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            disk.ifBlank { "Choose a disk" } +
-                                (configuration.disks[disk]?.let { " · ${gibText(it)} GiB" } ?: ""),
-                            modifier = Modifier.weight(1f),
+                    state.failure?.let { message ->
+                        Notice(
+                            title = "This change did not complete",
+                            lines = listOf(message),
+                            container = MaterialTheme.colorScheme.errorContainer,
+                            content = MaterialTheme.colorScheme.onErrorContainer,
+                            action = "Refresh configuration" to onRefresh,
                         )
-                        Text("▾")
                     }
-                    DropdownMenu(
-                        expanded = diskMenu,
-                        onDismissRequest = { diskMenu = false },
-                    ) {
-                        configuration.disks.forEach { (name, bytes) ->
-                            DropdownMenuItem(
-                                text = { Text("$name · ${gibText(bytes)} GiB") },
-                                onClick = {
-                                    disk = name
-                                    diskMenu = false
-                                },
+                    formError?.let { message ->
+                        Notice(
+                            lines = listOf(message),
+                            container = MaterialTheme.colorScheme.errorContainer,
+                            content = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                    if (!wide) {
+                        pending?.let { note ->
+                            PendingNote(
+                                note,
+                                Modifier.fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 8.dp),
                             )
                         }
                     }
+                    state.receipt?.let { receipt ->
+                        Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                            ChangeReceipt(receipt, onDismiss = onDismissReceipt)
+                        }
+                    }
+
+                    if (configuration == null) {
+                        Card(Modifier.fillMaxWidth().padding(20.dp)) {
+                            Column(
+                                Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text("Configuration not read", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "The guest's configuration could not be loaded. Retry before editing.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                TextButton(onClick = onRefresh) { Text("Read configuration") }
+                            }
+                        }
+                    } else {
+                        when (section) {
+                            ConfigurationSection.cpu -> {
+                                InspectorRow(
+                                    label = "Cores",
+                                    hint = hint("cores", effectWord(configuration, "cores")),
+                                    changed = "cores" in changedKeys,
+                                    controlWidth = controlWidth,
+                                ) {
+                                    NumberControl(
+                                        value = cores,
+                                        onValueChange = { cores = it },
+                                        enabled = editable,
+                                        min = HardwareNumbers.minimum(HardwareNumbers.cores, kind),
+                                    )
+                                }
+                                if (vm) {
+                                    InspectorRow(
+                                        label = "Sockets",
+                                        hint = hint("sockets", effectWord(configuration, "sockets")),
+                                        changed = "sockets" in changedKeys,
+                                        controlWidth = controlWidth,
+                                    ) {
+                                        NumberControl(
+                                            value = sockets,
+                                            onValueChange = { sockets = it },
+                                            enabled = editable,
+                                            min = HardwareNumbers.minimum(HardwareNumbers.sockets, kind),
+                                        )
+                                    }
+                                    InspectorRow(
+                                        label = "Hot-plug vCPUs",
+                                        hint = hint("vcpus", effectWord(configuration, "vcpus")),
+                                        changed = "vcpus" in changedKeys,
+                                        controlWidth = controlWidth,
+                                    ) {
+                                        NumberControl(
+                                            value = vcpus,
+                                            onValueChange = { vcpus = it },
+                                            enabled = editable,
+                                            min = HardwareNumbers.minimum(HardwareNumbers.vcpus, kind),
+                                        )
+                                    }
+                                }
+                                InspectorRow(
+                                    label = "CPU units",
+                                    hint = hint("cpuunits", "weight"),
+                                    changed = "cpuunits" in changedKeys,
+                                    controlWidth = controlWidth,
+                                ) {
+                                    NumberControl(
+                                        value = cpuunits,
+                                        onValueChange = { cpuunits = it },
+                                        enabled = editable,
+                                        stepper = false,
+                                        step = 100.0,
+                                        min = HardwareNumbers.minimum(HardwareNumbers.cpuunits, kind),
+                                    )
+                                }
+                                InspectorRow(
+                                    label = "CPU limit",
+                                    hint = hint("cpulimit", "0 = no limit"),
+                                    changed = "cpulimit" in changedKeys,
+                                    controlWidth = controlWidth,
+                                ) {
+                                    NumberControl(
+                                        value = cpulimit,
+                                        onValueChange = { cpulimit = it },
+                                        enabled = editable,
+                                        stepper = false,
+                                        decimal = true,
+                                        step = 0.25,
+                                    )
+                                }
+                            }
+
+                            ConfigurationSection.memory -> {
+                                InspectorRow(
+                                    label = "Memory",
+                                    hint = hint("memory", effectWord(configuration, "memory")),
+                                    changed = "memory" in changedKeys,
+                                    controlWidth = controlWidth,
+                                ) {
+                                    NumberControl(
+                                        value = memory,
+                                        onValueChange = { memory = it },
+                                        enabled = editable,
+                                        step = 256.0,
+                                        min = HardwareNumbers.minimum(HardwareNumbers.memory, kind),
+                                    )
+                                }
+                                if (vm) {
+                                    InspectorRow(
+                                        label = "Balloon minimum",
+                                        hint = hint("balloon", effectWord(configuration, "balloon")),
+                                        changed = "balloon" in changedKeys,
+                                        controlWidth = controlWidth,
+                                    ) {
+                                        NumberControl(
+                                            value = balloon,
+                                            onValueChange = { balloon = it },
+                                            enabled = editable,
+                                            step = 256.0,
+                                        )
+                                    }
+                                    InspectorRow(
+                                        label = "Memory shares",
+                                        hint = hint("shares", "default 1000"),
+                                        changed = "shares" in changedKeys,
+                                        controlWidth = controlWidth,
+                                    ) {
+                                        NumberControl(
+                                            value = shares,
+                                            onValueChange = { shares = it },
+                                            enabled = editable,
+                                            stepper = false,
+                                            step = 100.0,
+                                        )
+                                    }
+                                } else {
+                                    InspectorRow(
+                                        label = "Swap",
+                                        hint = hint("swap", effectWord(configuration, "swap")),
+                                        changed = "swap" in changedKeys,
+                                        controlWidth = controlWidth,
+                                    ) {
+                                        NumberControl(
+                                            value = swap,
+                                            onValueChange = { swap = it },
+                                            enabled = editable,
+                                            step = 256.0,
+                                        )
+                                    }
+                                }
+                            }
+
+                            ConfigurationSection.disks -> {
+                                if (configuration.disks.isEmpty()) {
+                                    Text(
+                                        "This guest reports no disk this build can grow.",
+                                        Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    InspectorRow(
+                                        label = "Disk",
+                                        hint = configuration.disks[disk]?.let { "${gibText(it)} GiB" },
+                                        controlWidth = textWidth,
+                                    ) {
+                                        Box {
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                modifier = Modifier.fillMaxWidth().height(36.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clickable(enabled = editable) { diskMenu = true },
+                                            ) {
+                                                Row(
+                                                    Modifier.padding(horizontal = 12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text(
+                                                        disk.ifBlank { "Choose a disk" },
+                                                        Modifier.weight(1f),
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        maxLines = 1,
+                                                    )
+                                                    Text(
+                                                        "▾",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                            DropdownMenu(
+                                                expanded = diskMenu,
+                                                onDismissRequest = { diskMenu = false },
+                                            ) {
+                                                configuration.disks.forEach { (diskName, bytes) ->
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text("$diskName · ${gibText(bytes)} GiB")
+                                                        },
+                                                        onClick = {
+                                                            disk = diskName
+                                                            diskMenu = false
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    InspectorRow(
+                                        label = "New total size",
+                                        hint = "GiB",
+                                        controlWidth = controlWidth,
+                                    ) {
+                                        NumberControl(
+                                            value = size,
+                                            onValueChange = { size = it },
+                                            enabled = editable && disk.isNotBlank(),
+                                            stepper = false,
+                                        )
+                                    }
+                                }
+                            }
+
+                            ConfigurationSection.options -> {
+                                InspectorRow(
+                                    label = displayName,
+                                    hint = was(configuration.nameKey),
+                                    changed = configuration.nameKey in changedKeys,
+                                    controlWidth = textWidth,
+                                ) {
+                                    TextControl(
+                                        value = name,
+                                        onValueChange = { name = it },
+                                        enabled = editable,
+                                    )
+                                }
+                                InspectorRow(
+                                    label = "Tags",
+                                    hint = was("tags") ?: "semicolons",
+                                    changed = "tags" in changedKeys,
+                                    controlWidth = textWidth,
+                                ) {
+                                    TextControl(
+                                        value = tags,
+                                        onValueChange = { tags = it },
+                                        enabled = editable,
+                                        placeholder = "none",
+                                    )
+                                }
+                                InspectorRow(
+                                    label = "Startup order",
+                                    hint = was("startup") ?: "order=1,up=5",
+                                    changed = "startup" in changedKeys,
+                                    controlWidth = textWidth,
+                                ) {
+                                    TextControl(
+                                        value = startup,
+                                        onValueChange = { startup = it },
+                                        enabled = editable,
+                                        placeholder = "not set",
+                                    )
+                                }
+                                InspectorRow(
+                                    label = "Start on boot",
+                                    hint = was("onboot"),
+                                    changed = "onboot" in changedKeys,
+                                    controlWidth = controlWidth,
+                                ) {
+                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                                        Switch(
+                                            checked = onboot,
+                                            onCheckedChange = { onboot = it },
+                                            enabled = editable,
+                                        )
+                                    }
+                                }
+                            }
+
+                            ConfigurationSection.activity -> {
+                                Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                                    GuestChangeHistory(
+                                        records = history,
+                                        failure = state.historyFailure,
+                                        busy = state.busy,
+                                        onCheck = { onCheckHistory(it.id) },
+                                        onResolve = { onResolveHistory(it.id) },
+                                    )
+                                    if (history.isEmpty()) {
+                                        Text(
+                                            "No change has been sent from this device yet.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Spacer(Modifier.height(16.dp))
+                                    Text(
+                                        "Proxmie does not change guest permissions, hookscripts or " +
+                                            "hardware this build cannot validate.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
-                if (disk.isNotBlank()) {
-                    Text(
-                        "Current size: ${configuration.disks[disk]?.let(::gibText) ?: "unknown"} GiB",
-                        style = MaterialTheme.typography.bodySmall,
+                if (configuration != null && section != ConfigurationSection.activity) {
+                    PaneFooter(
+                        summary = when {
+                            section == ConfigurationSection.disks ->
+                                disk.ifBlank { "No disk chosen" }
+                            deltas.isEmpty() -> "No unsaved changes"
+                            deltas.size == 1 ->
+                                "${deltas.first().label} ${deltas.first().from} → ${deltas.first().to}"
+                            else -> "${deltas.size} changes"
+                        },
+                        muted = section == ConfigurationSection.disks || deltas.isEmpty(),
+                        discardLabel = if (section == ConfigurationSection.disks) null else "Discard",
+                        onDiscard = ::discardForm,
+                        actionLabel = if (section == ConfigurationSection.disks) {
+                            "Review disk growth"
+                        } else {
+                            "Review change"
+                        },
+                        actionEnabled = editable && (
+                            section != ConfigurationSection.disks ||
+                                (disk.isNotBlank() && size.trim().isNotEmpty())
+                            ),
+                        onAction = if (section == ConfigurationSection.disks) ::reviewGrowth else ::review,
+                        stacked = !wide,
                     )
                 }
-                OutlinedTextField(
-                    value = size,
-                    onValueChange = { size = it },
-                    label = { Text("New total size (GiB)") },
-                    singleLine = true,
-                    enabled = editable,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
+            }
+        }
+
+        if (wide) {
+            Row(Modifier.fillMaxSize()) {
+                ConfigurationRail(
+                    guestName = configuration?.name ?: state.guestName.ifBlank { "Guest" },
+                    meta = meta,
+                    section = section,
+                    cores = railCores(cores),
+                    memory = railMemory(configuration, memory),
+                    pending = pending,
+                    onSelect = { sectionName = it.name },
+                    onRefresh = onRefresh,
+                    onClose = onClose,
+                    modifier = Modifier.width(196.dp).fillMaxHeight(),
                 )
-                OutlinedButton(
-                    onClick = {
-                        val value = size.trim().toLongOrNull()
-                        if (value == null || value <= 0) {
-                            formError = "Enter the new total disk size in whole GiB."
-                            return@OutlinedButton
-                        }
-                        formError = null
-                        onGrow(disk, "${value}G")
-                    },
-                    enabled = editable && disk.isNotBlank() && size.trim().isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Review disk growth")
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    CompositionLocalProvider(LocalStackedRowHints provides !wide) { pane() }
                 }
             }
         } else {
-            Card(Modifier.fillMaxWidth()) {
-                Text(
-                    "This guest reports no disk this build can grow.",
-                    Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Configuration",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            listOfNotNull(
+                                state.guestName.ifBlank { null },
+                                meta.ifBlank { null },
+                            ).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    TextButton(onClick = onRefresh, enabled = !state.busy) { Text("Refresh") }
+                    TextButton(onClick = onClose) { Text("Close") }
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ConfigurationSection.entries.forEach { entry ->
+                        SectionChip(
+                            label = entry.label,
+                            selected = entry == section,
+                            onClick = { sectionName = entry.name },
+                        )
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    CompositionLocalProvider(LocalStackedRowHints provides !wide) { pane() }
+                }
             }
         }
-
-        state.receipt?.let { receipt ->
-            ChangeReceipt(receipt, onDismiss = onDismissReceipt)
-        }
-
-        GuestChangeHistory(
-            records = history,
-            failure = state.historyFailure,
-            busy = state.busy,
-            onCheck = { onCheckHistory(it.id) },
-            onResolve = { onResolveHistory(it.id) },
-        )
-
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Proxmie does not change guest permissions, hookscripts or hardware this build cannot validate.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 
     state.pending?.let { pending ->
@@ -612,6 +850,641 @@ internal fun GuestConfigurationContent(
             onDismiss = onDismissPending,
             onConfirm = onConfirm,
         )
+    }
+}
+
+/** The left rail: who this is, where to go, what the server already queued. */
+@Composable
+private fun ConfigurationRail(
+    guestName: String,
+    meta: String,
+    section: ConfigurationSection,
+    cores: String?,
+    memory: String?,
+    pending: String?,
+    onSelect: (ConfigurationSection) -> Unit,
+    onRefresh: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 10.dp),
+    ) {
+        Text(
+            "Configuration",
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFamily()),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            guestName,
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        Text(
+            meta,
+            Modifier.padding(top = 2.dp),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFamily()),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+        )
+        Spacer(Modifier.height(16.dp))
+        ConfigurationSection.entries.forEach { entry ->
+            RailEntry(
+                label = entry.label,
+                summary = when (entry) {
+                    ConfigurationSection.cpu -> cores
+                    ConfigurationSection.memory -> memory
+                    else -> null
+                },
+                selected = entry == section,
+                onClick = { onSelect(entry) },
+            )
+            Spacer(Modifier.height(2.dp))
+        }
+        RailEntry(
+            label = "Network",
+            summary = "soon",
+            selected = false,
+            enabled = false,
+            onClick = {},
+        )
+        Spacer(Modifier.weight(1f))
+        pending?.let {
+            Spacer(Modifier.height(12.dp))
+            PendingNote(it, Modifier.fillMaxWidth())
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            TextButton(onClick = onRefresh, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
+                Text("Refresh")
+            }
+            TextButton(onClick = onClose, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
+                Text("Close")
+            }
+        }
+    }
+}
+
+@Composable
+private fun RailEntry(
+    label: String,
+    summary: String?,
+    selected: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val bar = colors.primary
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (selected) colors.surfaceContainerHigh else colors.surfaceContainerLowest)
+            .clickable(enabled = enabled, onClick = onClick)
+            .drawBehind {
+                if (selected) drawRect(bar, size = Size(2.dp.toPx(), size.height))
+            }
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Spacer(Modifier.weight(1f))
+        summary?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFamily()),
+                color = if (selected) colors.primary else colors.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(9.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        modifier = Modifier.clip(RoundedCornerShape(9.dp)).clickable(onClick = onClick),
+    ) {
+        Text(
+            label,
+            Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+    }
+}
+
+@Composable
+private fun PaneHeader(title: String, blurb: String?, running: Boolean?) {
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 18.dp, bottom = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title,
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (running != null) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (running) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                ) {
+                    Text(
+                        if (running) "RUNNING" else "STOPPED",
+                        Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFamily()),
+                        color = if (running) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+        }
+        blurb?.let {
+            Text(
+                it,
+                Modifier.padding(top = 3.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * One property: name on the left, what it means or what it was next to it, and a
+ * single control on the right. A row the form would change is filled so the
+ * difference from the server is visible without opening the review dialog.
+ */
+@Composable
+private fun InspectorRow(
+    label: String,
+    hint: String? = null,
+    changed: Boolean = false,
+    controlWidth: Dp = 148.dp,
+    control: @Composable () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (changed) {
+                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                // The label, its hint and the control read as one field to a screen
+                // reader: the control has no floating label of its own.
+                .semantics(mergeDescendants = true) {}
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (LocalStackedRowHints.current) {
+                Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                    )
+                    hint?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFamily()),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    label,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                hint?.let {
+                    Text(
+                        it,
+                        Modifier.padding(end = 12.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFamily()),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Box(Modifier.width(controlWidth)) { control() }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+    }
+}
+
+/**
+ * A numeric value you can type into and, where a step is meaningful, nudge with
+ * − and +. One control for every number keeps the column aligned, and the pill
+ * is the only affordance needed: no stroke, no floating label.
+ */
+@Composable
+private fun NumberControl(
+    value: String,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    stepper: Boolean = true,
+    step: Double = 1.0,
+    min: Double = 0.0,
+    decimal: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    val mono = monoFamily()
+
+    fun adjust(direction: Double) {
+        val current = value.trim().toDoubleOrNull() ?: min
+        val next = (current + direction * step).coerceAtLeast(min)
+        onValueChange(if (decimal) trimDecimal(next) else next.toInt().toString())
+    }
+
+    Row(modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (stepper) {
+            StepButton("−", enabled) { adjust(-1.0) }
+        }
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(9.dp))
+                .background(colors.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                enabled = enabled,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    fontFamily = mono,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center,
+                    color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
+                ),
+                cursorBrush = SolidColor(colors.primary),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number,
+                ),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            )
+        }
+        if (stepper) {
+            StepButton("+", enabled) { adjust(1.0) }
+        }
+    }
+}
+
+@Composable
+private fun StepButton(glyph: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .width(29.dp)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(9.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            glyph,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (enabled) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
+        )
+    }
+}
+
+@Composable
+private fun TextControl(
+    value: String,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean,
+    placeholder: String? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    val style = MaterialTheme.typography.bodyMedium.copy(
+        fontFamily = monoFamily(),
+        color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
+    )
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(colors.surfaceContainerHigh),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            enabled = enabled,
+            singleLine = true,
+            textStyle = style,
+            cursorBrush = SolidColor(colors.primary),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty() && placeholder != null) {
+                        Text(
+                            placeholder,
+                            style = style,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    inner()
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun PendingNote(note: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(10.dp))
+            .padding(10.dp),
+    ) {
+        Text(
+            "Next start",
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFamily()),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            note,
+            Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** A banner for a state the sheet cannot fix by itself. */
+@Composable
+private fun Notice(
+    lines: List<String>,
+    container: androidx.compose.ui.graphics.Color,
+    content: androidx.compose.ui.graphics.Color,
+    title: String? = null,
+    action: Pair<String, () -> Unit>? = null,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(container)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        title?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = content) }
+        lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = content) }
+        action?.let { (label, onClick) ->
+            TextButton(
+                onClick = onClick,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp),
+            ) { Text(label, color = content) }
+        }
+    }
+}
+
+/** The pane's action bar: what would change, and the one button that sends it. */
+@Composable
+private fun PaneFooter(
+    summary: String?,
+    muted: Boolean,
+    discardLabel: String?,
+    onDiscard: () -> Unit,
+    actionLabel: String,
+    actionEnabled: Boolean,
+    onAction: () -> Unit,
+    stacked: Boolean = false,
+) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        if (stacked) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            ) {
+                FooterSummary(summary, muted)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.weight(1f))
+                    discardLabel?.let { TextButton(onClick = onDiscard) { Text(it) } }
+                    Spacer(Modifier.width(4.dp))
+                    FooterAction(actionLabel, actionEnabled, onAction)
+                }
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth()
+                    .padding(start = 24.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) { FooterSummary(summary, muted) }
+                discardLabel?.let { TextButton(onClick = onDiscard) { Text(it) } }
+                Spacer(Modifier.width(4.dp))
+                FooterAction(actionLabel, actionEnabled, onAction)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FooterSummary(summary: String?, muted: Boolean) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        if (!muted) {
+            Box(
+                Modifier.size(6.dp).clip(RoundedCornerShape(3.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
+        summary?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFamily()),
+                color = if (muted) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FooterAction(label: String, enabled: Boolean, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.heightIn(min = 40.dp),
+    ) {
+        Text(label)
+    }
+}
+
+@Composable
+private fun sectionBlurb(
+    section: ConfigurationSection,
+    configuration: GuestConfiguration?,
+): String? {
+    val running = configuration?.running == true
+    return when (section) {
+        ConfigurationSection.cpu, ConfigurationSection.memory -> if (running) {
+            "Hot-plugged values reach the running guest; the rest wait for its next start."
+        } else {
+            "The guest is stopped, so these values are stored now and used when it starts."
+        }
+        ConfigurationSection.disks ->
+            "Proxmox can grow a disk, never shrink one here. The new size is the total."
+        ConfigurationSection.options -> "Identity, tags and startup behaviour."
+        ConfigurationSection.activity -> "Changes Proxmie has sent for this guest."
+    }
+}
+
+/** "live", or when the guest picks the value up. */
+private fun effectWord(configuration: GuestConfiguration, key: String): String =
+    if (configuration.effectFor(key) == HardwareEffect.live) "live" else "next start"
+
+private fun railCores(text: String): String? = text.trim().takeIf { it.isNotEmpty() }
+
+/** 1024 MiB reads as 1 GiB; anything else keeps the MiB the field stores. */
+private fun railMemory(configuration: GuestConfiguration?, text: String): String? {
+    val value = text.trim().toIntOrNull() ?: configuration?.memory ?: return null
+    if (value >= 1024 && value % 1024 == 0) return "${value / 1024} GiB"
+    return "$value MiB"
+}
+
+/** What the server already holds for this guest and will apply at the next start. */
+private fun railPending(configuration: GuestConfiguration): String? {
+    if (configuration.pending.isEmpty()) return null
+    val parts = configuration.pending.entries.map { (key, value) ->
+        val label = HardwareNumbers.forKey(key)?.label ?: fieldLabel(key)
+        if (value == null) "$label removed" else "$label ${formatValue(key, value)}"
+    }
+    return "${parts.joinToString(", ")} already queued on the server."
+}
+
+/** One field the form would change, against the read it was seeded from. */
+private data class FormDelta(val key: String, val label: String, val from: String, val to: String)
+
+private fun formDeltas(
+    configuration: GuestConfiguration,
+    name: String,
+    cores: String,
+    sockets: String,
+    vcpus: String,
+    cpuunits: String,
+    cpulimit: String,
+    memory: String,
+    balloon: String,
+    shares: String,
+    swap: String,
+    tags: String,
+    startup: String,
+    onboot: Boolean,
+    vm: Boolean,
+): List<FormDelta> {
+    val deltas = mutableListOf<FormDelta>()
+
+    fun number(key: String, text: String, server: Number?, label: String) {
+        val parsed = text.trim().toDoubleOrNull() ?: return
+        val previous = server?.toDouble()
+        if (previous != null && previous == parsed) return
+        deltas += FormDelta(
+            key = key,
+            label = label,
+            from = previous?.let(::numberText) ?: "—",
+            to = numberText(parsed),
+        )
+    }
+
+    fun text(key: String, value: String, server: String, label: String) {
+        if (value.trim() == server.trim()) return
+        deltas += FormDelta(key, label, server.trim().ifEmpty { "—" }, value.trim().ifEmpty { "—" })
+    }
+
+    text(configuration.nameKey, name, configuration.name, "Name")
+    number("cores", cores, configuration.cores, HardwareNumbers.cores.label)
+    if (vm) {
+        number("sockets", sockets, configuration.sockets, HardwareNumbers.sockets.label)
+        number("vcpus", vcpus, configuration.vcpus, HardwareNumbers.vcpus.label)
+        number("balloon", balloon, configuration.balloon, HardwareNumbers.balloon.label)
+        number("shares", shares, configuration.shares, HardwareNumbers.shares.label)
+    } else {
+        number("swap", swap, configuration.swap, HardwareNumbers.swap.label)
+    }
+    number("cpuunits", cpuunits, configuration.cpuunits, HardwareNumbers.cpuunits.label)
+    number("cpulimit", cpulimit, configuration.cpulimit, HardwareNumbers.cpulimit.label)
+    number("memory", memory, configuration.memory, HardwareNumbers.memory.label)
+    text("tags", tags, configuration.tags, "Tags")
+    text("startup", startup, configuration.startup, "Startup")
+    if (onboot != configuration.onboot) {
+        deltas += FormDelta(
+            key = "onboot",
+            label = "Start on boot",
+            from = if (configuration.onboot) "On" else "Off",
+            to = if (onboot) "On" else "Off",
+        )
+    }
+    return deltas
+}
+
+private fun numberText(value: Double): String =
+    if (value == value.toInt().toDouble()) value.toInt().toString() else trimDecimal(value)
+
+private fun trimDecimal(value: Double): String {
+    val rounded = (value * 100).toLong() / 100.0
+    return if (rounded == rounded.toLong().toDouble()) {
+        rounded.toLong().toString()
+    } else {
+        rounded.toString()
     }
 }
 
@@ -634,7 +1507,7 @@ fun GuestChangeHistory(
 ) {
     if (records.isEmpty() && failure == null) return
     var resolving by remember { mutableStateOf<HistoryEntry?>(null) }
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         failure?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         records.forEach { entry ->
             Card(
@@ -846,78 +1719,6 @@ private fun effectHint(configuration: GuestConfiguration, keys: List<String>): S
         if (live.isNotEmpty()) add("Applies now: ${names(live)}.")
         if (later.isNotEmpty()) add("At the next start: ${names(later)}.")
     }.joinToString(" ")
-}
-
-/**
- * One group of related fields on a soft tile. The fill separates it from the
- * dialog behind it; no stroke is drawn.
- */
-@Composable
-private fun Section(
-    title: String,
-    note: String? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
-                note?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            content()
-        }
-    }
-}
-
-/**
- * Proxmox keeps a write a running guest cannot take yet until its next start.
- * That is a normal state this app creates itself, not a fault to resolve
- * somewhere else, so it is stated with its values instead of blocking the form.
- */
-private fun pendingSummary(configuration: GuestConfiguration): String? {
-    if (configuration.pending.isEmpty()) return null
-    val parts = configuration.pending.entries.map { (key, value) ->
-        val label = HardwareNumbers.forKey(key)?.label ?: fieldLabel(key)
-        if (value == null) "$label removed" else "$label ${formatValue(key, value)}"
-    }
-    return "Takes effect at the guest's next start: ${parts.joinToString(", ")}."
-}
-
-@Composable
-private fun NumberField(
-    label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    supporting: String? = null,
-    decimal: Boolean = false,
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        supportingText = supporting?.let { text -> { Text(text) } },
-        singleLine = true,
-        enabled = enabled,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number,
-        ),
-        modifier = modifier,
-    )
 }
 
 private fun fieldLabel(key: String): String = when (key) {
