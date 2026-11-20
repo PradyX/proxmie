@@ -149,7 +149,7 @@ fun StorageContent(
                         title = "I have not read your cluster yet.",
                         message = state.failure?.message
                             ?: "Refresh to read storage from the saved connection.",
-                        actionLabel = "Read my cluster now",
+                        actionLabel = "Refresh",
                         onAction = onRefresh,
                     )
                 }

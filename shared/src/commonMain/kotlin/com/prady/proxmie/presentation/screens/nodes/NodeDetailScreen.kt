@@ -363,7 +363,7 @@ private fun NodeInventoryUnavailableCard(
             inventory.failure?.message?.let { message ->
                 Text(message, style = MaterialTheme.typography.bodySmall)
             }
-            TextButton(onClick = onRefresh) { Text("Read my cluster now") }
+            TextButton(onClick = onRefresh) { Text("Refresh") }
         }
     }
 }

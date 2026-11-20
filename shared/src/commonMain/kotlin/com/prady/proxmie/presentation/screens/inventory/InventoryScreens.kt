@@ -329,7 +329,7 @@ private fun EmptyCluster(state: InventoryUiState, onRefresh: () -> Unit, modifie
             style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(12.dp))
-        TextButton(onClick = onRefresh) { Text("Read my cluster now") }
+        TextButton(onClick = onRefresh) { Text("Refresh") }
     }
 }
 
