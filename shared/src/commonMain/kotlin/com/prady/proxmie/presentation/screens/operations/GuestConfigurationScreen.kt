@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -72,6 +73,8 @@ import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestConfiguration
 import com.prady.proxmie.domain.changes.HardwareEffect
 import com.prady.proxmie.domain.changes.HardwareNumbers
+import com.prady.proxmie.domain.changes.NetworkInterface
+import com.prady.proxmie.domain.changes.NetworkInterfaces
 import com.prady.proxmie.domain.changes.label
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.history.HistoryEntry
@@ -188,6 +191,7 @@ private enum class ConfigurationSection(val label: String) {
     cpu("CPU"),
     memory("Memory"),
     disks("Disks"),
+    network("Network"),
     options("Options"),
     activity("Activity"),
 }
@@ -252,6 +256,8 @@ internal fun GuestConfigurationContent(
     var size by rememberSaveable(digest) { mutableStateOf("") }
     var formError by rememberSaveable(digest) { mutableStateOf<String?>(null) }
     var diskMenu by remember { mutableStateOf(false) }
+    var nicDraft by remember { mutableStateOf<NetworkInterface?>(null) }
+    var nicAdding by remember { mutableStateOf(false) }
 
     val editable = configuration != null &&
         fresh &&
@@ -670,6 +676,42 @@ internal fun GuestConfigurationContent(
                                 }
                             }
 
+                            ConfigurationSection.network -> {
+                                if (configuration.network.isEmpty()) {
+                                    Text(
+                                        "This guest has no network interface.",
+                                        Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                configuration.network.forEach { nic ->
+                                    NetworkRow(
+                                        nic = nic,
+                                        enabled = editable,
+                                        onEdit = { nicDraft = nic },
+                                    )
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    TextButton(
+                                        onClick = { nicAdding = true },
+                                        enabled = editable && configuration.freeNetworkSlot != null,
+                                    ) { Text("Add interface") }
+                                    Spacer(Modifier.weight(1f))
+                                    Text(
+                                        configuration.freeNetworkSlot?.let { "next slot $it" }
+                                            ?: "every slot is in use",
+                                        style = MaterialTheme.typography.labelSmall
+                                            .copy(fontFamily = monoFamily()),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+
                             ConfigurationSection.options -> {
                                 InspectorRow(
                                     label = displayName,
@@ -753,7 +795,10 @@ internal fun GuestConfigurationContent(
                         }
                     }
                 }
-                if (configuration != null && section != ConfigurationSection.activity) {
+                if (configuration != null &&
+                    section != ConfigurationSection.activity &&
+                    section != ConfigurationSection.network
+                ) {
                     PaneFooter(
                         summary = when {
                             section == ConfigurationSection.disks ->
@@ -790,6 +835,13 @@ internal fun GuestConfigurationContent(
                     section = section,
                     cores = railCores(cores),
                     memory = railMemory(configuration, memory),
+                    network = configuration?.let { guest ->
+                        when (val count = guest.network.size) {
+                            0 -> "none"
+                            1 -> "1 NIC"
+                            else -> "$count NICs"
+                        }
+                    },
                     pending = pending,
                     onSelect = { sectionName = it.name },
                     onRefresh = onRefresh,
@@ -857,6 +909,43 @@ internal fun GuestConfigurationContent(
             onConfirm = onConfirm,
         )
     }
+
+    val edited = configuration
+    nicDraft?.let { nic ->
+        NetworkInterfaceDialog(
+            kind = edited?.target?.kind ?: GuestKind.vm,
+            slot = nic.slot,
+            existing = nic,
+            effect = edited?.networkEffect ?: HardwareEffect.restart,
+            onDismiss = { nicDraft = null },
+            onSave = { wire ->
+                nicDraft = null
+                onSave(mapOf(nic.slot to wire))
+            },
+            onDetach = if (edited == null || !editable) null else {
+                {
+                    nicDraft = null
+                    onSave(mapOf("delete" to nic.slot))
+                }
+            },
+        )
+    }
+    val slotToAdd = if (nicAdding) edited?.freeNetworkSlot else null
+    slotToAdd?.let { slot ->
+        NetworkInterfaceDialog(
+            kind = edited?.target?.kind ?: GuestKind.vm,
+            slot = slot,
+            existing = null,
+            containerName = NetworkInterfaces.containerName(edited?.network?.size ?: 0),
+            effect = edited?.networkEffect ?: HardwareEffect.restart,
+            onDismiss = { nicAdding = false },
+            onSave = { wire ->
+                nicAdding = false
+                onSave(mapOf(slot to wire))
+            },
+            onDetach = null,
+        )
+    }
 }
 
 /** The left rail: who this is, where to go, what the server already queued. */
@@ -867,6 +956,7 @@ private fun ConfigurationRail(
     section: ConfigurationSection,
     cores: String?,
     memory: String?,
+    network: String?,
     pending: String?,
     onSelect: (ConfigurationSection) -> Unit,
     onRefresh: () -> Unit,
@@ -904,6 +994,7 @@ private fun ConfigurationRail(
                 summary = when (entry) {
                     ConfigurationSection.cpu -> cores
                     ConfigurationSection.memory -> memory
+                    ConfigurationSection.network -> network
                     else -> null
                 },
                 selected = entry == section,
@@ -911,13 +1002,6 @@ private fun ConfigurationRail(
             )
             Spacer(Modifier.height(2.dp))
         }
-        RailEntry(
-            label = "Network",
-            summary = "soon",
-            selected = false,
-            enabled = false,
-            onClick = {},
-        )
         Spacer(Modifier.weight(1f))
         pending?.let {
             Spacer(Modifier.height(12.dp))
@@ -1090,7 +1174,8 @@ private fun InspectorRow(
                             it,
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFamily()),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -1105,10 +1190,13 @@ private fun InspectorRow(
                 hint?.let {
                     Text(
                         it,
-                        Modifier.padding(end = 12.dp),
+                        // A long hint (a NIC's bridge, VLANs and flags) runs into the
+                        // label without a gap of its own.
+                        Modifier.padding(start = 12.dp, end = 12.dp),
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFamily()),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -1242,6 +1330,233 @@ private fun TextControl(
                 }
             },
         )
+    }
+}
+
+/**
+ * One interface in the section: its slot, what it is wired to, and the one
+ * action the row offers. The summary takes its own line because a NIC's
+ * bridge, VLAN and flags do not fit beside a label in a 720 dp sheet.
+ */
+@Composable
+private fun NetworkRow(nic: NetworkInterface, enabled: Boolean, onEdit: () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .semantics(mergeDescendants = true) {}
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    nic.slot,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                Text(
+                    nic.summary,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFamily()),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            TextButton(onClick = onEdit, enabled = enabled) { Text("Edit") }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+    }
+}
+
+/**
+ * One interface: its bridge, VLAN tag and flags. The MAC address, an LXC's
+ * `name` and any static `ip`/`gw` are not shown as fields because they are not
+ * edited — they travel through the write exactly as the server holds them.
+ */
+@Composable
+private fun NetworkInterfaceDialog(
+    kind: GuestKind,
+    slot: String,
+    existing: NetworkInterface?,
+    containerName: String = "eth0",
+    effect: HardwareEffect,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+    onDetach: (() -> Unit)?,
+) {
+    val vm = kind == GuestKind.vm
+    val colors = MaterialTheme.colorScheme
+    var model by remember(slot) { mutableStateOf(existing?.model ?: NetworkInterfaces.defaultModel) }
+    var bridge by remember(slot) { mutableStateOf(existing?.bridge.orEmpty()) }
+    var tag by remember(slot) { mutableStateOf(existing?.tag?.toString().orEmpty()) }
+    var rate by remember(slot) {
+        mutableStateOf(existing?.rate?.let { NetworkInterfaces.rateText(it) }.orEmpty())
+    }
+    var firewall by remember(slot) { mutableStateOf(existing?.firewall == true) }
+    var linkDown by remember(slot) { mutableStateOf(existing?.linkDown == true) }
+    var problem by remember(slot) { mutableStateOf<String?>(null) }
+
+    fun submit() {
+        val bridgeText = bridge.trim()
+        if (bridgeText.isEmpty()) {
+            problem = "A bridge or vnet is required."
+            return
+        }
+        val tagValue = tag.trim().takeIf { it.isNotEmpty() }?.let { text ->
+            val parsed = text.toIntOrNull()
+            if (parsed == null || parsed !in 1..4094) {
+                problem = "A VLAN tag is a whole number from 1 to 4094."
+                return
+            }
+            parsed
+        }
+        val rateValue = if (vm) {
+            rate.trim().takeIf { it.isNotEmpty() }?.let { text ->
+                val parsed = text.toDoubleOrNull()
+                if (parsed == null || parsed <= 0.0) {
+                    problem = "The rate is a positive number of MB/s."
+                    return
+                }
+                parsed
+            }
+        } else {
+            null
+        }
+        val wire = existing?.with(bridgeText, tagValue, rateValue, firewall, linkDown)
+            ?: NetworkInterfaces.create(kind, model, bridgeText, tagValue, containerName)
+        if (!NetworkInterfaces.valid(wire, kind)) {
+            problem = "Proxmox would not accept that interface. Check the bridge name."
+            return
+        }
+        problem = null
+        onSave(wire)
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = colors.surfaceContainerLowest,
+            shadowElevation = 24.dp,
+            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(24.dp),
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    if (existing == null) "Add interface" else "Interface ${existing.slot}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurface,
+                )
+                Text(
+                    existing?.summary ?: "New interface in slot $slot.",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFamily()),
+                    color = colors.onSurfaceVariant,
+                )
+                if (existing == null && vm) {
+                    DialogField("Model") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            NetworkInterfaces.vmModels.forEach { name ->
+                                SectionChip(
+                                    label = name,
+                                    selected = name == model,
+                                    onClick = { model = name },
+                                )
+                            }
+                        }
+                    }
+                }
+                DialogField("Bridge or vnet") {
+                    TextControl(
+                        value = bridge,
+                        onValueChange = { bridge = it },
+                        enabled = true,
+                        placeholder = "vmbr0",
+                    )
+                }
+                DialogField("VLAN tag") {
+                    NumberControl(
+                        value = tag,
+                        onValueChange = { tag = it },
+                        enabled = true,
+                        stepper = false,
+                    )
+                }
+                if (vm) {
+                    DialogField("Rate limit · MB/s") {
+                        NumberControl(
+                            value = rate,
+                            onValueChange = { rate = it },
+                            enabled = true,
+                            stepper = false,
+                            decimal = true,
+                            step = 1.0,
+                        )
+                    }
+                }
+                ToggleLine("Firewall", firewall) { firewall = it }
+                if (vm) ToggleLine("Link down", linkDown) { linkDown = it }
+                Text(
+                    if (effect == HardwareEffect.live) {
+                        "Applies to the running guest."
+                    } else {
+                        "Used at the guest's next start."
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFamily()),
+                    color = colors.onSurfaceVariant,
+                )
+                existing?.mac?.let { mac ->
+                    Text(
+                        "$mac and any static address stay as the server holds them.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+                problem?.let { message ->
+                    Text(message, style = MaterialTheme.typography.bodySmall, color = colors.error)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    onDetach?.let { detach ->
+                        TextButton(onClick = detach) {
+                            Text("Detach", color = colors.error)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    Spacer(Modifier.width(4.dp))
+                    Button(onClick = ::submit) {
+                        Text(if (existing == null) "Add interface" else "Save")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DialogField(label: String, control: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFamily()),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        control()
+    }
+}
+
+@Composable
+private fun ToggleLine(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 
@@ -1389,6 +1704,11 @@ private fun sectionBlurb(
         }
         ConfigurationSection.disks ->
             "Proxmox can grow a disk, never shrink one here. The new size is the total."
+        ConfigurationSection.network -> if (configuration?.networkEffect == HardwareEffect.live) {
+            "Each interface is written whole; hotplug carries the change to the running guest."
+        } else {
+            "Each interface is written whole and used when the guest starts; the MAC and any static address are kept."
+        }
         ConfigurationSection.options -> "Identity, tags and startup behaviour."
         ConfigurationSection.activity -> "Changes Proxmie has sent for this guest."
     }
@@ -1727,7 +2047,10 @@ private fun effectHint(configuration: GuestConfiguration, keys: List<String>): S
     }.joinToString(" ")
 }
 
-private fun fieldLabel(key: String): String = when (key) {
+private fun fieldLabel(key: String): String = when {
+    NetworkInterfaces.slotPattern.matches(key) -> key
+    key == "delete" -> "Detach interface"
+    else -> when (key) {
     "name" -> "Name"
     "hostname" -> "Hostname"
     "cores" -> "Cores"
@@ -1745,6 +2068,7 @@ private fun fieldLabel(key: String): String = when (key) {
     "disk" -> "Disk"
     "size" -> "Size"
     else -> key
+    }
 }
 
 private fun formatValue(key: String, value: Any?): String = when {

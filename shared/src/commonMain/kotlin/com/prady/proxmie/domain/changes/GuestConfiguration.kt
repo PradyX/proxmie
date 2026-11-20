@@ -79,6 +79,18 @@ class GuestConfiguration private constructor(
         }
     }
 
+    /** The guest's network interfaces, in slot order. */
+    val network: List<NetworkInterface>
+        get() = NetworkInterfaces.parse(config, target.kind)
+
+    /** The lowest `netN` slot a new interface can take, or null when all are used. */
+    val freeNetworkSlot: String?
+        get() = NetworkInterfaces.lowestFreeSlot(config)
+
+    /** When a NIC write reaches this guest, from what the server reports. */
+    val networkEffect: HardwareEffect
+        get() = NetworkInterfaces.effect(target.kind, running, hotplug)
+
     /** Bytes per disk, parsed from the server's size=... component. */
     val disks: Map<String, Long>
         get() {
@@ -109,7 +121,9 @@ class GuestConfiguration private constructor(
         if (desired.isEmpty()) return emptyMap()
         val changes = linkedMapOf<String, Any?>()
         desired.forEach { (key, value) ->
-            if (key !in EDITABLE) throw invalid
+            if (key !in EDITABLE && !NetworkInterfaces.slotPattern.matches(key) && key != "delete") {
+                throw invalid
+            }
             if (key == "name" && nameKey != "name") throw invalid
             if (key == "hostname" && nameKey != "hostname") throw invalid
             val field = HardwareNumbers.forKey(key)
@@ -134,23 +148,41 @@ class GuestConfiguration private constructor(
                     }
                 }
                 checked
-            } else when (key) {
-                "name", "hostname" -> {
+            } else when {
+                NetworkInterfaces.slotPattern.matches(key) -> {
+                    // A NIC is written whole: the screen hands back the server's
+                    // own string with only the edited components replaced, so
+                    // its MAC, static address and device type survive.
+                    if (value !is String || !NetworkInterfaces.valid(value, target.kind)) throw invalid
+                    value
+                }
+                key == "delete" -> {
+                    if (value !is String) throw invalid
+                    val slots = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                    if (slots.isEmpty() || slots.size != slots.distinct().size) throw invalid
+                    slots.forEach { slot ->
+                        if (!NetworkInterfaces.slotPattern.matches(slot) || config[slot] == null) {
+                            throw invalid
+                        }
+                    }
+                    slots.joinToString(",")
+                }
+                key == "name" || key == "hostname" -> {
                     if (value !is String || !NAME.matches(value)) throw invalid
                     value
                 }
-                "tags" -> {
+                key == "tags" -> {
                     if (value !is String || value.length > 1024) throw invalid
                     if (value.isNotEmpty() && !value.split(';').all { TAG.matches(it) }) {
                         throw invalid
                     }
                     value
                 }
-                "startup" -> {
+                key == "startup" -> {
                     if (value !is String || !STARTUP.matches(value)) throw invalid
                     value
                 }
-                "onboot" -> if (flag(value) == true) 1 else {
+                key == "onboot" -> if (flag(value) == true) 1 else {
                     if (flag(value) == false) 0 else throw invalid
                 }
                 else -> throw invalid
@@ -175,7 +207,13 @@ class GuestConfiguration private constructor(
                     val required = when (kind) {
             GuestChangeKind.edit -> body.keys
                 .filter { it != "digest" }
-                .map { key -> HardwareNumbers.forKey(key)?.permission ?: "VM.Config.Options" }
+                .map { key ->
+                    when {
+                        key == "delete" || NetworkInterfaces.slotPattern.matches(key) ->
+                            "VM.Config.Network"
+                        else -> HardwareNumbers.forKey(key)?.permission ?: "VM.Config.Options"
+                    }
+                }
                 .toSet()
             GuestChangeKind.grow -> setOf("VM.Config.Disk")
             GuestChangeKind.snapshot -> setOf("VM.Snapshot")

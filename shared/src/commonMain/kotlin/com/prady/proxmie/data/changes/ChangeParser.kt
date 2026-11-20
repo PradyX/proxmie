@@ -4,6 +4,7 @@ import com.prady.proxmie.domain.changes.CloudInitPreset
 import com.prady.proxmie.domain.changes.GuestChangeKind
 import com.prady.proxmie.domain.changes.GuestConfiguration
 import com.prady.proxmie.domain.changes.HardwareNumbers
+import com.prady.proxmie.domain.changes.NetworkInterfaces
 import com.prady.proxmie.domain.changes.taskType
 import com.prady.proxmie.domain.changes.validCloneName
 import com.prady.proxmie.domain.changes.validSnapshotName
@@ -74,12 +75,28 @@ object ChangeParser {
         if (digest == null || !DIGEST.matches(digest)) throw invalid
         when (kind) {
             GuestChangeKind.edit -> {
-                if (body.keys.any { it !in EDIT_KEYS }) throw invalid
+                if (body.keys.any {
+                        it !in EDIT_KEYS && !NetworkInterfaces.slotPattern.matches(it)
+                    }
+                ) {
+                    throw invalid
+                }
                 if (body.keys.none { it != "digest" }) throw invalid
                 val nameKey = if (target.apiKind == "qemu") "name" else "hostname"
                 if (body.containsKey("name") && nameKey != "name") throw invalid
                 if (body.containsKey("hostname") && nameKey != "hostname") throw invalid
-                body["delete"]?.let { if (it !is String) throw invalid }
+                body["delete"]?.let { raw ->
+                    if (raw !is String) throw invalid
+                    val slots = raw.split(',')
+                    if (slots.isEmpty() || slots.size != slots.distinct().size) throw invalid
+                    if (slots.any { !NetworkInterfaces.slotPattern.matches(it) }) throw invalid
+                }
+                // A NIC travels as the server's own netN string with the edited
+                // components replaced, so the same validator guards it here.
+                body.forEach { (key, value) ->
+                    if (!NetworkInterfaces.slotPattern.matches(key)) return@forEach
+                    if (value !is String || !NetworkInterfaces.valid(value, target.kind)) throw invalid
+                }
                 // Hardware bounds come from the same table the editor uses, so a
                 // value the screen accepts cannot be refused here (or the reverse).
                 body.forEach { (key, value) ->
