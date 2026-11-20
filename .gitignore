@@ -21,3 +21,6 @@ DerivedData/
 androidApp/key.properties
 androidApp/*.jks
 androidApp/*.keystore
+
+# Local render probes and screenshots
+.render/
