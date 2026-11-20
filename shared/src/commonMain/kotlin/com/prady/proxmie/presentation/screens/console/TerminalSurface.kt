@@ -231,7 +231,7 @@ private val TerminalLine = TextStyle(
 /** The two fingers a pinch is measuring: how many, how far apart, and at what scale. */
 private data class Pinch(val fingers: Int, val distance: Float, val zoom: Float)
 
-private fun steppedZoom(value: Float): Float {
+internal fun steppedZoom(value: Float): Float {
     val steps = (value.coerceIn(TerminalMinZoom, TerminalMaxZoom) / TerminalZoomStep).roundToInt()
     return ((steps * TerminalZoomStep) * 10f).roundToInt() / 10f
 }

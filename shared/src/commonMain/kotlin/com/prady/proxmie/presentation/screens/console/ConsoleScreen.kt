@@ -4,6 +4,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -122,6 +124,7 @@ fun ConsoleScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConsoleContent(
     guest: LiveGuest,
@@ -181,9 +184,12 @@ fun ConsoleContent(
             Text(message, style = MaterialTheme.typography.bodyMedium)
         }
 
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        // The actions wrap instead of scrolling away, so Full screen and
+        // Paste… stay one tap from the console at phone width.
+        FlowRow(
+            Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Button(onClick = onOpen, enabled = state.canOpen) {
                 Text(if (state.phase == ConsolePhase.idle) "Open console" else "Open a new session")
@@ -273,60 +279,19 @@ fun ConsoleContent(
             onDismissRequest = { fullscreen = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
-            Surface(Modifier.fillMaxSize(), color = Color(0xFF120E10)) {
-                Box(Modifier.fillMaxSize()) {
-                    when {
-                        state.mode == ConsoleMode.graphical &&
-                            state.phase == ConsolePhase.connected ->
-                            RfbSurface(
-                                display = display,
-                                connected = true,
-                                onPointer = onPointer,
-                                onScroll = onScroll,
-                                onKey = onKey,
-                                onRightClick = onRightClick,
-                                onTypeRequest = { typeOpen = true },
-                                keyBarAtTop = false,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-
-                        state.mode == ConsoleMode.terminal && state.active ->
-                            TerminalPanel(
-                                state = state,
-                                output = output,
-                                onSend = onSend,
-                                onResize = onResize,
-                                keyBarAtTop = false,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-
-                        else -> Box(
-                            Modifier.fillMaxSize().padding(24.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                state.failure ?: "This session has ended.",
-                                color = Color(0xFFE6E1E5),
-                            )
-                        }
-                    }
-                    // One pill, one tap back. Kept clear of the guest's own
-                    // controls so it never sits under the key row.
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color(0xCC1B181C),
-                        modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
-                    ) {
-                        TextButton(onClick = { fullscreen = false }) {
-                            Text(
-                                "⤡ Exit",
-                                color = Color(0xFFE6E1E5),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    }
-                }
-            }
+            FullscreenConsole(
+                state = state,
+                display = display,
+                output = output,
+                onPointer = onPointer,
+                onScroll = onScroll,
+                onKey = onKey,
+                onRightClick = onRightClick,
+                onSend = onSend,
+                onResize = onResize,
+                onTypeRequest = { typeOpen = true },
+                onExit = { fullscreen = false },
+            )
         }
     }
 
@@ -350,6 +315,80 @@ fun ConsoleContent(
                 if (text.isNotEmpty()) onTypeText(text)
             },
         )
+    }
+}
+
+/**
+ * The console at the size of the screen, without the dialog that hosts it: the
+ * guest's own surface and its key row, and one pill back out. Nothing here
+ * starts, ends or reconnects a session, so leaving it is always safe.
+ */
+@Composable
+internal fun FullscreenConsole(
+    state: ConsoleUiState,
+    display: RfbDisplay?,
+    output: ConsoleOutput,
+    onPointer: (Int, Int, Int) -> Unit,
+    onScroll: (Boolean) -> Unit,
+    onKey: (Int, Boolean) -> Unit,
+    onRightClick: () -> Unit,
+    onSend: (String) -> Boolean,
+    onResize: (Int, Int) -> Unit,
+    onTypeRequest: () -> Unit,
+    onExit: () -> Unit,
+) {
+    Surface(Modifier.fillMaxSize(), color = Color(0xFF120E10)) {
+        Box(Modifier.fillMaxSize()) {
+            when {
+                state.mode == ConsoleMode.graphical && state.phase == ConsolePhase.connected ->
+                    RfbSurface(
+                        display = display,
+                        connected = true,
+                        onPointer = onPointer,
+                        onScroll = onScroll,
+                        onKey = onKey,
+                        onRightClick = onRightClick,
+                        onTypeRequest = onTypeRequest,
+                        keyBarAtTop = false,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
+                state.mode == ConsoleMode.terminal && state.active ->
+                    TerminalPanel(
+                        state = state,
+                        output = output,
+                        onSend = onSend,
+                        onResize = onResize,
+                        keyBarAtTop = false,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
+                else -> Box(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        state.failure ?: "This session has ended.",
+                        color = Color(0xFFE6E1E5),
+                    )
+                }
+            }
+            // One pill, one tap back. Kept clear of the guest's own controls so
+            // it never sits under the key row.
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xCC1B181C),
+                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+            ) {
+                TextButton(onClick = onExit) {
+                    Text(
+                        "⤡ Exit",
+                        color = Color(0xFFE6E1E5),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
     }
 }
 
