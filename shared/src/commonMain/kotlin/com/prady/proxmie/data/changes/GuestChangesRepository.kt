@@ -158,7 +158,7 @@ class GuestChangesRepository(
     ): PreparedGuestChange {
         val data = transport.guestConfiguration(address, token, certificate, target)
         val configuration = GuestConfiguration.parse(target, data)
-        val digest = ChangeParser.preflight(data, target, guestName)
+        val digest = ChangeParser.preflight(data, target, guestName, kind)
         // The submitted digest and the reviewed digest must be the same read,
         // otherwise the write would land on a configuration nobody reviewed.
         // A body without a digest pins the read just taken; a body that pins

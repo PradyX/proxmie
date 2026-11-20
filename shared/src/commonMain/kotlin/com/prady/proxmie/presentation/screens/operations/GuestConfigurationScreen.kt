@@ -3,6 +3,7 @@ package com.prady.proxmie.presentation.screens.operations
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -112,25 +113,34 @@ fun GuestConfigurationDialog(
                 shape = RoundedCornerShape(28.dp),
                 tonalElevation = 6.dp,
                 modifier = Modifier
-                    .widthIn(max = 760.dp)
+                    .widthIn(max = 640.dp)
                     .fillMaxWidth()
-                    .height(windowHeight * 0.84f),
+                    .height(windowHeight * 0.86f),
             ) {
                 Column(
-                    Modifier.padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 18.dp),
+                    Modifier.padding(start = 20.dp, top = 12.dp, end = 12.dp, bottom = 16.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Configuration",
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Column(Modifier.weight(1f)) {
+                            Text("Configuration", style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                listOfNotNull(
+                                    state.guestName.ifBlank { null },
+                                    state.target?.let { target ->
+                                        "${if (target.kind == GuestKind.container) "LXC" else "VM"} ${target.id}"
+                                    },
+                                    state.serverName.ifBlank { null },
+                                ).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         TextButton(onClick = viewModel::load, enabled = !state.busy) {
                             Text("Refresh")
                         }
                         TextButton(onClick = onDismiss) { Text("Close") }
                     }
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(8.dp))
                     Box(
                         Modifier.weight(1f, fill = false).fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
@@ -248,12 +258,6 @@ internal fun GuestConfigurationContent(
             if (it.template) {
                 add("Templates are read-only here. Clone the template before editing a guest.")
             }
-            if (it.pending.isNotEmpty()) {
-                add(
-                    "The server has pending configuration changes: " +
-                        it.pending.keys.joinToString(", ") + ". Resolve them in Proxmox first.",
-                )
-            }
         }
     }
 
@@ -270,13 +274,20 @@ internal fun GuestConfigurationContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (warnings.isNotEmpty()) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     warnings.forEach {
                         Text(
                             it,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                     }
                 }
@@ -319,17 +330,21 @@ internal fun GuestConfigurationContent(
             }
         }
 
-        Column(
-            Modifier.fillMaxWidth().padding(top = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text("CPU", style = MaterialTheme.typography.titleMedium)
+        pendingSummary(configuration)?.let { note ->
             Text(
-                effectHint(configuration, cpuKeys),
+                note,
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        }
+
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Section(title = "CPU", note = effectHint(configuration, cpuKeys)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 NumberField("Cores", cores, { cores = it }, editable, Modifier.weight(1f))
                 if (vm) {
                     NumberField("Sockets", sockets, { sockets = it }, editable, Modifier.weight(1f))
@@ -352,18 +367,10 @@ internal fun GuestConfigurationContent(
                 supporting = "0 removes the limit. A fraction is allowed, for example 0.5.",
                 decimal = true,
             )
+            }
 
-            Text(
-                "Memory",
-                modifier = Modifier.padding(top = 8.dp),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                effectHint(configuration, memoryKeys),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Section(title = "Memory", note = effectHint(configuration, memoryKeys)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 NumberField("Memory (MiB)", memory, { memory = it }, editable, Modifier.weight(1f))
                 if (vm) {
                     NumberField(
@@ -387,12 +394,9 @@ internal fun GuestConfigurationContent(
                     supporting = "Relative weight under memory pressure. Proxmox defaults to 1000.",
                 )
             }
+            }
 
-            Text(
-                "Options",
-                modifier = Modifier.padding(top = 8.dp),
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Section(title = "Options") {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -438,6 +442,8 @@ internal fun GuestConfigurationContent(
                     enabled = editable,
                 )
             }
+            }
+
             Button(
                 onClick = {
                     val desired = linkedMapOf<String, Any?>()
@@ -497,24 +503,18 @@ internal fun GuestConfigurationContent(
                     onSave(desired)
                 },
                 enabled = editable,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
                 Text("Review configuration change")
             }
         }
 
         if (configuration.disks.isNotEmpty()) {
-            Column(
-                Modifier.fillMaxWidth().padding(top = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            Section(
+                title = "Grow a disk",
+                note = "Proxmox can grow a disk; it cannot shrink one here. " +
+                    "The new size is the total size, not an increment.",
             ) {
-                Text("Grow a disk", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Proxmox can grow a disk; it cannot shrink one here. " +
-                        "The new size is the total size, not an increment.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 Box(Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { diskMenu = true },
@@ -846,6 +846,54 @@ private fun effectHint(configuration: GuestConfiguration, keys: List<String>): S
         if (live.isNotEmpty()) add("Applies now: ${names(live)}.")
         if (later.isNotEmpty()) add("At the next start: ${names(later)}.")
     }.joinToString(" ")
+}
+
+/**
+ * One group of related fields on a soft tile. The fill separates it from the
+ * dialog behind it; no stroke is drawn.
+ */
+@Composable
+private fun Section(
+    title: String,
+    note: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                note?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            content()
+        }
+    }
+}
+
+/**
+ * Proxmox keeps a write a running guest cannot take yet until its next start.
+ * That is a normal state this app creates itself, not a fault to resolve
+ * somewhere else, so it is stated with its values instead of blocking the form.
+ */
+private fun pendingSummary(configuration: GuestConfiguration): String? {
+    if (configuration.pending.isEmpty()) return null
+    val parts = configuration.pending.entries.map { (key, value) ->
+        val label = HardwareNumbers.forKey(key)?.label ?: fieldLabel(key)
+        if (value == null) "$label removed" else "$label ${formatValue(key, value)}"
+    }
+    return "Takes effect at the guest's next start: ${parts.joinToString(", ")}."
 }
 
 @Composable

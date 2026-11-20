@@ -50,8 +50,14 @@ fun readbackVerdict(
 
     return when (kind) {
         GuestChangeKind.edit -> {
-            val pending = fields.keys.filter { configuration.pending.containsKey(it) }
-            if (pending.isNotEmpty()) {
+            // A running guest keeps a write it cannot take yet in `pending` until
+            // its next start. That is the change being applied, so only a pending
+            // value that disagrees with the reviewed body is a mismatch.
+            val conflicting = fields.filter { (key, value) ->
+                configuration.pending.containsKey(key) &&
+                    configuration.pending[key]?.toString().orEmpty() != value?.toString().orEmpty()
+            }
+            if (conflicting.isNotEmpty()) {
                 ChangeCheckVerdict.mismatch
             } else if (fields.all { (key, value) ->
                     val actual = when (key) {

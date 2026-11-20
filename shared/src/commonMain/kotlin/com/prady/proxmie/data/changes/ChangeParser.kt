@@ -358,7 +358,12 @@ object ChangeParser {
      * Reads what the server says about a guest and returns the digest the change
      * must pin. Refuses a locked, templated or mismatched guest before any write.
      */
-    fun preflight(value: Any?, target: GuestTarget, guestName: String): String {
+    fun preflight(
+        value: Any?,
+        target: GuestTarget,
+        guestName: String,
+        kind: GuestChangeKind,
+    ): String {
         val data = value as? Map<*, *> ?: throw invalid
         val configuration = data["configuration"] as? Map<*, *> ?: throw invalid
         val current = data["current"] as? Map<*, *> ?: throw invalid
@@ -395,9 +400,14 @@ object ChangeParser {
                     "change needs the matching permission on this guest's path.",
             )
         }
-        // A pending change would be overwritten by a write that carries no intent
-        // to keep it, so the user is asked to resolve it first.
-        if (pending.any { row -> (row as? Map<*, *>)?.containsKey("pending") == true }) {
+        // A configuration write carries the user's reviewed body, so it can land
+        // beside a change still waiting for the guest's next start — that is the
+        // ordinary case for memory or cores on a running guest. Snapshot, rollback
+        // and backup capture or restore a state that write has already moved, so
+        // they still ask for the pending change to be settled first.
+        if (kind != GuestChangeKind.edit && kind != GuestChangeKind.grow &&
+            pending.any { row -> (row as? Map<*, *>)?.containsKey("pending") == true }
+        ) {
             throw ConnectionFailure(
                 ConnectionProblem.response,
                 "This VM or LXC has a pending change that is not applied yet. Apply or discard it " +

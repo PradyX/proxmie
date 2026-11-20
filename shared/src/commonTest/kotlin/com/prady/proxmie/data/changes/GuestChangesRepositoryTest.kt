@@ -194,6 +194,22 @@ class GuestChangesRepositoryTest {
     }
 
     @Test
+    fun anEditLandsBesideAChangeWaitingForTheNextStart() = runTest {
+        val transport = FakeProxmoxTransport().apply {
+            configurationPayload = configurationPayload(
+                permissions = mapOf("VM.Config.Options" to 1),
+                pending = listOf(mapOf("key" to "cores", "pending" to 2)),
+            )
+        }
+        val prepared = repo(transport).prepare(
+            ADDRESS, TOKEN, FAKE_CERT, verification(), TARGET, "web", "homelab",
+            GuestChangeKind.edit, mapOf("tags" to "lab"),
+        )
+        assertEquals("lab", prepared.body["tags"])
+        assertEquals(0, transport.changeCalls)
+    }
+
+    @Test
     fun submitSendsExactlyOneChangeAndKeepsTheReceipt() = runTest {
         val transport = FakeProxmoxTransport().apply {
             configurationPayload = configurationPayload()
