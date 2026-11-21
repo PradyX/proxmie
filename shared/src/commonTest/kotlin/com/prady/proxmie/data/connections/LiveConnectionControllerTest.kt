@@ -19,6 +19,9 @@ import com.prady.proxmie.domain.connections.TicketAuthentication
 import com.prady.proxmie.testing.FAKE_CERT
 import com.prady.proxmie.testing.FakeProxmoxTransport
 import kotlinx.coroutines.test.runTest
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -107,6 +110,42 @@ class LiveConnectionControllerTest {
             username,
             now,
         )
+    }
+
+    /**
+     * A ticket the server issued [ago] ago, parsed as it was issued then, so a
+     * test can hold a session the clock has since outlived.
+     */
+    private fun ticketIssued(ago: Duration, username: String = "root@pve"): TicketAuthentication {
+        val issued = nowInstant() - ago
+        val stamp = (issued.toEpochMilliseconds() / 1000).toString(16).padStart(8, '0')
+        return TicketAuthentication.parse(
+            mapOf(
+                "ticket" to "PVE:$username:$stamp::c3ludGhldGlj",
+                "CSRFPreventionToken" to "ABCDEF12:c3ludGhldGlj",
+                "username" to username,
+            ),
+            username,
+            issued,
+        )
+    }
+
+    private suspend fun signedIn(
+        transport: FakeProxmoxTransport,
+        store: ConnectionStore,
+    ): LiveConnectionController {
+        val controller = LiveConnectionController(ProxmoxClient(transport), store)
+        assertTrue(
+            controller.connectAndSave(
+                name = "Home lab",
+                primary = ServerAddress.parse("https://pve.lab:8006"),
+                kind = AddressKind.other,
+                localBackup = null,
+                credential = PasswordCredential("root@pve", "synthetic-password"),
+                approvedFingerprint = null,
+            ),
+        )
+        return controller
     }
 
     private fun challenge(username: String = "root@pve"): SecondFactorChallenge {
@@ -665,5 +704,68 @@ class LiveConnectionControllerTest {
 
         assertNull(controller.activeSession)
         assertEquals(LivePhase.failed, controller.state.value.phase)
+    }
+
+    /** Pollers ask on every read, so a live ticket must cost nothing. */
+    @Test
+    fun aLiveTicketIsNotRenewedByAPoll() = runTest {
+        val transport = FakeProxmoxTransport().apply { loginSession = ticket() }
+        val controller = signedIn(transport, SavedStore(null))
+
+        assertTrue(controller.renewIfExpired())
+
+        assertEquals(1, transport.loginCalls)
+        assertEquals(0, transport.renewCalls)
+        assertEquals(1, transport.readCalls)
+    }
+
+    /**
+     * A sleep shorter than the renewal window must not need the password: the
+     * full ticket renews itself, exactly as a saved-card reconnect does.
+     */
+    @Test
+    fun aTicketLapsedInsideItsRenewalWindowRenewsItself() = runTest {
+        val transport = FakeProxmoxTransport().apply {
+            loginSession = ticketIssued(117.minutes)
+            renewSession = ticket()
+        }
+        val controller = signedIn(transport, SavedStore(null))
+        assertFalse(assertNotNull(controller.activeSession).usableAt(nowInstant()))
+
+        assertTrue(controller.renewIfExpired())
+
+        assertEquals(1, transport.renewCalls)
+        assertEquals(1, transport.loginCalls)
+        assertTrue(assertNotNull(controller.activeSession).usableAt(nowInstant()))
+        assertEquals(LivePhase.connected, controller.state.value.phase)
+    }
+
+    /** Beyond the renewal window a poll signs in again with the saved credential. */
+    @Test
+    fun aTicketOlderThanItsRenewalWindowSignsInAgain() = runTest {
+        val transport = FakeProxmoxTransport().apply { loginSession = ticketIssued(3.hours) }
+        val controller = signedIn(transport, SavedStore(null))
+        // The server issues a current ticket to a real sign-in.
+        transport.loginSession = ticket()
+
+        assertTrue(controller.renewIfExpired())
+
+        assertEquals(2, transport.loginCalls)
+        assertEquals(0, transport.renewCalls)
+        assertTrue(assertNotNull(controller.activeSession).usableAt(nowInstant()))
+        assertEquals(LivePhase.connected, controller.state.value.phase)
+    }
+
+    /** A poll must not reopen a server the user disconnected. */
+    @Test
+    fun aDisconnectedServerIsNotSignedInByAPoll() = runTest {
+        val transport = FakeProxmoxTransport().apply { loginSession = ticketIssued(3.hours) }
+        val controller = signedIn(transport, SavedStore(null))
+        assertTrue(controller.disconnect())
+
+        assertFalse(controller.renewIfExpired())
+
+        assertEquals(1, transport.loginCalls)
+        assertEquals(LivePhase.disconnected, controller.state.value.phase)
     }
 }

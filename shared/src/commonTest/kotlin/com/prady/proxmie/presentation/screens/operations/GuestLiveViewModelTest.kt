@@ -2,6 +2,7 @@ package com.prady.proxmie.presentation.screens.operations
 
 import com.prady.proxmie.core.common.Result
 import com.prady.proxmie.core.common.UiText
+import com.prady.proxmie.core.common.nowInstant
 import com.prady.proxmie.core.secure.SecureStorage
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.connections.ProxmoxClient
@@ -12,7 +13,9 @@ import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.companion.ServerAddress
 import com.prady.proxmie.domain.connections.ApiToken
 import com.prady.proxmie.domain.connections.CertificateDetails
+import com.prady.proxmie.domain.connections.PasswordCredential
 import com.prady.proxmie.domain.connections.RequestAuthentication
+import com.prady.proxmie.domain.connections.TicketAuthentication
 import com.prady.proxmie.domain.inventory.GuestLiveStatus
 import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.ResourceMetrics
@@ -34,6 +37,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 private class LiveMemoryStorage : SecureStorage {
@@ -45,6 +50,20 @@ private class LiveMemoryStorage : SecureStorage {
     override suspend fun delete(key: String) {
         values.remove(key)
     }
+}
+
+private fun ticket(issuedAgo: Duration = Duration.ZERO, username: String = "root@pve"): TicketAuthentication {
+    val issued = nowInstant() - issuedAgo
+    val stamp = (issued.toEpochMilliseconds() / 1000).toString(16).padStart(8, '0')
+    return TicketAuthentication.parse(
+        mapOf(
+            "ticket" to "PVE:$username:$stamp::c3ludGhldGlj",
+            "CSRFPreventionToken" to "ABCDEF12:c3ludGhldGlj",
+            "username" to username,
+        ),
+        username,
+        issued,
+    )
 }
 
 private class FakeGuestLiveSource : GuestLiveSource {
@@ -151,6 +170,47 @@ class GuestLiveViewModelTest {
         assertFalse(viewModel.state.value.live)
         assertEquals("Synthetic offline", viewModel.state.value.failure)
         assertEquals(0.3, viewModel.state.value.metrics?.cpu, "the last reading stays visible")
+        viewModel.stop()
+    }
+
+    /**
+     * The page must keep going after the machine sleeps past its ticket: the
+     * next tick renews and reads, instead of parking on "session expired"
+     * until the user goes to Settings.
+     */
+    @Test
+    fun aLapsedTicketIsRenewedInsideThePoll() = runTest(dispatcher) {
+        val transport = FakeProxmoxTransport().apply {
+            loginSession = ticket(issuedAgo = 117.minutes)
+            renewSession = ticket()
+        }
+        val live = LiveConnectionController(
+            ProxmoxClient(transport),
+            SecureConnectionStore(LiveMemoryStorage(), Json),
+        )
+        live.connectAndSave(
+            name = "Home lab",
+            primary = ServerAddress.parse("https://pve.lab:8006"),
+            kind = AddressKind.local,
+            localBackup = null,
+            credential = PasswordCredential("root@pve", "synthetic-password"),
+            approvedFingerprint = null,
+        )
+        val source = FakeGuestLiveSource()
+        val viewModel = GuestLiveViewModel(live, source)
+
+        viewModel.start(target(live))
+        runCurrent()
+
+        assertTrue(viewModel.state.value.live)
+        assertEquals(1, transport.renewCalls)
+
+        advanceTimeBy(2_001)
+        runCurrent()
+
+        assertTrue(viewModel.state.value.live)
+        assertEquals(1, transport.renewCalls, "a renewed ticket stays good for the next reads")
+        assertEquals(1, transport.loginCalls)
         viewModel.stop()
     }
 

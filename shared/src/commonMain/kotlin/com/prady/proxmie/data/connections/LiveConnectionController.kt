@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.random.Random
 import kotlin.time.Instant
 
@@ -45,6 +47,9 @@ class LiveConnectionController(
     private var session: RequestAuthentication? = null
     private var sessionOwner: SessionOwner? = null
     private var certificate: CertificateDetails? = null
+
+    /** One renewal at a time: two screens can poll through the same session. */
+    private val sessionRenewal = Mutex()
 
     /** A pending two-factor challenge, held in memory only. */
     private var challenge: SecondFactorChallenge? = null
@@ -467,6 +472,32 @@ class LiveConnectionController(
                 failure = unexpectedFailure(),
             )
             false
+        }
+    }
+
+    /**
+     * Brings a lapsed ticket back before a poll reads with it. Proxmox tickets
+     * last two hours, so a laptop that slept — or an app that sat idle — finds
+     * every read refused at the transport. A full ticket renews itself, and an
+     * older one signs in again with the saved credential, so an unattended poll
+     * recovers instead of asking for a reconnect it could do itself.
+     *
+     * Returns true when a usable session is ready. A ticket that is still good,
+     * a disconnect and a demo all return without touching the network.
+     */
+    suspend fun renewIfExpired(now: Instant = nowInstant()): Boolean {
+        val state = _state.value
+        val saved = state.saved ?: return false
+        // Only a live session is this method's to renew. A disconnect, a failed
+        // check or a pending second factor stays the user's decision.
+        if (!state.connected) return false
+        if (DemoMode.isDemo(saved)) return true
+        val token = session ?: return false
+        if (token.usableAt(now)) return true
+        return sessionRenewal.withLock {
+            // A screen that polled first may have renewed while this one waited.
+            if (session?.usableAt(nowInstant()) == true) return@withLock true
+            reconnect()
         }
     }
 

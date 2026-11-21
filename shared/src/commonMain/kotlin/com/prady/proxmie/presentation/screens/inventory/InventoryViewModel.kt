@@ -183,6 +183,10 @@ class InventoryViewModel(
     /** One read: the cluster, through the cache, into the UI state. */
     suspend fun pollOnce() {
         if (running) return
+        // The poll is what notices a ticket that lapsed while the app slept or
+        // sat idle. Renewing it here keeps an unattended screen from parking on
+        // a sign-in failure until someone taps Reconnect.
+        live.renewIfExpired()
         val connection = live.state.value
         val saved = connection.saved
         val token = live.activeSession

@@ -201,11 +201,17 @@ class FakeProxmoxTransport(
         return completedSession ?: throw UnsupportedOperationException()
     }
 
+    var renewCalls = 0
+    var renewSession: TicketAuthentication? = null
+
     override suspend fun renew(
         address: ServerAddress,
         session: TicketAuthentication,
         certificate: CertificateDetails,
-    ): TicketAuthentication = throw UnsupportedOperationException()
+    ): TicketAuthentication {
+        renewCalls++
+        return renewSession ?: throw UnsupportedOperationException()
+    }
 
     /** Overrides the fixed version/permission payload when a test needs a grant. */
     var readPayload: Any? = null

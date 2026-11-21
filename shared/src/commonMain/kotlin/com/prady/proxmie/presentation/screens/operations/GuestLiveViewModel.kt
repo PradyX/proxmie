@@ -64,6 +64,10 @@ class GuestLiveViewModel(
     }
 
     private suspend fun read(target: GuestTarget) {
+        // Coming back from sleep resumes this loop with a ticket that lapsed
+        // while the machine was away; renew it instead of publishing an
+        // expiry the poll could clear on its own.
+        live.renewIfExpired()
         val saved = live.state.value.saved
         val token = live.activeSession
         val certificate = live.activeCertificate
