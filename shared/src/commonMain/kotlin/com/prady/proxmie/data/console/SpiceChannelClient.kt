@@ -119,7 +119,16 @@ class SpiceChannelClient(
         init: SpiceLinkInit,
     ): SpiceSession {
         val sessionId = init.sessionId
-        val display = connect(ticket, proxyHost, SpiceProtocol.channelDisplay, sessionId, scope = scope)
+        // Advertising preferred compression is what lets the server honour the
+        // compression-off request below; without the cap it keeps sending LZ.
+        val display = connect(
+            ticket,
+            proxyHost,
+            SpiceProtocol.channelDisplay,
+            sessionId,
+            channelCaps = listOf(SpiceProtocol.displayCapPrefCompression),
+            scope = scope,
+        )
         val inputs = connect(ticket, proxyHost, SpiceProtocol.channelInputs, sessionId, scope = scope)
         // A cursor channel is optional on the server; without it the guest still
         // takes input, it just has no shape drawn here.
@@ -154,7 +163,17 @@ class SpiceChannelClient(
             onClosed = callbacks.ended,
             onChanged = callbacks.display,
         ) { type, body ->
-            decoder.write(type, body, callbacks.note)
+            // Frames are length-delimited, so one message this build cannot read
+            // is skipped without shifting anything after it.
+            try {
+                decoder.write(type, body, callbacks.note)
+            } catch (_: ConnectionFailure) {
+                callbacks.note(
+                    "A display message this build could not read (type $type) was skipped; " +
+                        "the rest of the picture still updates.",
+                )
+                false
+            }
         }?.let { jobs += it } ?: run {
             runCatching { display.socket.close() }
             throw spiceSessionNotStarted
@@ -168,7 +187,15 @@ class SpiceChannelClient(
             onClosed = callbacks.ended,
             onChanged = { callbacks.cursor(cursorChannel.state) },
         ) { type, body ->
-            cursorChannel.write(type, body, callbacks.note)
+            try {
+                cursorChannel.write(type, body, callbacks.note)
+            } catch (_: ConnectionFailure) {
+                callbacks.note(
+                    "A cursor message this build could not read (type $type) was skipped, so " +
+                        "the guest pointer may keep its last shape.",
+                )
+                false
+            }
         }?.let { jobs += it }
 
         // Inputs and main carry no picture: their frames are only ACK/PING and
@@ -253,18 +280,14 @@ class SpiceChannelClient(
                 ticket.password.encodeToByteArray() + 0,
             ) ?: throw spiceTicketPlatformGap
             socket.write(encrypted)
-            // The link result is a bare error word; a server that answers with
-            // the link init instead is accepted too.
-            val resultHeader = readExactly(socket, SpiceProtocol.linkHeaderBytes)
-            val resultSize = SpiceProtocol.parseLinkHeader(resultHeader)
-            val result = readExactly(socket, resultSize)
-            if (resultSize == 4) {
-                val error = SpiceBody(result).u32().toInt()
-                when (error) {
-                    SpiceProtocol.linkErrOk -> Unit
-                    SpiceProtocol.linkErrPermissionDenied -> throw spiceTicketRejected
-                    else -> throw spiceLinkRefused(error, channelType)
-                }
+            // The answer to the ticket is a bare uint32 error word with no link
+            // header in front of it: spice-server's reds_send_link_result writes
+            // exactly four bytes, while only pre-auth errors carry a header.
+            val result = readExactly(socket, 4)
+            when (val error = SpiceBody(result).u32().toInt()) {
+                SpiceProtocol.linkErrOk -> Unit
+                SpiceProtocol.linkErrPermissionDenied -> throw spiceTicketRejected
+                else -> throw spiceLinkRefused(error, channelType)
             }
             val writer = SpiceChannelWriter(socket, scope)
             return Linked(
@@ -272,7 +295,6 @@ class SpiceChannelClient(
                 writer = writer,
                 channelCaps = reply.channelCaps,
                 queue = SpiceFrameQueue(),
-                result = if (resultSize >= 20) SpiceProtocol.parseLinkInit(result) else null,
             )
         } catch (failure: Throwable) {
             runCatching { socket.close() }
@@ -283,7 +305,6 @@ class SpiceChannelClient(
     /** Waits for `SPICE_MSG_MAIN_INIT`, answering the base messages on the way. */
     private suspend fun awaitInit(linked: Linked): SpiceLinkInit {
         val ack = AckState()
-        if (linked.result != null) return linked.result
         while (true) {
             val frame = linked.queue.next()
             if (frame != null) {
@@ -386,7 +407,6 @@ class SpiceChannelClient(
         val writer: SpiceChannelWriter,
         val channelCaps: Set<Int>,
         val queue: SpiceFrameQueue,
-        val result: SpiceLinkInit?,
     )
 
     private companion object {

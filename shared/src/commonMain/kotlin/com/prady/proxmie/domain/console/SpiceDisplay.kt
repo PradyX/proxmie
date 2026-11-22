@@ -3,11 +3,12 @@ package com.prady.proxmie.domain.console
 /**
  * Decodes one SPICE display channel into a packed ARGB framebuffer.
  *
- * The server is asked for uncompressed images (`SPICE_IMAGE_COMPRESSION_OFF`),
- * so a draw this build cannot read is named once and then skipped rather than
- * guessed at: QUIC, LZ, GLZ, JPEG, cached and off-screen-surface images all
- * arrive only if the server ignores that preference. Video streams and
- * multi-surface output are named for the same reason.
+ * Bitmaps arrive either raw or LZ-compressed, because the guest's QXL driver
+ * picks the compression and the server does not override it; both are decoded.
+ * A draw this build cannot read is named once and then skipped rather than
+ * guessed at: QUIC, GLZ, JPEG, cached and off-screen-surface images all arrive
+ * only from servers that choose them. Video streams and multi-surface output
+ * are named for the same reason.
  *
  * [write] returns true when the picture changed; the caller decides when to
  * publish a frame, so one screen update made of many draw messages costs one
@@ -59,14 +60,8 @@ class SpiceDisplay {
             SpiceProtocol.msgDisplayInvalPalette,
             SpiceProtocol.msgDisplayInvalAllPalettes, SpiceProtocol.msgDisplayMonitorsConfig ->
                 return false
-            SpiceProtocol.msgDisplaySurfaceCreate, SpiceProtocol.msgDisplaySurfaceDestroy -> {
-                skipped++
-                notes(
-                    "This SPICE server is drawing into an off-screen surface, which this build " +
-                        "does not render. The VNC console renders it.",
-                )
-                return false
-            }
+            SpiceProtocol.msgDisplaySurfaceCreate -> return surface(body, notes)
+            SpiceProtocol.msgDisplaySurfaceDestroy -> return destroy(body)
             SpiceProtocol.msgDisplayStreamCreate,
             SpiceProtocol.msgDisplayStreamData,
             SpiceProtocol.msgDisplayStreamClip,
@@ -94,7 +89,42 @@ class SpiceDisplay {
         val reader = SpiceBody(body)
         val width = reader.u32().toInt()
         val height = reader.u32().toInt()
-        val bits = reader.u32().toInt()
+        reader.u32()
+        return resize(width, height)
+    }
+
+    /**
+     * A QXL server describes the screen with a surface instead of a mode: id,
+     * size, format and flags. The primary surface is the guest's screen and
+     * becomes the picture; any other surface really is off-screen.
+     */
+    private fun surface(body: ByteArray, note: SpiceNotes): Boolean {
+        val reader = SpiceBody(body)
+        val id = reader.u32().toInt()
+        val width = reader.u32().toInt()
+        val height = reader.u32().toInt()
+        reader.u32()
+        val flags = reader.u32().toInt()
+        if (flags and SpiceProtocol.surfaceFlagPrimary == 0 && id != 0) {
+            skipped++
+            note(
+                "This SPICE server is drawing into an off-screen surface, which this build " +
+                    "does not render. The VNC console renders it.",
+            )
+            return false
+        }
+        return resize(width, height)
+    }
+
+    /** A destroyed primary surface means there is no screen to draw into. */
+    private fun destroy(body: ByteArray): Boolean {
+        if (SpiceBody(body).u32().toInt() != 0) return false
+        if (framebuffer == null) return false
+        framebuffer = null
+        return true
+    }
+
+    private fun resize(width: Int, height: Int): Boolean {
         if (width !in 1..16_384 || height !in 1..16_384) throw spiceHandshakeBroken
         val current = framebuffer
         if (current != null && current.width == width && current.height == height) return false
@@ -104,7 +134,7 @@ class SpiceDisplay {
         next.pixels.fill(0xFF000000.toInt())
         next.advanceRevision()
         framebuffer = next
-        return bits != 0
+        return true
     }
 
     private fun copyBits(body: ByteArray): Boolean {
@@ -308,7 +338,7 @@ class SpiceDisplay {
         offset: Int,
         note: SpiceNotes,
     ): SpiceBitmap? {
-        if (offset <= 0) return null
+        if (offset <= 0 || offset >= body.size) return null
         val reader = SpiceBody(body).at(offset)
         reader.u64()
         val type = reader.u8()
@@ -320,14 +350,29 @@ class SpiceDisplay {
             note("This SPICE server sent an image with an impossible size, so it was skipped.")
             return null
         }
-        if (type != SpiceProtocol.imageTypeBitmap) {
-            skipped++
-            note(
-                "${imageTypeName(type)} images need a codec this build does not carry, so that " +
-                    "part of the picture was skipped. The VNC console renders it.",
-            )
-            return null
+        return when (type) {
+            SpiceProtocol.imageTypeBitmap -> bitmap(body, reader, width, height, note)
+            SpiceProtocol.imageTypeLzRgb -> lz(body, reader, note, palette = null)
+            SpiceProtocol.imageTypeLzPlt -> lzPlt(body, reader, note)
+            else -> {
+                skipped++
+                note(
+                    "${imageTypeName(type)} images need a codec this build does not carry, so " +
+                        "that part of the picture was skipped. The VNC console renders it.",
+                )
+                null
+            }
         }
+    }
+
+    /** The raw bitmap a server that skips compression sends. */
+    private fun bitmap(
+        body: ByteArray,
+        reader: SpiceBody,
+        width: Int,
+        height: Int,
+        note: SpiceNotes,
+    ): SpiceBitmap? {
         val format = reader.u8()
         val flags = reader.u8()
         reader.u32()
@@ -354,13 +399,13 @@ class SpiceDisplay {
                 return null
             }
         }
-        if (stride < width * bpp) {
+        if (stride.toLong() < width.toLong() * bpp) {
             skipped++
             note("This SPICE server sent an image whose rows are too short, so it was skipped.")
             return null
         }
-        val needed = stride * height
-        if (reader.remaining < needed) {
+        val needed = stride.toLong() * height
+        if (needed > reader.remaining) {
             skipped++
             note(
                 "This SPICE image arrived without all of its pixels, so it was skipped. " +
@@ -373,7 +418,7 @@ class SpiceDisplay {
             note("This SPICE image needs a colour table this build does not have, so it was skipped.")
             return null
         }
-        val data = reader.take(needed)
+        val data = reader.take(needed.toInt())
         val pixels = IntArray(width * height)
         val topDown = flags and SpiceProtocol.bitmapFlagTopDown != 0
         for (row in 0 until height) {
@@ -418,6 +463,63 @@ class SpiceDisplay {
             pixels = pixels,
             hasAlpha = format == SpiceProtocol.bitmapFmtRgba,
         )
+    }
+
+    /**
+     * An LZ image: a length, then the LZ stream itself. `LZ_RGB` names its own
+     * pixel type inside that stream, so only `LZ_PLT` needs the palette here.
+     */
+    private fun lz(
+        body: ByteArray,
+        reader: SpiceBody,
+        note: SpiceNotes,
+        palette: IntArray?,
+    ): SpiceBitmap? {
+        val size = reader.u32().toInt()
+        return lz(body, size, reader.position, note, palette)
+    }
+
+    private fun lz(
+        body: ByteArray,
+        size: Int,
+        at: Int,
+        note: SpiceNotes,
+        palette: IntArray?,
+    ): SpiceBitmap? {
+        if (size <= 0 || at + size > body.size) {
+            skipped++
+            note(
+                "This SPICE server sent an LZ image without all of its data, so it was skipped. " +
+                    "The VNC console renders it.",
+            )
+            return null
+        }
+        val image = SpiceLz.decode(body, at, size, palette)
+        if (image == null) {
+            skipped++
+            note(
+                "This SPICE server sent an LZ image in a pixel layout this build does not " +
+                    "decode, so it was skipped. The VNC console renders it.",
+            )
+            return null
+        }
+        return SpiceBitmap(image.width, image.height, image.pixels, image.hasAlpha)
+    }
+
+    /** `LZ_PLT`: the palette (or its cache id) sits in front of the LZ stream. */
+    private fun lzPlt(body: ByteArray, reader: SpiceBody, note: SpiceNotes): SpiceBitmap? {
+        val flags = reader.u8()
+        val size = reader.u32().toInt()
+        var palette: IntArray? = null
+        if (flags and SpiceProtocol.bitmapFlagPaletteFromCache != 0) {
+            reader.u64()
+        } else {
+            val paletteOffset = reader.u32().toInt()
+            if (paletteOffset > 0 && paletteOffset < body.size) {
+                palette = readPalette(body, paletteOffset)
+            }
+        }
+        return lz(body, size, reader.position, note, palette)
     }
 
     private fun readPalette(body: ByteArray, offset: Int): IntArray? {

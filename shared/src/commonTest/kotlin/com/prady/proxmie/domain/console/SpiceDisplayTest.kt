@@ -3,6 +3,7 @@ package com.prady.proxmie.domain.console
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SpiceDisplayTest {
@@ -71,6 +72,50 @@ class SpiceDisplayTest {
         assertEquals(0xFF000000.toInt(), frame.pixels[0])
     }
 
+    private fun surfaceBody(id: Int, width: Int, height: Int, flags: Int) =
+        le32(id) + le32(width) + le32(height) + le32(32) + le32(flags)
+
+    @Test
+    fun aPrimarySurfaceIsThePictureNotAnOffScreenOne() {
+        val display = SpiceDisplay()
+        val notes = mutableListOf<String>()
+        val changed = display.write(
+            SpiceProtocol.msgDisplaySurfaceCreate,
+            surfaceBody(0, 6, 4, SpiceProtocol.surfaceFlagPrimary),
+            notes::add,
+        )
+        assertTrue(changed)
+        val frame = assertNotNull(display.framebuffer)
+        assertEquals(6, frame.width)
+        assertEquals(4, frame.height)
+        assertTrue(notes.isEmpty(), notes.toString())
+        assertEquals(0, display.skipped)
+    }
+
+    @Test
+    fun anOffScreenSurfaceIsNamedOnceAndSkipped() {
+        val display = SpiceDisplay()
+        val notes = mutableListOf<String>()
+        val changed = display.write(
+            SpiceProtocol.msgDisplaySurfaceCreate,
+            surfaceBody(7, 6, 4, 0),
+            notes::add,
+        )
+        assertEquals(false, changed)
+        assertNull(display.framebuffer)
+        assertEquals(1, notes.size, notes.toString())
+        assertTrue(notes.single().contains("off-screen"))
+        assertEquals(1, display.skipped)
+    }
+
+    @Test
+    fun destroyingThePrimarySurfaceClearsThePicture() {
+        val display = display()
+        assertNotNull(display.framebuffer)
+        display.write(SpiceProtocol.msgDisplaySurfaceDestroy, le32(0)) {}
+        assertNull(display.framebuffer)
+    }
+
     @Test
     fun aSolidFillPaintsItsBox() {
         val display = display()
@@ -125,6 +170,77 @@ class SpiceDisplayTest {
         assertEquals(0xFFFF0000.toInt(), frame.pixels[1 * 4 + 1])
         assertEquals(0xFF00FF00.toInt(), frame.pixels[1 * 4 + 2])
         assertTrue(notes.isEmpty(), notes.toString())
+    }
+
+    @Test
+    fun anLzRgbCopyLandsInItsDestinationBox() {
+        val display = display()
+        val notes = mutableListOf<String>()
+        val changed = display.write(
+            SpiceProtocol.msgDisplayDrawCopy,
+            copyBody(
+                rect(1, 1, 2, 3),
+                rect(0, 0, 1, 2),
+                lzImage(2, 1, listOf(0xFFFF0000.toInt(), 0xFF00FF00.toInt())),
+            ),
+            notes::add,
+        )
+        assertTrue(changed)
+        val frame = display.framebuffer!!
+        assertEquals(0xFFFF0000.toInt(), frame.pixels[1 * 4 + 1])
+        assertEquals(0xFF00FF00.toInt(), frame.pixels[1 * 4 + 2])
+        assertTrue(notes.isEmpty(), notes.toString())
+        assertEquals(0, display.skipped)
+    }
+
+    @Test
+    fun oneBrokenDrawIsNotedAndTheNextOneStillPaints() {
+        val display = display()
+        val notes = mutableListOf<String>()
+        // An LZ image whose stream is truncated: the draw is skipped, not guessed at.
+        val truncated = le64(1) + byteArrayOf(
+            SpiceProtocol.imageTypeLzRgb.toByte(),
+            0,
+        ) + le32(2) + le32(1) + le32(40) + "  ZL".encodeToByteArray()
+        display.write(
+            SpiceProtocol.msgDisplayDrawCopy,
+            copyBody(rect(0, 0, 2, 1), rect(0, 0, 1, 2), truncated),
+            notes::add,
+        )
+        assertEquals(1, display.skipped, notes.toString())
+        val changed = display.write(
+            SpiceProtocol.msgDisplayDrawFill,
+            fillBody(rect(0, 0, 1, 1), 0x00FF00),
+            notes::add,
+        )
+        assertTrue(changed)
+        assertEquals(0xFF00FF00.toInt(), display.framebuffer!!.pixels[0])
+    }
+
+    private fun be32(value: Int) = byteArrayOf(
+        (value ushr 24).toByte(),
+        (value ushr 16).toByte(),
+        (value ushr 8).toByte(),
+        value.toByte(),
+    )
+
+    /** An `LZ_RGB` image: its descriptor, the stream's length, then the stream. */
+    private fun lzImage(width: Int, height: Int, pixels: List<Int>): ByteArray {
+        val descriptor = le64(1) + byteArrayOf(
+            SpiceProtocol.imageTypeLzRgb.toByte(),
+            0,
+        ) + le32(width) + le32(height)
+        val stream = "  ZL".encodeToByteArray() + be32(0x00010001) + be32(8) +
+            be32(width) + be32(height) + be32(width * 4) + be32(1) +
+            byteArrayOf((pixels.size - 1).toByte()) +
+            pixels.fold(ByteArray(0)) { acc, argb ->
+                acc + byteArrayOf(
+                    (argb and 0xff).toByte(),
+                    ((argb shr 8) and 0xff).toByte(),
+                    ((argb shr 16) and 0xff).toByte(),
+                )
+            }
+        return descriptor + le32(stream.size) + stream
     }
 
     @Test

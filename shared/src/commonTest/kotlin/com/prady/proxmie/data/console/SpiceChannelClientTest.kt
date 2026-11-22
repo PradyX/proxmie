@@ -324,4 +324,22 @@ class SpiceChannelClientTest {
             "ended=$ended failure=${failure?.message} reads=${tunnel.sockets.map { it.reads }}",
         )
     }
+
+    @Test
+    fun aRejectedTicketIsNamedAndTheVncConsoleIsOffered() = runTest {
+        val tunnel = FakeTunnel(
+            listOf(replyPacket() + linkResultPacket(SpiceProtocol.linkErrPermissionDenied)),
+        )
+        val client = SpiceChannelClient(tunnel, encryptor)
+        val failure = assertFailsWith<ConnectionFailure> {
+            client.open(
+                ticket,
+                "pve.lab",
+                backgroundScope,
+                SpiceCallbacks({}, {}, {}, {}, {}, {}),
+            )
+        }
+        assertTrue(failure.message.orEmpty().contains("ticket"))
+        assertTrue(failure.message.orEmpty().contains("VNC"))
+    }
 }

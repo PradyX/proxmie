@@ -116,6 +116,9 @@ object SpiceProtocol {
     const val msgDisplayDrawRop3 = 309
     const val msgDisplaySurfaceCreate = 314
     const val msgDisplaySurfaceDestroy = 315
+
+    /** `SPICE_SURFACE_FLAGS_PRIMARY`: this surface is the guest's screen. */
+    const val surfaceFlagPrimary = 1
     const val msgDisplayMonitorsConfig = 318
 
     const val msgcDisplayInit = 101

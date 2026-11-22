@@ -93,7 +93,7 @@ class SpiceProtocolTest {
             assertEquals(SpiceProtocol.linkErrOk, parsed.error)
         }
         val result = linkResultPacket()
-        assertEquals(4, SpiceProtocol.parseLinkHeader(result.copyOfRange(0, 16)))
+        assertEquals(4, result.size)
     }
 
     @Test
@@ -238,11 +238,8 @@ internal fun replyPacket(
     )
 }
 
-/** The bare link result: a header of size 4 and an error word. */
-internal fun linkResultPacket(error: Int = 0): ByteArray = bytes(
-    le32(SpiceProtocol.magic),
-    le32(2),
-    le32(2),
-    le32(4),
-    le32(error),
-)
+/**
+ * The link result: a bare error word, exactly four bytes and no header, because
+ * spice-server's reds_send_link_result writes nothing else.
+ */
+internal fun linkResultPacket(error: Int = 0): ByteArray = le32(error)
