@@ -313,6 +313,73 @@ class ConsoleSpiceViewModelTest {
     }
 
     @Test
+    fun inputGoesToTheSpiceChannelsWhileItsPictureIsShowing() = runTest {
+        val transport = FakeProxmoxTransport()
+        transport.spiceProxyPayload = spiceAnswer()
+        val live = connected(transport)
+        val socket = PictureSocket()
+        val opener = FakeOpener { scope -> pictureSession(scope, socket) }
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, UnusedSockets(), FakeLinker(), opener)
+        vm.sync(vmGuest(live), fresh = true)
+
+        vm.openSpice()
+        dispatcher.scheduler.runCurrent()
+        assertEquals(SpicePhase.streaming, vm.spice.value.phase, vm.spice.value.failure)
+        socket.written.clear()
+
+        vm.pointer(120, 240, 1)
+        vm.tapKey(0xFF0D)
+        assertTrue(vm.typeText("ab"))
+        // The channel writer flushes on the session's scope, so the frames land
+        // over a few dispatches; drain until they are all there.
+        var types = socket.written.map(::frameType)
+        var drained = 0
+        while (drained < 20 && types.size < 7) {
+            dispatcher.scheduler.runCurrent()
+            types = socket.written.map(::frameType)
+            drained++
+        }
+        val position = socket.written.firstOrNull {
+            frameType(it) == SpiceProtocol.msgcInputsMousePosition
+        }
+        assertNotNull(position, types.toString())
+        // The pointer is the guest pixel the surface reported, not a delta: the
+        // inputs channel takes absolute positions while the VM is absolute.
+        assertEquals(120, bodyInt(position, 18))
+        assertEquals(240, bodyInt(position, 22))
+        // Enter is one make and one break, then each typed character is its own
+        // make and break, all as set-1 scancodes.
+        assertTrue(
+            types.count { it == SpiceProtocol.msgcInputsKeyScancode } >= 6,
+            types.toString(),
+        )
+    }
+
+    @Test
+    fun closingSpiceDropsItsPictureInsteadOfLeavingItOnScreen() = runTest {
+        val transport = FakeProxmoxTransport()
+        transport.spiceProxyPayload = spiceAnswer()
+        val live = connected(transport)
+        val opener = FakeOpener { scope -> pictureSession(scope) }
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, UnusedSockets(), FakeLinker(), opener)
+        vm.sync(vmGuest(live), fresh = true)
+
+        vm.openSpice()
+        dispatcher.scheduler.runCurrent()
+        assertNotNull(vm.display.value)
+
+        vm.closeSpice()
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(SpicePhase.ended, vm.spice.value.phase)
+        assertNull(vm.display.value)
+        assertNull(vm.spice.value.cursor)
+        // The VNC console is offered again, with the session over.
+        assertEquals(ConsolePhase.ended, vm.state.value.phase)
+        assertTrue(vm.state.value.canOpen)
+    }
+
+    @Test
     fun anOpenThatFailsLeavesTheVncConsoleOffered() = runTest {
         val transport = FakeProxmoxTransport()
         transport.spiceProxyPayload = spiceAnswer()
@@ -337,9 +404,25 @@ class ConsoleSpiceViewModelTest {
     }
 }
 
+/** The frame type a channel wrote, read from its 18-byte data header. */
+private fun frameType(bytes: ByteArray): Int =
+    (bytes[8].toInt() and 0xff) or ((bytes[9].toInt() and 0xff) shl 8)
+
+/** A little-endian word from a frame body, which starts after that header. */
+private fun bodyInt(bytes: ByteArray, at: Int): Int =
+    (bytes[at].toInt() and 0xff) or
+        ((bytes[at + 1].toInt() and 0xff) shl 8) or
+        ((bytes[at + 2].toInt() and 0xff) shl 16) or
+        ((bytes[at + 3].toInt() and 0xff) shl 24)
+
 private class PictureSocket : SpiceSocket {
+    /** Everything the client sent, so input routing can be checked. */
+    val written = mutableListOf<ByteArray>()
+
     override suspend fun read(max: Int): ByteArray = ByteArray(0)
-    override suspend fun write(bytes: ByteArray) = Unit
+    override suspend fun write(bytes: ByteArray) {
+        written += bytes
+    }
     override suspend fun startTls(
         serverName: String?,
     ): com.prady.proxmie.data.console.SpiceCertificate =
@@ -350,8 +433,10 @@ private class PictureSocket : SpiceSocket {
 }
 
 /** A session whose display already holds one decoded frame. */
-private fun pictureSession(scope: kotlinx.coroutines.CoroutineScope): SpiceSession {
-    val socket = PictureSocket()
+private fun pictureSession(
+    scope: kotlinx.coroutines.CoroutineScope,
+    socket: PictureSocket = PictureSocket(),
+): SpiceSession {
     val writer = com.prady.proxmie.data.console.SpiceChannelWriter(socket, scope)
     val display = SpiceDisplay()
     val notes = mutableListOf<String>()

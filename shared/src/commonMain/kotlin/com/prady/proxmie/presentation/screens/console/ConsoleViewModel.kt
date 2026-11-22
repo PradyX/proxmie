@@ -336,6 +336,9 @@ class ConsoleViewModel(
         if (!_spice.value.active) return
         generation++
         closeSpiceSession(message = null)
+        // The last SPICE frame belongs to a session that no longer exists, so it
+        // is dropped rather than left as a picture the user could mistake for live.
+        _display.value = null
         _spice.value = _spice.value.copy(phase = SpicePhase.ended, cursor = null)
         _state.value = _state.value.copy(
             phase = ConsolePhase.ended,
