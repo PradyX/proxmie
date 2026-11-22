@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -225,27 +224,6 @@ fun ConsoleContent(
                     onToggleFullscreen = { fullscreen = true },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
-            }
-            else -> {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            if (state.mode == ConsoleMode.graphical) "Graphical console" else "Terminal",
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            if (state.mode == ConsoleMode.graphical) {
-                                "The VM's own screen, including BIOS and installers. Open the " +
-                                    "console to start a new, short-lived session; Proxmie asks the " +
-                                    "server for a fresh ticket every time."
-                            } else {
-                                "Open the console to start a new, short-lived session. Proxmie asks " +
-                                    "the server for a fresh ticket every time, including after a reconnect."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
             }
         }
 
