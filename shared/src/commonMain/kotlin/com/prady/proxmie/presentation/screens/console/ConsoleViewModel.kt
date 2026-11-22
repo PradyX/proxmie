@@ -10,7 +10,12 @@ import com.prady.proxmie.data.console.ConsoleSocketFactory
 import com.prady.proxmie.data.console.ConsoleSocketFailure
 import com.prady.proxmie.data.console.ConsoleSocketRequest
 import com.prady.proxmie.data.console.RfbClient
+import com.prady.proxmie.data.console.SpiceCallbacks
+import com.prady.proxmie.data.console.SpiceChannelClient
+import com.prady.proxmie.data.console.SpiceConnectionInfo
 import com.prady.proxmie.data.console.SpiceLinkClient
+import com.prady.proxmie.data.console.SpiceSession
+import com.prady.proxmie.data.console.SpiceSessionOpener
 import com.prady.proxmie.data.console.spiceLinkEngine
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.domain.companion.GuestKind
@@ -23,6 +28,7 @@ import com.prady.proxmie.domain.console.ConsoleSession
 import com.prady.proxmie.domain.console.ConsoleTranscript
 import com.prady.proxmie.domain.console.RfbFramebuffer
 import com.prady.proxmie.domain.console.RfbKeys
+import com.prady.proxmie.domain.console.SpiceCursorState
 import com.prady.proxmie.domain.console.SpiceLink
 import com.prady.proxmie.domain.console.SpiceLinker
 import com.prady.proxmie.domain.console.SpiceTicket
@@ -32,6 +38,7 @@ import com.prady.proxmie.domain.console.consoleModeFor
 import com.prady.proxmie.domain.console.spiceConnectionChanged
 import com.prady.proxmie.domain.console.spiceEndpointTimeout
 import com.prady.proxmie.domain.console.spiceLinkTimeout
+import com.prady.proxmie.domain.console.spiceTicketEncryptor
 import com.prady.proxmie.domain.console.invalidConsole
 import com.prady.proxmie.domain.console.unsupportedConsole
 import com.prady.proxmie.domain.connections.ConnectionFailure
@@ -103,8 +110,12 @@ data class RfbDisplay(
     val height: Int,
 )
 
-/** What the SPICE endpoint check and link test have learned for this VM. */
-enum class SpicePhase { idle, checking, ready, linking, linked, failed }
+/**
+ * The SPICE endpoint's life on this screen: the ticket, the proven tunnel, and
+ * then the channels that carry a picture. A session that fails leaves the VNC
+ * console untouched and available.
+ */
+enum class SpicePhase { idle, checking, ready, linking, linked, opening, streaming, ended, failed }
 
 /**
  * The VM's SPICE endpoint, as the server reports it. The ticket password is
@@ -117,13 +128,24 @@ data class SpiceUiState(
     val subject: String? = null,
     val link: SpiceLink? = null,
     val failure: String? = null,
+    /** Something this build skipped, stated once instead of guessing. */
+    val note: String? = null,
+    val cursor: SpiceCursorState? = null,
+    val sessionId: Int? = null,
+    val mouseAbsolute: Boolean = false,
 ) {
     val canCheck: Boolean
         get() = phase == SpicePhase.idle ||
+            phase == SpicePhase.ready ||
             phase == SpicePhase.failed ||
-            phase == SpicePhase.linked
+            phase == SpicePhase.linked ||
+            phase == SpicePhase.ended
 
     val canLink: Boolean get() = phase == SpicePhase.ready || phase == SpicePhase.linked
+
+    val streaming: Boolean get() = phase == SpicePhase.streaming
+
+    val active: Boolean get() = phase == SpicePhase.opening || phase == SpicePhase.streaming
 }
 
 /**
@@ -138,6 +160,10 @@ class ConsoleViewModel(
     private val live: LiveConnectionController,
     private val sockets: ConsoleSocketFactory,
     private val links: SpiceLinker = SpiceLinkClient(spiceLinkEngine()),
+    private val spiceSessions: SpiceSessionOpener = SpiceChannelClient(
+        SpiceLinkClient(spiceLinkEngine()),
+        spiceTicketEncryptor(),
+    ),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ConsoleUiState())
@@ -158,6 +184,10 @@ class ConsoleViewModel(
     // A ticket belongs to the connection it was read on; linking checks identity.
     private var spiceVerification: ConnectionVerification? = null
     private var spiceConnectionId: String? = null
+    // The live SPICE channels, held only while they stream a picture.
+    private var spiceSession: SpiceSession? = null
+    private var spiceJob: Job? = null
+    private var pendingSpiceOpen = false
     private var fresh = false
     private var generation = 0
     private var opening = false
@@ -202,6 +232,7 @@ class ConsoleViewModel(
     fun sync(guest: LiveGuest?, fresh: Boolean) {
         // An endpoint belongs to one guest; moving to another drops it.
         if (this.guest?.key != guest?.key) {
+            closeSpiceSession(message = null)
             dropSpiceTicket()
             _spice.value = SpiceUiState()
         }
@@ -252,7 +283,12 @@ class ConsoleViewModel(
                     tls = ticket.tls,
                     subject = ticket.hostSubject,
                 )
+                if (pendingSpiceOpen) {
+                    pendingSpiceOpen = false
+                    beginSpice()
+                }
             } catch (timeout: TimeoutCancellationException) {
+                pendingSpiceOpen = false
                 dropSpiceTicket()
                 _spice.value = SpiceUiState(
                     phase = SpicePhase.failed,
@@ -261,12 +297,211 @@ class ConsoleViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                pendingSpiceOpen = false
                 dropSpiceTicket()
                 _spice.value = SpiceUiState(
                     phase = SpicePhase.failed,
                     failure = spiceFailure(failure),
                 )
             }
+        }
+    }
+
+    /**
+     * Opens the VM's SPICE display: endpoint, channels and first frame, or a
+     * named reason beside the still-working VNC console. One tap, because the
+     * user asked for the display, not for three separate checks.
+     */
+    fun openSpice() {
+        val phase = _spice.value.phase
+        if (phase == SpicePhase.checking ||
+            phase == SpicePhase.linking ||
+            phase == SpicePhase.opening ||
+            phase == SpicePhase.streaming
+        ) {
+            return
+        }
+        if (guest?.kind != GuestKind.vm) return
+        if (_state.value.blockedReason != null) return
+        if (ticket != null && (phase == SpicePhase.ready || phase == SpicePhase.linked)) {
+            beginSpice()
+            return
+        }
+        pendingSpiceOpen = true
+        checkSpice()
+    }
+
+    /** Ends the SPICE picture; the VNC console becomes the next Open console. */
+    fun closeSpice() {
+        if (!_spice.value.active) return
+        generation++
+        closeSpiceSession(message = null)
+        _spice.value = _spice.value.copy(phase = SpicePhase.ended, cursor = null)
+        _state.value = _state.value.copy(
+            phase = ConsolePhase.ended,
+            message = "You closed the SPICE session. The VNC console is one tap away.",
+            failure = null,
+        )
+    }
+
+    /**
+     * Starts the channels for the ticket already read. Nothing is dialled twice:
+     * every channel reuses the verified spiceproxy tunnel and the same ticket.
+     */
+    private fun beginSpice() {
+        val ticket = ticket ?: return
+        if (!_spice.value.canLink) return
+        val verification = spiceVerification ?: return
+        val liveState = live.state.value
+        if (liveState.verification !== verification || liveState.saved?.id != spiceConnectionId) {
+            dropSpiceTicket()
+            _spice.value = SpiceUiState(
+                phase = SpicePhase.failed,
+                failure = spiceFailure(spiceConnectionChanged),
+            )
+            return
+        }
+        val currentGuest = guest ?: return
+        if (currentGuest.kind != GuestKind.vm) return
+        // One picture at a time: a VNC session is closed before SPICE starts, so
+        // the two streams never fight over the same framebuffer.
+        generation++
+        teardown()
+        closeSpiceSession(message = null)
+        _state.value = _state.value.copy(
+            mode = ConsoleMode.graphical,
+            phase = ConsolePhase.connecting,
+            failure = null,
+            message = null,
+            blockedReason = null,
+            guestName = currentGuest.name,
+        )
+        _spice.value = _spice.value.copy(
+            phase = SpicePhase.opening,
+            failure = null,
+            note = null,
+            cursor = null,
+        )
+        val generation = this.generation
+        val proxyHost = plainHostOf(verification.activeUrl)
+        var opened: SpiceSession? = null
+        val callbacks = SpiceCallbacks(
+            connected = { info ->
+                if (generation == this.generation) spiceConnected(generation, info)
+            },
+            display = { if (generation == this.generation) publishDisplay(generation) },
+            cursor = { state ->
+                if (generation == this.generation) {
+                    _spice.value = _spice.value.copy(cursor = state)
+                }
+            },
+            note = { text ->
+                if (generation == this.generation) {
+                    _spice.value = _spice.value.copy(note = text)
+                }
+            },
+            ended = { message ->
+                if (generation == this.generation) spiceEnded(generation, message)
+            },
+            failed = { failure ->
+                if (generation == this.generation) spiceFailed(generation, failure)
+            },
+        )
+        spiceJob = viewModelScope.launch {
+            val scope = this
+            try {
+                val session = withTimeout(CONNECT_TIMEOUT) {
+                    spiceSessions.open(ticket, proxyHost, scope, callbacks)
+                }
+                opened = session
+                if (generation != this@ConsoleViewModel.generation) {
+                    runCatching { session.close() }
+                    return@launch
+                }
+                spiceSession = session
+                publishDisplay(generation)
+            } catch (timeout: TimeoutCancellationException) {
+                opened?.let { runCatching { it.close() } }
+                spiceFailed(
+                    generation,
+                    ConnectionFailure(
+                        ConnectionProblem.unreachable,
+                        "The SPICE display did not start in time. The VNC console is still " +
+                            "available.",
+                    ),
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: ConnectionFailure) {
+                opened?.let { runCatching { it.close() } }
+                spiceFailed(generation, failure)
+            } catch (_: Throwable) {
+                opened?.let { runCatching { it.close() } }
+                spiceFailed(
+                    generation,
+                    ConnectionFailure(
+                        ConnectionProblem.response,
+                        "The SPICE display could not start. The VNC console is still available.",
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun spiceConnected(generation: Int, info: SpiceConnectionInfo) {
+        if (generation != this.generation) return
+        _spice.value = _spice.value.copy(
+            phase = SpicePhase.streaming,
+            failure = null,
+            sessionId = info.sessionId,
+            mouseAbsolute = info.mouseAbsolute,
+        )
+        _state.value = _state.value.copy(
+            phase = ConsolePhase.connected,
+            failure = null,
+            message = null,
+        )
+    }
+
+    private fun spiceFailed(generation: Int, failure: ConnectionFailure) {
+        if (generation != this.generation) return
+        this.generation++
+        closeSpiceSession(message = null)
+        _display.value = null
+        _spice.value = _spice.value.copy(
+            phase = SpicePhase.failed,
+            failure = failure.message,
+            cursor = null,
+        )
+        _state.value = _state.value.copy(
+            phase = ConsolePhase.failed,
+            failure = failure.message,
+            message = null,
+        )
+    }
+
+    private fun spiceEnded(generation: Int, message: String) {
+        if (generation != this.generation) return
+        this.generation++
+        closeSpiceSession(message = null)
+        _display.value = null
+        _spice.value = _spice.value.copy(phase = SpicePhase.ended, cursor = null)
+        _state.value = _state.value.copy(
+            phase = ConsolePhase.ended,
+            message = message,
+            failure = null,
+        )
+    }
+
+    /** Closes the channels and the work that reads them, leaving the ticket alone. */
+    private fun closeSpiceSession(message: String?) {
+        spiceJob?.cancel()
+        spiceJob = null
+        val session = spiceSession
+        spiceSession = null
+        if (session != null) viewModelScope.launch { runCatching { session.close() } }
+        if (message != null) {
+            _spice.value = _spice.value.copy(phase = SpicePhase.ended, failure = null)
         }
     }
 
@@ -567,7 +802,7 @@ class ConsoleViewModel(
 
     private fun publishDisplay(generation: Int) {
         if (generation != this.generation) return
-        val framebuffer = rfb?.display ?: return
+        val framebuffer = rfb?.display ?: spiceSession?.display?.framebuffer ?: return
         _display.value = RfbDisplay(
             framebuffer = framebuffer,
             revision = framebuffer.revision,
@@ -641,6 +876,10 @@ class ConsoleViewModel(
         if (!_state.value.active) return
         generation++
         teardown()
+        closeSpiceSession(message = null)
+        if (_spice.value.active) {
+            _spice.value = _spice.value.copy(phase = SpicePhase.ended, cursor = null)
+        }
         _state.value = _state.value.copy(
             phase = ConsolePhase.ended,
             message = "This console closed because the connection changed. " +
@@ -701,24 +940,45 @@ class ConsoleViewModel(
     /** Absolute pointer position and button mask for a VM display. */
     fun pointer(x: Int, y: Int, buttons: Int) {
         if (!displayReady()) return
-        rfb?.pointer(x, y, buttons)
+        val spice = spiceStream()
+        if (spice != null) {
+            spice.pointer(x, y, buttons)
+        } else {
+            rfb?.pointer(x, y, buttons)
+        }
     }
 
     /** One wheel notch at the guest's last pointer position. */
     fun scroll(up: Boolean) {
         if (!displayReady()) return
-        rfb?.scroll(up)
+        val spice = spiceStream()
+        if (spice != null) {
+            spice.scroll(up)
+        } else {
+            rfb?.scroll(up)
+        }
     }
 
     /** One named key, pressed or released, for the surface's key bar. */
     fun sendKey(keysym: Int, down: Boolean) {
         if (!displayReady()) return
-        rfb?.key(keysym, down)
+        val spice = spiceStream()
+        if (spice != null) {
+            spice.key(keysym, down)
+        } else {
+            rfb?.key(keysym, down)
+        }
     }
 
     /** A complete press-and-release for one named key. */
     fun tapKey(keysym: Int) {
         if (!displayReady()) return
+        val spice = spiceStream()
+        if (spice != null) {
+            spice.key(keysym, true)
+            spice.key(keysym, false)
+            return
+        }
         val client = rfb ?: return
         client.key(keysym, true)
         client.key(keysym, false)
@@ -727,12 +987,25 @@ class ConsoleViewModel(
     /** A right-button click at the guest's last pointer position. */
     fun rightClick() {
         if (!displayReady()) return
-        rfb?.click(2)
+        val spice = spiceStream()
+        if (spice != null) {
+            spice.rightClick()
+        } else {
+            rfb?.click(2)
+        }
     }
 
     /** Reviewed text sent as individual key presses; nothing is kept. */
     fun typeText(text: String): Boolean {
         if (text.isEmpty() || !displayReady()) return false
+        val spice = spiceStream()
+        if (spice != null) {
+            var sent = false
+            for (character in text) {
+                if (spice.character(character.code)) sent = true
+            }
+            return sent
+        }
         val client = rfb ?: return false
         for (character in text) {
             val keysym = RfbKeys.keysymForCharacter(character.code) ?: continue
@@ -742,16 +1015,24 @@ class ConsoleViewModel(
         return true
     }
 
+    /** The SPICE session only while it is actually streaming a picture. */
+    private fun spiceStream(): SpiceSession? =
+        spiceSession?.takeIf { _spice.value.phase == SpicePhase.streaming }
+
     private fun displayReady(): Boolean =
         _state.value.mode == ConsoleMode.graphical &&
             _state.value.phase == ConsolePhase.connected &&
-            rfb != null
+            (rfb != null || spiceStream() != null)
 
     /** Ends the session on purpose. The next Open asks for a fresh ticket. */
     fun close() {
         if (!_state.value.active) return
         generation++
         teardown()
+        closeSpiceSession(message = null)
+        if (_spice.value.active) {
+            _spice.value = _spice.value.copy(phase = SpicePhase.ended, cursor = null)
+        }
         _state.value = _state.value.copy(
             phase = ConsolePhase.ended,
             message = "You closed this console. Open it again for a new session.",

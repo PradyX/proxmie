@@ -66,6 +66,10 @@ private class JvmSpiceSocket(
         stream().getOutputStream().flush()
     }
 
+    override suspend fun readTimeout(millis: Int): Unit = withContext(Dispatchers.IO) {
+        runCatching { stream().soTimeout = millis }
+    }
+
     override suspend fun startTls(serverName: String?): SpiceCertificate =
         withContext(Dispatchers.IO) {
             val context = SSLContext.getInstance("TLS").apply {

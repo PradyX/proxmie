@@ -85,6 +85,8 @@ private class FakeLinkEngine : SpiceLinkEngine {
                 )
             }
 
+            override suspend fun readTimeout(millis: Int) = Unit
+
             override suspend fun close() {
                 closes++
             }

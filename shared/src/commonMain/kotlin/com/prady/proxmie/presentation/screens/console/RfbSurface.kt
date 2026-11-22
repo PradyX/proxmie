@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prady.proxmie.domain.console.RfbKeys
+import com.prady.proxmie.domain.console.SpiceCursorImage
+import com.prady.proxmie.domain.console.SpiceCursorState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.min
@@ -73,6 +75,7 @@ import kotlin.math.roundToInt
 fun RfbSurface(
     display: RfbDisplay?,
     connected: Boolean,
+    cursor: SpiceCursorState? = null,
     onPointer: (x: Int, y: Int, buttons: Int) -> Unit,
     onScroll: (up: Boolean) -> Unit,
     onKey: (keysym: Int, down: Boolean) -> Unit,
@@ -83,6 +86,8 @@ fun RfbSurface(
     modifier: Modifier = Modifier,
 ) {
     var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var cursorBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var builtCursor by remember { mutableStateOf<SpiceCursorImage?>(null) }
     var builtRevision by remember { mutableStateOf(-1L) }
     var zoom by remember { mutableStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -93,6 +98,15 @@ fun RfbSurface(
     val currentPointer by rememberUpdatedState(onPointer)
     val currentScroll by rememberUpdatedState(onScroll)
     val currentKey by rememberUpdatedState(onKey)
+
+    // SPICE sends the pointer shape on its own channel, so the surface draws it
+    // over the picture at the guest's reported position.
+    LaunchedEffect(cursor?.image) {
+        val image = cursor?.image
+        if (image === builtCursor) return@LaunchedEffect
+        cursorBitmap = image?.let { framebufferImage(it.pixels, it.width, it.height) }
+        builtCursor = image
+    }
 
     LaunchedEffect(display?.revision, display?.width, display?.height) {
         val current = display ?: return@LaunchedEffect
@@ -155,6 +169,24 @@ fun RfbSurface(
                         dstSize = IntSize(
                             (image.width * scale).roundToInt(),
                             (image.height * scale).roundToInt(),
+                        ),
+                        filterQuality = FilterQuality.Low,
+                    )
+                }
+                val pointer = cursor?.image
+                val shape = cursorBitmap
+                if (pointer != null && shape != null && cursor.visible && scale > 0f) {
+                    drawImage(
+                        image = shape,
+                        srcOffset = IntOffset.Zero,
+                        srcSize = IntSize(shape.width, shape.height),
+                        dstOffset = IntOffset(
+                            (origin.x + (cursor.x - pointer.hotX) * scale).roundToInt(),
+                            (origin.y + (cursor.y - pointer.hotY) * scale).roundToInt(),
+                        ),
+                        dstSize = IntSize(
+                            (shape.width * scale).roundToInt(),
+                            (shape.height * scale).roundToInt(),
                         ),
                         filterQuality = FilterQuality.Low,
                     )

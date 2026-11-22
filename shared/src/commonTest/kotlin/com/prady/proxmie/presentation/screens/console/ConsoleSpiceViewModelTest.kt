@@ -15,8 +15,13 @@ import com.prady.proxmie.domain.connections.ApiToken
 import com.prady.proxmie.domain.connections.CertificateDetails
 import com.prady.proxmie.domain.connections.ConnectionFailure
 import com.prady.proxmie.domain.connections.ConnectionProblem
+import com.prady.proxmie.data.console.SpiceSession
+import com.prady.proxmie.data.console.SpiceSocket
+import com.prady.proxmie.domain.console.SpiceCursorChannel
+import com.prady.proxmie.domain.console.SpiceDisplay
 import com.prady.proxmie.domain.console.SpiceLink
 import com.prady.proxmie.domain.console.SpiceLinker
+import com.prady.proxmie.domain.console.SpiceProtocol
 import com.prady.proxmie.domain.console.SpiceTicket
 import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.LiveGuest
@@ -36,6 +41,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -283,5 +289,114 @@ class ConsoleSpiceViewModelTest {
 
         assertEquals(SpicePhase.idle, vm.spice.value.phase)
         assertEquals(0, linker.calls)
+    }
+
+    @Test
+    fun openingSpiceStreamsTheFirstPictureIntoTheConsole() = runTest {
+        val transport = FakeProxmoxTransport()
+        transport.spiceProxyPayload = spiceAnswer()
+        val live = connected(transport)
+        val opener = FakeOpener { scope -> pictureSession(scope) }
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, UnusedSockets(), FakeLinker(), opener)
+        vm.sync(vmGuest(live), fresh = true)
+
+        vm.openSpice()
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(SpicePhase.streaming, vm.spice.value.phase, vm.spice.value.failure)
+        assertEquals(1, opener.opens)
+        assertEquals(42, vm.spice.value.sessionId)
+        assertTrue(vm.spice.value.mouseAbsolute)
+        assertEquals(ConsolePhase.connected, vm.state.value.phase)
+        assertNotNull(vm.display.value)
+        assertNull(vm.spice.value.failure)
+    }
+
+    @Test
+    fun anOpenThatFailsLeavesTheVncConsoleOffered() = runTest {
+        val transport = FakeProxmoxTransport()
+        transport.spiceProxyPayload = spiceAnswer()
+        val live = connected(transport)
+        val opener = FakeOpener { pictureSession(it) }.apply {
+            failure = ConnectionFailure(
+                ConnectionProblem.authentication,
+                "The SPICE ticket was not accepted by the guest. The VNC console still works.",
+            )
+        }
+        val vm = ConsoleViewModel(ConsoleRepository(transport), live, UnusedSockets(), FakeLinker(), opener)
+        vm.sync(vmGuest(live), fresh = true)
+
+        vm.openSpice()
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(SpicePhase.failed, vm.spice.value.phase)
+        assertTrue(vm.spice.value.failure.orEmpty().contains("VNC"))
+        assertEquals(ConsolePhase.failed, vm.state.value.phase)
+        assertTrue(vm.spice.value.canCheck)
+        assertNull(vm.display.value)
+    }
+}
+
+private class PictureSocket : SpiceSocket {
+    override suspend fun read(max: Int): ByteArray = ByteArray(0)
+    override suspend fun write(bytes: ByteArray) = Unit
+    override suspend fun startTls(
+        serverName: String?,
+    ): com.prady.proxmie.data.console.SpiceCertificate =
+        throw UnsupportedOperationException()
+
+    override suspend fun readTimeout(millis: Int) = Unit
+    override suspend fun close() = Unit
+}
+
+/** A session whose display already holds one decoded frame. */
+private fun pictureSession(scope: kotlinx.coroutines.CoroutineScope): SpiceSession {
+    val socket = PictureSocket()
+    val writer = com.prady.proxmie.data.console.SpiceChannelWriter(socket, scope)
+    val display = SpiceDisplay()
+    val notes = mutableListOf<String>()
+    display.write(
+        SpiceProtocol.msgDisplayMode,
+        byteArrayOf(0x80.toByte(), 0x02, 0, 0) +
+            byteArrayOf(0xE0.toByte(), 0x01, 0, 0) +
+            byteArrayOf(32, 0, 0, 0),
+        notes::add,
+    )
+    return SpiceSession(
+        display = display,
+        cursorChannel = SpiceCursorChannel(),
+        main = writer,
+        inputs = writer,
+        sockets = listOf(socket),
+        jobs = emptyList(),
+        absolutePointer = true,
+        scope = scope,
+    )
+}
+
+private class FakeOpener(
+    private val build: (kotlinx.coroutines.CoroutineScope) -> SpiceSession,
+) : com.prady.proxmie.data.console.SpiceSessionOpener {
+    var failure: ConnectionFailure? = null
+    var opens = 0
+
+    override suspend fun open(
+        ticket: SpiceTicket,
+        proxyHost: String,
+        scope: kotlinx.coroutines.CoroutineScope,
+        callbacks: com.prady.proxmie.data.console.SpiceCallbacks,
+    ): SpiceSession {
+        opens++
+        failure?.let { throw it }
+        val session = build(scope)
+        callbacks.connected(
+            com.prady.proxmie.data.console.SpiceConnectionInfo(
+                sessionId = 42,
+                mouseAbsolute = true,
+                channels = listOf(1, 2, 3),
+            ),
+        )
+        callbacks.display()
+        return session
     }
 }

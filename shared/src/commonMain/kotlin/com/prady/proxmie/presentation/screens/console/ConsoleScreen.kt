@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prady.proxmie.domain.companion.GuestKind
 import com.prady.proxmie.domain.companion.label as kindLabel
 import com.prady.proxmie.domain.console.ConsoleMode
+import com.prady.proxmie.domain.console.SpiceCursorState
 import com.prady.proxmie.domain.console.applyConsoleModifiers
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
@@ -66,6 +67,7 @@ fun ConsoleScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val output by viewModel.output.collectAsStateWithLifecycle()
     val display by viewModel.display.collectAsStateWithLifecycle()
+    val spice by viewModel.spice.collectAsStateWithLifecycle()
     val guest = inventory.snapshot?.guests?.firstOrNull { it.key == guestKey }
 
     LaunchedEffect(guest, inventory.fresh) {
@@ -104,8 +106,11 @@ fun ConsoleScreen(
             state = state,
             output = output,
             display = display,
+            spice = spice,
             onOpen = { viewModel.open(guest) },
             onClose = viewModel::close,
+            onOpenSpice = viewModel::openSpice,
+            onCloseSpice = viewModel::closeSpice,
             onSend = viewModel::sendText,
             onResize = viewModel::resize,
             onPointer = viewModel::pointer,
@@ -126,8 +131,11 @@ fun ConsoleContent(
     state: ConsoleUiState,
     output: ConsoleOutput,
     display: RfbDisplay?,
+    spice: SpiceUiState,
     onOpen: () -> Unit,
     onClose: () -> Unit,
+    onOpenSpice: () -> Unit,
+    onCloseSpice: () -> Unit,
     onSend: (String) -> Boolean,
     onResize: (Int, Int) -> Unit,
     onPointer: (Int, Int, Int) -> Unit,
@@ -157,13 +165,15 @@ fun ConsoleContent(
             ConsoleTag(
                 label = "${guest.kind.kindLabel} ${guest.id} · ${guest.node}",
             )
+            if (spice.streaming) ConsoleTag(label = "SPICE") 
             if (!fresh) ConsoleTag(label = "Inventory not current", warning = true)
         }
 
         state.blockedReason?.let { reason ->
             Text(reason, style = MaterialTheme.typography.bodyMedium)
         }
-        state.failure?.let { failure ->
+        // A SPICE failure is already stated below; the screen says it once.
+        state.failure?.takeIf { it != spice.failure }?.let { failure ->
             Text(
                 failure,
                 style = MaterialTheme.typography.bodyMedium,
@@ -172,6 +182,21 @@ fun ConsoleContent(
         }
         state.message?.let { message ->
             Text(message, style = MaterialTheme.typography.bodyMedium)
+        }
+        spice.failure?.let { failure ->
+            Text(
+                failure,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        // What this build skipped, stated once: a SPICE decoder that cannot read
+        // a compression says so instead of showing a stale or wrong picture.
+        spice.note?.let { note ->
+            Text(note, style = MaterialTheme.typography.bodySmall)
+        }
+        if (spice.phase == SpicePhase.opening) {
+            Text("Opening the SPICE display…", style = MaterialTheme.typography.bodySmall)
         }
 
         // The actions wrap instead of scrolling away, so Full screen and
@@ -185,6 +210,18 @@ fun ConsoleContent(
                 Text(if (state.phase == ConsolePhase.idle) "Open console" else "Open a new session")
             }
             OutlinedButton(onClick = onClose, enabled = state.active) { Text("Close session") }
+            // SPICE is the same guest display over its own channels; VNC stays
+            // the default Open and the fallback when SPICE cannot start.
+            if (guest.kind == GuestKind.vm && state.mode == ConsoleMode.graphical) {
+                if (spice.active) {
+                    OutlinedButton(onClick = onCloseSpice) { Text("Close SPICE") }
+                } else {
+                    OutlinedButton(
+                        onClick = onOpenSpice,
+                        enabled = state.blockedReason == null && !state.active,
+                    ) { Text(if (spice.phase == SpicePhase.failed) "Try SPICE again" else "SPICE") }
+                }
+            }
             if (state.active) {
                 OutlinedButton(onClick = { fullscreen = true }) { Text("Full screen") }
             }
@@ -204,6 +241,7 @@ fun ConsoleContent(
                 RfbSurface(
                     display = display,
                     connected = true,
+                    cursor = spice.cursor,
                     onPointer = onPointer,
                     onScroll = onScroll,
                     onKey = onKey,
@@ -240,6 +278,7 @@ fun ConsoleContent(
             FullscreenConsole(
                 state = state,
                 display = display,
+                cursor = spice.cursor,
                 output = output,
                 onPointer = onPointer,
                 onScroll = onScroll,
@@ -285,6 +324,7 @@ fun ConsoleContent(
 internal fun FullscreenConsole(
     state: ConsoleUiState,
     display: RfbDisplay?,
+    cursor: SpiceCursorState? = null,
     output: ConsoleOutput,
     onPointer: (Int, Int, Int) -> Unit,
     onScroll: (Boolean) -> Unit,
@@ -302,6 +342,7 @@ internal fun FullscreenConsole(
                     RfbSurface(
                         display = display,
                         connected = true,
+                        cursor = cursor,
                         onPointer = onPointer,
                         onScroll = onScroll,
                         onKey = onKey,
@@ -450,8 +491,11 @@ private fun ConsoleContentPreview() {
             ),
             output = ConsoleOutput(),
             display = null,
+            spice = SpiceUiState(),
             onOpen = {},
             onClose = {},
+            onOpenSpice = {},
+            onCloseSpice = {},
             onSend = { true },
             onResize = { _, _ -> },
             onPointer = { _, _, _ -> },

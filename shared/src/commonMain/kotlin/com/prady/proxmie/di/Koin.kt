@@ -62,9 +62,17 @@ fun appModules() = module {
     single<com.prady.proxmie.data.console.ConsoleSocketFactory> {
         com.prady.proxmie.data.console.KtorConsoleSocketFactory()
     }
-    single<com.prady.proxmie.domain.console.SpiceLinker> {
+    single {
         com.prady.proxmie.data.console.SpiceLinkClient(
             com.prady.proxmie.data.console.spiceLinkEngine(),
+        )
+    }
+    single<com.prady.proxmie.domain.console.SpiceLinker> { get<com.prady.proxmie.data.console.SpiceLinkClient>() }
+    single<com.prady.proxmie.data.console.SpiceTunnel> { get<com.prady.proxmie.data.console.SpiceLinkClient>() }
+    single<com.prady.proxmie.data.console.SpiceSessionOpener> {
+        com.prady.proxmie.data.console.SpiceChannelClient(
+            get<com.prady.proxmie.data.console.SpiceTunnel>(),
+            com.prady.proxmie.domain.console.spiceTicketEncryptor(),
         )
     }
     single<com.prady.proxmie.data.scripts.CatalogPageSource> {
@@ -261,7 +269,11 @@ fun appModules() = module {
             get(), get(), get(),
         )
     }
-    viewModel { com.prady.proxmie.presentation.screens.console.ConsoleViewModel(get(), get(), get(), get()) }
+    viewModel {
+        com.prady.proxmie.presentation.screens.console.ConsoleViewModel(
+            get(), get(), get(), get(), get(),
+        )
+    }
     viewModel { com.prady.proxmie.presentation.screens.maintenance.MaintenanceViewModel(get()) }
     viewModel { com.prady.proxmie.presentation.screens.brief.LabBriefViewModel(get(), get(), get(), get()) }
     viewModel { com.prady.proxmie.presentation.screens.brief.GuestPinsViewModel(get()) }

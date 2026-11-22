@@ -46,6 +46,12 @@ interface SpiceSocket {
     /** Upgrades this socket to TLS; [serverName] is the SNI name when one applies. */
     suspend fun startTls(serverName: String?): SpiceCertificate
 
+    /**
+     * How long a read may block. The handshake keeps a bounded timeout; a
+     * streaming channel sets 0 so a quiet guest does not look like a failure.
+     */
+    suspend fun readTimeout(millis: Int)
+
     suspend fun close()
 }
 
@@ -61,17 +67,38 @@ private const val LINK_TIMEOUT_MILLIS = 15_000L
 private const val HEAD_CHUNK = 512
 
 /**
- * Opens one SPICE link and closes it again, because phase 2 has no channels to
- * carry. The order is fixed by Proxmox: a fresh ticket, an HTTP CONNECT to the
- * node's spiceproxy, TLS on the tunnel, then the certificate must satisfy the
- * `host-subject` the server named. Nothing else is written.
+ * Opens one verified tunnel to a VM's SPICE endpoint. The order is fixed by
+ * Proxmox: a fresh ticket, an HTTP CONNECT to the node's spiceproxy, TLS on the
+ * tunnel, then the certificate must satisfy the `host-subject` the server named.
+ *
+ * [open] hands the verified socket back for one SPICE channel, because every
+ * channel dials its own tunnel; [establish] keeps the older behaviour of
+ * closing it again after proving the path works.
  */
 class SpiceLinkClient(
     private val engine: SpiceLinkEngine,
     private val now: () -> Instant = ::nowInstant,
-) : SpiceLinker {
+) : SpiceLinker, SpiceTunnel {
 
     override suspend fun establish(ticket: SpiceTicket, proxyHost: String): SpiceLink {
+        val opened = openVerified(ticket, proxyHost)
+        return try {
+            SpiceLink(proxy = opened.proxy, endpoint = ticket.endpoint, subject = opened.subject)
+        } finally {
+            runCatching { opened.socket.close() }
+        }
+    }
+
+    override suspend fun open(ticket: SpiceTicket, proxyHost: String): SpiceSocket =
+        openVerified(ticket, proxyHost).socket
+
+    private class Opened(
+        val socket: SpiceSocket,
+        val proxy: String,
+        val subject: String,
+    )
+
+    private suspend fun openVerified(ticket: SpiceTicket, proxyHost: String): Opened {
         if (ticket.target.kind != GuestKind.vm) throw spiceNeedsVm
         if (!ticket.tls) throw spicePlainRefused
         if (!ticket.usableAt(now())) throw spiceTicketExpired
@@ -116,13 +143,14 @@ class SpiceLinkClient(
                 throw spiceProxyInterrupted
             }
             if (!spiceSubjectMatches(expected, certificate.subject)) throw spiceSubjectMismatch
-            return SpiceLink(
+            return Opened(
+                socket = socket,
                 proxy = proxyAddress,
-                endpoint = ticket.endpoint,
                 subject = certificate.subject,
             )
-        } finally {
+        } catch (failure: Throwable) {
             runCatching { socket.close() }
+            throw failure
         }
     }
 
