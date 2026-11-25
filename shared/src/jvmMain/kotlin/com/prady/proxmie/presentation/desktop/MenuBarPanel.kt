@@ -28,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
@@ -223,15 +225,20 @@ fun MenuBarPanel(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(9.dp))
-                .background(PanelCard),
+                .background(PanelCard)
+                // The rail is drawn, not laid out: matchParentSize hands its
+                // child fixed constraints, so a 1.dp box would be stretched into
+                // a wash across the whole card instead of staying a hairline.
+                .drawBehind {
+                    val x = 13.dp.toPx()
+                    drawLine(
+                        color = PanelLine,
+                        start = Offset(x, 16.dp.toPx()),
+                        end = Offset(x, size.height - 16.dp.toPx()),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                },
         ) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .padding(start = 12.5.dp, top = 16.dp, bottom = 16.dp)
-                    .width(1.dp)
-                    .background(PanelLine),
-            )
             Column(Modifier.padding(horizontal = 10.dp)) {
                 HistoryRow(
                     dot = backupTone(latestBackup?.result),
