@@ -216,29 +216,44 @@ fun MenuBarPanel(
             pinned.forEach { guest -> PinnedRow(guest) }
         }
         Separator()
-        InfoRow(
-            label = latestBackup?.let { "Backup finished ${ago(it.startedAt, now)}" } ?: "No backup yet",
-            value = latestBackup?.result?.replaceFirstChar { c -> c.uppercase() } ?: "—",
-        )
-        InfoRow(
-            label = when {
-                activeAlerts == 0 -> "No alerts since last visit"
-                activeAlerts == 1 -> "1 alert since last visit"
-                else -> "$activeAlerts alerts since last visit"
-            },
-            value = if (activeAlerts > 0) "›" else "",
-            tone = if (activeAlerts > 0) PanelText else PanelText,
-        )
-        InfoRow(
-            label = checkedAt?.let {
-                val stale = if (snapshot?.stale == true) " · last known" else ""
-                "Last checked ${ago(it, now)}$stale"
-            } ?: "Not checked yet",
-            value = "",
-            dimLabel = true,
-        )
-        Spacer(Modifier.height(8.dp))
-        Separator()
+        SectionLabel("History")
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(9.dp))
+                .background(PanelCard)
+                .padding(horizontal = 10.dp),
+        ) {
+            HistoryRow(
+                dot = backupTone(latestBackup?.result),
+                label = latestBackup?.let { "Backup finished ${ago(it.startedAt, now)}" }
+                    ?: "No backup yet",
+                value = backupValue(latestBackup?.result),
+                valueTone = backupTone(latestBackup?.result),
+            )
+            HistoryDivider()
+            HistoryRow(
+                dot = if (activeAlerts > 0) PanelAmber else PanelDim,
+                label = when {
+                    activeAlerts == 0 -> "No alerts since last visit"
+                    activeAlerts == 1 -> "1 alert since last visit"
+                    else -> "$activeAlerts alerts since last visit"
+                },
+                value = if (activeAlerts > 0) "›" else "",
+                valueTone = PanelAmber,
+            )
+            HistoryDivider()
+            HistoryRow(
+                dot = if (snapshot?.stale == true) PanelAmber else PanelGreen,
+                label = checkedAt?.let {
+                    val stale = if (snapshot?.stale == true) " · last known" else ""
+                    "Last checked ${ago(it, now)}$stale"
+                } ?: "Not checked yet",
+                value = "",
+                valueTone = PanelDim,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             PanelButton(
                 label = "Open Proxmie",
@@ -458,34 +473,61 @@ private fun PinnedRow(guest: LiveGuest) {
     }
 }
 
+/**
+ * One line of the panel's history card: a state dot, what happened, and the
+ * outcome when there is one. The card groups the three so they read as one
+ * block of recent activity rather than three loose rows.
+ */
 @Composable
-private fun InfoRow(
+private fun HistoryRow(
+    dot: Color,
     label: String,
     value: String,
-    tone: Color = PanelText,
-    dimLabel: Boolean = false,
+    valueTone: Color,
 ) {
     val design = homeDesign()
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
+        Spacer(Modifier.width(8.dp))
         Text(
             label,
-            style = design.body.copy(
-                fontSize = 12.5.sp,
-                color = if (dimLabel) PanelDim else PanelText,
-            ),
+            style = design.body.copy(fontSize = 12.sp, color = PanelText),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (value.isNotEmpty()) {
             Spacer(Modifier.width(8.dp))
-            Text(value, style = design.body.copy(fontSize = 11.sp, color = if (dimLabel) PanelDim else tone))
+            Text(
+                value,
+                style = design.body.copy(
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = valueTone,
+                ),
+            )
         }
     }
 }
+
+@Composable
+private fun HistoryDivider() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(PanelLine))
+}
+
+/** Succeeded, failed or not run: the dot and value colour the outcome. */
+private fun backupTone(result: String?): Color = when (result?.lowercase()) {
+    null -> PanelDim
+    "succeeded" -> PanelGreen
+    "failed" -> PanelRed
+    else -> PanelAmber
+}
+
+private fun backupValue(result: String?): String =
+    result?.replaceFirstChar { c -> c.uppercase() } ?: "—"
 
 @Composable
 private fun Separator() {
