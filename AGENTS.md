@@ -15,7 +15,7 @@ local-only commit.
 **Do not bump the app version for ordinary work.** `proxmie.versionName` and
 `proxmie.versionCode` in `gradle.properties` change only when the user asks for
 a release build (AAB, Play upload) — bump both in that same request, and never
-as part of an unrelated commit. The current baseline is `1.0` / `150`; every
+as part of an unrelated commit. The current baseline is `1.0.0` / `1`; every
 release build steps the code by one.
 
 ## Testing cleanup rule
