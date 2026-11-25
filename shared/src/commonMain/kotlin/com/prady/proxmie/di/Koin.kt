@@ -104,6 +104,7 @@ fun appModules() = module {
         com.prady.proxmie.domain.updates.platformAppUpdateGateway()
     }
     single { com.prady.proxmie.data.updates.AppUpdateController(get(), get()) }
+    single { com.prady.proxmie.data.support.StarPromptController(store = get()) }
     single { com.prady.proxmie.data.appearance.AppearanceRepository(get()) }
     single { com.prady.proxmie.data.history.OperationHistoryStore(store = get()) }
     single { com.prady.proxmie.data.changes.CloudInitPresetStore(store = get()) }

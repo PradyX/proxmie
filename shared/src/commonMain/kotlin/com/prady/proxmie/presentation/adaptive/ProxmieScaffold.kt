@@ -3,6 +3,7 @@ package com.prady.proxmie.presentation.adaptive
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -43,6 +47,7 @@ import kotlin.math.min
 import com.prady.proxmie.data.demo.DemoMode
 import com.prady.proxmie.domain.connections.LiveConnectionState
 import com.prady.proxmie.domain.inventory.ResourceRefreshState
+import com.prady.proxmie.domain.support.SupportLinks
 import com.prady.proxmie.presentation.navigation.ProxmoxDestination
 import com.prady.proxmie.presentation.navigation.RailGlyph
 import com.prady.proxmie.presentation.navigation.RailIcon
@@ -308,6 +313,65 @@ private fun ExpandedRail(
                 Text("Local · this device", style = design.mono.copy(fontSize = 9.sp, lineHeight = 13.sp))
             }
         }
+
+        // The two support actions sit under the session card, at the rail's
+        // own weight: a star and a sponsorship, never a banner.
+        val uriHandler = LocalUriHandler.current
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RailSupportAction(
+                label = "Star",
+                glyph = RailGlyph.Star,
+                onClick = { runCatching { uriHandler.openUri(SupportLinks.Repository) } },
+                modifier = Modifier.weight(1f),
+            )
+            RailSupportAction(
+                label = "Sponsor",
+                glyph = RailGlyph.Heart,
+                onClick = { runCatching { uriHandler.openUri(SupportLinks.Sponsors) } },
+                modifier = Modifier.weight(1f),
+                primary = true,
+            )
+        }
+    }
+}
+
+/** A compact rail action: the glyph carries the accent, the label stays quiet. */
+@Composable
+private fun RailSupportAction(
+    label: String,
+    glyph: RailGlyph,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+) {
+    val design = homeDesign()
+    val shape = RoundedCornerShape(design.controlRadius)
+    Row(
+        modifier
+            .heightIn(min = 36.dp)
+            .clip(shape)
+            .background(if (primary) design.signal else design.tile)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        RailIcon(
+            glyph,
+            size = 14.dp,
+            tint = if (primary) design.onSignal else design.chromeMuted,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            label,
+            style = design.body.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
+            color = if (primary) design.onSignal else design.chromeInk,
+            maxLines = 1,
+        )
     }
 }
 
