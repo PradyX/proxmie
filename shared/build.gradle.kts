@@ -137,6 +137,8 @@ kotlin {
             implementation(libs.compose.ui.tooling)
             implementation(libs.androidx.security.crypto)
             implementation(libs.androidx.work.runtime)
+            // Google Play's in-app update service (release builds only; see PlayAppUpdateGateway).
+            implementation(libs.play.app.update)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.kotlinx.coroutines.android)
             implementation(libs.koin.android)

@@ -100,6 +100,10 @@ fun appModules() = module {
     single<com.prady.proxmie.data.preferences.PreferenceStore> {
         com.prady.proxmie.data.preferences.SqlPreferenceStore(get())
     }
+    single<com.prady.proxmie.domain.updates.AppUpdateGateway> {
+        com.prady.proxmie.domain.updates.platformAppUpdateGateway()
+    }
+    single { com.prady.proxmie.data.updates.AppUpdateController(get(), get()) }
     single { com.prady.proxmie.data.appearance.AppearanceRepository(get()) }
     single { com.prady.proxmie.data.history.OperationHistoryStore(store = get()) }
     single { com.prady.proxmie.data.changes.CloudInitPresetStore(store = get()) }

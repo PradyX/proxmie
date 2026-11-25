@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import com.prady.proxmie.domain.notifications.AndroidNotificationPermission
 import com.prady.proxmie.domain.notifications.AndroidNotificationRoute
+import com.prady.proxmie.domain.updates.AndroidUpdateFlow
 import com.prady.proxmie.presentation.App as ProxmieApp
 
 /** Single-activity host — all UI lives in shared commonMain. */
@@ -23,6 +24,7 @@ class MainActivity : ComponentActivity() {
         AndroidNotificationRoute.handle(intent)
         AndroidWidgetRoute.handle(this, intent)
         enableEdgeToEdge()
+        AndroidUpdateFlow.bind(this)
         setContent { ProxmieApp() }
         AndroidNotificationPermission.bind {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -38,6 +40,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         AndroidNotificationPermission.unbind()
+        AndroidUpdateFlow.unbind(this)
         super.onDestroy()
     }
 }
