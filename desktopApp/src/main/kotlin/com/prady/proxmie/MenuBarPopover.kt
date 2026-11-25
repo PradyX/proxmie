@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,6 +35,8 @@ import com.prady.proxmie.presentation.theme.ProxmieTheme
 import java.awt.GraphicsEnvironment
 import java.awt.Point
 import java.awt.Toolkit
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import org.koin.core.context.GlobalContext
@@ -59,6 +62,9 @@ fun ApplicationScope.MenuBarPopover(
     val dark = preferences.isDark(isSystemInDarkTheme())
     val focus = remember { FocusRequester() }
     val state = rememberWindowState(size = DpSize(PopoverWidth, PopoverHeight))
+    // Screen bounds and insets are both in logical points here, so the panel is
+    // placed in points; Compose would otherwise ask macOS for a default spot.
+    val origin = remember { menuBarOrigin(PopoverWidth.value) }
 
     Window(
         onCloseRequest = onDismiss,
@@ -70,8 +76,25 @@ fun ApplicationScope.MenuBarPopover(
         alwaysOnTop = true,
         focusable = true,
     ) {
+        // Showing a window lets macOS cascade it over the main window, which
+        // put the panel in the middle of the app instead of under the icon.
+        // Anything that moves the panel is nudged back to the menu bar edge.
+        DisposableEffect(window) {
+            val keep = object : ComponentAdapter() {
+                override fun componentShown(event: ComponentEvent?) = place()
+                override fun componentMoved(event: ComponentEvent?) {
+                    if (window.location != origin) place()
+                }
+
+                private fun place() {
+                    window.setLocation(origin.x, origin.y)
+                }
+            }
+            window.addComponentListener(keep)
+            onDispose { window.removeComponentListener(keep) }
+        }
+
         LaunchedEffect(Unit) {
-            val origin: Point = menuBarOrigin(PopoverWidth.value, PopoverHeight.value)
             window.setLocation(origin.x, origin.y)
             var gainedFocus = false
             window.addWindowFocusListener(object : WindowAdapter() {
@@ -124,7 +147,7 @@ fun ApplicationScope.MenuBarPopover(
  * already in logical points on macOS, which is what a Compose dp maps to here,
  * so the panel lands under the tray icons without a second coordinate space.
  */
-private fun menuBarOrigin(widthDp: Float, heightDp: Float): Point {
+private fun menuBarOrigin(widthDp: Float): Point {
     val screen = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice
     val bounds = screen.defaultConfiguration.bounds
     val insets = Toolkit.getDefaultToolkit().getScreenInsets(screen.defaultConfiguration)
