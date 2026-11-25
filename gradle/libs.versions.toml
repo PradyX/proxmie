@@ -17,6 +17,7 @@ work = "2.10.1"
 coroutines = "1.11.0"
 serialization = "1.12.0"
 playAppUpdate = "2.1.0"
+jna = "5.17.0"
 
 [libraries]
 # Android app shell
@@ -68,6 +69,9 @@ datastore-core = { module = "androidx.datastore:datastore-core", version.ref = "
 androidx-security-crypto = { group = "androidx.security", name = "security-crypto", version = "1.0.0" }
 androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 play-app-update = { module = "com.google.android.play:app-update-ktx", version.ref = "playAppUpdate" }
+
+# Desktop / macOS window server interop
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 datastore-preferences-core = { module = "androidx.datastore:datastore-preferences-core", version.ref = "datastore" }
 

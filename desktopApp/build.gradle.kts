@@ -59,4 +59,7 @@ dependencies {
     implementation(compose.material3)
     // initKoinDesktop exposes KoinApplication — keep it on this module's classpath.
     implementation(libs.koin.core)
+    // The menu bar panel talks to the macOS window server to keep itself from
+    // activating the app when it is clicked.
+    implementation(libs.jna)
 }
