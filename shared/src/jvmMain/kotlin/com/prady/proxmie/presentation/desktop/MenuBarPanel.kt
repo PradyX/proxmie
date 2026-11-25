@@ -217,41 +217,50 @@ fun MenuBarPanel(
         }
         Separator()
         SectionLabel("History")
-        Column(
+        // One card on a thin rail: the dots line up along it, so the three
+        // lines read as a recent sequence and the times form a right column.
+        Box(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(9.dp))
-                .background(PanelCard)
-                .padding(horizontal = 10.dp),
+                .background(PanelCard),
         ) {
-            HistoryRow(
-                dot = backupTone(latestBackup?.result),
-                label = latestBackup?.let { "Backup finished ${ago(it.startedAt, now)}" }
-                    ?: "No backup yet",
-                value = backupValue(latestBackup?.result),
-                valueTone = backupTone(latestBackup?.result),
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .padding(start = 12.5.dp, top = 16.dp, bottom = 16.dp)
+                    .width(1.dp)
+                    .background(PanelLine),
             )
-            HistoryDivider()
-            HistoryRow(
-                dot = if (activeAlerts > 0) PanelAmber else PanelDim,
-                label = when {
-                    activeAlerts == 0 -> "No alerts since last visit"
-                    activeAlerts == 1 -> "1 alert since last visit"
-                    else -> "$activeAlerts alerts since last visit"
-                },
-                value = if (activeAlerts > 0) "›" else "",
-                valueTone = PanelAmber,
-            )
-            HistoryDivider()
-            HistoryRow(
-                dot = if (snapshot?.stale == true) PanelAmber else PanelGreen,
-                label = checkedAt?.let {
-                    val stale = if (snapshot?.stale == true) " · last known" else ""
-                    "Last checked ${ago(it, now)}$stale"
-                } ?: "Not checked yet",
-                value = "",
-                valueTone = PanelDim,
-            )
+            Column(Modifier.padding(horizontal = 10.dp)) {
+                HistoryRow(
+                    dot = backupTone(latestBackup?.result),
+                    label = backupLabel(latestBackup?.result),
+                    age = latestBackup?.let { agoShort(it.startedAt, now) }.orEmpty(),
+                )
+                HistoryRow(
+                    dot = if (activeAlerts > 0) PanelAmber else PanelDim,
+                    label = when {
+                        activeAlerts == 0 -> "No alerts since last visit"
+                        activeAlerts == 1 -> "1 alert since last visit"
+                        else -> "$activeAlerts alerts since last visit"
+                    },
+                    age = "",
+                )
+                HistoryRow(
+                    dot = when {
+                        checkedAt == null -> PanelDim
+                        snapshot?.stale == true -> PanelAmber
+                        else -> PanelGreen
+                    },
+                    label = when {
+                        checkedAt == null -> "Not checked yet"
+                        snapshot?.stale == true -> "Inventory read · last known"
+                        else -> "Inventory read"
+                    },
+                    age = checkedAt?.let { agoShort(it, now) }.orEmpty(),
+                )
+            }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -474,16 +483,15 @@ private fun PinnedRow(guest: LiveGuest) {
 }
 
 /**
- * One line of the panel's history card: a state dot, what happened, and the
- * outcome when there is one. The card groups the three so they read as one
- * block of recent activity rather than three loose rows.
+ * One line of the history card: the dot sitting on the card's rail, what
+ * happened on the left, and how long ago on the right. The outcome is in the
+ * sentence ("Backup failed") and in the dot's colour, never only in colour.
  */
 @Composable
 private fun HistoryRow(
     dot: Color,
     label: String,
-    value: String,
-    valueTone: Color,
+    age: String,
 ) {
     val design = homeDesign()
     Row(
@@ -491,7 +499,7 @@ private fun HistoryRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(10.dp))
         Text(
             label,
             style = design.body.copy(fontSize = 12.sp, color = PanelText),
@@ -499,26 +507,17 @@ private fun HistoryRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (value.isNotEmpty()) {
+        if (age.isNotEmpty()) {
             Spacer(Modifier.width(8.dp))
             Text(
-                value,
-                style = design.body.copy(
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = valueTone,
-                ),
+                age,
+                style = design.body.copy(fontSize = 11.sp, color = PanelDim),
             )
         }
     }
 }
 
-@Composable
-private fun HistoryDivider() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(PanelLine))
-}
-
-/** Succeeded, failed or not run: the dot and value colour the outcome. */
+/** Succeeded, failed or not run: the dot colours the outcome. */
 private fun backupTone(result: String?): Color = when (result?.lowercase()) {
     null -> PanelDim
     "succeeded" -> PanelGreen
@@ -526,8 +525,9 @@ private fun backupTone(result: String?): Color = when (result?.lowercase()) {
     else -> PanelAmber
 }
 
-private fun backupValue(result: String?): String =
-    result?.replaceFirstChar { c -> c.uppercase() } ?: "—"
+/** "Backup succeeded" reads as an event; the outcome word stays in the line. */
+private fun backupLabel(result: String?): String =
+    result?.let { "Backup ${it.lowercase()}" } ?: "No backup yet"
 
 @Composable
 private fun Separator() {
@@ -573,13 +573,16 @@ private fun PanelButton(
     }
 }
 
-/** Compact "2 min ago" wording; the panel never shows a full timestamp. */
-private fun ago(at: Instant, now: Instant): String {
+/**
+ * The timeline's right column: "now", "3 min", "19 h", "2 d". Shorter than
+ * the sentence form, so it stays a column and never competes with the label.
+ */
+private fun agoShort(at: Instant, now: Instant): String {
     val minutes = (now - at).inWholeMinutes
     return when {
-        minutes < 1 -> "just now"
-        minutes < 60 -> "$minutes min ago"
-        minutes < 60 * 24 -> "${minutes / 60} h ago"
-        else -> "${minutes / (60 * 24)} d ago"
+        minutes < 1 -> "now"
+        minutes < 60 -> "$minutes min"
+        minutes < 60 * 24 -> "${minutes / 60} h"
+        else -> "${minutes / (60 * 24)} d"
     }
 }
