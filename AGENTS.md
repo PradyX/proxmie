@@ -133,7 +133,6 @@ build workflows per `skills/devtools/android-cli/SKILL.md`:
   freely on those.
 - Prefer a physical device over the emulator, and use the wireless adb device
   at static IP `192.168.1.57`. For wireless debugging, ask the user for the
-
   pairing code from the device's Wireless debugging screen, then
   `adb pair <host>:<pairing-port>` followed by `adb connect <host>:5555`.
   Never guess the pairing port — always ask.
