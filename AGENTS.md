@@ -43,15 +43,17 @@ New projects keep the `com.prady` prefix and only replace the trailing
 
 ## Branches
 
-- `main` — pre-rewrite history (legacy ViewBinding app). Reference only.
-- `new` — the clean template. All work goes here.
+- `main` — Flutter app / pre-rewrite history. Reference only.
+- `new` — the Android-only Kotlin template (single `app/` module). Reference
+  only; it is not this app.
+- `cmp` — Compose Multiplatform app (Android, iOS, desktop). All work goes here.
 
 ## Build & run
 
 - Build: `sh gradlew :app:assembleDebug` (use `sh`; `gradlew` may lack exec bit).
 - App module is `app/`, catalog in `gradle/libs.versions.toml`.
 
-### `kmm` branch (Compose Multiplatform)
+### `cmp` branch (Compose Multiplatform)
 
 - Modules are `shared` (KMP lib, fused `com.android.kotlin.multiplatform.library`
   plugin — no top-level `android {}` block, Android config lives in
@@ -129,10 +131,8 @@ build workflows per `skills/devtools/android-cli/SKILL.md`:
 - Context: this primary Mac has exactly 8 GB RAM, so the ask-first rule applies
   here. The user's Linux machines have plenty of RAM — emulators may be started
   freely on those.
-- Prefer a physical device over the emulator. Ask the user to provide device
-  connectivity — wired USB adb is preferred, wireless adb works too.
-- Prefer the wireless adb device at static IP
-  `192.168.1.57`. For wireless debugging, ask the
+- Prefer a physical device over the emulator, and use the wireless adb device
+  at static IP `192.168.1.57`. For wireless debugging, ask the user for the
 
   pairing code from the device's Wireless debugging screen, then
   `adb pair <host>:<pairing-port>` followed by `adb connect <host>:5555`.
@@ -140,7 +140,7 @@ build workflows per `skills/devtools/android-cli/SKILL.md`:
 
 ## Git rules
 
-- Work on branch `new` unless told otherwise.
+- Work on branch `cmp` unless told otherwise.
 - **Never add a co-author footer, `Co-Authored-By` trailer, or any
   "Generated with" attribution line to commit messages.** Write one or two
   concise sentences on why the change was made.
