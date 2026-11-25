@@ -55,6 +55,8 @@ compose.desktop {
 dependencies {
     implementation(project(":shared"))
     implementation(compose.desktop.currentOs)
+    // The menu bar panel draws with the shared Material 3 theme.
+    implementation(compose.material3)
     // initKoinDesktop exposes KoinApplication — keep it on this module's classpath.
     implementation(libs.koin.core)
 }

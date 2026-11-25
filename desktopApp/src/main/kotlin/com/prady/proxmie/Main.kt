@@ -1,9 +1,13 @@
 package com.prady.proxmie
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
@@ -18,11 +22,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.ui.awt.ComposeWindow
 import com.prady.proxmie.data.appearance.AppearanceRepository
 import com.prady.proxmie.domain.appearance.isDark
+import com.prady.proxmie.domain.notifications.ProxmieMenuBarTray
 import com.prady.proxmie.platform.initKoinDesktop
 import com.prady.proxmie.presentation.App
 import com.prady.proxmie.presentation.theme.drawProxmieAppIcon
+import java.awt.Frame
 import org.koin.core.context.GlobalContext
 
 /** Enough pixels for a Retina dock; the artwork itself is vector. */
@@ -52,13 +59,53 @@ fun main() {
         LaunchedEffect(dark) { paintDockIcon(dark) }
 
         val state = rememberWindowState(size = DpSize(1280.dp, 800.dp))
+        var mainWindow by remember { mutableStateOf<ComposeWindow?>(null) }
+        var panelOpen by remember { mutableStateOf(false) }
+        var panelClosedAt by remember { mutableStateOf(0L) }
+
+        // The menu bar item exists from launch, not only once a banner is
+        // posted, so a click opens the panel even before the first alert.
+        DisposableEffect(Unit) {
+            ProxmieMenuBarTray.onActivate = {
+                // A click that lands just after the panel closed is usually the
+                // click that closed it (focus loss); don't reopen on that gesture.
+                val now = System.currentTimeMillis()
+                if (!panelOpen && now - panelClosedAt > 250) panelOpen = true
+            }
+            ProxmieMenuBarTray.ensure()
+            onDispose { ProxmieMenuBarTray.onActivate = null }
+        }
+
         Window(
             onCloseRequest = ::exitApplication,
             title = "Proxmie",
             state = state,
             icon = icon,
         ) {
+            SideEffect { mainWindow = window }
             App()
+        }
+
+        if (panelOpen) {
+            MenuBarPopover(
+                onDismiss = {
+                    panelOpen = false
+                    panelClosedAt = System.currentTimeMillis()
+                },
+                onOpen = {
+                    panelOpen = false
+                    panelClosedAt = System.currentTimeMillis()
+                    mainWindow?.let { window ->
+                        if (window.extendedState and Frame.ICONIFIED != 0) {
+                            window.extendedState = Frame.NORMAL
+                        }
+                        window.isVisible = true
+                        window.toFront()
+                        window.requestFocus()
+                    }
+                },
+                onQuit = ::exitApplication,
+            )
         }
     }
 }
