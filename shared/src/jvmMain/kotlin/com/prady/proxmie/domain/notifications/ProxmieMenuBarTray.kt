@@ -12,6 +12,8 @@ import java.awt.GraphicsEnvironment
 import java.awt.Image
 import java.awt.SystemTray
 import java.awt.TrayIcon
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
 
 /**
  * The one macOS menu bar icon. It used to be a private field of the
@@ -36,6 +38,9 @@ object ProxmieMenuBarTray {
 
     private var host: TrayIcon? = null
 
+    /** Last click we acted on, so one gesture cannot toggle the panel twice. */
+    private var lastActivateAt = 0L
+
     /** The shared tray item, created once. Null when the platform has none. */
     @Synchronized
     fun ensure(): TrayIcon? {
@@ -44,9 +49,16 @@ object ProxmieMenuBarTray {
         return try {
             val icon = TrayIcon(image(), "Proxmie").apply {
                 isImageAutoSize = true
-                // macOS delivers a primary click here; a popup menu would
-                // replace the window the panel draws, so none is attached.
-                addActionListener { onActivate?.invoke() }
+                // No popup menu: the panel is our window, and a menu would
+                // take the click for itself.
+                addActionListener { activate() }
+                addMouseListener(object : MouseAdapter() {
+                    override fun mouseReleased(event: MouseEvent) {
+                        if (event.button == MouseEvent.BUTTON1 || event.button == MouseEvent.NOBUTTON) {
+                            activate()
+                        }
+                    }
+                })
             }
             SystemTray.getSystemTray().add(icon)
             host = icon
@@ -54,6 +66,19 @@ object ProxmieMenuBarTray {
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * One click can arrive as an action event or as a mouse release depending
+     * on the JDK build — this JBR sends only the latter, which is why the panel
+     * never opened. Both routes land here, debounced so a build that reports
+     * both does not open and immediately close the panel.
+     */
+    private fun activate() {
+        val now = System.currentTimeMillis()
+        if (now - lastActivateAt < 400L) return
+        lastActivateAt = now
+        onActivate?.invoke()
     }
 
     /** Repaints the menu bar item after an appearance change. */
