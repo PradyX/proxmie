@@ -174,6 +174,10 @@ private class PopoverWindow(configuration: GraphicsConfiguration) :
         // The panel only catches clicks; it must never take key focus.
         focusableWindowState = false
         setAutoRequestFocus(false)
+        // Every pane between the window and the panel must let the desktop
+        // show through, or the margins around the rounded panel paint black.
+        rootPane.isOpaque = false
+        rootPane.background = Color(0, 0, 0, 0)
     }
 }
 

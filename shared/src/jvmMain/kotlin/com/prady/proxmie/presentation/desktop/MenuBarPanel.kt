@@ -1,7 +1,9 @@
 package com.prady.proxmie.presentation.desktop
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,10 +35,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prady.proxmie.core.common.nowInstant
+import com.prady.proxmie.data.appearance.AppearanceRepository
 import com.prady.proxmie.data.companion.GuestPinStore
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.inventory.InventoryReadCoordinator
 import com.prady.proxmie.data.notifications.AlertMonitor
+import com.prady.proxmie.domain.appearance.isDark
 import com.prady.proxmie.domain.companion.resolvePins
 import com.prady.proxmie.domain.companion.shortLabel
 import com.prady.proxmie.domain.connections.LiveConnectionState
@@ -44,6 +48,7 @@ import com.prady.proxmie.domain.connections.LivePhase
 import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.inventory.NodeStatus
+import com.prady.proxmie.presentation.theme.drawProxmieAppIcon
 import com.prady.proxmie.presentation.theme.homeDesign
 import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
@@ -68,9 +73,6 @@ private val PanelGreenInk = Color(0xFFD9F2E2)
 private val PanelAmber = Color(0xFFE9B96E)
 private val PanelRed = Color(0xFFFF8A80)
 private val PanelNeutralWash = Color(0x17F6E6E9)
-private val TileRose = Color(0xFFD9497A)
-private val TileBrick = Color(0xFFBB3A29)
-private val TileDeep = Color(0xFF8F2A1F)
 private val ButtonTop = Color(0xFFC84A33)
 private val ButtonBottom = Color(0xFFB23A29)
 
@@ -211,13 +213,14 @@ private fun PanelHeader(connection: LiveConnectionState) {
         saved == null -> PanelDim
         else -> PanelRed
     }
+    val appearance = koinInject<AppearanceRepository>()
+    val preferences by appearance.state.collectAsState()
+    val dark = preferences.isDark(isSystemInDarkTheme())
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Brush.linearGradient(listOf(TileRose, TileBrick, TileDeep))),
-        )
+        // The same tile the dock and the menu bar show, not a stand-in.
+        Canvas(Modifier.size(30.dp)) {
+            drawProxmieAppIcon(dark = dark, radiusFraction = 0.225f)
+        }
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             Text(
