@@ -8,10 +8,15 @@ If the vault is unavailable, continue independent code work and report documenta
 
 ## Phase completion rule
 
-Completing a phase is not finished until the app version is bumped and the work is pushed. Bump both
-the version name, then commit
-all of the phase's changes and push them to the remote. Never leave a completed phase as an
-uncommitted working tree or a local-only commit.
+Completing a phase means committing all of its changes and pushing them to the
+remote. Never leave a completed phase as an uncommitted working tree or a
+local-only commit.
+
+**Do not bump the app version for ordinary work.** `proxmie.versionName` and
+`proxmie.versionCode` in `gradle.properties` change only when the user asks for
+a release build (AAB, Play upload) — bump both in that same request, and never
+as part of an unrelated commit. The current baseline is `1.0` / `150`; every
+release build steps the code by one.
 
 ## Testing cleanup rule
 
