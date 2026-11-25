@@ -28,7 +28,7 @@ import androidx.compose.ui.window.ApplicationScope
 import com.prady.proxmie.data.appearance.AppearanceRepository
 import com.prady.proxmie.domain.appearance.isDark
 import com.prady.proxmie.presentation.desktop.MenuBarPanel
-import com.prady.proxmie.presentation.desktop.MenuBarPanelSurface
+import com.prady.proxmie.presentation.theme.homeDesign
 import com.prady.proxmie.presentation.theme.ProxmieTheme
 import com.sun.jna.Function
 import com.sun.jna.Memory
@@ -195,6 +195,9 @@ private fun PopoverContent(
     val dark = preferences.isDark(isSystemInDarkTheme())
 
     ProxmieTheme(darkTheme = dark, preferences = preferences) {
+        // The notch and the panel body both take the app's field, so the panel
+        // is the same surface as the window behind it in either appearance.
+        val panelSurface = homeDesign().field
         Box(
             Modifier
                 .width(PanelWidth + PanelMargin * 2)
@@ -216,12 +219,12 @@ private fun PopoverContent(
                         .offset(y = (-5).dp)
                         .size(10.dp)
                         .rotate(45f)
-                        .background(MenuBarPanelSurface, RoundedCornerShape(2.dp)),
+                        .background(panelSurface, RoundedCornerShape(2.dp)),
                 )
                 val shape = RoundedCornerShape(13.dp)
                 Surface(
                     shape = shape,
-                    color = MenuBarPanelSurface,
+                    color = panelSurface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .shadow(18.dp, shape, clip = false),

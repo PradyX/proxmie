@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -56,6 +57,7 @@ import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.domain.services.ServiceLink
 import com.prady.proxmie.presentation.components.ServiceIconBadge
+import com.prady.proxmie.presentation.theme.HomeDesign
 import com.prady.proxmie.presentation.theme.drawProxmieAppIcon
 import com.prady.proxmie.presentation.theme.homeDesign
 import kotlinx.coroutines.delay
@@ -63,26 +65,34 @@ import org.koin.compose.koinInject
 import kotlin.time.Instant
 
 /**
- * The popover palette, taken from the approved mock: a warm plum panel rather
- * than the app's neutral dark surface, so the menu bar panel reads as its own
- * macOS object instead of a shrunken screen.
+ * The popover palette, read from the app's design tokens rather than kept as
+ * its own set: the panel uses the same field, tiles, hairlines, ink and signal
+ * as the window, so switching theme, home style or accent repaints the panel
+ * with everything else instead of leaving it on the palette it was drawn with.
+ *
+ * The tints are opaque blends of those tokens (never a token's alpha replaced),
+ * so a wash over a tile still reads as a wash in either appearance.
  */
-val MenuBarPanelSurface = Color(0xFF2B2024)
+private class PanelPalette(design: HomeDesign) {
+    val surface = design.field
+    val card = design.tile
+    val line = design.hairline
+    val text = design.ink
+    val muted = lerp(design.ink, design.inkMuted, 0.45f)
+    val dim = design.inkMuted
+    val green = design.positive
+    val greenWash = lerp(design.tile, design.positive, 0.16f)
+    val greenEdge = lerp(design.tile, design.positive, 0.38f)
+    val amber = design.warning
+    val red = design.negative
+    val neutralWash = lerp(design.tile, design.inkMuted, 0.14f)
+    val buttonTop = design.signal
+    val buttonBottom = lerp(design.signal, Color.Black, 0.18f)
+    val onButton = design.onSignal
+}
 
-private val PanelCard = Color(0xFF35282E)
-private val PanelLine = Color(0x21F6E6E9)
-private val PanelText = Color(0xFFF6E6E9)
-private val PanelMuted = Color(0xFFD5BCC5)
-private val PanelDim = Color(0xFFA58A95)
-private val PanelGreen = Color(0xFF6FCF97)
-private val PanelGreenEdge = Color(0x4D6FCF97)
-private val PanelGreenWash = Color(0x296FCF97)
-private val PanelGreenInk = Color(0xFFD9F2E2)
-private val PanelAmber = Color(0xFFE9B96E)
-private val PanelRed = Color(0xFFFF8A80)
-private val PanelNeutralWash = Color(0x17F6E6E9)
-private val ButtonTop = Color(0xFFC84A33)
-private val ButtonBottom = Color(0xFFB23A29)
+@Composable
+private fun panelPalette(): PanelPalette = PanelPalette(homeDesign())
 
 /**
  * What a click on the menu bar icon opens: the connection line and phase chip,
@@ -98,6 +108,7 @@ fun MenuBarPanel(
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
+    val palette = panelPalette()
     val live = koinInject<LiveConnectionController>()
     val inventory = koinInject<InventoryReadCoordinator>()
     val alerts = koinInject<AlertMonitor>()
@@ -179,7 +190,7 @@ fun MenuBarPanel(
         if (shownServices.isEmpty()) {
             Text(
                 text = "Add services on Home to see them here.",
-                style = design.body.copy(fontSize = 12.sp, color = PanelDim),
+                style = design.body.copy(fontSize = 12.sp, color = palette.dim),
                 modifier = Modifier.padding(start = 2.dp, top = 6.dp, bottom = 6.dp),
             )
         } else {
@@ -211,7 +222,7 @@ fun MenuBarPanel(
                 } else {
                     "Pin guests from Home to see them here."
                 },
-                style = design.body.copy(fontSize = 12.sp, color = PanelDim),
+                style = design.body.copy(fontSize = 12.sp, color = palette.dim),
                 modifier = Modifier.padding(start = 2.dp, top = 6.dp, bottom = 6.dp),
             )
         } else {
@@ -225,14 +236,14 @@ fun MenuBarPanel(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(9.dp))
-                .background(PanelCard)
+                .background(palette.card)
                 // The rail is drawn, not laid out: matchParentSize hands its
                 // child fixed constraints, so a 1.dp box would be stretched into
                 // a wash across the whole card instead of staying a hairline.
                 .drawBehind {
                     val x = 13.dp.toPx()
                     drawLine(
-                        color = PanelLine,
+                        color = palette.line,
                         start = Offset(x, 16.dp.toPx()),
                         end = Offset(x, size.height - 16.dp.toPx()),
                         strokeWidth = 1.dp.toPx(),
@@ -241,12 +252,12 @@ fun MenuBarPanel(
         ) {
             Column(Modifier.padding(horizontal = 10.dp)) {
                 HistoryRow(
-                    dot = backupTone(latestBackup?.result),
+                    dot = palette.backupTone(latestBackup?.result),
                     label = backupLabel(latestBackup?.result),
                     age = latestBackup?.let { agoShort(it.startedAt, now) }.orEmpty(),
                 )
                 HistoryRow(
-                    dot = if (activeAlerts > 0) PanelAmber else PanelDim,
+                    dot = if (activeAlerts > 0) palette.amber else palette.dim,
                     label = when {
                         activeAlerts == 0 -> "No alerts since last visit"
                         activeAlerts == 1 -> "1 alert since last visit"
@@ -256,9 +267,9 @@ fun MenuBarPanel(
                 )
                 HistoryRow(
                     dot = when {
-                        checkedAt == null -> PanelDim
-                        snapshot?.stale == true -> PanelAmber
-                        else -> PanelGreen
+                        checkedAt == null -> palette.dim
+                        snapshot?.stale == true -> palette.amber
+                        else -> palette.green
                     },
                     label = when {
                         checkedAt == null -> "Not checked yet"
@@ -290,12 +301,13 @@ fun MenuBarPanel(
 @Composable
 private fun PanelHeader(connection: LiveConnectionState) {
     val design = homeDesign()
+    val palette = panelPalette()
     val saved = connection.saved
     val phaseDot = when {
-        connection.connected -> PanelGreen
-        connection.busy || connection.phase == LivePhase.secondFactor -> PanelAmber
-        saved == null -> PanelDim
-        else -> PanelRed
+        connection.connected -> palette.green
+        connection.busy || connection.phase == LivePhase.secondFactor -> palette.amber
+        saved == null -> palette.dim
+        else -> palette.red
     }
     val appearance = koinInject<AppearanceRepository>()
     val preferences by appearance.state.collectAsState()
@@ -312,7 +324,7 @@ private fun PanelHeader(connection: LiveConnectionState) {
                 style = design.body.copy(
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = PanelText,
+                    color = palette.text,
                 ),
             )
             Text(
@@ -322,7 +334,7 @@ private fun PanelHeader(connection: LiveConnectionState) {
                         .substringBefore('/')
                     "${profile.name} · $host"
                 } ?: "No saved server",
-                style = design.body.copy(fontSize = 11.5.sp, color = PanelDim),
+                style = design.body.copy(fontSize = 11.5.sp, color = palette.dim),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -331,8 +343,8 @@ private fun PanelHeader(connection: LiveConnectionState) {
         Row(
             Modifier
                 .clip(RoundedCornerShape(99.dp))
-                .background(PanelGreenWash)
-                .border(1.dp, PanelGreenEdge, RoundedCornerShape(99.dp))
+                .background(palette.greenWash)
+                .border(1.dp, palette.greenEdge, RoundedCornerShape(99.dp))
                 .padding(horizontal = 7.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -343,7 +355,7 @@ private fun PanelHeader(connection: LiveConnectionState) {
                 style = design.body.copy(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = PanelGreenInk,
+                    color = palette.green,
                 ),
             )
         }
@@ -377,11 +389,12 @@ private fun Count(
     suffix: String? = null,
 ) {
     val design = homeDesign()
+    val palette = panelPalette()
     Column(
         modifier
             .clip(RoundedCornerShape(9.dp))
-            .background(PanelCard)
-            .border(1.dp, PanelLine, RoundedCornerShape(9.dp))
+            .background(palette.card)
+            .border(1.dp, palette.line, RoundedCornerShape(9.dp))
             .padding(horizontal = 9.dp, vertical = 7.dp),
     ) {
         Text(
@@ -389,10 +402,10 @@ private fun Count(
             style = design.body.copy(
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = PanelText,
+                color = palette.text,
             ),
         )
-        Text(label, style = design.body.copy(fontSize = 10.5.sp, color = PanelDim))
+        Text(label, style = design.body.copy(fontSize = 10.5.sp, color = palette.dim))
     }
 }
 
@@ -405,7 +418,7 @@ private fun SectionLabel(text: String) {
             fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.1.sp,
-            color = PanelDim,
+            color = panelPalette().dim,
         ),
         modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 4.dp),
     )
@@ -436,7 +449,7 @@ private fun ServiceTile(
         Spacer(Modifier.height(5.dp))
         Text(
             link.label,
-            style = design.body.copy(fontSize = 10.5.sp, color = PanelMuted),
+            style = design.body.copy(fontSize = 10.5.sp, color = panelPalette().muted),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -448,6 +461,7 @@ private fun ServiceTile(
 @Composable
 private fun PinnedRow(guest: LiveGuest) {
     val design = homeDesign()
+    val palette = panelPalette()
     val running = guest.status == GuestStatus.running
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
@@ -455,12 +469,12 @@ private fun PinnedRow(guest: LiveGuest) {
     ) {
         Text(
             guest.kind.shortLabel,
-            style = design.body.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium, color = PanelMuted),
+            style = design.body.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium, color = palette.muted),
             modifier = Modifier.width(28.dp),
         )
         Text(
             guest.name,
-            style = design.body.copy(fontSize = 12.5.sp, color = PanelText),
+            style = design.body.copy(fontSize = 12.5.sp, color = palette.text),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -469,7 +483,7 @@ private fun PinnedRow(guest: LiveGuest) {
         Box(
             Modifier
                 .clip(RoundedCornerShape(99.dp))
-                .background(if (running) PanelGreenWash else PanelNeutralWash)
+                .background(if (running) palette.greenWash else palette.neutralWash)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         ) {
             Text(
@@ -477,14 +491,14 @@ private fun PinnedRow(guest: LiveGuest) {
                 style = design.body.copy(
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (running) PanelGreenInk else PanelMuted,
+                    color = if (running) palette.green else palette.muted,
                 ),
             )
         }
         Spacer(Modifier.width(8.dp))
         Text(
             "${guest.kind.shortLabel} ${guest.id}",
-            style = design.body.copy(fontSize = 11.sp, color = PanelDim),
+            style = design.body.copy(fontSize = 11.sp, color = palette.dim),
         )
     }
 }
@@ -501,6 +515,7 @@ private fun HistoryRow(
     age: String,
 ) {
     val design = homeDesign()
+    val palette = panelPalette()
     Row(
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -509,7 +524,7 @@ private fun HistoryRow(
         Spacer(Modifier.width(10.dp))
         Text(
             label,
-            style = design.body.copy(fontSize = 12.sp, color = PanelText),
+            style = design.body.copy(fontSize = 12.sp, color = palette.text),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -518,18 +533,18 @@ private fun HistoryRow(
             Spacer(Modifier.width(8.dp))
             Text(
                 age,
-                style = design.body.copy(fontSize = 11.sp, color = PanelDim),
+                style = design.body.copy(fontSize = 11.sp, color = palette.dim),
             )
         }
     }
 }
 
 /** Succeeded, failed or not run: the dot colours the outcome. */
-private fun backupTone(result: String?): Color = when (result?.lowercase()) {
-    null -> PanelDim
-    "succeeded" -> PanelGreen
-    "failed" -> PanelRed
-    else -> PanelAmber
+private fun PanelPalette.backupTone(result: String?): Color = when (result?.lowercase()) {
+    null -> dim
+    "succeeded" -> green
+    "failed" -> red
+    else -> amber
 }
 
 /** "Backup succeeded" reads as an event; the outcome word stays in the line. */
@@ -543,7 +558,7 @@ private fun Separator() {
             .fillMaxWidth()
             .padding(horizontal = 2.dp, vertical = 6.dp)
             .height(1.dp)
-            .background(PanelLine),
+            .background(panelPalette().line),
     )
 }
 
@@ -555,11 +570,12 @@ private fun PanelButton(
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
+    val palette = panelPalette()
     val shape = RoundedCornerShape(8.dp)
     val fill = if (primary) {
-        Modifier.background(Brush.linearGradient(listOf(ButtonTop, ButtonBottom)), shape)
+        Modifier.background(Brush.linearGradient(listOf(palette.buttonTop, palette.buttonBottom)), shape)
     } else {
-        Modifier.border(1.dp, PanelLine, shape)
+        Modifier.border(1.dp, palette.line, shape)
     }
     Box(
         modifier
@@ -574,7 +590,7 @@ private fun PanelButton(
             style = design.body.copy(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (primary) Color(0xFFFFF2EF) else PanelMuted,
+                color = if (primary) palette.onButton else palette.muted,
             ),
         )
     }
