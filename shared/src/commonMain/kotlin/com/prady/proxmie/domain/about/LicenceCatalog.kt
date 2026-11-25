@@ -31,8 +31,9 @@ object LicenceCatalog {
         LicenceEntry(
             id = "proxmie",
             title = "Proxmie",
-            terms = "Application notice",
+            terms = "GNU General Public License v3.0",
             body = LicenceTexts.proxmie,
+            source = "https://www.gnu.org/licenses/gpl-3.0.html",
             isApplication = true,
         ),
         LicenceEntry(

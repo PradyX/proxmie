@@ -53,11 +53,13 @@ class LicenceCatalogTest {
     }
 
     @Test
-    fun theApplicationNoticeMatchesTheReferenceRepository() {
+    fun theApplicationNoticeIsTheRepositoryLicence() {
         val application = LicenceCatalog.byId("proxmie")
         assertTrue(application != null)
-        assertTrue(application.body.contains("No repository licence file is currently provided."))
-        assertTrue(application.body.contains("Contact the project owner"))
+        assertEquals("GNU General Public License v3.0", application.terms)
+        assertTrue(application.body.contains("GNU GENERAL PUBLIC LICENSE"))
+        assertTrue(application.body.contains("Version 3, 29 June 2007"))
+        assertTrue(application.body.contains("TERMS AND CONDITIONS"))
     }
 
     @Test

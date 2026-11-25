@@ -13,22 +13,24 @@ val appVersionName = providers.gradleProperty("proxmie.versionName").get()
 val appVersionCode = providers.gradleProperty("proxmie.versionCode").get().toInt()
 val generatedMetadataDir = layout.buildDirectory.dir("generated/proxmie/commonMain/kotlin")
 
+// The application's own notice is the repository's LICENSE at the root; the
+// rest are the third-party notices kept in LICENSES/.
 val licenceSources = listOf(
-    "proxmie.txt" to "proxmie",
-    "apache-2.0.txt" to "apache",
-    "lucide-isc.txt" to "lucide",
-    "ofl-archivo.txt" to "oflArchivo",
-    "ofl-bricolage-grotesque.txt" to "oflBricolage",
-    "ofl-hanken-grotesk.txt" to "oflHanken",
-    "ofl-ibm-plex-mono.txt" to "oflIbmPlexMono",
-    "omarchy.txt" to "omarchy",
-    "community-scripts.txt" to "communityScripts",
+    "LICENSE" to "proxmie",
+    "LICENSES/apache-2.0.txt" to "apache",
+    "LICENSES/lucide-isc.txt" to "lucide",
+    "LICENSES/ofl-archivo.txt" to "oflArchivo",
+    "LICENSES/ofl-bricolage-grotesque.txt" to "oflBricolage",
+    "LICENSES/ofl-hanken-grotesk.txt" to "oflHanken",
+    "LICENSES/ofl-ibm-plex-mono.txt" to "oflIbmPlexMono",
+    "LICENSES/omarchy.txt" to "omarchy",
+    "LICENSES/community-scripts.txt" to "communityScripts",
 )
 
 val generateMetadata = tasks.register("generateMetadata") {
     inputs.property("versionName", appVersionName)
     inputs.property("versionCode", appVersionCode)
-    inputs.files(licenceSources.map { rootProject.layout.projectDirectory.file("LICENSES/${it.first}") })
+    inputs.files(licenceSources.map { rootProject.layout.projectDirectory.file(it.first) })
     outputs.dir(generatedMetadataDir)
     doLast {
         val packageDir = generatedMetadataDir.get().asFile.resolve("com/prady/proxmie/domain/about")
@@ -45,7 +47,7 @@ val generateMetadata = tasks.register("generateMetadata") {
             """.trimIndent() + "\n",
         )
         val noticeTexts = licenceSources.joinToString("\n\n") { (file, property) ->
-            val text = rootProject.file("LICENSES/$file").readText()
+            val text = rootProject.file(file).readText()
                 .replace("$", "\${'$'}")
                 .replace("\"\"\"", "\\\"\\\"\\\"")
             "    val $property: String = \"\"\"$text\"\"\""
