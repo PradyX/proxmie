@@ -68,12 +68,17 @@ fun main() {
         // posted, so a click opens the panel even before the first alert.
         DisposableEffect(Unit) {
             ProxmieMenuBarTray.onActivate = { anchorX ->
-                // A click that lands just after the panel closed is usually the
-                // click that closed it (focus loss); don't reopen on that gesture.
+                // The overlay that catches outside clicks does not cover the
+                // menu bar, so the icon still toggles the panel closed.
                 val now = System.currentTimeMillis()
-                if (!panelOpen && now - panelClosedAt > 250) {
-                    panelAnchorX = anchorX
-                    panelOpen = true
+                if (now - panelClosedAt > 250) {
+                    if (panelOpen) {
+                        panelOpen = false
+                        panelClosedAt = now
+                    } else {
+                        panelAnchorX = anchorX
+                        panelOpen = true
+                    }
                 }
             }
             ProxmieMenuBarTray.ensure()

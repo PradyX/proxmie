@@ -1,13 +1,13 @@
 package com.prady.proxmie.presentation.desktop
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +42,7 @@ import com.prady.proxmie.domain.companion.shortLabel
 import com.prady.proxmie.domain.connections.LiveConnectionState
 import com.prady.proxmie.domain.connections.LivePhase
 import com.prady.proxmie.domain.inventory.GuestStatus
+import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.inventory.NodeStatus
 import com.prady.proxmie.presentation.theme.homeDesign
 import kotlinx.coroutines.delay
@@ -49,10 +50,36 @@ import org.koin.compose.koinInject
 import kotlin.time.Instant
 
 /**
- * What a click on the menu bar icon opens: the connection line, three counts,
- * the pinned guests, the newest backup, the active alert count and when the
- * inventory was last read — everything read from the same singletons the app
- * screens use, so the panel never runs a read of its own.
+ * The popover palette, taken from the approved mock: a warm plum panel rather
+ * than the app's neutral dark surface, so the menu bar panel reads as its own
+ * macOS object instead of a shrunken screen.
+ */
+val MenuBarPanelSurface = Color(0xFF2B2024)
+
+private val PanelCard = Color(0xFF35282E)
+private val PanelLine = Color(0x21F6E6E9)
+private val PanelText = Color(0xFFF6E6E9)
+private val PanelMuted = Color(0xFFD5BCC5)
+private val PanelDim = Color(0xFFA58A95)
+private val PanelGreen = Color(0xFF6FCF97)
+private val PanelGreenEdge = Color(0x4D6FCF97)
+private val PanelGreenWash = Color(0x296FCF97)
+private val PanelGreenInk = Color(0xFFD9F2E2)
+private val PanelAmber = Color(0xFFE9B96E)
+private val PanelRed = Color(0xFFFF8A80)
+private val PanelNeutralWash = Color(0x17F6E6E9)
+private val TileRose = Color(0xFFD9497A)
+private val TileBrick = Color(0xFFBB3A29)
+private val TileDeep = Color(0xFF8F2A1F)
+private val ButtonTop = Color(0xFFC84A33)
+private val ButtonBottom = Color(0xFFB23A29)
+
+/**
+ * What a click on the menu bar icon opens: the connection line and phase chip,
+ * three counts, the pinned guests with their run state, the newest backup, the
+ * alert count and when the inventory was last read. Every value comes from the
+ * same singletons the app screens use, so the panel never runs a read of its
+ * own.
  */
 @Composable
 fun MenuBarPanel(
@@ -107,18 +134,18 @@ fun MenuBarPanel(
 
     Column(
         modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
     ) {
-        Header(connection)
-        Spacer(Modifier.height(11.dp))
+        PanelHeader(connection)
+        Spacer(Modifier.height(10.dp))
         Counts(
             running = inventoryNow?.running,
             stopped = inventoryNow?.stopped,
             onlineNodes = inventoryNow?.nodes?.count { it.status == NodeStatus.online },
             nodes = inventoryNow?.nodes?.size,
         )
-        Spacer(Modifier.height(13.dp))
+        Spacer(Modifier.height(10.dp))
         SectionLabel("Pinned")
         if (pinned.isEmpty()) {
             Text(
@@ -127,119 +154,79 @@ fun MenuBarPanel(
                 } else {
                     "Pin guests from Home to see them here."
                 },
-                style = design.body.copy(fontSize = 12.sp, color = design.inkMuted),
-                modifier = Modifier.padding(horizontal = 2.dp, vertical = 7.dp),
+                style = design.body.copy(fontSize = 12.sp, color = PanelDim),
+                modifier = Modifier.padding(start = 2.dp, top = 6.dp, bottom = 6.dp),
             )
         } else {
-            pinned.forEach { guest ->
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        guest.kind.shortLabel,
-                        style = design.mono.copy(fontSize = 9.5.sp),
-                        modifier = Modifier.width(30.dp),
-                    )
-                    Text(
-                        guest.name,
-                        style = design.body.copy(fontSize = 12.5.sp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        Modifier.size(5.dp).clip(CircleShape).background(
-                            if (guest.status == GuestStatus.running) design.positive
-                            else design.inkMuted,
-                        ),
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        if (guest.status == GuestStatus.running) "running" else "stopped",
-                        style = design.body.copy(fontSize = 10.5.sp, color = design.inkMuted),
-                    )
-                    Spacer(Modifier.width(7.dp))
-                    Text(
-                        "${guest.id}",
-                        style = design.mono.copy(fontSize = 9.5.sp),
-                    )
-                }
-            }
+            pinned.forEach { guest -> PinnedRow(guest) }
         }
-        Spacer(Modifier.height(9.dp))
-        HorizontalDivider(color = design.hairline)
+        Separator()
         InfoRow(
-            label = "Backups",
-            value = latestBackup?.let { "${it.result.replaceFirstChar { c -> c.uppercase() }} · ${ago(it.startedAt, now)}" }
-                ?: "No recent task",
-            tone = Color.Unspecified,
+            label = latestBackup?.let { "Backup finished ${ago(it.startedAt, now)}" } ?: "No backup yet",
+            value = latestBackup?.result?.replaceFirstChar { c -> c.uppercase() } ?: "—",
         )
         InfoRow(
-            label = "Alerts",
-            value = when {
-                activeAlerts == 0 -> "None active"
-                activeAlerts == 1 -> "1 active"
-                else -> "$activeAlerts active"
+            label = when {
+                activeAlerts == 0 -> "No alerts since last visit"
+                activeAlerts == 1 -> "1 alert since last visit"
+                else -> "$activeAlerts alerts since last visit"
             },
-            tone = if (activeAlerts > 0) design.negative else Color.Unspecified,
+            value = if (activeAlerts > 0) "›" else "",
+            tone = if (activeAlerts > 0) PanelText else PanelText,
         )
         InfoRow(
-            label = "Checked",
-            value = checkedAt?.let {
-                if (snapshot?.stale == true) "${ago(it, now)} · last known" else ago(it, now)
-            } ?: "Not yet",
-            tone = Color.Unspecified,
+            label = checkedAt?.let {
+                val stale = if (snapshot?.stale == true) " · last known" else ""
+                "Last checked ${ago(it, now)}$stale"
+            } ?: "Not checked yet",
+            value = "",
+            dimLabel = true,
         )
-        Spacer(Modifier.weight(1f))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        Spacer(Modifier.height(8.dp))
+        Separator()
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             PanelButton(
                 label = "Open Proxmie",
                 onClick = onOpen,
                 primary = true,
                 modifier = Modifier.weight(1f),
             )
-            PanelButton(label = "Quit", onClick = onQuit, primary = false)
+            PanelButton(
+                label = "Quit",
+                onClick = onQuit,
+                primary = false,
+                modifier = Modifier.width(52.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun Header(connection: LiveConnectionState) {
+private fun PanelHeader(connection: LiveConnectionState) {
     val design = homeDesign()
     val saved = connection.saved
-    val (dot, tone) = when {
-        connection.connected -> design.positive to Color.Unspecified
-        connection.busy || connection.phase == LivePhase.secondFactor -> design.warning to Color.Unspecified
-        saved == null -> design.inkMuted to Color.Unspecified
-        else -> design.negative to Color.Unspecified
+    val phaseDot = when {
+        connection.connected -> PanelGreen
+        connection.busy || connection.phase == LivePhase.secondFactor -> PanelAmber
+        saved == null -> PanelDim
+        else -> PanelRed
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier
-                .size(29.dp)
+                .size(30.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(design.signal),
-        ) {
-            Text(
-                "P",
-                style = design.body.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = design.onSignal,
-                ),
-                modifier = Modifier.align(Alignment.Center),
-            )
-        }
+                .background(Brush.linearGradient(listOf(TileRose, TileBrick, TileDeep))),
+        )
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 "Proxmie",
-                style = design.body.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                style = design.body.copy(
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PanelText,
+                ),
             )
             Text(
                 text = saved?.let { profile ->
@@ -248,18 +235,29 @@ private fun Header(connection: LiveConnectionState) {
                         .substringBefore('/')
                     "${profile.name} · $host"
                 } ?: "No saved server",
-                style = design.body.copy(fontSize = 11.sp, color = design.inkMuted),
+                style = design.body.copy(fontSize = 11.5.sp, color = PanelDim),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(5.dp).clip(CircleShape).background(dot))
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(99.dp))
+                .background(PanelGreenWash)
+                .border(1.dp, PanelGreenEdge, RoundedCornerShape(99.dp))
+                .padding(horizontal = 7.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(phaseDot))
             Spacer(Modifier.width(5.dp))
             Text(
                 connection.label,
-                style = design.body.copy(fontSize = 10.5.sp, color = tone),
+                style = design.body.copy(
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PanelGreenInk,
+                ),
             )
         }
     }
@@ -272,7 +270,6 @@ private fun Counts(
     onlineNodes: Int?,
     nodes: Int?,
 ) {
-    val design = homeDesign()
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Count(label = "running", value = running, modifier = Modifier.weight(1f))
         Count(label = "stopped", value = stopped, modifier = Modifier.weight(1f))
@@ -296,15 +293,19 @@ private fun Count(
     Column(
         modifier
             .clip(RoundedCornerShape(9.dp))
-            .background(design.tile)
+            .background(PanelCard)
+            .border(1.dp, PanelLine, RoundedCornerShape(9.dp))
             .padding(horizontal = 9.dp, vertical = 7.dp),
     ) {
         Text(
             text = value?.let { "$it${suffix.orEmpty()}" } ?: "—",
-            style = design.numeral.copy(fontSize = 18.sp, lineHeight = 20.sp),
+            style = design.body.copy(
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = PanelText,
+            ),
         )
-        Spacer(Modifier.height(2.dp))
-        Text(label, style = design.body.copy(fontSize = 10.sp, color = design.inkMuted))
+        Text(label, style = design.body.copy(fontSize = 10.5.sp, color = PanelDim))
     }
 }
 
@@ -313,27 +314,98 @@ private fun SectionLabel(text: String) {
     val design = homeDesign()
     Text(
         text = text.uppercase(),
-        style = design.label.copy(fontSize = 9.5.sp, letterSpacing = 1.1.sp),
-        modifier = Modifier.padding(start = 2.dp, bottom = 2.dp),
+        style = design.body.copy(
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.1.sp,
+            color = PanelDim,
+        ),
+        modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 4.dp),
     )
 }
 
 @Composable
-private fun InfoRow(label: String, value: String, tone: Color) {
+private fun PinnedRow(guest: LiveGuest) {
     val design = homeDesign()
+    val running = guest.status == GuestStatus.running
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = design.body.copy(fontSize = 12.sp, color = design.inkMuted))
-        Spacer(Modifier.weight(1f))
         Text(
-            value,
-            style = design.body.copy(fontSize = 11.5.sp, color = tone),
+            guest.kind.shortLabel,
+            style = design.body.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium, color = PanelMuted),
+            modifier = Modifier.width(28.dp),
+        )
+        Text(
+            guest.name,
+            style = design.body.copy(fontSize = 12.5.sp, color = PanelText),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(6.dp))
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(99.dp))
+                .background(if (running) PanelGreenWash else PanelNeutralWash)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        ) {
+            Text(
+                if (running) "running" else "stopped",
+                style = design.body.copy(
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (running) PanelGreenInk else PanelMuted,
+                ),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "${guest.kind.shortLabel} ${guest.id}",
+            style = design.body.copy(fontSize = 11.sp, color = PanelDim),
         )
     }
+}
+
+@Composable
+private fun InfoRow(
+    label: String,
+    value: String,
+    tone: Color = PanelText,
+    dimLabel: Boolean = false,
+) {
+    val design = homeDesign()
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            style = design.body.copy(
+                fontSize = 12.5.sp,
+                color = if (dimLabel) PanelDim else PanelText,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (value.isNotEmpty()) {
+            Spacer(Modifier.width(8.dp))
+            Text(value, style = design.body.copy(fontSize = 11.sp, color = if (dimLabel) PanelDim else tone))
+        }
+    }
+}
+
+@Composable
+private fun Separator() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp, vertical = 6.dp)
+            .height(1.dp)
+            .background(PanelLine),
+    )
 }
 
 @Composable
@@ -344,11 +416,17 @@ private fun PanelButton(
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
+    val shape = RoundedCornerShape(8.dp)
+    val fill = if (primary) {
+        Modifier.background(Brush.linearGradient(listOf(ButtonTop, ButtonBottom)), shape)
+    } else {
+        Modifier.border(1.dp, PanelLine, shape)
+    }
     Box(
         modifier
-            .height(34.dp)
-            .clip(RoundedCornerShape(design.controlRadius))
-            .background(if (primary) design.signal else design.tile)
+            .height(30.dp)
+            .clip(shape)
+            .then(fill)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -357,7 +435,7 @@ private fun PanelButton(
             style = design.body.copy(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (primary) design.onSignal else design.ink,
+                color = if (primary) Color(0xFFFFF2EF) else PanelMuted,
             ),
         )
     }
