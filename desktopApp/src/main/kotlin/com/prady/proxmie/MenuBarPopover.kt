@@ -135,6 +135,7 @@ fun ApplicationScope.MenuBarPopover(
         }
         window.add(panel, BorderLayout.CENTER)
         window.isVisible = true
+        enableLayerTransparency(window)
 
         val watcher = thread(isDaemon = true, name = "proxmie-menu-bar-clicks") {
             try {
@@ -258,6 +259,26 @@ private object MacMouse {
 
         fun anyButtonDown(): Boolean =
             msgSend.invokeLong(arrayOf(eventClass, pressedMouseButtons)) != 0L
+    }
+}
+
+/**
+ * Skia draws its surface without alpha unless it is told the window is
+ * see-through, which is why the margins around the rounded panel painted
+ * black. Compose exposes no setting for this, but the component that owns the
+ * surface carries the flag, so it is switched on once the panel is realized.
+ */
+private fun enableLayerTransparency(component: java.awt.Component) {
+    val setter = component.javaClass.methods.firstOrNull { method ->
+        method.name == "setTransparency" &&
+            method.parameterTypes.contentEquals(arrayOf(java.lang.Boolean.TYPE))
+    }
+    if (setter != null) {
+        runCatching { setter.invoke(component, true) }
+        return
+    }
+    (component as? java.awt.Container)?.let { container ->
+        container.components.forEach { child -> enableLayerTransparency(child) }
     }
 }
 
