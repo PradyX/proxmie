@@ -53,6 +53,7 @@ private val PopoverHeight = 410.dp
  */
 @Composable
 fun ApplicationScope.MenuBarPopover(
+    anchorX: Int?,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onQuit: () -> Unit,
@@ -64,7 +65,7 @@ fun ApplicationScope.MenuBarPopover(
     val state = rememberWindowState(size = DpSize(PopoverWidth, PopoverHeight))
     // Screen bounds and insets are both in logical points here, so the panel is
     // placed in points; Compose would otherwise ask macOS for a default spot.
-    val origin = remember { menuBarOrigin(PopoverWidth.value) }
+    val origin = remember(anchorX) { menuBarOrigin(PopoverWidth.value, anchorX) }
 
     Window(
         onCloseRequest = onDismiss,
@@ -94,7 +95,7 @@ fun ApplicationScope.MenuBarPopover(
             onDispose { window.removeComponentListener(keep) }
         }
 
-        LaunchedEffect(Unit) {
+        LaunchedEffect(origin) {
             window.setLocation(origin.x, origin.y)
             var gainedFocus = false
             window.addWindowFocusListener(object : WindowAdapter() {
@@ -143,15 +144,21 @@ fun ApplicationScope.MenuBarPopover(
 }
 
 /**
- * Top-right of the active screen, just under the menu bar. AWT bounds are
- * already in logical points on macOS, which is what a Compose dp maps to here,
- * so the panel lands under the tray icons without a second coordinate space.
+ * Just under the menu bar, centred on the tray icon that was clicked. AWT
+ * bounds are already in logical points on macOS, which is what a Compose dp
+ * maps to here, so the panel lands under the icon without a second space.
  */
-private fun menuBarOrigin(widthDp: Float): Point {
+private fun menuBarOrigin(widthDp: Float, anchorX: Int?): Point {
     val screen = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice
     val bounds = screen.defaultConfiguration.bounds
     val insets = Toolkit.getDefaultToolkit().getScreenInsets(screen.defaultConfiguration)
-    val x = bounds.x + bounds.width - insets.right - widthDp.toInt() - 10
+    val width = widthDp.toInt()
+    val leftmost = bounds.x + insets.left + 8
+    val rightmost = bounds.x + bounds.width - insets.right - width - 8
+    // Centre the panel on the icon that was clicked, so it hangs off the menu
+    // bar exactly where the user clicked. Without a reported position (or if
+    // that would run off-screen) it falls back to the right end of the bar.
+    val x = anchorX?.let { (it - width / 2).coerceIn(leftmost, rightmost) } ?: rightmost
     val y = bounds.y + insets.top + 6
     return Point(x, y)
 }

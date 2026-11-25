@@ -61,16 +61,20 @@ fun main() {
         val state = rememberWindowState(size = DpSize(1280.dp, 800.dp))
         var mainWindow by remember { mutableStateOf<ComposeWindow?>(null) }
         var panelOpen by remember { mutableStateOf(false) }
+        var panelAnchorX by remember { mutableStateOf<Int?>(null) }
         var panelClosedAt by remember { mutableStateOf(0L) }
 
         // The menu bar item exists from launch, not only once a banner is
         // posted, so a click opens the panel even before the first alert.
         DisposableEffect(Unit) {
-            ProxmieMenuBarTray.onActivate = {
+            ProxmieMenuBarTray.onActivate = { anchorX ->
                 // A click that lands just after the panel closed is usually the
                 // click that closed it (focus loss); don't reopen on that gesture.
                 val now = System.currentTimeMillis()
-                if (!panelOpen && now - panelClosedAt > 250) panelOpen = true
+                if (!panelOpen && now - panelClosedAt > 250) {
+                    panelAnchorX = anchorX
+                    panelOpen = true
+                }
             }
             ProxmieMenuBarTray.ensure()
             onDispose { ProxmieMenuBarTray.onActivate = null }
@@ -88,6 +92,7 @@ fun main() {
 
         if (panelOpen) {
             MenuBarPopover(
+                anchorX = panelAnchorX,
                 onDismiss = {
                     panelOpen = false
                     panelClosedAt = System.currentTimeMillis()

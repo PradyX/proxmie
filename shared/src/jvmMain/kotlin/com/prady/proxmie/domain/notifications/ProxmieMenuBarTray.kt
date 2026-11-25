@@ -33,8 +33,12 @@ object ProxmieMenuBarTray {
     val supported: Boolean
         get() = mac && !GraphicsEnvironment.isHeadless() && SystemTray.isSupported()
 
-    /** Invoked on a primary click of the menu bar icon. */
-    var onActivate: (() -> Unit)? = null
+    /**
+     * Invoked on a primary click of the menu bar icon, with the click's screen
+     * x so the panel can open under the icon rather than at the screen edge.
+     * Null when the platform reports the click without a position.
+     */
+    var onActivate: ((anchorX: Int?) -> Unit)? = null
 
     private var host: TrayIcon? = null
 
@@ -51,11 +55,13 @@ object ProxmieMenuBarTray {
                 isImageAutoSize = true
                 // No popup menu: the panel is our window, and a menu would
                 // take the click for itself.
-                addActionListener { activate() }
+                addActionListener { activate(null) }
                 addMouseListener(object : MouseAdapter() {
                     override fun mouseReleased(event: MouseEvent) {
                         if (event.button == MouseEvent.BUTTON1 || event.button == MouseEvent.NOBUTTON) {
-                            activate()
+                            // Tray mouse coordinates are screen coordinates, so
+                            // the click is also the icon's position.
+                            activate(event.x.takeIf { it > 0 })
                         }
                     }
                 })
@@ -74,11 +80,11 @@ object ProxmieMenuBarTray {
      * never opened. Both routes land here, debounced so a build that reports
      * both does not open and immediately close the panel.
      */
-    private fun activate() {
+    private fun activate(anchorX: Int?) {
         val now = System.currentTimeMillis()
         if (now - lastActivateAt < 400L) return
         lastActivateAt = now
-        onActivate?.invoke()
+        onActivate?.invoke(anchorX)
     }
 
     /** Repaints the menu bar item after an appearance change. */
