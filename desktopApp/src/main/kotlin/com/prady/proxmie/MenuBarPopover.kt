@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -197,7 +198,11 @@ private fun PopoverContent(
         Box(
             Modifier
                 .width(PanelWidth + PanelMargin * 2)
-                // Drawn inside a window exactly this size, margins included.
+                // Measured against no height limit: the window is sized from the
+                // panel, so a taller panel (a new section, another service row)
+                // must be allowed to report its full height instead of being
+                // clipped to the window it is currently drawn in.
+                .wrapContentHeight(unbounded = true)
                 .onGloballyPositioned { coordinates -> onMeasured(coordinates.size.height) },
         ) {
             Box(

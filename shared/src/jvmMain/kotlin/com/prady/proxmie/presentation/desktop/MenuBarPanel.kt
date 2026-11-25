@@ -30,7 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +42,8 @@ import com.prady.proxmie.data.companion.GuestPinStore
 import com.prady.proxmie.data.connections.LiveConnectionController
 import com.prady.proxmie.data.inventory.InventoryReadCoordinator
 import com.prady.proxmie.data.notifications.AlertMonitor
+import com.prady.proxmie.data.services.ServiceIconLibrary
+import com.prady.proxmie.data.services.ServiceLinkStore
 import com.prady.proxmie.domain.appearance.isDark
 import com.prady.proxmie.domain.companion.resolvePins
 import com.prady.proxmie.domain.companion.shortLabel
@@ -48,6 +52,8 @@ import com.prady.proxmie.domain.connections.LivePhase
 import com.prady.proxmie.domain.inventory.GuestStatus
 import com.prady.proxmie.domain.inventory.LiveGuest
 import com.prady.proxmie.domain.inventory.NodeStatus
+import com.prady.proxmie.domain.services.ServiceLink
+import com.prady.proxmie.presentation.components.ServiceIconBadge
 import com.prady.proxmie.presentation.theme.drawProxmieAppIcon
 import com.prady.proxmie.presentation.theme.homeDesign
 import kotlinx.coroutines.delay
@@ -110,6 +116,24 @@ fun MenuBarPanel(
         }
     }
 
+    // The same saved links the Services screen manages, reloaded whenever they
+    // are edited, with the artwork already downloaded for them.
+    val linkStore = koinInject<ServiceLinkStore>()
+    val iconLibrary = koinInject<ServiceIconLibrary>()
+    val iconState by iconLibrary.state.collectAsState()
+    LaunchedEffect(Unit) { iconLibrary.ensureLoaded() }
+    val linksRevision by linkStore.revision.collectAsState()
+    var services by remember { mutableStateOf(emptyList<ServiceLink>()) }
+    LaunchedEffect(connectionId, linksRevision) {
+        services = connectionId?.let { linkStore.load(it) } ?: emptyList()
+    }
+    val serviceIcons = remember(services, iconState.icons) {
+        services.mapNotNull { link ->
+            iconState.bytesFor(link.icon, link.iconVariant)?.let { link.id to it }
+        }.toMap()
+    }
+    val uriHandler = LocalUriHandler.current
+
     // Only the clock moves while the panel is open, so "2 min ago" stays true.
     var now by remember { mutableStateOf(nowInstant()) }
     LaunchedEffect(Unit) {
@@ -148,6 +172,35 @@ fun MenuBarPanel(
             nodes = inventoryNow?.nodes?.size,
         )
         Spacer(Modifier.height(10.dp))
+        SectionLabel("Services")
+        val shownServices = services.take(8)
+        if (shownServices.isEmpty()) {
+            Text(
+                text = "Add services on Home to see them here.",
+                style = design.body.copy(fontSize = 12.sp, color = PanelDim),
+                modifier = Modifier.padding(start = 2.dp, top = 6.dp, bottom = 6.dp),
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                shownServices.chunked(4).forEach { rowLinks ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        rowLinks.forEach { link ->
+                            ServiceTile(
+                                link = link,
+                                bytes = serviceIcons[link.id],
+                                modifier = Modifier.weight(1f),
+                                onClick = { runCatching { uriHandler.openUri(link.url) } },
+                            )
+                        }
+                        repeat(4 - rowLinks.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         SectionLabel("Pinned")
         if (pinned.isEmpty()) {
             Text(
@@ -325,6 +378,40 @@ private fun SectionLabel(text: String) {
         ),
         modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 4.dp),
     )
+}
+
+/** One saved service: its artwork and name, the whole tile opens the link. */
+@Composable
+private fun ServiceTile(
+    link: ServiceLink,
+    bytes: ByteArray?,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val design = homeDesign()
+    Column(
+        modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ServiceIconBadge(
+            bytes = bytes,
+            label = link.label,
+            variant = link.iconVariant,
+            size = 34.dp,
+        )
+        Spacer(Modifier.height(5.dp))
+        Text(
+            link.label,
+            style = design.body.copy(fontSize = 10.5.sp, color = PanelMuted),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 @Composable
