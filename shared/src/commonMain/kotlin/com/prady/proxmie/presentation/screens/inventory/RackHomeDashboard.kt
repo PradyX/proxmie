@@ -112,7 +112,6 @@ fun RackHomeDashboard(
                             GuestRack(
                                 guests = model.guests,
                                 onGuestClick = onGuestClick,
-                                maxRows = 16,
                                 onAllGuests = { onOpenBriefTarget(BriefTarget.guests) },
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -261,13 +260,14 @@ private fun RackMain(
 private fun GuestRack(
     guests: List<LiveGuest>,
     onGuestClick: (LiveGuest) -> Unit,
-    maxRows: Int,
     onAllGuests: () -> Unit,
+    maxRows: Int? = null,
     modifier: Modifier = Modifier,
 ) {
     val design = homeDesign()
-    val shown = guests.take(maxRows)
-    val hidden = guests.size - shown.size
+    // The guest column has room for every row on tab-sized windows; only the
+    // compact stack shortens the list.
+    val shown = if (maxRows == null) guests else guests.take(maxRows)
     HomePanelFrame(
         title = "Guests",
         meta = "${guests.size} units",
@@ -343,7 +343,7 @@ private fun GuestRack(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                if (hidden > 0) "ALL ${guests.size} GUESTS" else "ALL GUESTS",
+                if (guests.isEmpty()) "ALL GUESTS" else "ALL ${guests.size} GUESTS",
                 style = design.label.copy(fontSize = 9.sp, color = design.signal),
                 maxLines = 1,
                 modifier = Modifier
