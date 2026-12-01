@@ -42,7 +42,7 @@ class TerminalScreen(
         val rendered = screen.map { line ->
             var end = line.size
             while (end > 0 && line[end - 1] == ' ') end--
-            String(line, 0, end)
+            line.concatToString(0, end)
         }
         var last = rendered.size
         while (last > 0 && rendered[last - 1].isEmpty()) last--
@@ -322,12 +322,22 @@ class TerminalScreen(
             }
             'P' -> {
                 val amount = param(0).coerceAtMost(columns - column)
-                System.arraycopy(screen[row], column + amount, screen[row], column, columns - column - amount)
+                screen[row].copyInto(
+                    destination = screen[row],
+                    destinationOffset = column,
+                    startIndex = column + amount,
+                    endIndex = columns,
+                )
                 for (index in columns - amount until columns) screen[row][index] = ' '
             }
             '@' -> {
                 val amount = param(0).coerceAtMost(columns - column)
-                System.arraycopy(screen[row], column, screen[row], column + amount, columns - column - amount)
+                screen[row].copyInto(
+                    destination = screen[row],
+                    destinationOffset = column + amount,
+                    startIndex = column,
+                    endIndex = columns - amount,
+                )
                 for (index in column until column + amount) screen[row][index] = ' '
             }
             'X' -> {
