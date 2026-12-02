@@ -764,10 +764,25 @@ private fun CredentialStep(
     var helpOpen by remember { mutableStateOf(false) }
     val password = state.method == AuthenticationMethod.password
 
+    // The recommendation labels the choice instead of living inside it: inside
+    // the segment it made that cell taller than its neighbour and read as part
+    // of the button.
+    Row(
+        Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SectionLabel("SIGN-IN METHOD")
+        Text(
+            "RECOMMENDED · API TOKEN",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            letterSpacing = 0.6.sp,
+        )
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SegmentedChoice(
             title = "API token",
-            badge = "RECOMMENDED",
             selected = !password,
             onClick = { onMethodChange(AuthenticationMethod.apiToken) },
             modifier = Modifier.weight(1f),
@@ -863,14 +878,13 @@ private fun CredentialStep(
     }
 }
 
-/** One cell of the two-way sign-in choice, with an optional recommendation. */
+/** One cell of the two-way sign-in choice. */
 @Composable
 private fun SegmentedChoice(
     title: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    badge: String? = null,
 ) {
     Column(
         modifier
@@ -907,17 +921,6 @@ private fun SegmentedChoice(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (badge != null) {
-            Text(
-                badge,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        }
     }
 }
 
