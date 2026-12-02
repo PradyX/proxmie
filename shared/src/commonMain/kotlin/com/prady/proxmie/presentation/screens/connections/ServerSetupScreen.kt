@@ -87,7 +87,6 @@ import com.prady.proxmie.domain.connections.SecondFactorPrompt
 import com.prady.proxmie.presentation.adaptive.FormFactorPreviews
 import com.prady.proxmie.presentation.components.CompanionPanel
 import com.prady.proxmie.presentation.components.DetailLine
-import com.prady.proxmie.presentation.components.MessagePanel
 import com.prady.proxmie.presentation.components.PrimaryButton
 import com.prady.proxmie.presentation.theme.BrandColors
 import com.prady.proxmie.presentation.theme.ControlShape
@@ -323,6 +322,21 @@ private fun SetupForm(
     modifier: Modifier,
     wide: Boolean,
 ) {
+    // A failure belongs in front of you, not at the bottom of a scrolling body
+    // that can sit below the fold. Dismissing hides this attempt's message; the
+    // next attempt re-arms it so a repeated failure still reports itself.
+    var dismissedProblem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.busy) {
+        if (state.busy) dismissedProblem = null
+    }
+    val problem = state.formError ?: if (
+        state.certificate == null &&
+        (state.step == FINAL_SETUP_STEP || state.editing)
+    ) {
+        state.failure?.message
+    } else {
+        null
+    }
     // Setup is a root route, so it pads for the system bars itself: the wordmark
     // used to sit under the status bar here. The IME rides with the action bar,
     // which keeps the field being typed into above the keyboard.
@@ -385,18 +399,6 @@ private fun SetupForm(
             }
 
             Spacer(Modifier.height(28.dp))
-            val problem = state.formError ?: if (
-                state.certificate == null &&
-                (state.step == FINAL_SETUP_STEP || state.editing)
-            ) {
-                state.failure?.message
-            } else {
-                null
-            }
-            if (problem != null) {
-                MessagePanel("Let’s check this connection", problem)
-                Spacer(Modifier.height(18.dp))
-            }
             if (state.editing && state.failure != null && state.step == 0) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
@@ -444,6 +446,39 @@ private fun SetupForm(
             onDismiss = onDismissCertificate,
         )
     }
+    if (problem != null && problem != dismissedProblem) {
+        ConnectionProblemDialog(
+            problem = problem,
+            onDismiss = { dismissedProblem = problem },
+        )
+    }
+}
+
+/**
+ * Reports the answer to "Verify & save" as a dialog. As a panel it landed at
+ * the end of the form, under the pinned action bar's shadow of content, where
+ * a failed connection read as part of the layout instead of a result.
+ */
+@Composable
+private fun ConnectionProblemDialog(problem: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        // White, like the form's cards: the stock tonal surface reads as a
+        // system dialog dropped on top of the flow.
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        icon = {
+            Glyph(
+                SetupGlyph.Alert,
+                glyphSize = 28.dp,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        },
+        title = { Text("Let’s check this connection") },
+        text = { Text(problem, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            Button(onClick = onDismiss, shape = ControlShape) { Text("Got it") }
+        },
+    )
 }
 
 /** The fixed header: where you are, how far is left, and a way back out. */
@@ -1016,7 +1051,7 @@ private fun NextStepRow(kind: SetupGlyph, text: String) {
     }
 }
 
-private enum class SetupGlyph { Close, Back, Chevron, Check, Plus, Globe, Lock }
+private enum class SetupGlyph { Close, Back, Chevron, Check, Plus, Globe, Alert, Lock }
 
 /** The flow's line glyphs, drawn from primitives like the rest of the UI. */
 @Composable
@@ -1055,6 +1090,11 @@ private fun Glyph(kind: SetupGlyph, glyphSize: Dp, tint: Color) {
             SetupGlyph.Plus -> {
                 line(0.5f, 0.2f, 0.5f, 0.8f)
                 line(0.2f, 0.5f, 0.8f, 0.5f)
+            }
+            SetupGlyph.Alert -> {
+                drawCircle(tint, radius = w * 0.36f, center = Offset(w / 2, h / 2), style = stroke)
+                line(0.5f, 0.28f, 0.5f, 0.56f)
+                line(0.5f, 0.7f, 0.5f, 0.705f)
             }
             SetupGlyph.Globe -> {
                 drawCircle(tint, radius = w * 0.36f, center = Offset(w / 2, h / 2), style = stroke)
