@@ -27,6 +27,9 @@ sealed interface NavigationEvent {
     /** Splash decided where the app starts. */
     data class Session(val hasSession: Boolean) : NavigationEvent
 
+    /** A connection was verified; enter the signed-in shell and finish setup. */
+    data object EnterSession : NavigationEvent
+
     /** A connection was verified, or the user asked to set up a new one. */
     data object OpenConnections : NavigationEvent
 

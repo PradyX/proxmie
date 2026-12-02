@@ -8,7 +8,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -97,10 +96,12 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             when (event) {
                 is NavigationEvent.Session -> {
                     entryResolved = true
-                    navController.navigate(
-                        if (event.hasSession) Rack else ServerSetup,
-                    ) {
-                        popUpTo<Splash> { inclusive = true }
+                    if (event.hasSession) {
+                        navController.enterSession()
+                    } else {
+                        navController.navigate(ServerSetup) {
+                            popUpTo<Splash> { inclusive = true }
+                        }
                     }
                 }
 
@@ -115,6 +116,8 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                         }
                     }
                 }
+
+                NavigationEvent.EnterSession -> navController.enterSession()
 
                 NavigationEvent.OpenHome -> navController.switchSection(Rack)
                 NavigationEvent.OpenNotifications -> navController.navigate(Notifications) {
@@ -244,7 +247,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             }
             composable<ServerSetup> {
                 ServerSetupScreen(
-                    onConnected = { navigation.send(NavigationEvent.OpenHome) },
+                    onConnected = { navigation.send(NavigationEvent.EnterSession) },
                     onCancel = { navController.popBackStack() },
                 )
             }
@@ -447,14 +450,30 @@ fun AppNavHost(modifier: Modifier = Modifier) {
 }
 
 /**
+ * Enter the signed-in shell and finish the entry flow. Setup and splash are
+ * popped wherever they sit, and Home is pushed with everything above it
+ * cleared: the shell becomes the only history, so back from Home leaves the app
+ * instead of reopening the setup page that just succeeded.
+ */
+private fun androidx.navigation.NavHostController.enterSession() {
+    popBackStack(ServerSetup, inclusive = true)
+    popBackStack(Splash, inclusive = true)
+    navigate(Rack) {
+        popUpTo<Rack> { inclusive = true }
+        launchSingleTop = true
+    }
+}
+
+/**
  * Section switch: one entry per section on the back stack, previous section state
- * restored. Keeps rail taps from stacking duplicates.
+ * restored. Home is the session's root, so a section tap replaces whatever sat
+ * above it and back from any section returns Home.
  */
 private fun androidx.navigation.NavHostController.switchSection(
     route: Any,
 ) {
     navigate(route) {
-        popUpTo(graph.findStartDestination().id) { saveState = true }
+        popUpTo<Rack> { saveState = true }
         launchSingleTop = true
         restoreState = true
     }
