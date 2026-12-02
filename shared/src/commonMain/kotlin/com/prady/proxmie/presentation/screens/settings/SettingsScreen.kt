@@ -454,25 +454,15 @@ private fun SettingsAppearancePanel(
     onGlass: (Float) -> Unit,
 ) {
     CompanionPanel(title = "Appearance") {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val twoColumns = maxWidth >= 560.dp && LocalDensity.current.fontScale <= 1.3f
-            if (twoColumns) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(28.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        ThemeModeGroup(state = state, onMode = onMode)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        SurfaceStyleGroup(state = state, onSurface = onSurface, alignEnd = true)
-                    }
-                }
-            } else {
-                ThemeModeGroup(state = state, onMode = onMode)
-                SettingsDivider()
-                SurfaceStyleGroup(state = state, onSurface = onSurface, alignEnd = false)
-            }
+        // Both groups sit next to each other only when their own chip rows fit on
+        // one line; otherwise the flow wraps them, so a phone never gets squeezed.
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            ThemeModeGroup(state = state, onMode = onMode)
+            SurfaceStyleGroup(state = state, onSurface = onSurface)
         }
 
         SettingsDivider()
@@ -561,20 +551,12 @@ private fun ThemeModeGroup(
 private fun SurfaceStyleGroup(
     state: AppearancePreferences,
     onSurface: (SurfaceStyle) -> Unit,
-    alignEnd: Boolean,
 ) {
-    Column(
-        Modifier.fillMaxWidth(),
-        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
-    ) {
+    Column {
         Text("Surface style", style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(12.dp))
         FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(
-                8.dp,
-                if (alignEnd) Alignment.End else Alignment.Start,
-            ),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SurfaceStyle.entries.forEach { surface ->
@@ -728,34 +710,33 @@ private fun AccentPaletteGrid(
     onSelected: (Accent) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val tileWidth = maxWidth.coerceIn(144.dp, 160.dp)
+        // Tiles take their share of the panel so both columns stay inside it on a
+        // phone; two columns are dropped only when a tile would be too narrow.
+        val gap = 8.dp
+        val columns = if (maxWidth >= 280.dp) 2 else 1
+        val tileWidth = ((maxWidth - gap * (columns - 1)) / columns).coerceAtMost(200.dp)
         val listState = rememberLazyListState()
-        LaunchedEffect(selected, tileWidth) {
-            listState.scrollToItem(selected.ordinal / 2)
+        LaunchedEffect(selected, tileWidth, columns) {
+            listState.scrollToItem(selected.ordinal / columns)
         }
         LazyRow(
             state = listState,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
-            items((Accent.entries.size + 1) / 2, key = { it }) { column ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val first = column * 2
-                    AccentTile(
-                        accent = Accent.entries[first],
-                        width = tileWidth,
-                        selected = selected == Accent.entries[first],
-                        contrast = contrast,
-                        onSelected = onSelected,
-                    )
-                    if (first + 1 < Accent.entries.size) {
-                        val second = Accent.entries[first + 1]
-                        AccentTile(
-                            accent = second,
-                            width = tileWidth,
-                            selected = selected == second,
-                            contrast = contrast,
-                            onSelected = onSelected,
-                        )
+            items((Accent.entries.size + columns - 1) / columns, key = { it }) { column ->
+                Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                    repeat(columns) { slot ->
+                        val index = column * columns + slot
+                        if (index < Accent.entries.size) {
+                            val accent = Accent.entries[index]
+                            AccentTile(
+                                accent = accent,
+                                width = tileWidth,
+                                selected = selected == accent,
+                                contrast = contrast,
+                                onSelected = onSelected,
+                            )
+                        }
                     }
                 }
             }
