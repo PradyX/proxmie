@@ -563,7 +563,7 @@ private fun SetupActionBar(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        "Stored on this device · no hosted account",
+                        "Stored on this device",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
