@@ -2,6 +2,24 @@ package com.prady.proxmie.presentation.screens.connections
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import com.prady.proxmie.domain.companion.ServerAddress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -113,6 +131,7 @@ fun ServerSetupScreen(
         onBack = viewModel::back,
         onCancel = viewModel::cancel,
         onEditAddresses = viewModel::editAddresses,
+        onEditCredentials = viewModel::editCredentials,
         onConnect = viewModel::connect,
         onRetrySaved = viewModel::retrySaved,
         onReviewCertificate = viewModel::reviewCertificate,
@@ -145,6 +164,7 @@ fun ServerSetupContent(
     onBack: () -> Unit,
     onCancel: () -> Unit,
     onEditAddresses: () -> Unit,
+    onEditCredentials: () -> Unit = onEditAddresses,
     onConnect: () -> Unit,
     onRetrySaved: () -> Unit = {},
     onReviewCertificate: () -> Unit = {},
@@ -174,6 +194,7 @@ fun ServerSetupContent(
                 onBack = onBack,
                 onCancel = onCancel,
                 onEditAddresses = onEditAddresses,
+                onEditCredentials = onEditCredentials,
                 onConnect = onConnect,
                 onRetrySaved = onRetrySaved,
                 onReviewCertificate = onReviewCertificate,
@@ -292,6 +313,7 @@ private fun SetupForm(
     onBack: () -> Unit,
     onCancel: () -> Unit,
     onEditAddresses: () -> Unit,
+    onEditCredentials: () -> Unit = onEditAddresses,
     onConnect: () -> Unit,
     onRetrySaved: () -> Unit,
     onReviewCertificate: () -> Unit,
@@ -301,37 +323,39 @@ private fun SetupForm(
     modifier: Modifier,
     wide: Boolean,
 ) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier
-                // Flutter pads the 480dp form by 48dp on each side; the cap
-                // applies to the content, not to the padding.
-                .widthIn(max = 576.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(if (wide) 48.dp else 24.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Flutter draws the 120dp wordmark here; the SVG ratio makes
-                // 25.5dp the matching height.
-                ProxmieWordmark(height = 25.5.dp)
-                Spacer(Modifier.weight(1f))
-                ConnectionStatus(state)
-            }
-            Spacer(Modifier.height(40.dp))
-            Text(
-                "YOUR HOME LAB, A LITTLE CLOSER",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 1.1.sp,
-            )
-            Spacer(Modifier.height(14.dp))
+    // Setup is a root route, so it pads for the system bars itself: the wordmark
+    // used to sit under the status bar here. The IME rides with the action bar,
+    // which keeps the field being typed into above the keyboard.
+    val insetSides = WindowInsetsSides.Top + WindowInsetsSides.Bottom +
+        if (wide) WindowInsetsSides.End else WindowInsetsSides.Horizontal
+    Column(
+        modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(insetSides))
+            .imePadding(),
+    ) {
+        SetupTopBar(
+            step = state.step,
+            busy = state.busy,
+            onBack = onBack,
+            onClose = onCancel,
+        )
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = if (wide) 48.dp else 24.dp)
+                    .padding(top = 8.dp, bottom = 24.dp),
+            ) {
+            Spacer(Modifier.height(8.dp))
             Text(
                 when (state.step) {
-                    0 -> if (state.editing) "Let’s update your server." else "Let’s add your server."
-                    1 -> "A second way home?"
-                    2 -> "Your own key home."
-                    else -> "Looking good. Take a look."
+                    0 -> "Where is your Proxmox server?"
+                    1 -> "Add a second way home"
+                    2 -> "Your own key home"
+                    else -> "Ready to verify"
                 },
                 style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold,
@@ -340,10 +364,10 @@ private fun SetupForm(
             Spacer(Modifier.height(12.dp))
             Text(
                 when (state.step) {
-                    0 -> "I’ll help you stay close to your home lab. Where can I find your Proxmox server?"
-                    1 -> "Let’s choose how you reach this server. You can change my address hint."
-                    2 -> "Choose how to sign in. An API token is recommended for dedicated, scoped access."
-                    else -> "I’ll verify your server, read its version and check your permissions."
+                    0 -> "The address you use for the Proxmox web UI. I’ll add https:// if you leave it off."
+                    1 -> "Optional. A local address reaches the same server when your main route is down."
+                    2 -> "A scoped API token is safer than your Proxmox password. Create one under Datacenter → Permissions → API Tokens."
+                    else -> "Nothing is saved until your server answers and read-only access is confirmed."
                 },
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -352,12 +376,12 @@ private fun SetupForm(
 
             when (state.step) {
                 0 -> AddressStep(state, onNameChange, onAddressChange)
-                1 -> BackupStep(state, onBackupChange, onAddBackupChange, onKindChange, onNext)
+                1 -> BackupStep(state, onBackupChange, onAddBackupChange, onKindChange)
                 2 -> CredentialStep(
                     state, onMethodChange, onTokenIdChange, onUsernameChange,
                     onSecretChange, onRealmChange, onCustomRealmChange,
                 )
-                else -> ReviewStep(state, onEditAddresses)
+                else -> ReviewStep(state, onEditAddresses, onEditCredentials)
             }
 
             Spacer(Modifier.height(28.dp))
@@ -401,24 +425,16 @@ private fun SetupForm(
                 Spacer(Modifier.height(18.dp))
             }
 
-            SetupActions(
-                step = state.step,
-                busy = state.busy,
-                waitingForSecondFactor = state.secondFactor != null,
-                onBack = onBack,
-                onCancel = onCancel,
-                onNext = onNext,
-                onConnect = onConnect,
-            )
-            Spacer(Modifier.height(18.dp))
-            Text(
-                "Your credentials stay in this device’s secure storage.\nNo hosted account is needed.",
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            }
         }
+        SetupActionBar(
+            step = state.step,
+            busy = state.busy,
+            waitingForSecondFactor = state.secondFactor != null,
+            onBack = onBack,
+            onNext = onNext,
+            onConnect = onConnect,
+        )
     }
     state.certificate?.let { certificate ->
         CertificateReviewDialog(
@@ -430,71 +446,143 @@ private fun SetupForm(
     }
 }
 
+/** The fixed header: where you are, how far is left, and a way back out. */
 @Composable
-private fun SetupActions(
+private fun SetupTopBar(
+    step: Int,
+    busy: Boolean,
+    onBack: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 24.dp, top = 4.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = if (step > 0) onBack else onClose,
+                enabled = !busy,
+                modifier = Modifier.size(44.dp),
+            ) {
+                Glyph(
+                    kind = if (step > 0) SetupGlyph.Back else SetupGlyph.Close,
+                    glyphSize = 20.dp,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Text(
+                "Add server",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                "STEP ${step + 1} OF ${FINAL_SETUP_STEP + 1}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            repeat(FINAL_SETUP_STEP + 1) { index ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .background(
+                            if (index <= step) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
+                            CircleShape,
+                        ),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The pinned action bar. Keeping the primary action in one place means the
+ * button does not move between steps as the form above it grows or shrinks.
+ */
+@Composable
+private fun SetupActionBar(
     step: Int,
     busy: Boolean,
     waitingForSecondFactor: Boolean,
     onBack: () -> Unit,
-    onCancel: () -> Unit,
     onNext: () -> Unit,
     onConnect: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        PrimaryButton(
-            text = when {
-                busy && waitingForSecondFactor -> "Waiting for verification…"
-                busy -> "Checking your server…"
-                step == FINAL_SETUP_STEP -> "Connect and save"
-                else -> "Continue"
-            },
-            onClick = if (step == FINAL_SETUP_STEP) onConnect else onNext,
-            loading = busy,
-            leadingArrow = !busy,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(10.dp))
-        TextButton(
-            onClick = if (step > 0) onBack else onCancel,
-            enabled = !busy,
-        ) { Text(if (step > 0) "Back" else "Cancel") }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+    ) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PrimaryButton(
+                    text = when {
+                        busy && waitingForSecondFactor -> "Waiting for verification…"
+                        busy -> "Checking your server…"
+                        step == FINAL_SETUP_STEP -> "Verify & save"
+                        else -> "Continue"
+                    },
+                    onClick = if (step == FINAL_SETUP_STEP) onConnect else onNext,
+                    loading = busy,
+                    leadingArrow = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                when (step) {
+                    1 -> TextButton(onClick = onNext, enabled = !busy) {
+                        Text("Skip · add it later")
+                    }
+                    FINAL_SETUP_STEP -> TextButton(onClick = onBack, enabled = !busy) {
+                        Text("Back")
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Glyph(
+                        SetupGlyph.Lock,
+                        glyphSize = 12.dp,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "Stored on this device · no hosted account",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }
 
 /** Flutter's `ConnectionStatusButton`, reduced to its label and status dot. */
-@Composable
-private fun ConnectionStatus(state: ConnectionsUiState) {
-    val connected = state.connected && state.failure == null
-    val dot = when {
-        connected -> MaterialTheme.colorScheme.primary
-        state.busy -> MaterialTheme.colorScheme.tertiary
-        else -> MaterialTheme.colorScheme.outline
-    }
-    val label = when {
-        state.failure != null -> "Offline"
-        connected -> "Online"
-        state.busy -> "Connecting…"
-        else -> "Not connected"
-    }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(Modifier.size(8.dp).background(dot, CircleShape))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-        )
-    }
-}
-
 @Composable
 private fun AddressStep(
     state: ConnectionsUiState,
     onNameChange: (String) -> Unit,
     onAddressChange: (String) -> Unit,
 ) {
+    val resolved = remember(state.address) {
+        runCatching { ServerAddress.parse(state.address) }.getOrNull()
+    }
     SetupField(
         value = state.address,
         onValueChange = onAddressChange,
@@ -503,11 +591,28 @@ private fun AddressStep(
         helper = "Include a port if your server uses one.\nWithout a scheme, I’ll use https://.",
         keyboardType = KeyboardType.Uri,
     )
-    Spacer(Modifier.height(22.dp))
+    if (resolved != null) {
+        Spacer(Modifier.height(10.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Glyph(SetupGlyph.Check, glyphSize = 14.dp, tint = MaterialTheme.colorScheme.primary)
+            Text(
+                resolved.url,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+    Spacer(Modifier.height(20.dp))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Spacer(Modifier.height(16.dp))
     SetupField(
         value = state.name,
         onValueChange = onNameChange,
-        label = "Server nickname",
+        label = "Name this lab",
         hint = "Home lab",
     )
 }
@@ -518,68 +623,96 @@ private fun BackupStep(
     onBackupChange: (String) -> Unit,
     onAddBackupChange: (Boolean) -> Unit,
     onKindChange: (AddressKind) -> Unit,
-    onNext: () -> Unit,
 ) {
-    CompanionPanel {
-        Text("Primary address")
-        Spacer(Modifier.height(8.dp))
-        SelectionContainer {
-            Text(state.normalizedAddress ?: state.address)
+    SetupCard {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Glyph(SetupGlyph.Globe, glyphSize = 18.dp, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                SectionLabel("PRIMARY ROUTE")
+                SelectionContainer {
+                    Text(
+                        state.normalizedAddress ?: state.address,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+                Text(
+                    "${state.name.trim().ifEmpty { "Home lab" }} · ${state.kind.label}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        Spacer(Modifier.height(18.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (state.addBackup) {
+            SetupField(
+                value = state.backup,
+                onValueChange = onBackupChange,
+                label = "Local backup address",
+                hint = "https://192.168.1.10:8006",
+                helper = "Use the address of the same Proxmox server.",
+                keyboardType = KeyboardType.Uri,
+            )
+            TextButton(
+                onClick = {
+                    onAddBackupChange(false)
+                    onBackupChange("")
+                },
+                contentPadding = PaddingValues(0.dp),
+            ) { Text("Remove backup address") }
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Glyph(SetupGlyph.Plus, glyphSize = 18.dp, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    SectionLabel("LOCAL BACKUP")
+                    Text(
+                        "Not set yet",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(
+                        onClick = { onAddBackupChange(true) },
+                        contentPadding = PaddingValues(0.dp),
+                    ) { Text("Add local address") }
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         PickerField(
             label = "Address type",
             value = state.kind.label,
             options = AddressKind.entries.map { it.name to it.label },
             onSelect = { onKindChange(AddressKind.valueOf(it)) },
         )
-        Spacer(Modifier.height(12.dp))
         Text(
             "This is an address hint, not a reachability check.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    Spacer(Modifier.height(20.dp))
-    Text(
-        if (state.kind == AddressKind.tailscale) {
-            "This looks like a Tailscale address."
-        } else {
-            "Want an optional backup address?"
-        },
-        style = MaterialTheme.typography.titleMedium,
-    )
-    Spacer(Modifier.height(8.dp))
-    Text(
-        "Add a local address for this same server. It can help if the primary route is " +
-            "unavailable and you’re on your local network.",
-    )
-    Spacer(Modifier.height(16.dp))
-    if (!state.addBackup) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(
-                onClick = { onAddBackupChange(true) },
-                shape = ControlShape,
-                modifier = Modifier.heightIn(min = 52.dp),
-            ) { Text("Add local address") }
-            TextButton(onClick = onNext) { Text("Skip for now") }
-        }
-    } else {
-        SetupField(
-            value = state.backup,
-            onValueChange = onBackupChange,
-            label = "Local backup address",
-            hint = "https://192.168.1.10:8006",
-            helper = "Use the address of the same Proxmox server.",
-            keyboardType = KeyboardType.Uri,
-        )
-        Spacer(Modifier.height(10.dp))
-        TextButton(
-            onClick = {
-                onAddBackupChange(false)
-                onBackupChange("")
+    Spacer(Modifier.height(14.dp))
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Glyph(SetupGlyph.Lock, glyphSize = 14.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            if (state.kind == AddressKind.tailscale) {
+                "Tailscale keeps one address on every network."
+            } else {
+                "Only tried when the primary fails. It never leaves this device."
             },
-        ) { Text("Remove backup address") }
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -596,101 +729,96 @@ private fun CredentialStep(
     var helpOpen by remember { mutableStateOf(false) }
     val password = state.method == AuthenticationMethod.password
 
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("Sign-in method", style = MaterialTheme.typography.titleSmall)
-        Spacer(Modifier.weight(1f))
-        TextButton(
-            onClick = { helpOpen = true },
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
-        ) { Text("Connection help") }
-    }
-    Spacer(Modifier.height(8.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        MethodChoice(
-            text = "API token · Recommended",
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SegmentedChoice(
+            title = "API token",
+            badge = "RECOMMENDED",
             selected = !password,
             onClick = { onMethodChange(AuthenticationMethod.apiToken) },
             modifier = Modifier.weight(1f),
         )
-        MethodChoice(
-            text = "Username & password",
+        SegmentedChoice(
+            title = "User & password",
             selected = password,
             onClick = { onMethodChange(AuthenticationMethod.password) },
             modifier = Modifier.weight(1f),
         )
     }
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(16.dp))
 
-    if (password) {
-        SetupField(
-            value = state.username,
-            onValueChange = onUsernameChange,
-            label = "Username",
-            hint = "example",
-            helper = "Enter your username; choose its authentication realm below.",
-        )
-        Spacer(Modifier.height(20.dp))
-        PickerField(
-            label = "Realm",
-            value = when (state.realm) {
-                "pam" -> "Linux PAM"
-                "pve" -> "Proxmox VE"
-                else -> "Custom realm"
-            },
-            options = listOf(
-                "pam" to "Linux PAM",
-                "pve" to "Proxmox VE",
-                "custom" to "Custom realm",
-            ),
-            onSelect = onRealmChange,
-        )
-        if (state.realm == "custom") {
-            Spacer(Modifier.height(20.dp))
+    SetupCard {
+        if (password) {
             SetupField(
-                value = state.customRealm,
-                onValueChange = onCustomRealmChange,
-                label = "Realm ID",
+                value = state.username,
+                onValueChange = onUsernameChange,
+                label = "Username",
                 hint = "example",
-                helper = "Use a password realm configured on your server. " +
-                    "Browser SSO is not supported.",
+                helper = "Enter your username; choose its authentication realm below.",
+            )
+            PickerField(
+                label = "Realm",
+                value = when (state.realm) {
+                    "pam" -> "Linux PAM"
+                    "pve" -> "Proxmox VE"
+                    else -> "Custom realm"
+                },
+                options = listOf(
+                    "pam" to "Linux PAM",
+                    "pve" to "Proxmox VE",
+                    "custom" to "Custom realm",
+                ),
+                onSelect = onRealmChange,
+            )
+            if (state.realm == "custom") {
+                SetupField(
+                    value = state.customRealm,
+                    onValueChange = onCustomRealmChange,
+                    label = "Realm ID",
+                    hint = "example",
+                    helper = "Use a password realm configured on your server. " +
+                        "Browser SSO is not supported.",
+                )
+            }
+        } else {
+            SetupField(
+                value = state.tokenId,
+                onValueChange = onTokenIdChange,
+                label = "API token ID",
+                hint = "example@pam!token-name",
+                helper = "Include the user, realm and token name.",
             )
         }
-    } else {
         SetupField(
-            value = state.tokenId,
-            onValueChange = onTokenIdChange,
-            label = "API token ID",
-            hint = "example@pam!token-name",
-            helper = "Include the user, realm and token name.",
+            value = state.secret,
+            onValueChange = onSecretChange,
+            label = if (password) "Password" else "Token secret",
+            helper = when {
+                state.canRetainCredential -> "Leave blank to retain the saved credentials."
+                password -> "Stored securely on this device for reconnecting."
+                else -> "Shown once when you create the token in Proxmox."
+            },
+            secret = true,
+            keyboardType = KeyboardType.Password,
         )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Glyph(SetupGlyph.Check, glyphSize = 14.dp, tint = MaterialTheme.colorScheme.primary)
+            Text(
+                if (password) {
+                    "Dedicated user · PVEAuditor read-only"
+                } else {
+                    "PVEAuditor · read-only · privilege separation on"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(onClick = { helpOpen = true }, contentPadding = PaddingValues(0.dp)) {
+            Text("How to create this token")
+        }
     }
-    Spacer(Modifier.height(20.dp))
-    SetupField(
-        value = state.secret,
-        onValueChange = onSecretChange,
-        label = if (password) "Password" else "Token secret",
-        helper = when {
-            state.canRetainCredential -> "Leave blank to retain the saved credentials."
-            password -> "Stored securely on this device for reconnecting."
-            else -> "Shown once when you create the token in Proxmox."
-        },
-        secret = true,
-        keyboardType = KeyboardType.Password,
-    )
-    Spacer(Modifier.height(20.dp))
-    Text(
-        if (password) {
-            "Use a dedicated Proxmox user with PVEAuditor for read-only access. Features " +
-                "follow that user’s permissions. If your account has two-factor authentication " +
-                "enabled, I’ll ask for its code after checking your password."
-        } else {
-            "Use PVEAuditor read-only access for both the user and token, with Privilege " +
-                "Separation enabled. The help above walks you through each setting."
-        },
-    )
 
     if (helpOpen) {
         ApiConnectionHelpDialog(
@@ -700,62 +828,275 @@ private fun CredentialStep(
     }
 }
 
+/** One cell of the two-way sign-in choice, with an optional recommendation. */
 @Composable
-private fun MethodChoice(
-    text: String,
+private fun SegmentedChoice(
+    title: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    badge: String? = null,
 ) {
-    OutlinedButton(
-        onClick = onClick,
-        shape = ControlShape,
-        modifier = modifier.heightIn(min = 52.dp),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                Color.Transparent
-            },
-            contentColor = if (selected) {
-                MaterialTheme.colorScheme.onSecondaryContainer
-            } else {
-                MaterialTheme.colorScheme.primary
-            },
-        ),
+    Column(
+        modifier
+            .clip(ControlShape)
+            .background(
+                if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLowest
+                },
+            )
+            .border(
+                width = 1.dp,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant
+                },
+                shape = ControlShape,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(text, textAlign = TextAlign.Center, maxLines = 2)
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (badge != null) {
+            Text(
+                badge,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
     }
 }
 
+/**
+ * Every summary row is also the way back to the step that owns it, so the
+ * review page has no separate "edit" affordance to hunt for.
+ */
 @Composable
-private fun ReviewStep(state: ConnectionsUiState, onEditAddresses: () -> Unit) {
+private fun ReviewStep(
+    state: ConnectionsUiState,
+    onEditAddresses: () -> Unit,
+    onEditCredentials: () -> Unit,
+) {
     val password = state.method == AuthenticationMethod.password
-    CompanionPanel(title = state.name.trim().ifEmpty { "Home lab" }) {
-        DetailLine(
-            "Primary · ${state.kind.label}",
-            state.normalizedAddress ?: state.address,
-        )
-        DetailLine(
-            "Local backup",
-            if (state.addBackup && state.backup.isNotBlank()) {
-                state.backup.trim()
-            } else {
-                "Skipped · you can add it later"
-            },
+    val backup = if (state.addBackup && state.backup.isNotBlank()) state.backup.trim() else null
+    SetupCard {
+        SummaryRow(
+            label = "SERVER",
+            value = state.name.trim().ifEmpty { "Home lab" },
+            onClick = onEditAddresses,
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Spacer(Modifier.height(8.dp))
-        DetailLine(
-            if (password) "Username & password" else "API token",
-            if (password) {
+        SummaryRow(
+            label = "PRIMARY · ${state.kind.label}",
+            value = state.normalizedAddress ?: state.address,
+            onClick = onEditAddresses,
+            mono = true,
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        SummaryRow(
+            label = "BACKUP",
+            value = backup ?: "Not set · add later",
+            onClick = onEditAddresses,
+            muted = backup == null,
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        SummaryRow(
+            label = "SIGN-IN",
+            value = if (password) {
                 "${state.username.trim()}@${state.effectiveRealm}"
             } else {
                 state.tokenId.trim()
             },
+            onClick = onEditCredentials,
+            mono = !password,
         )
-        Spacer(Modifier.height(4.dp))
-        TextButton(onClick = onEditAddresses) { Text("Edit addresses") }
+    }
+    Spacer(Modifier.height(20.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("WHAT HAPPENS NEXT")
+        NextStepRow(SetupGlyph.Lock, "Verify the TLS certificate")
+        NextStepRow(SetupGlyph.Globe, "Read the Proxmox version")
+        NextStepRow(SetupGlyph.Check, "Confirm read-only permissions")
+    }
+}
+
+/** A white, hairline-bordered container: the setup flow's standard card. */
+@Composable
+private fun SetupCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(ControlShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, ControlShape)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        letterSpacing = 0.6.sp,
+    )
+}
+
+/** A tappable summary row: label, value and the chevron that says "edit me". */
+@Composable
+private fun SummaryRow(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    mono: Boolean = false,
+    muted: Boolean = false,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(ControlShape)
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            SectionLabel(label)
+            Text(
+                value.ifBlank { "—" },
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = if (mono) FontFamily.Monospace else null,
+                color = if (muted) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Glyph(SetupGlyph.Chevron, glyphSize = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun NextStepRow(kind: SetupGlyph, text: String) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Glyph(kind, glyphSize = 14.dp, tint = MaterialTheme.colorScheme.primary)
+        Text(text, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private enum class SetupGlyph { Close, Back, Chevron, Check, Plus, Globe, Lock }
+
+/** The flow's line glyphs, drawn from primitives like the rest of the UI. */
+@Composable
+private fun Glyph(kind: SetupGlyph, glyphSize: Dp, tint: Color) {
+    Canvas(Modifier.size(glyphSize)) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = size.minDimension * 0.1f, cap = StrokeCap.Round)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) {
+            drawLine(
+                tint,
+                Offset(x1 * w, y1 * h),
+                Offset(x2 * w, y2 * h),
+                stroke.width,
+                StrokeCap.Round,
+            )
+        }
+        when (kind) {
+            SetupGlyph.Close -> {
+                line(0.22f, 0.22f, 0.78f, 0.78f)
+                line(0.78f, 0.22f, 0.22f, 0.78f)
+            }
+            SetupGlyph.Back -> {
+                line(0.28f, 0.5f, 0.76f, 0.5f)
+                line(0.28f, 0.5f, 0.48f, 0.3f)
+                line(0.28f, 0.5f, 0.48f, 0.7f)
+            }
+            SetupGlyph.Chevron -> {
+                line(0.4f, 0.28f, 0.62f, 0.5f)
+                line(0.62f, 0.5f, 0.4f, 0.72f)
+            }
+            SetupGlyph.Check -> {
+                line(0.2f, 0.54f, 0.42f, 0.75f)
+                line(0.42f, 0.75f, 0.8f, 0.27f)
+            }
+            SetupGlyph.Plus -> {
+                line(0.5f, 0.2f, 0.5f, 0.8f)
+                line(0.2f, 0.5f, 0.8f, 0.5f)
+            }
+            SetupGlyph.Globe -> {
+                drawCircle(tint, radius = w * 0.36f, center = Offset(w / 2, h / 2), style = stroke)
+                line(0.14f, 0.5f, 0.86f, 0.5f)
+                drawArc(
+                    tint,
+                    startAngle = 90f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.3f, h * 0.14f),
+                    size = Size(w * 0.4f, h * 0.72f),
+                    style = stroke,
+                )
+                drawArc(
+                    tint,
+                    startAngle = -90f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.3f, h * 0.14f),
+                    size = Size(w * 0.4f, h * 0.72f),
+                    style = stroke,
+                )
+            }
+            SetupGlyph.Lock -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(w * 0.2f, h * 0.45f),
+                    size = Size(w * 0.6f, h * 0.42f),
+                    cornerRadius = CornerRadius(w * 0.1f),
+                    style = stroke,
+                )
+                drawArc(
+                    tint,
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.32f, h * 0.16f),
+                    size = Size(w * 0.36f, h * 0.5f),
+                    style = stroke,
+                )
+            }
+        }
     }
 }
 

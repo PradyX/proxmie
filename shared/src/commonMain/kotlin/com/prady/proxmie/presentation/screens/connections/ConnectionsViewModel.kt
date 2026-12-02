@@ -350,6 +350,12 @@ class ConnectionsViewModel(
         _uiState.update { it.copy(step = 0, formError = null) }
     }
 
+    /** The review panel's sign-in row returns to the credentials step. */
+    fun editCredentials() {
+        if (_uiState.value.busy) return
+        _uiState.update { it.copy(step = 2, formError = null) }
+    }
+
     fun connect() {
         val state = _uiState.value
         if (state.busy) return
