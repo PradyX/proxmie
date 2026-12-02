@@ -9,14 +9,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -101,11 +103,14 @@ fun ProxmieScaffold(
             )
         },
     ) { padding ->
+        // The Material navigation bar and rail below own the navigation-bar
+        // inset themselves, and they paint behind it. Padding the body as well
+        // (1.1.0) reserved a second inset on every signed-in page: a strip of
+        // field colour under the bar and a double-height gap above it.
         val body = Modifier
             .fillMaxSize()
             .padding(padding)
             .consumeWindowInsets(padding)
-            .windowInsetsPadding(WindowInsets.navigationBars)
         val shellContent: @Composable () -> Unit = {
             Column(Modifier.fillMaxSize()) {
                 if (DemoMode.isDemo(connection.saved)) DemoStrip()
@@ -225,7 +230,18 @@ private fun ShellFrame(
         } else {
             ExpandedRail(selected = selected, onSelect = onSelect, sessionName = sessionName)
         }
-        Box(Modifier.weight(1f).fillMaxSize()) { content() }
+        // A rail replaces the bottom bar, so the page beside it clears the
+        // system navigation bar and any side cutout on its own.
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxSize()
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.End + WindowInsetsSides.Bottom,
+                    ),
+                ),
+        ) { content() }
     }
 }
 
@@ -241,7 +257,14 @@ private fun ExpandedRail(
         Modifier
             .width(236.dp)
             .fillMaxHeight()
+            // Chrome still fills the rail edge to edge; only its content has
+            // to clear the system bar and a side cutout.
             .background(design.chrome)
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Start + WindowInsetsSides.Bottom,
+                ),
+            )
             .padding(start = 16.dp, top = 18.dp, end = 16.dp, bottom = 16.dp),
     ) {
         ProxmoxDestination.railDestinations.forEach { destination ->
