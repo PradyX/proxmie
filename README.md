@@ -68,9 +68,12 @@ The phone calls your Proxmox VE API itself. You approve the server's certificate
 
 | Platform | How | Notes |
 |---|---|---|
-| Android | Google Play | Android 7 (API 24) and newer |
-| macOS, Windows, Linux | Build from source | Unsigned packages; Gatekeeper or SmartScreen will ask on first open |
-| iOS | Build from source in Xcode | Simulator or device; no App Store build yet |
+| Android | Google Play, or the APK from [Releases](https://github.com/PradyX/proxmie/releases) | Android 7 (API 24) and newer. The AAB is for Play Console only |
+| macOS | DMG from [Releases](https://github.com/PradyX/proxmie/releases) | Apple silicon. Not notarised, so right-click then Open the first time |
+| iOS | Xcode archive from [Releases](https://github.com/PradyX/proxmie/releases), or build from source | Unsigned; sign with your team in Xcode to run it. No App Store build yet |
+| Windows, Linux | Build from source | No MSI or DEB is published; each needs its own host to package |
+
+Every release carries the APK, the AAB, the macOS DMG and the iOS archive together, with `SHA256SUMS.txt` beside them.
 
 ## Build from source
 
