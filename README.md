@@ -1,68 +1,125 @@
-# App Base — Kotlin Multiplatform Starter Template (branch `cmp`)
+<p align="center">
+  <img src="playstore/icon-512.png" width="96" alt="Proxmie">
+</p>
 
-Clean, modern KMP app template: **Compose Multiplatform + clean MVVM**, sharing
-all UI and logic between Android and iOS. Same ideology as the Android-only
-template on branch `new`. Package: `com.prady.proxmie` (Android app +
-iOS bundle `com.prady.proxmie.ios`).
+<h1 align="center">Proxmie</h1>
 
-## Layout (May-2026 wizard structure)
+<p align="center">
+  <strong>Proxmox VE, without the browser tab.</strong><br>
+  Live lab status, guests, consoles, backups and Community Scripts from your phone.<br>
+  No account, no relay, no analytics.
+</p>
 
-- **`shared`** — KMP library: all shared code incl. Compose UI
-  (`commonMain` + `androidMain` + `iosMain`). Android target uses the fused
-  `com.android.kotlin.multiplatform.library` plugin (AGP 9.5, Gradle 9.7.1).
-- **`androidApp`** — thin Android shell (Application + single Activity).
-- **`iosApp`** — minimal Xcode project consuming `shared` as a static framework.
-- **`desktopApp`** — macOS runner (`main()` opens the shared `App` in a window).
+<p align="center">
+  <a href="https://play.google.com/store/apps/details?id=com.prady.proxmie"><img src="playstore/badges/google-play.png" alt="Get it on Google Play" height="52"></a>
+</p>
 
-## Stack
+<p align="center">
+  <a href="https://proxmie.prady.tech">proxmie.prady.tech</a>
+</p>
 
-| Concern | Choice |
-|---|---|
-| UI | Compose Multiplatform + Material 3 (teal seed `#006A60`), single NavHost |
-| Navigation | `org.jetbrains.androidx.navigation:navigation-compose` 2.10.0, type-safe `@Serializable` routes |
-| DI | Koin 4.2.2 (`initKoinAndroid` / `initKoinIOS`) |
-| Async | Coroutines 1.11.0 + Flow + `StateFlow` |
-| Network | Ktor 3.5.0 (OkHttp / Darwin) + kotlinx.serialization, auth plugin, BODY logging |
-| Session | DataStore Preferences 1.3.0 (KMP, `createWithPath`) |
-| Persistence | SQLDelight 2.3.2 (`ApiCache` stale-while-revalidate, same as Android) |
-| Image | Coil 3.6.3 |
-| Strings | Compose Multiplatform resources (`Res.string.*`) |
+<p align="center">
+  <img src="playstore/screenshots/01-home.png" width="23%" alt="Home with the lab status">
+  <img src="playstore/screenshots/02-guests.png" width="23%" alt="VM and LXC list">
+  <img src="playstore/screenshots/04-nodes.png" width="23%" alt="Node vitals and storage">
+  <img src="playstore/screenshots/05-scripts.png" width="23%" alt="Community Scripts catalogue">
+</p>
+<p align="center">
+  <sub>Home &nbsp;·&nbsp; Guests &nbsp;·&nbsp; Node &nbsp;·&nbsp; Scripts</sub>
+</p>
 
-Android → KMP mapping: Hilt → Koin, Retrofit/Gson → Ktor/kotlinx.serialization,
-Room → SQLDelight (Room is blocked on this toolchain by
-[google/ksp#2476](https://github.com/google/ksp/issues/2476) — KSP doesn't
-support the fused Android plugin yet), DataStore → DataStore KMP,
-`hiltViewModel()` → `koinViewModel()`, string routes → `@Serializable` routes.
+Proxmie is a companion for Proxmox VE. It calls your own server's API directly. There is no Proxmie account and nothing in the middle, and your credentials stay in the platform's secure storage.
 
-Deliberate omissions: vector icons (CMP ships none — Home uses tonal letter
-avatars), runtime permissions (add Grant 2.5.0 per feature when needed).
+## Everything in the app
 
-## Build & run
+<table>
+  <tr><td>✓ Nodes, guests and load at a glance</td><td>✓ Every reading carries its read time</td></tr>
+  <tr><td>✓ Search and filters across all guests</td><td>✓ Start, stop, reboot and shut down</td></tr>
+  <tr><td>✓ Snapshots, clone and rollback</td><td>✓ Configuration edits you review first</td></tr>
+  <tr><td>✓ Backups, and the tasks they produced</td><td>✓ VM graphical console, LXC terminal</td></tr>
+  <tr><td>✓ Community Scripts, installed from the app</td><td>✓ Storage pools and SMART disk health</td></tr>
+  <tr><td>✓ Notification history and quiet hours</td><td>✓ Three launcher widgets</td></tr>
+  <tr><td>✓ Light, dark and 32 accents</td><td>✓ Phone and tablet, text to 200%</td></tr>
+</table>
+
+**Home.** Nodes online, guests running, CPU load, memory and the services you open every day. A "needs you" band says whether anything is wrong before it offers anything to do. Every figure prints the time it was read, so last-known data never passes for live.
+
+**Guests.** One list for every VM and LXC, with search, type and state filters. A row expands in place to its CPU, memory, root disk, uptime and network counters, and to the power actions for that guest.
+
+**Guarded changes.** Start, stop, reboot, snapshot, clone, restore, backup and configuration edits name the target first and check your role. Proxmie follows the task to the result it reached and keeps the receipt in History, including the tasks that ended uncertain. A change that a running guest takes at its next start is stated as such.
+
+**Consoles.** A graphical console for a VM and a terminal for a container, with the keys a touch screen needs. The session is short-lived and the task list shows what it produced.
+
+**Community Scripts.** Browse hundreds of install scripts, read what each one needs, and install it as a new LXC or VM while the terminal runs inside the app.
+
+**Storage and disks.** Pools and their usage, per-disk health through SMART, and backup schedules you can read and edit.
+
+**Alerts.** A history timeline, per-category preferences and quiet hours. Run the optional observer on your own host to watch backups while the app is closed; events go to your own ntfy or Gotify, never through a Proxmie service.
+
+**Widgets.** Three for the Android launcher: lab status, favorite guests and the last backup. Read-only, resizable, refreshed when you ask.
+
+**Appearance.** System, light or dark, 32 accents, solid or frosted surfaces, and text that stays readable at 200%.
+
+## How it connects
+
+The phone calls your Proxmox VE API itself. You approve the server's certificate fingerprint once, and Proxmie checks it on every connection. Sign in with a password and two-factor authentication, or with an API token, over your LAN, a VPN or Tailscale.
+
+## Install
+
+| Platform | How | Notes |
+|---|---|---|
+| Android | Google Play | Android 7 (API 24) and newer |
+| macOS, Windows, Linux | Build from source | Unsigned packages; Gatekeeper or SmartScreen will ask on first open |
+| iOS | Build from source in Xcode | Simulator or device; no App Store build yet |
+
+## Build from source
+
+Android builds need a JDK 21 and the Android SDK:
 
 ```sh
-sh gradlew :androidApp:assembleDebug            # Android APK
-sh gradlew :shared:linkDebugFrameworkIosSimulatorArm64  # iOS framework
-sh gradlew :desktopApp:run                     # desktop window (dev)
-sh gradlew :desktopApp:createDistributable     # runnable image, current OS
-sh gradlew :desktopApp:packageDistributionForCurrentOS  # installer, current OS
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+
+sh gradlew :androidApp:assembleDebug                  # debug APK
+sh gradlew :androidApp:bundleRelease                  # signed AAB, needs androidApp/key.properties
 ```
 
-Desktop notes: same shared UI in a 1280×800 window on macOS, Windows and
-Linux (`jvm()` target + `desktopApp` shell); session + cache live in
-`~/.proxmie/` on all three; needs `Dispatchers.Main`, provided via
-coroutines-swing. Package on each OS separately (`packageDmg` /
-`packageMsi` / `packageDeb`; Windows needs WiX 3.x, Linux needs fakeroot).
-Installers are unsigned — Gatekeeper / SmartScreen will ask on first open.
+The shared module holds all the UI and logic: Compose Multiplatform, Koin, Ktor and SQLDelight, one codebase for Android, desktop and iOS.
 
-iOS app: open `iosApp/iosApp.xcodeproj` in Xcode and Run on a simulator
-(`ARCHS` is pinned to `arm64` — Apple-Silicon only, matching CMP's targets).
+```sh
+sh gradlew :shared:jvmTest                            # common tests
+sh gradlew :desktopApp:run                            # desktop window, dev
+sh gradlew :desktopApp:createDistributable            # runnable image, current OS
+sh gradlew :desktopApp:packageDistributionForCurrentOS # installer: Dmg, Msi or Deb
+sh gradlew :shared:linkDebugFrameworkIosSimulatorArm64 # iOS framework
+```
 
-## Starting a new app from this template
+Desktop packaging runs on its own host: Windows needs WiX 3.x and Linux needs fakeroot. For the iOS app, open `iosApp/iosApp.xcodeproj` in Xcode, set your team, and Run. `CODE_SIGNING_ALLOWED=NO` works for a local simulator build.
 
-1. Use branch `cmp` (branch `new` is Android-only, `main` is legacy).
-2. Replace the trailing `.base` package segment everywhere (`shared`,
-   `androidApp`, Xcode bundle id, `AppConfig` hosts, app name, icons).
-3. Add the real auth endpoint in `ApiService`; delete the demo token stub.
-4. Add `.sqm` migrations once the schema stabilizes.
+## Where your data lives
 
-Details: [ARCHITECTURE.md](ARCHITECTURE.md), [AGENTS.md](AGENTS.md).
+Connections, cached reads, receipts and appearance settings stay on the device. Desktop keeps them in `~/.proxmie/`; Android and iOS keep them inside the app's private storage. Credentials go to the platform's secure storage: Keychain, Keystore or the OS keyring. Nothing is uploaded, and no reply is generated anywhere but your own server.
+
+## Privacy
+
+- The app talks only to the Proxmox VE server you add.
+- No account, no analytics, no advertising, no telemetry. Play's Data safety entry reports no data collected.
+- There is no Proxmie backend to send anything to.
+
+## Documentation
+
+- [Architecture](ARCHITECTURE.md) — feature layers and the offline cache recipe.
+- [AGENTS.md](AGENTS.md) — build, branch and device notes.
+- [Privacy policy](https://prady.website/privacy/proxmie/)
+- [Proxmie website](https://proxmie.prady.tech)
+
+## Credits and licence
+
+- [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/) — UI framework.
+- [Ktor](https://ktor.io) — HTTP client.
+- [SQLDelight](https://sqldelight.github.io/sqldelight/) — local store.
+- Lucide icons — ISC licence, see [`LICENSES/lucide-isc.txt`](LICENSES/lucide-isc.txt).
+
+Released under the **GNU GPL v3**. See [LICENSE](LICENSE).
+
+Proxmie is an independent client. Proxmox VE is a trademark of Proxmox Server Solutions GmbH, and this app is not affiliated with or endorsed by it.
