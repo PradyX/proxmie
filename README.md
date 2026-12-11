@@ -11,7 +11,10 @@
 </p>
 
 <p align="center">
-  <a href="https://play.google.com/store/apps/details?id=com.prady.proxmie"><img src="playstore/badges/google-play.png" alt="Get it on Google Play" height="52"></a>
+  <a href="https://play.google.com/store/apps/details?id=com.prady.proxmie"><img src="playstore/badges/google-play.png" alt="Get it on Google Play" height="52"></a>&nbsp;
+  <a href="https://github.com/PradyX/proxmie/releases/download/v1.3.0/Proxmie-1.3.0.apk"><img src="playstore/badges/download-android.svg" alt="Download the APK for Android" height="52"></a>&nbsp;
+  <a href="https://github.com/PradyX/proxmie/releases/download/v1.3.0/Proxmie-1.3.0.dmg"><img src="playstore/badges/download-macos.svg" alt="Download the DMG for macOS" height="52"></a>&nbsp;
+  <a href="https://github.com/PradyX/proxmie/releases/download/v1.3.0/Proxmie-1.3.0.deb"><img src="playstore/badges/download-linux.svg" alt="Download the DEB package for Linux" height="52"></a>
 </p>
 
 <p align="center">
@@ -71,9 +74,10 @@ The phone calls your Proxmox VE API itself. You approve the server's certificate
 | Android | Google Play, or the APK from [Releases](https://github.com/PradyX/proxmie/releases) | Android 7 (API 24) and newer. The AAB is for Play Console only |
 | macOS | DMG from [Releases](https://github.com/PradyX/proxmie/releases) | Apple silicon. Not notarised, so right-click then Open the first time |
 | iOS | Xcode archive from [Releases](https://github.com/PradyX/proxmie/releases), or build from source | Unsigned; sign with your team in Xcode to run it. No App Store build yet |
-| Windows, Linux | Build from source | No MSI or DEB is published; each needs its own host to package |
+| Linux | DEB from [Releases](https://github.com/PradyX/proxmie/releases) | Debian and Ubuntu on x86_64. Installs to `/opt` with a menu entry; no Java needed on the target |
+| Windows | Build from source | No MSI is published; it needs a Windows host to package |
 
-Every release carries the APK, the AAB, the macOS DMG and the iOS archive together, with `SHA256SUMS.txt` beside them.
+Every release carries the APK, the AAB, the macOS DMG, the Linux DEB and the iOS archive together, with `SHA256SUMS.txt` beside them.
 
 ## Build from source
 
@@ -94,6 +98,7 @@ sh gradlew :shared:jvmTest                            # common tests
 sh gradlew :desktopApp:run                            # desktop window, dev
 sh gradlew :desktopApp:createDistributable            # runnable image, current OS
 sh gradlew :desktopApp:packageDistributionForCurrentOS # installer: Dmg, Msi or Deb
+sh gradlew :desktopApp:packageDeb                     # Linux .deb, needs fakeroot
 sh gradlew :shared:linkDebugFrameworkIosSimulatorArm64 # iOS framework
 ```
 
